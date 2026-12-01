@@ -27,7 +27,8 @@
  *     (227.2, antes de solicitar cotizaciones). También citó el 44.7, que
  *     es el equivalente en los procedimientos de selección. Ninguno de los
  *     dos dice «devolver»: la DEC propone mejoras o modifica el
- *     requerimiento con la no objeción del área usuaria.
+ *     requerimiento con la no objeción del área usuaria. César estuvo
+ *     de acuerdo con citarlos así (01/12/2026).
  *   · 81.3 de la Ley y 330.1 del Reglamento: las controversias se
  *     resuelven por conciliación.
  *

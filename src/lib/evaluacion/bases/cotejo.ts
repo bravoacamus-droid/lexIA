@@ -273,13 +273,30 @@ function textosDistintivos(estandares: BasesEstandar[]): Map<string, TextoFijo[]
   return salida;
 }
 
-/** Qué bases estándar corresponde: la que tiene más texto distintivo presente. */
+/** Más lejos que esto, la portada no basta para elegir otro estándar. */
+const CASI_IGUALES = 0.1;
+
+const sinTildes = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+
+/**
+ * Qué bases estándar corresponde: la que tiene más texto distintivo
+ * presente. Entre dos casi iguales decide la portada, que dice el nombre
+ * del procedimiento. Caso: la LP Abreviada de Obras 01-2026 (Huancavelica)
+ * se cotejaba con la Licitación Pública de Obras, por 81.5 % frente a
+ * 80.6 % (01/12/2026).
+ */
 export function identificarEstandar(
   b: BasesPreparadas,
   estandares: BasesEstandar[],
 ): Array<{ estandar: BasesEstandar; parecido: number }> {
   const propios = textosDistintivos(estandares);
-  return estandares
+  const portada = sinTildes(b.texto.slice(0, 3_000));
+  const ranking = estandares
     .map((e) => {
       const muestra = propios.get(e.id) ?? [];
       let presentes = 0;
@@ -296,6 +313,12 @@ export function identificarEstandar(
       return { estandar: e, parecido: muestra.length ? presentes / muestra.length : 0 };
     })
     .sort((x, y) => y.parecido - x.parecido);
+  const enLaPortada = (r: (typeof ranking)[number]) => portada.includes(sinTildes(r.estandar.titulo));
+  if (ranking.length > 1 && !enLaPortada(ranking[0])) {
+    const i = ranking.findIndex((r) => ranking[0].parecido - r.parecido <= CASI_IGUALES && enLaPortada(r));
+    if (i > 0) ranking.unshift(...ranking.splice(i, 1));
+  }
+  return ranking;
 }
 
 export function cotejarBases(b: BasesPreparadas, estandar: BasesEstandar): ResultadoTexto[] {

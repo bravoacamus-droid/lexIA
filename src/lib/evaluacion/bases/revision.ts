@@ -21,6 +21,7 @@ import { generatorModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { auditarCitas, type BuscarEnBiblioteca } from '@/lib/normativa/citas';
 import { ubicarCita } from '@/lib/evaluacion/mejora/texto';
+import { diceQueAlgoFalta } from '@/lib/evaluacion/requerimiento/exigibles';
 import type { BuscarSustento } from '@/lib/evaluacion/mejora/sustento';
 import type { CapituloDeLasBases } from './capitulos';
 import { ubicarEnCapitulo, type PaginasDeLasBases } from './ubicacion';
@@ -35,9 +36,15 @@ const TIPOS: TipoHallazgoBases[] = [
 ];
 const SEVERIDADES: Severidad[] = ['critico', 'alto', 'medio', 'bajo'];
 
-/** Lo que se le da al modelo de cada texto, como mucho. */
-const TOPE_BASES = 70_000;
-const TOPE_ESTANDAR = 32_000;
+/**
+ * Lo que se le da al modelo de cada texto, como mucho: solo frena un
+ * documento anómalo. Con 70 mil, en unas bases de obras (LP abreviada
+ * 01-2026, Huancavelica, 01/12/2026) no se revisaban los requisitos de
+ * calificación: empiezan en el carácter 83 817 del Capítulo III. Y con 32
+ * mil se cortaban 19 capítulos del estándar (el más largo tiene 57 376).
+ */
+export const TOPE_BASES = 200_000;
+export const TOPE_ESTANDAR = 70_000;
 
 const FORMA = `
 {
@@ -97,7 +104,7 @@ function listaDeComprobacion(titulo: string): string {
   return `· Que los datos del procedimiento (objeto, cuantía, sistema de contratación, plazo, financiamiento) sean coherentes entre sí.`;
 }
 
-function prompt(c: CapituloDeLasBases, procedimiento: string, sustento: string, desdePdf: boolean): string {
+function prompt(c: CapituloDeLasBases, procedimiento: string, sustento: string, desdePdf: boolean, sinLeer?: string): string {
   return `Eres especialista en contratación pública del Perú —Ley N° 32069, Ley
 General de Contrataciones Públicas, y su Reglamento aprobado por Decreto
 Supremo N° 009-2025-EF—. Revisas el ${c.rotulo} — ${c.titulo} de unas
@@ -161,7 +168,15 @@ ${
       : ''
   }10. Español del Perú, registro formal. Devuelve ÚNICAMENTE el JSON.
 
-COMPRUEBA EN ESTE CAPÍTULO, UNO POR UNO
+${
+    sinLeer
+      ? `ATENCIÓN: no se pudieron leer ${sinLeer} de este capítulo (están
+escaneadas). No reportes omisiones ni digas que algo falta o está
+incompleto: puede estar ahí. Observa solo lo que se lee.
+
+`
+      : ''
+  }COMPRUEBA EN ESTE CAPÍTULO, UNO POR UNO
 ${listaDeComprobacion(c.titulo)}
 
 ESTÁNDAR — ${c.rotulo} ${c.titulo}
@@ -188,6 +203,10 @@ export interface PeticionDeRevision {
   alUsar?: (uso: { entrada: number; salida: number }) => void;
   /** Dónde empieza cada página, para la columna «Página». Sin ella (Word), va vacía. */
   paginas?: PaginasDeLasBases;
+  /** Las páginas de este capítulo que no se pudieron leer. */
+  sinLeer?: string;
+  /** Cuánto puede tardar. Si no llega, el capítulo sale como no revisado. */
+  limiteMs?: number;
 }
 
 /** El modelo no pudo revisar el capítulo (las dos pasadas fallaron). */
@@ -236,6 +255,7 @@ const PESO: Record<Severidad, number> = { critico: 0, alto: 1, medio: 2, bajo: 3
  */
 export async function revisarCapitulo(p: PeticionDeRevision): Promise<HallazgoBases[]> {
   const c = p.capitulo;
+  const fin = p.limiteMs === undefined ? undefined : Date.now() + p.limiteMs;
   const sustento = await p.buscarSustento(
     `${c.titulo} bases ${p.procedimiento} ${c.bases.slice(0, 600)}`.slice(0, 900),
   );
@@ -245,8 +265,9 @@ export async function revisarCapitulo(p: PeticionDeRevision): Promise<HallazgoBa
       try {
         const { text, usage } = await generateText({
           model: generatorModel,
-          prompt: prompt(c, p.procedimiento, sustento, p.desdePdf ?? true),
+          prompt: prompt(c, p.procedimiento, sustento, p.desdePdf ?? true, p.sinLeer),
           temperature: temperatura,
+          ...(fin === undefined ? {} : { abortSignal: AbortSignal.timeout(Math.max(1, fin - Date.now())) }),
         });
         p.alUsar?.({ entrada: usage?.promptTokens ?? 0, salida: usage?.completionTokens ?? 0 });
         const crudo = parseJsonLoose<{ hallazgos?: unknown }>(text);
@@ -277,6 +298,8 @@ export async function revisarCapitulo(p: PeticionDeRevision): Promise<HallazgoBa
       continue;
     }
     if (!enLasBases && tipo !== 'omision') continue;
+    // Lo que parece faltar puede estar en las páginas que no se leyeron.
+    if (p.sinLeer && (tipo === 'omision' || diceQueAlgoFalta(texto(h, 'titulo'), enLasBases))) continue;
     const prov = (h.paraElProveedor ?? {}) as Record<string, unknown>;
     const analisis = texto(h, 'analisis');
     const norma = texto(h, 'norma');

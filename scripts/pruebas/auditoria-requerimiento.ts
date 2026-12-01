@@ -45,8 +45,10 @@ void (async () => {
   const { paginas, ilegibles, transcritas } = lectura;
   console.log(`Lectura: ${lecturaS.toFixed(0)} s · transcritas: ${lectura.transcritas.join(', ') || 'ninguna'} · ilegibles: ${ilegibles.join(', ') || 'ninguna'}`);
   // Del Capítulo III (requerimiento) al IV, si son unas bases; si no, todo.
-  const iIII = paginas.findIndex((p) => /CAP[IÍ]TULO\s+III\b/i.test(p) && /REQUERIMIENTO/i.test(p));
-  const iIV = paginas.findIndex((p, i) => i > iIII && /CAP[IÍ]TULO\s+IV\b/i.test(p));
+  // Solo el título del capítulo: en las bases de bienes, la hoja 23 ya
+  // nombra el Capítulo III y la 24 el IV, y se evaluaba una sola hoja.
+  const iIII = paginas.findIndex((p) => /CAP[IÍ]TULO\s+III\s+REQUERIMIENTO/i.test(p));
+  const iIV = paginas.findIndex((p, i) => i > iIII && /CAP[IÍ]TULO\s+IV\s+EVALUACI[ÓO]N/i.test(p));
   const desde = iIII >= 0 ? iIII : 0;
   const hasta = iIII >= 0 && iIV > iIII ? iIV : paginas.length;
   const texto = paginas
@@ -81,7 +83,7 @@ void (async () => {
   });
   const t0Fin = Date.now();
   console.log(`\nAuditoría: ${((t0Fin - t0) / 1000).toFixed(0)} s · ${r.usage?.promptTokens} tok entrada · ${r.usage?.completionTokens} tok salida`);
-  const a = { ...normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(r.text), REGIMEN), regimen: REGIMEN, objeto_contratacion: OBJETO };
+  const a = { ...normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(r.text), REGIMEN), regimen: REGIMEN, objeto_contratacion: OBJETO, ...(ilegibles.length > 0 ? { paginas_ilegibles: ilegibles } : {}) };
   ok(a.hallazgos.length > 0, `${a.hallazgos.length} hallazgos (${a.stats.criticos} críticos, ${a.stats.altos} altos, ${a.stats.medios} medios, ${a.stats.bajos} bajos)`);
   const cats = new Map<string, number>();
   for (const h of a.hallazgos) cats.set(h.categoria, (cats.get(h.categoria) ?? 0) + 1);

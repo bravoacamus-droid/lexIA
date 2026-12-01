@@ -9,7 +9,7 @@
  */
 import { calcularDelRequerimiento } from '@/lib/evaluacion/requerimiento/calculos';
 import { citaEnElFragmento, sinCodigos } from '@/lib/evaluacion/requerimiento/cita-textual';
-import { fila, leerRespuestaDelJuez, planificarRevision, unirHallazgos, type ControlPorRevisar } from '@/lib/evaluacion/requerimiento/evaluar-indice';
+import { aTiempo, fila, leerRespuestaDelJuez, planificarRevision, unirHallazgos, type ControlPorRevisar } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import {
   CAPITULOS,
   CONTROLES,
@@ -27,7 +27,9 @@ import { aplicarConfirmacion, leerConfirmacion } from '@/lib/evaluacion/requerim
 import { REVISAR_EN_MENORES, controlSegunRegimen, reglasDelRegimen } from '@/lib/evaluacion/requerimiento/contratos-menores';
 import { CRITERIO_NO_UNIFORME, SIN_DETERMINAR, discrepanciaEnTexto, etiquetaDelCriterio, pertinenciaDe, leerDiscrepancia, permiteLoObservado, revisarAplicable, soloPorLaFecha, unirDiscrepancias } from '@/lib/evaluacion/requerimiento/discrepancias';
 import { ContrasteZ } from '@/lib/evaluacion/requerimiento/esquemas';
-import { EXIGIBLES, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle } from '@/lib/evaluacion/requerimiento/exigibles';
+import { seCompletaEnElResto, sirveElHallazgo, sistemaDelJuez as juezDeBases } from '@/lib/evaluacion/requerimiento/contrastar';
+import { TEMAS } from '@/lib/evaluacion/requerimiento/comprobaciones';
+import { EXIGIBLES, dependeDeLoNoLeido, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle } from '@/lib/evaluacion/requerimiento/exigibles';
 import { esDelRegimenAnterior, juntar, parejasPosibles } from '@/lib/evaluacion/requerimiento/depurar';
 import { completarEscaneadas } from '@/lib/evaluacion/requerimiento/leer-paginas';
 import { nombrarPaginas } from '@/lib/evaluacion/requerimiento/nombrar-paginas';
@@ -435,6 +437,26 @@ ok(!/nulidad/i.test(JSON.stringify(normalizarAuditoria({ hallazgos: [{ titulo: '
 ok(/nulidad/i.test(sinDeclararNulidad('Posible vicio de nulidad', 'seleccion')), 'en los procedimientos de selección el posible vicio se sigue advirtiendo');
 ok(/solicitar cotizaciones/.test(promptDelResumen('menor_8uit')) && !/cotizaciones/.test(promptDelResumen('seleccion')), 'el resumen de un contrato menor no habla de publicar');
 
+// ── Repetidos de la misma página (LP abreviada de obras 01-2026) ──
+console.log('\nRepetidos de la misma página');
+const enPagina = (titulo: string, pagina: string, numeral: string): HallazgoDeAuditoria => ({
+  id: titulo,
+  categoria: 'otro',
+  severidad: 'alto',
+  titulo,
+  ubicacion: '',
+  ubicacion_detalle: { pagina, capitulo: 'c', numeral, literal: 'No corresponde' },
+  extracto_literal: `en la página ${pagina}, numeral ${numeral}, cita propia de «${titulo}»`,
+  descripcion: 'd',
+  recomendacion: 'r',
+});
+const sonPareja = (a: HallazgoDeAuditoria, b: HallazgoDeAuditoria) => parejasPosibles([a, b]).length === 1;
+ok(sonPareja(enPagina('Cobro ilegal del 1% del valor referencial por elaboración de liquidación de oficio', '55', 'No corresponde'), enPagina('Fijación arbitraria del 1% del valor referencial por elaboración de liquidación por la Entidad', '55', '3.3.23')), 'compara el cobro del 1 %');
+ok(sonPareja(enPagina('Exigencia desproporcionada de Torre Grúa como equipamiento estratégico', '58', 'C'), enPagina('Exigencia desproporcionada de equipamiento estratégico', '58', '3.4.2')), 'y la torre grúa');
+ok(!sonPareja(enPagina('Restricción geográfica desproporcionada del radio de ubicación del taller', '50', '1'), enPagina('Restricción geográfica desproporcionada de 7 km para la ubicación del taller', '25', '3.3')), 'el taller a 7 km está en dos páginas: son dos cláusulas por corregir');
+ok(!sonPareja(enPagina('Exigencia desproporcionada de experiencia del personal', '58', 'B'), enPagina('Exigencia desproporcionada de equipamiento estratégico', '58', 'C')), 'dos exigencias distintas no se comparan por empezar igual');
+ok(!sonPareja(enPagina('Plazo indeterminado de ejecución contractual', 'Sin paginación (Word)', '1'), enPagina('Plazo indeterminado de ejecución contractual', 'Sin paginación (Word)', '2')), 'en un Word sin páginas no basta con el título');
+
 // ── Páginas sin leer ──
 console.log('\nPáginas sin leer');
 ok(nombrarPaginas([28, 29, 30, 46]) === 'las páginas 28 a 30 y 46' && nombrarPaginas([7]) === 'la página 7' && nombrarPaginas([2, 3]) === 'las páginas 2 y 3', 'nombra las páginas');
@@ -460,6 +482,63 @@ const r4 = leerRespuestaDelJuez(
 ok(r4.hallazgos.length === 0 && r4.controles[0].estado === 'no_verificable' && r4.controles[0].falta === 'las páginas 28 a 46', 'con páginas sin leer no se reporta «Omitido»');
 ok(sinOmisiones(auditado).hallazgos.length === auditado.hallazgos.length - 1, 'tampoco las omisiones del auditor');
 ok(/NO SE PUDIERON LEER las páginas 28 a 46/.test(promptDeAuditoriaTdr({ regimen: 'seleccion', objeto: 'servicios', conPaginas: true, ilegibles: Array.from({ length: 19 }, (_, i) => 28 + i) })), 'el auditor sabe qué páginas faltan');
+// Una omisión unida a otra cláusula (LP abreviada de obras 01-2026, 01/12/2026).
+const obs = (titulo: string, solicitud: string, descripcion: string, extracto_literal = 'cita del requerimiento') => ({ titulo, solicitud, descripcion, extracto_literal });
+for (const h of [
+  obs('Ambigüedad en las condiciones, porcentajes y procedimiento para el otorgamiento de adelantos', 'precisar', 'Sin embargo, no se precisa expresamente si se otorgarán dichos adelantos, ni se establecen los porcentajes.'),
+  obs('Omisión de condiciones y sustentación de seguros exigidos', 'precisar', 'Exige seguros sin precisar la cobertura.'),
+  obs('Deficiencia en las condiciones del plan de control de calidad', 'precisar', 'Sin embargo, no se establecen los criterios, métodos ni frecuencia.'),
+  obs('Indeterminación de métodos y criterios de aceptación en ensayos de materiales', 'precisar', 'Podrá realizar ensayos sin indicar las normas técnicas aplicables.'),
+]) ok(dependeDeLoNoLeido(h), `páginas sin leer, no se afirma: «${h.titulo.slice(0, 70)}»`);
+for (const h of [
+  obs('Contradicción entre la modalidad de suma alzada y el sistema de precios unitarios', 'precisar', 'No se precisa cuál rige.'),
+  obs('Contradicción en la ubicación geográfica de la obra', 'precisar', 'Dice Lircay y Huancavelica.'),
+  obs('Cobro ilegal del 1% del valor referencial por elaboración de liquidación de oficio', 'suprimir', 'La norma no establece ese cobro.'),
+  obs('Exigencia desproporcionada de equipamiento estratégico', 'modificar', 'El área usuaria no sustenta la torre grúa.'),
+  obs('Exclusión de la carrera de Ingeniería Civil', 'ampliar', 'No contempla carreras afines.'),
+  obs('Exigencia de documentos preexistentes en la entidad y fórmulas abiertas para el pago', 'modificar', 'No se definen los otros documentos.'),
+  obs('Falta completar el porcentaje de adelanto', 'precisar', 'No se ha consignado.', 'Adelanto directo: [CONSIGNAR PORCENTAJE]'),
+]) ok(!dependeDeLoNoLeido(h), `y esto sí: «${h.titulo.slice(0, 70)}»`);
+const sinLeerTodo = (hs: object[]) =>
+  leerRespuestaDelJuez(
+    { controles: [{ id: '3.7.2', estado: 'con_observacion', motivo: 'm' }], hallazgos: hs },
+    { grupo: 'penalidades', items: [item('3.7.2', 'seleccion')], clausulas, precedentes, sinLeer: 'las páginas 44 a 51', regimen: 'seleccion' },
+  );
+const dudoso = sinLeerTodo([{ ...base, control: '3.7.2', titulo: 'Ambigüedad en las otras penalidades', descripcion: 'No se establecen sus supuestos.', solicitud: 'precisar' }]);
+ok(dudoso.hallazgos.length === 0 && dudoso.controles[0].estado === 'no_verificable' && dudoso.controles[0].falta === 'las páginas 44 a 51', 'el control queda «No verificable» y dice qué páginas faltan');
+ok(sinLeerTodo([{ ...base, control: '3.7.2', titulo: 'Penalidad desproporcionada', descripcion: 'd', solicitud: 'modificar' }]).hallazgos.length === 1, 'un problema que sí se ve se sigue observando');
+ok(leer({ hallazgos: [{ ...base, control: '3.7.2', titulo: 'Ambigüedad en las otras penalidades', descripcion: 'No se establecen sus supuestos.' }] }, [item('3.7.2', 'seleccion')], 'seleccion').hallazgos.length === 1, 'si se leyó todo, no cambia nada');
+const delAuditorSinLeer = (ilegibles?: number[]) =>
+  fusionarConElContraste(
+    { ...normalizarAuditoria({ hallazgos: [{ ...obs('Ambigüedad en los adelantos', 'precisar', 'No se precisan los porcentajes.') }, { ...obs('Cobro ilegal del 1%', 'suprimir', 'd') }] }, 'seleccion'), ...(ilegibles ? { paginas_ilegibles: ilegibles } : {}) },
+    { hallazgos: [], cobertura: [] },
+  ).hallazgos.map((h) => h.titulo).join('|');
+ok(delAuditorSinLeer([48]) === 'Cobro ilegal del 1%' && delAuditorSinLeer().includes('adelantos'), 'lo mismo con el auditor');
+
+// Bases: lo que regulan la forma de pago y la proforma no es una omisión.
+const PROFORMA = 'CLÁUSULA CUARTA: DEL PAGO LA ENTIDAD CONTRATANTE se obliga a pagar la contraprestación. CLÁUSULA NOVENA: La conformidad de la prestación se regula por lo dispuesto en el artículo 144 del Reglamento.';
+ok(seCompletaEnElResto('conformidad', PROFORMA) && seCompletaEnElResto('forma_de_pago', PROFORMA), 'reconoce la conformidad y el pago en la proforma');
+ok(seCompletaEnElResto('conformidad', 'CLÁUSULA DÉCIMA: CONFORMIDAD La conformidad de la obra es dada con la suscripción del Acta de Recepción de Obra.'), 'también en la de obras');
+ok(!seCompletaEnElResto('penalidades', PROFORMA) && !seCompletaEnElResto('conformidad', 'Otro texto.') && !seCompletaEnElResto('conformidad', undefined), 'pero no otros temas, ni si no están');
+const enBases = (tema: string, titulo: string, alcance: object, solicitud = 'incorporar') => sirveElHallazgo({ tema, titulo, extracto_literal: 'x', descripcion: 'd', solicitud }, alcance);
+ok(!enBases('conformidad', 'Omisión del procedimiento y plazo para subsanar observaciones a la prestación', { seCompleta: true }), 'no observa que falte el trámite de subsanación (CPA 008-2026)');
+ok(!enBases('conformidad', 'Incompletitud y omisión de plazos y procedimiento para la conformidad', { seCompleta: true }), 'ni un procedimiento «incompleto»');
+ok(enBases('conformidad', 'Conformidad otorgada por un área distinta al área usuaria', { seCompleta: true }) && enBases('conformidad', 'Omisión del procedimiento', {}), 'sí lo contrario a la norma, y la omisión si nada la completa');
+ok(enBases('penalidades', 'Omisión de la tabla de otras penalidades', { seCompleta: false }) && !enBases('penalidades', 'Omisión de la tabla de otras penalidades', { sinLeer: 'la página 26' }), 'con páginas sin leer, tampoco otras omisiones');
+const temaDePago = TEMAS.find((t) => t.id === 'forma_de_pago')!;
+ok(/se regula en el resto de las bases/.test(juezDeBases(temaDePago, {}, false, { seCompleta: true })) && /NO SE PUDIERON LEER la página 26/.test(juezDeBases(temaDePago, {}, false, { sinLeer: 'la página 26' })) && !/resto de las bases|NO SE PUDIERON/.test(juezDeBases(temaDePago, {}, true)), 'y se le dice al juez solo cuando corresponde');
+
+// Los grupos no esperan los precedentes sin límite.
+ok((await aTiempo(1_000, 'sin', async () => 'con')) === 'con' && (await aTiempo(0, 'sin', async () => 'con')) === 'sin', 'con tiempo usa los precedentes; sin tiempo, no los busca');
+let vencioDespues = false;
+const tarde = await aTiempo(20, 'sin', async (vencio) => {
+  await new Promise((r) => setTimeout(r, 80));
+  vencioDespues = vencio();
+  return 'con';
+});
+await new Promise((r) => setTimeout(r, 100));
+ok(tarde === 'sin' && vencioDespues, 'si tardan, sigue sin ellos y avisa para no empezar otra búsqueda');
+
 // El mismo archivo leído dos veces, como en la ruta.
 const pdf = await PDFDocument.create();
 for (const t of ['Uno', 'Dos']) pdf.addPage().drawText(`Pagina ${t}. ${'Texto de prueba. '.repeat(5)}`, { x: 20, y: 400, size: 10 });

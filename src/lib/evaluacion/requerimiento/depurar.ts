@@ -29,12 +29,30 @@ const plano = (t: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const COMUNES = new Set(['para', 'como', 'sobre', 'entre', 'desde', 'hasta', 'parte', 'requerimiento', 'entidad', 'contratista']);
+const palabrasDelTitulo = (t: string) => new Set(plano(t).split(' ').filter((w) => w.length >= 4 && !COMUNES.has(w)));
+
+/**
+ * «Cobro ilegal del 1% del valor referencial por elaboración de
+ * liquidación» y «Fijación arbitraria del 1%…» (obras, 01/12/2026): cada
+ * uno citó otra línea del mismo párrafo y otro numeral.
+ */
+function titulosParecidos(a: string, b: string): boolean {
+  const x = palabrasDelTitulo(a);
+  const y = palabrasDelTitulo(b);
+  const comunes = [...x].filter((w) => y.has(w)).length;
+  return comunes >= 3 && comunes / Math.min(x.size, y.size) >= 0.6;
+}
+
 const esOmision = (h: HallazgoDeAuditoria) => h.extracto_literal.startsWith('(omisión)');
 
 /**
  * ¿Podrían ser el mismo problema? El código decide qué se pregunta y el
  * modelo solo responde sobre esas parejas: nunca junta dos hallazgos que
- * no compartan la cita, el lugar o el capítulo de la omisión.
+ * no compartan la cita, el lugar o el capítulo de la omisión. Con
+ * títulos parecidos, tienen que ser de la misma página: la misma exigencia
+ * en dos páginas son dos cláusulas por corregir (el taller a 7 km del CPA
+ * 008-2026, en las páginas 25 y 50).
  */
 export function parejasPosibles(hallazgos: HallazgoDeAuditoria[]): Array<[number, number]> {
   const salida: Array<[number, number]> = [];
@@ -54,8 +72,10 @@ export function parejasPosibles(hallazgos: HallazgoDeAuditoria[]): Array<[number
       const seCitan = ca.length >= 25 && cb.length >= 25 && (cb.includes(ca.slice(0, 60)) || ca.includes(cb.slice(0, 60)));
       const ua = a.ubicacion_detalle;
       const ub = b.ubicacion_detalle;
-      const mismoLugar = !!ua && !!ub && ua.pagina === ub.pagina && plano(ua.numeral) === plano(ub.numeral);
-      if (seCitan || mismoLugar) salida.push([i, j]);
+      const mismaPagina = !!ua && !!ub && ua.pagina === ub.pagina;
+      const mismoLugar = mismaPagina && plano(ua.numeral) === plano(ub.numeral);
+      const seParecen = mismaPagina && /\d/.test(ua.pagina) && titulosParecidos(a.titulo, b.titulo);
+      if (seCitan || mismoLugar || seParecen) salida.push([i, j]);
     }
   }
   return salida.slice(0, 40);
@@ -99,7 +119,7 @@ export async function juntarRepetidos(
   const enJuego = [...new Set(parejas.flat())].sort((a, b) => a - b);
   const r = await generateText({
     model: fastModel,
-    system: `Comparas observaciones a un mismo requerimiento. Dos son LA MISMA solo si señalan el mismo defecto del mismo texto y una sola corrección resuelve las dos. Si comparten el tema o el texto, pero señalan defectos distintos (p. ej., el área mínima del taller y su distancia), son distintas. Ante la duda, son distintas.
+    system: `Comparas observaciones a un mismo requerimiento. Dos son LA MISMA solo si señalan el mismo defecto del mismo texto y una sola corrección resuelve las dos, aunque citen líneas distintas del mismo párrafo o cuadro. Si comparten el tema o el texto, pero señalan defectos distintos (p. ej., el área mínima del taller y su distancia), son distintas. Ante la duda, son distintas.
 Responde SOLO JSON con las parejas que son la misma: {"iguales": [[1, 4]]}. Si no hay, {"iguales": []}.`,
     prompt: `OBSERVACIONES:\n${enJuego
       .map((i) => {

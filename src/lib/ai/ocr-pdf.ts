@@ -30,6 +30,7 @@
  * páginas y se juntan. Cada tramo se marca con su número de página, así
  * que si falta uno se ve.
  */
+import { deAPocos } from '@/lib/evaluacion/de-a-pocos';
 import { generateText } from 'ai';
 import { chatModel } from './gemini';
 import { deleteGeminiFile, uploadFileToGemini } from './gemini-files';
@@ -219,6 +220,32 @@ export async function transcribirPaginasSueltas(
   return r.texto;
 }
 
+/** Cómo se releen las páginas de un tramo que el filtro bloqueó. */
+interface Relectura {
+  aLaVez: number;
+  /** Si una hoja falla, se conservan las demás. */
+  parcial: boolean;
+}
+const DE_UNA_EN_UNA: Relectura = { aLaVez: 1, parcial: false };
+
+/**
+ * Lo que se pueda leer del tramo, y cuántas páginas se perdieron.
+ *
+ * `transcribirPaginasSueltas` lanza si el filtro bloquea una sola, y quien
+ * la llama pierde las otras siete: en unas bases de obras (LP abreviada
+ * 01-2026, Huancavelica, 01/12/2026) las páginas 44 a 51 quedaron sin leer
+ * por una, y se observó que faltaban los adelantos de la página 48. Además,
+ * la relectura va de a cuatro hojas, no de una en una.
+ */
+export async function transcribirLoLegible(
+  buffer: Buffer,
+  desde: number,
+  fin: number,
+  nombre: string,
+): Promise<{ texto: string; fallidas: number }> {
+  return transcribirSubPdf(buffer, desde, fin, nombre, { aLaVez: 4, parcial: true });
+}
+
 /**
  * Lo mismo que `transcribirPaginasSueltas`, pero sin lanzar cuando el
  * filtro de recitación bloquea páginas: devuelve lo que se leyó y
@@ -229,6 +256,7 @@ async function transcribirSubPdf(
   desde: number,
   fin: number,
   nombre: string,
+  relectura: Relectura = DE_UNA_EN_UNA,
 ): Promise<{ texto: string; fallidas: number }> {
   const origen = await PDFDocument.load(buffer, { ignoreEncryption: true });
   const hoja = await PDFDocument.create();
@@ -249,9 +277,9 @@ async function transcribirSubPdf(
       const texto = limpiarArtefactos(
         r.texto.replace(/=== Página (\d+) ===/g, (_, n) => `=== Página ${Number(n) + desde - 1} ===`),
       );
-      return total > 1 ? releerPaginasVacias(buffer, texto, desde, fin, nombre) : { texto, fallidas: 0 };
+      return total > 1 ? releerPaginasVacias(buffer, texto, desde, fin, nombre, relectura) : { texto, fallidas: 0 };
     }
-    if (r.filtrado) return transcribirPaginaPorPagina(buffer, desde, fin, nombre);
+    if (r.filtrado) return transcribirPaginaPorPagina(buffer, desde, fin, nombre, relectura);
     return { texto: '', fallidas: 0 };
   } finally {
     await deleteGeminiFile(archivo.name).catch(() => {});
@@ -287,12 +315,13 @@ async function releerPaginasVacias(
   desde: number,
   fin: number,
   nombre: string,
+  relectura: Relectura,
 ): Promise<{ texto: string; fallidas: number }> {
   const trozos = texto.split(/(?==== P[áa]gina \d+ ===)/);
   let fallidas = 0;
-  for (let i = 0; i < trozos.length; i++) {
+  await deAPocos([...trozos.keys()], relectura.aLaVez, async (i) => {
     const n = Number(/^=== P[áa]gina (\d+) ===/.exec(trozos[i])?.[1]);
-    if (!Number.isFinite(n) || n < desde || n > fin || !paginaVacia(trozos[i])) continue;
+    if (!Number.isFinite(n) || n < desde || n > fin || !paginaVacia(trozos[i])) return;
     try {
       const r = await transcribirSubPdf(buffer, n, n, nombre);
       fallidas += r.fallidas;
@@ -300,7 +329,7 @@ async function releerPaginasVacias(
     } catch {
       // Queda como vino: vale más el tramo que la página.
     }
-  }
+  });
   return { texto: trozos.join('').trim(), fallidas };
 }
 
@@ -317,11 +346,10 @@ export async function transcribirPaginaPorPagina(
   desde: number,
   hasta: number,
   nombre: string,
+  relectura: Relectura = DE_UNA_EN_UNA,
 ): Promise<{ texto: string; fallidas: number }> {
   const origen = await PDFDocument.load(buffer, { ignoreEncryption: true });
-  const partes: string[] = [];
-  let fallidas = 0;
-  for (let n = desde; n <= hasta; n++) {
+  const leerHoja = async (n: number): Promise<string | null> => {
     let texto = await transcribirRecorte(origen, n, 1, 0, nombre, false);
     if (texto === null) texto = await transcribirRecorte(origen, n, 1, 0, nombre, true);
     for (const franjas of [2, 4]) {
@@ -338,10 +366,21 @@ export async function transcribirPaginaPorPagina(
       }
       if (completo) texto = `=== Página ${n} ===\n${trozos.map((t) => t.replace(/^=== Página \d+ ===\s*/gm, '')).join('\n')}`;
     }
-    if (texto) partes.push(texto);
-    else fallidas++;
-  }
-  return { texto: partes.join('\n\n'), fallidas };
+    return texto;
+  };
+  const hojas = await deAPocos(
+    Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i),
+    relectura.aLaVez,
+    (n) =>
+      relectura.parcial
+        ? leerHoja(n).catch((e) => {
+            console.error(`[ocr] ${nombre}: página ${n}:`, (e as Error).message.slice(0, 110));
+            return null;
+          })
+        : leerHoja(n),
+  );
+  const partes = hojas.filter((t): t is string => !!t);
+  return { texto: partes.join('\n\n'), fallidas: hojas.length - partes.length };
 }
 
 /**

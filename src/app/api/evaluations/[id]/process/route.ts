@@ -144,9 +144,13 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
     try {
       // Las páginas escaneadas se transcriben y se guardan en la propia
       // evaluación, para que reevaluar o armar el pliego no lo repitan.
-      const leidas = await leerBases(admin, ev.bases_file_path, { cache: cacheEnEvaluacion(admin, ev.id) });
+      // Con un límite para cada parte: solo leer unas bases de obras con
+      // 35 páginas escaneadas tomó 212 de los 300 s (01/12/2026). Lo que
+      // no se alcance a leer se avisa.
+      const leidas = await leerBases(admin, ev.bases_file_path, { cache: cacheEnEvaluacion(admin, ev.id), limiteMs: 110_000 });
       const resultado = await evaluarBases({
         ...camposDeLaLectura(leidas),
+        limiteMs: maxDuration * 1_000 - 15_000 - (Date.now() - inicio),
         buscarSustento: buscadorDeSustento(supabase),
         cliente: supabase,
         alUsar: (u) => {
