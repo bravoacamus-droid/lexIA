@@ -36,7 +36,7 @@ import {
 } from './bases/disponibilidad-del-bien';
 import { advertirRegimenAnterior, juntarRepetidos } from './requerimiento/depurar';
 import { permiteLoObservado, revisarAplicable, unirDiscrepancias, type Discrepancia } from './requerimiento/discrepancias';
-import { estaSinCompletar } from './requerimiento/exigibles';
+import { confundeLosDiasDePago, estaSinCompletar, soloFaltaDetalle } from './requerimiento/exigibles';
 import { cerrarEstados, controlPorId, type ResultadoDelControl } from './requerimiento/indice-maestro';
 import { citaComprobada, fundamentoComprobado, sinDeclararNulidad } from './requerimiento/normas';
 
@@ -251,7 +251,7 @@ export function normalizarAuditoria(
         : 'medio';
       const solicitud = SOLICITUDES.includes(h.solicitud as Solicitud) ? (h.solicitud as Solicitud) : undefined;
       const control = controlPorId(typeof h.control === 'string' ? h.control : undefined);
-      const competencia = typeof h.competencia === 'string' ? h.competencia.trim() : '';
+      const competencia = typeof h.competencia === 'string' ? sinDeclararNulidad(h.competencia.trim(), regimen) : '';
       const n = (h.posible_nulidad ?? {}) as Record<string, unknown>;
       const parte = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
       const nulidad: PosibleNulidad = {
@@ -269,12 +269,12 @@ export function normalizarAuditoria(
         // En un contrato menor no hay (`contratos-menores.ts`).
         ...(regimen !== 'menor_8uit' && citaComprobada(nulidad.disposicion, regimen) && nulidad.acto && nulidad.incidencia ? { posible_nulidad: nulidad } : {}),
         severidad,
-        titulo: sinDeclararNulidad(String(h.titulo).trim()),
+        titulo: sinDeclararNulidad(String(h.titulo).trim(), regimen),
         ubicacion: conDetalle ? ubicacionEnUnaLinea(detalle) : String(h.ubicacion ?? '').trim() || ubicacionEnUnaLinea(detalle),
         ubicacion_detalle: detalle,
         extracto_literal: String(h.extracto_literal ?? ''),
-        descripcion: sinDeclararNulidad(String(h.descripcion ?? '')),
-        recomendacion: sinDeclararNulidad(String(h.recomendacion ?? '')),
+        descripcion: sinDeclararNulidad(String(h.descripcion ?? ''), regimen),
+        recomendacion: sinDeclararNulidad(String(h.recomendacion ?? ''), regimen),
         ...(solicitud ? { solicitud } : {}),
         terminos_clave: (Array.isArray(h.terminos_clave) ? h.terminos_clave : [])
           .filter((t): t is string => typeof t === 'string')
@@ -288,7 +288,9 @@ export function normalizarAuditoria(
             )
           : [],
       };
-    });
+    })
+    // La conformidad y el pago se completan después (César, 01/12/2026).
+    .filter((h) => !soloFaltaDetalle(h.control, h.titulo) && !confundeLosDiasDePago(h));
   const tipo = crudo.tipo_documento;
   return {
     tipo_documento: tipo === 'EETT' || tipo === 'MIXTO' ? tipo : 'TDR',

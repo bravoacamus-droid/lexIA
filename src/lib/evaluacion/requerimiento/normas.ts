@@ -44,6 +44,7 @@ export const MARCO_GENERAL = [
   'Numeral 44.2 del artículo 44 del Reglamento: contenido mínimo del requerimiento, de corresponder (alcance y condiciones de ejecución, propuesta de requisitos de calificación, modalidad de pago y sistema de entrega, recursos necesarios y fórmula de reajuste).',
   'Numeral 44.5 del artículo 44 del Reglamento: incluye las normas obligatorias; las normas técnicas voluntarias, solo con el sustento que ahí se exige.',
   'Numeral 44.6 del artículo 44 del Reglamento: sin exigencias desproporcionadas e innecesarias que limiten la concurrencia, ni referencia a procedencia, fabricante, marca, patente, origen o tipo de producción, salvo compatibilización aprobada.',
+  'Numeral 44.7 del artículo 44 del Reglamento: la DEC verifica el requerimiento y, de ser el caso, propone mejoras; puede modificarlo durante las actuaciones preparatorias, con la no objeción del área usuaria.',
   'Numeral 72.3 del artículo 72 del Reglamento: tipos de requisitos de calificación (capacidad legal, capacidad técnica y profesional, experiencia del postor, entre otros).',
 ];
 
@@ -53,6 +54,7 @@ const MARCO_DE_MENORES = [
   'Numeral 46.4 del artículo 46 de la Ley: se formula de manera clara y objetiva, preferentemente en función del desempeño y la funcionalidad.',
   'Numeral 226.1 del artículo 226 del Reglamento: en lo no regulado para los contratos menores, la entidad puede establecer sus procedimientos y condiciones, con transparencia, valor por dinero, simplificación y celeridad.',
   'Numeral 227.1 del artículo 227 del Reglamento: el requerimiento de un contrato menor se elabora conforme al artículo 46 de la Ley, con enfoque de valor por dinero, y la necesidad está en el CMN.',
+  'Numeral 227.2 del artículo 227 del Reglamento: la DEC verifica el requerimiento y, de ser el caso, propone mejoras; puede modificarlo, con la no objeción del área usuaria, antes de solicitar cotizaciones.',
   'Numeral 227.5 del artículo 227 del Reglamento: incluye las cláusulas anticorrupción, de solución de controversias y de resolución por incumplimiento; y la de garantías, si hay pago anticipado.',
   'Numeral 228.5 del artículo 228 del Reglamento: si el requerimiento no dice cuándo inicia el plazo, corre desde el día siguiente de notificada la orden o de suscrito el contrato.',
   'Numeral 229.2 del artículo 229 del Reglamento: las penalidades son facultativas y su suma no excede el 10 % del monto del contrato menor.',
@@ -148,12 +150,48 @@ export function fundamentoComprobado(
   return salida;
 }
 
+const HABLA_DE_NULIDAD = /\bnulidad(?:es)?\b|\b(?:ser|son|es|resultan?|devienen?)(?:\s+en)?\s+nul[oa]s?\b/i;
+
+/**
+ * «Es totalmente correcto no mostrar ni invocar un posible vicio de
+ * nulidad de contrato durante la etapa de formulación o revisión del
+ * requerimiento» (César, 01/12/2026, sobre los contratos menores): aún no
+ * hay contrato, y lo que corresponde es ajustar el requerimiento. El aviso
+ * ya no se mostraba, pero la palabra podía salir en los textos.
+ *
+ * Se quita solo la parte que habla de nulidad («…, lo que podría generar la
+ * nulidad del contrato»); si no se puede separar, la oración; y si no hay
+ * otra, se cambia la expresión, para no perder el problema.
+ */
+function sinNulidad(t: string): string {
+  if (!HABLA_DE_NULIDAD.test(t)) return t;
+  const oraciones = t
+    // «N° 32069. Además»: termina la oración. «S.A. Empresa» o «art. 46», no.
+    .split(/(?<=[a-záéíóúñ0-9)»\]%]\.)\s+(?=[«¿(]?[A-ZÁÉÍÓÚÑ])/)
+    .map((o) =>
+      HABLA_DE_NULIDAD.test(o)
+        ? o.replace(/[,;]\s*(?:lo que|lo cual|con (?:el )?riesgo|pudiendo|generando|y (?:podr[íi]a|puede|genera))\b(?:[^,.;]|\.(?=\d))*\bnulidad\b(?:[^,.;]|\.(?=\d))*/gi, '')
+        : o,
+    );
+  const quedan = oraciones.filter((o) => !HABLA_DE_NULIDAD.test(o));
+  if (quedan.length) return quedan.join(' ').trim();
+  return oraciones
+    .join(' ')
+    .replace(/\b(?:vicios?|causal(?:es)?) de nulidad(?: del contrato)?\b/gi, 'incumplimiento de la norma')
+    .replace(/\b(?:la|una) (?:posible )?nulidad(?: del contrato)?\b/gi, 'un incumplimiento de la norma')
+    .replace(/\bnulidad(?:es)?(?: del contrato)?\b/gi, 'incumplimiento de la norma')
+    .replace(/\b(podr[íi]an?|pueden?) (?:ser|resultar|devenir)(?: en)? nul[oa]s?\b/gi, '$1 incumplir la norma')
+    .replace(/\b(?:es|resulta|deviene)(?: en)? nul[oa]\b(?: de pleno derecho)?/gi, 'incumple la norma')
+    .replace(/\b(?:son|resultan|devienen)(?: en)? nul[oa]s\b(?: de pleno derecho)?/gi, 'incumplen la norma');
+}
+
 /**
  * A-LexIA advierte un posible vicio y no declara la nulidad (César, doc
  * 18). Se le pide al modelo, pero a veces escribe «viciando de nulidad las
- * bases»: se pasa a condicional.
+ * bases»: se pasa a condicional. En un contrato menor ni se menciona.
  */
-export function sinDeclararNulidad(t: string): string {
+export function sinDeclararNulidad(t: string, regimen?: Regimen | null): string {
+  if (regimen === 'menor_8uit') return sinNulidad(t);
   return t
     .replace(/\bviciando de nulidad\b/gi, 'con un posible vicio de nulidad en')
     .replace(/\b(?:vicia|vician) de nulidad\b/gi, 'podría viciar de nulidad')

@@ -38,7 +38,7 @@ import { confirmarOmisiones } from './confirmar-omisiones';
 import { precedentesParaTexto, type Precedente } from './contrastar';
 import { controlSegunRegimen, reglasDelRegimen } from './contratos-menores';
 import { leerDiscrepancia, reglaDeDiscrepancias, unirDiscrepancias, type Discrepancia } from './discrepancias';
-import { estaSinCompletar, exigiblesDe, siNoLoTrata, type ContenidoExigible } from './exigibles';
+import { DICE_QUE_FALTA, confundeLosDiasDePago, detallePorCompletar, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle, type ContenidoExigible } from './exigibles';
 import {
   CONTROLES,
   GRUPOS,
@@ -128,10 +128,6 @@ const sinTratar = (id: string, ctx: Pick<ContextoDelIndice, 'regimen' | 'objeto'
  * faltar sin que ninguna cláusula la nombre.
  */
 const SIEMPRE_AL_JUEZ = new Set(['1.2.1', '2.2.1', '2.2.2', '6.1.1']);
-
-/** «Omisión de…», «No se indica…»: títulos de algo que falta. */
-const DICE_QUE_FALTA =
-  /^(?:omisi[óo]n|omite|falta|ausencia|carencia|inexistencia|no (?:se )?(?:indica|precisa|establece|consigna|define|regula|incluye|contempla|especifica|señala))/i;
 
 /** Reparte los 60 controles entre lo que resuelve el código y lo que va al juez. */
 export function planificarRevision(
@@ -386,6 +382,7 @@ export function leerRespuestaDelJuez(
   const hallazgos: HallazgoDeAuditoria[] = [];
   const indiceDe = (v: unknown) => (typeof v === 'string' ? Number(v.replace(/\D/g, '') || '0') - 1 : -1);
   const todoElTexto = d.clausulas.map((c) => c.texto).join('\n');
+  const porCompletar = new Set<string>();
   /** De qué cláusula es cada hallazgo, para sus discrepancias. */
   const clausulaDe = new Map<string, number>();
 
@@ -395,6 +392,11 @@ export function leerRespuestaDelJuez(
     const titulo = texto(h.titulo);
     if (!item || !titulo) continue;
     const { control } = item;
+    // La conformidad y el pago se completan después (César, 01/12/2026).
+    if (soloFaltaDetalle(control.id, titulo)) {
+      porCompletar.add(control.id);
+      continue;
+    }
     const idx = indiceDe(h.clausula);
     const c = idx >= 0 ? d.clausulas[idx] : undefined;
     // Sin cláusula solo vale si falta un contenido exigible de este
@@ -404,6 +406,7 @@ export function leerRespuestaDelJuez(
     // «Falta X» colgado de una cláusula que trata otra cosa es una omisión
     // disfrazada. Si la cláusula sí lo regula, pero a medias, se observa.
     if (c && DICE_QUE_FALTA.test(titulo) && !control.reconocer.test(c.texto) && !control.reconocer.test(c.rotulo)) continue;
+    if (confundeLosDiasDePago({ control: control.id, titulo, extracto_literal: texto(h.extracto_literal), descripcion: texto(h.descripcion), recomendacion: texto(h.recomendacion) })) continue;
     if (exigible && hallazgos.some((x) => x.omision?.id === exigible.id)) continue;
     // Si depende de una condición, tiene que verse en el requerimiento.
     // La norma de una habilitación puede verse también en los precedentes.
@@ -447,7 +450,7 @@ export function leerRespuestaDelJuez(
     const detalle = c
       ? { pagina: c.pagina, capitulo: c.rotulo || control.nombre, numeral: c.numeral, literal: c.literal }
       : { pagina: 'No corresponde', capitulo: control.nombre, numeral: 'No corresponde', literal: 'No corresponde' };
-    const competencia = sinCodigos(texto(h.competencia));
+    const competencia = sinCodigos(sinDeclararNulidad(texto(h.competencia), d.regimen));
     const propios = (Array.isArray(h.terminos_clave) ? h.terminos_clave : [])
       .map((t) => texto(t).replace(/["«»']/g, ''))
       .filter((t) => t.length >= 3 && t.split(/\s+/).length <= 6)
@@ -460,12 +463,12 @@ export function leerRespuestaDelJuez(
       control: control.id,
       categoria: control.categoria,
       severidad: (SEVERIDADES as readonly string[]).includes(String(h.severidad)) ? (h.severidad as HallazgoDeAuditoria['severidad']) : 'medio',
-      titulo: sinDeclararNulidad(titulo).slice(0, 140),
+      titulo: sinDeclararNulidad(titulo, d.regimen).slice(0, 140),
       ubicacion: `Pág. ${detalle.pagina} · Cap. ${detalle.capitulo} · Numeral ${detalle.numeral} · Literal ${detalle.literal}`,
       ubicacion_detalle: detalle,
       extracto_literal: extracto,
-      descripcion: `${sinCodigos(sinDeclararNulidad(texto(h.descripcion)))}${condicion ? ` Es exigible porque el documento dice: «${condicion}».` : ''}`,
-      recomendacion: sinCodigos(sinDeclararNulidad(texto(h.recomendacion))),
+      descripcion: `${sinCodigos(sinDeclararNulidad(texto(h.descripcion), d.regimen))}${condicion ? ` Es exigible porque el documento dice: «${condicion}».` : ''}`,
+      recomendacion: sinCodigos(sinDeclararNulidad(texto(h.recomendacion), d.regimen)),
       ...(SOLICITUDES.includes(h.solicitud as Solicitud) ? { solicitud: h.solicitud as Solicitud } : {}),
       ...(competencia ? { competencia } : {}),
       ...(nulidad ? { posible_nulidad: nulidad } : {}),
@@ -488,7 +491,7 @@ export function leerRespuestaDelJuez(
       return doc && { tipo: doc.tipo, numero: doc.numero, documentId: doc.document_id, texto: doc.content.replace(/\s+/g, ' ').slice(0, LARGO_DEL_PRECEDENTE) };
     });
     if (!leida) continue;
-    const discrepancia = { ...leida, punto: sinCodigos(leida.punto), explicacion: sinCodigos(sinDeclararNulidad(leida.explicacion)) };
+    const discrepancia = { ...leida, punto: sinCodigos(leida.punto), explicacion: sinCodigos(sinDeclararNulidad(leida.explicacion, d.regimen)) };
     delControl.set(control, unirDiscrepancias(delControl.get(control), [discrepancia]));
     const idx = indiceDe(bruto.clausula);
     for (const h of hallazgos) {
@@ -503,7 +506,7 @@ export function leerRespuestaDelJuez(
     const discrepancias = delControl.get(control.id);
     const base = { id: control.id, clausulas: clausulas.length, ...(discrepancias ? { discrepancias } : {}) };
     const r = dichos.get(control.id);
-    const motivo = sinCodigos(sinDeclararNulidad(texto(r?.motivo))).slice(0, 400);
+    const motivo = sinCodigos(sinDeclararNulidad(texto(r?.motivo), d.regimen)).slice(0, 400);
     const suyos = hallazgos.filter((h) => h.control === control.id);
     if (suyos.length > 0) {
       const faltan = suyos.flatMap((h) => (h.omision ? [h.omision] : []));
@@ -511,6 +514,7 @@ export function leerRespuestaDelJuez(
         ? { ...base, estado: 'omitido', motivo: faltan.map((o) => `Falta: ${o.contenido} Lo exige: ${o.sustento}.`).join(' ') }
         : { ...base, estado: 'con_observacion', motivo };
     }
+    if (porCompletar.has(control.id)) return { ...base, ...detallePorCompletar(control.id, d.regimen, d.objeto) };
     const estado = texto(r?.estado) as EstadoDelControl | '';
     // Sin cláusulas reconocidas, «Cumple» necesita una frase del texto.
     const cita = citaEnElFragmento(r?.cita, todoElTexto);

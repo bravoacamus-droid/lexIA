@@ -27,6 +27,17 @@ interface Doc {
   texto: string;
 }
 
+// En el CPA 008-2026 salió como contradicción y no lo es: exigir la
+// licencia y aceptar la que presentó un postor son preguntas distintas
+// (Pronunciamiento N° 317-2024 y Resolución N° 351-2026).
+const LICENCIA = {
+  id: 'radio',
+  titulo: 'Se exige licencia de funcionamiento como requisito de calificación',
+  texto: 'Infraestructura estratégica: un taller. Acreditación: copia de la licencia municipal de funcionamiento del local.',
+  analisis: 'La licencia de funcionamiento no corresponde como requisito de calificación de infraestructura estratégica.',
+  norma: '',
+};
+
 const PROBLEMA = {
   id: 'radio',
   titulo: 'Se exige que el taller esté a no más de 7 km de la sede',
@@ -35,7 +46,7 @@ const PROBLEMA = {
   norma: '',
 };
 
-async function buscar(docs: Doc[]): Promise<{ discrepancia?: Discrepancia; fuentes: string[] }> {
+async function buscar(docs: Doc[], problema = PROBLEMA): Promise<{ discrepancia?: Discrepancia; fuentes: string[] }> {
   let discrepancia: Discrepancia | undefined;
   const cliente = {
     rpc: async (_: string, a: { filter_type: string }) => ({
@@ -46,7 +57,7 @@ async function buscar(docs: Doc[]): Promise<{ discrepancia?: Discrepancia; fuent
     }),
     from: () => ({ select: () => ({ in: async () => ({ data: [] }) }) }),
   } as never;
-  const r = await fundamentarConLaBiblioteca(cliente, [PROBLEMA], {
+  const r = await fundamentarConLaBiblioteca(cliente, [problema], {
     contexto: 'Servicio de mantenimiento preventivo de vehículos administrativos. Procedimiento de selección con la Ley N° 32069.',
     exigirCita: true,
     alDiscrepar: (_id, d) => {
@@ -123,6 +134,26 @@ void (async () => {
   const r4 = await buscar([OBSERVA, coincide]);
   ok(!r4.discrepancia, 'no inventa una contradicción');
   ok(r4.fuentes.length === 2, `cita los dos como sustento (${r4.fuentes.join(', ')})`);
+
+  // ── 5. Preguntas distintas: las dos decisiones pueden ser correctas ──
+  console.log('\n5. Preguntas distintas');
+  const noSeExige: Doc = {
+    tipo: 'pronunciamiento',
+    numero: 'Pronunciamiento N° 904-2025/PRUEBA',
+    texto:
+      'Servicio de mantenimiento de vehículos, convocado con la Ley N° 32069. Este organismo dispone que no es posible que la licencia de funcionamiento del local sea consignada en el requisito de calificación de infraestructura estratégica, por lo que se suprime de las bases.',
+  };
+  const sirveDePrueba: Doc = {
+    tipo: 'resolucion_tce',
+    numero: 'Resolución N° 9905-2026-PRUEBA',
+    texto:
+      '22. Procedimiento convocado con la Ley N° 32069. Esta Sala concluye que la licencia de funcionamiento presentada por el Impugnante en su oferta sí constituye un documento idóneo para acreditar la disponibilidad de la infraestructura estratégica, por lo que no correspondía descalificar su oferta.',
+  };
+  for (let i = 1; i <= 3; i++) {
+    const r5 = await buscar([noSeExige, sirveDePrueba], LICENCIA);
+    ok(!r5.discrepancia, `exigir la licencia y aceptar la que se presentó no se contradicen (vuelta ${i})`);
+    ok(r5.fuentes.includes(noSeExige.numero), 'y el que la prohíbe se cita como sustento');
+  }
 
   for (const [n, r] of [r1, r2, r3].entries()) if (r.discrepancia) console.log(`\n[${n + 1}] ${discrepanciaEnTexto(r.discrepancia)}`);
   console.log(fallas ? `\n❌ ${fallas} falla(s)` : '\n✅ todo bien');

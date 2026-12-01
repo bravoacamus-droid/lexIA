@@ -686,9 +686,9 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /conformidad/i,
     expresiones: [['otorgamiento de la conformidad'], ['conformidad', 'área usuaria']],
     revisar: [
-      'Dice qué órgano la otorga; es responsabilidad del área usuaria (144.1).',
-      'Bienes y servicios (144.3): máximo 7 días desde el día siguiente de recibido el entregable, o 20 si hay pruebas o es una consultoría. Si usa 20 por pruebas, dice cuáles.',
-      'Dice qué pasa si hay observaciones: el plazo para subsanar no excede el 30 % del plazo del entregable (144.4).',
+      'Si dice qué órgano la otorga, es el área usuaria: es su responsabilidad (144.1).',
+      'Si fija el plazo, en bienes y servicios (144.3) es de máximo 7 días desde el día siguiente de recibido el entregable, o 20 si hay pruebas o es una consultoría. Si usa 20 por pruebas, se entiende cuáles.',
+      'Si regula las observaciones, el plazo para subsanar no excede el 30 % del plazo del entregable (144.4). Que no las regule NO se observa: su detalle va en la proforma del contrato.',
       'No depende de órganos ajenos ni de requisitos que no están en el requerimiento.',
     ],
   },
@@ -712,8 +712,8 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /forma de pago|condiciones de pago|plazo (?:de|del|para el) pago|\bpagos?\s+(?:[úu]nico|parcial|parciales|a cuenta|mensual)|se pagar[áa]|el pago se|intereses legales/i,
     expresiones: [['forma de pago'], ['plazo de pago', 'intereses legales']],
     revisar: [
-      'Dice la oportunidad del pago (único o parciales) y su relación con los entregables.',
-      'Plazo: máximo 10 días hábiles desde la conformidad, prorrogable 5 días hábiles con justificación (Ley, 67.3). Las valorizaciones de obra tienen su propio plazo en el Reglamento.',
+      'Si dice la oportunidad del pago (único o parciales), se entiende y es coherente con los entregables. Que no desarrolle el pago NO se observa: se completa en las bases y la proforma del contrato.',
+      'Si fija el plazo: máximo 10 días hábiles desde la conformidad, prorrogable 5 días hábiles con justificación (Ley, 67.3). Las valorizaciones de obra tienen su propio plazo en el Reglamento.',
       'Los trámites internos no retrasan el inicio del plazo, y no se excluyen los intereses legales por demora (67.5).',
     ],
   },
@@ -726,7 +726,7 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /comprobantes? de pago|\bfacturas?\b|gu[íi]as? de remisi[óo]n|valorizaci[óo]n|(?:para (?:efectos d)?el pago|documentos?[^.]{0,30}pago)/i,
     expresiones: [['documentación', 'para el pago', 'comprobante de pago']],
     revisar: [
-      'Dice qué documentos presenta el contratista y qué acredita cada uno.',
+      'Si dice qué documentos presenta el contratista, se entiende qué acredita cada uno. Que no los liste NO se observa.',
       'No se le piden documentos internos de la entidad (p. ej., el acta de conformidad) ni los que la entidad ya tiene (contrato, orden de servicio).',
       'No hay fórmulas abiertas («documentación necesaria») ni condiciones ajenas al contrato.',
     ],

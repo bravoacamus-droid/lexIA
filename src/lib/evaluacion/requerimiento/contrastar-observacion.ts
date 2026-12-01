@@ -31,7 +31,7 @@ import { reglasDelRegimen } from './contratos-menores';
 import { advertirRegimenAnterior } from './depurar';
 import { leerDiscrepancia, reglaDeDiscrepancias, revisarAplicable } from './discrepancias';
 import { EXIGIBLES } from './exigibles';
-import { marcoGeneral } from './normas';
+import { marcoGeneral, sinDeclararNulidad } from './normas';
 import type { CamposDeObservacion, ContrasteDeObservacion, Veredicto } from './observaciones';
 
 const VEREDICTOS: Veredicto[] = ['compatible', 'compatible_con_condiciones', 'incompatible', 'evidencia_insuficiente'];
@@ -78,7 +78,11 @@ ${EXIGIBLES.filter((e) => (!e.regimen || (!!ctx.regimen && e.regimen.includes(ct
   .join('\n')}
 Si la observación dice que falta un contenido que aquí no figura, no procede como omisión, salvo que una norma o un precedente aplicable lo exija en el requerimiento.
 
-Veredicto:
+${
+  ctx.regimen === 'menor_8uit'
+    ? 'NULIDAD: si la observación la invoca, explica que no corresponde en esta etapa, porque el 71.1 de la Ley trata del contrato ya perfeccionado. Si el problema de fondo procede, usa "compatible_con_condiciones". La "propuesta" no menciona la nulidad.\n\n'
+    : ''
+}Veredicto:
 - "compatible": la observación procede tal como está planteada.
 - "compatible_con_condiciones": procede, pero hay que precisar o corregir algo (dilo).
 - "incompatible": no procede: lo observado es correcto o permitido, o la observación pide algo contrario a la normativa o a los precedentes. Explica por qué, con el precedente si lo hay.
@@ -195,16 +199,21 @@ export async function contrastarObservacion(
     explicacion = `La cita indicada no aparece en el texto del requerimiento. ${explicacion}`.trim();
   }
   const p = crudo.propuesta ?? {};
+  // En un contrato menor, la propuesta no invoca la nulidad (`normas.ts`).
+  const propuesto = (v: string | undefined, original: string, tope: number) => {
+    const t = String(v ?? '').trim() || original;
+    return (ctx.regimen === 'menor_8uit' ? sinDeclararNulidad(t, ctx.regimen) : t).slice(0, tope);
+  };
   return {
     veredicto,
     explicacion: explicacion || 'No se pudo explicar el contraste.',
     fuentes,
     ...(discrepancia ? { discrepancia } : {}),
     propuesta: {
-      titulo: String(p.titulo ?? campos.titulo).trim().slice(0, 200) || campos.titulo,
-      descripcion: String(p.descripcion ?? campos.descripcion).trim().slice(0, 4_000) || campos.descripcion,
+      titulo: propuesto(p.titulo, campos.titulo, 200),
+      descripcion: propuesto(p.descripcion, campos.descripcion, 4_000),
       solicitud: SOLICITUDES.includes(p.solicitud as Solicitud) ? (p.solicitud as Solicitud) : campos.solicitud,
-      recomendacion: String(p.recomendacion ?? campos.recomendacion).trim().slice(0, 4_000) || campos.recomendacion,
+      recomendacion: propuesto(p.recomendacion, campos.recomendacion, 4_000),
     },
     en: new Date().toISOString(),
   };
