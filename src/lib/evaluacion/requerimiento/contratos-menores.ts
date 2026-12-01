@@ -22,7 +22,12 @@
  *   · 229.5: la nulidad remite al 71.1 de la Ley, que es la del CONTRATO
  *     ya perfeccionado. El artículo 70 es de los procedimientos de
  *     selección. Por eso en la etapa del requerimiento de un contrato
- *     menor no se muestra «posible vicio de nulidad».
+ *     menor no se muestra «posible vicio de nulidad». Confirmado por
+ *     César el 01/12/2026: lo que corresponde es ajustar el requerimiento
+ *     (227.2, antes de solicitar cotizaciones). También citó el 44.7, que
+ *     es el equivalente en los procedimientos de selección. Ninguno de los
+ *     dos dice «devolver»: la DEC propone mejoras o modifica el
+ *     requerimiento con la no objeción del área usuaria.
  *   · 81.3 de la Ley y 330.1 del Reglamento: las controversias se
  *     resuelven por conciliación.
  *
@@ -161,6 +166,14 @@ export function controlSegunRegimen(c: ControlDelIndice, regimen: Regimen | null
   return { ...c, revisar: REVISAR_EN_MENORES[c.id] ?? c.revisar, evidencia: evidencia.length ? evidencia : undefined };
 }
 
+/**
+ * Respuesta de César del 01/12/2026. Un precedente sobre unas bases ya
+ * integradas corrige esas bases: no prueba que el detalle tuviera que
+ * estar en el requerimiento (Pronunciamiento N° 155-2026/OECE-DSAT).
+ */
+const conformidadYPago = (loCompleta: string) =>
+  `- Conformidad y pago (plazos, trámite de observaciones, subsanación y documentos): lo que el requerimiento no diga o no detalle NO se observa; lo completa ${loCompleta}. Se observa solo lo que dice y contraviene la norma, se contradice o es ambiguo, y el título nombra ese problema, no lo que falta. Un precedente que corrige unas bases ya publicadas o integradas no demuestra que ese detalle tuviera que estar en el requerimiento. Lo que dice la norma, en bienes y servicios: la conformidad la da el área usuaria (numeral 144.1 del artículo 144 del REGLAMENTO) en máximo 7 días, o 20 si hay pruebas o es una consultoría (144.3), y el plazo para subsanar no excede el 30 % del plazo del entregable (144.4). El pago se hace en máximo 10 días HÁBILES, no calendario, desde la conformidad, prorrogables por 5 días hábiles con justificación (numeral 67.3 del artículo 67 de la LEY, no del Reglamento), y la demora genera intereses legales (67.5).`;
+
 /** La etapa y el régimen, para los jueces, el auditor y el contraste de una observación. */
 export function reglasDelRegimen(regimen: Regimen | null | undefined): string {
   if (regimen === 'menor_8uit') {
@@ -170,12 +183,13 @@ export function reglasDelRegimen(regimen: Regimen | null | undefined): string {
 - La experiencia y el personal son condiciones del requerimiento. Se revisan según su necesidad y proporcionalidad: qué riesgo justifica cada requisito, cuál es el mínimo indispensable y cómo se acredita.
 - Las reglas internas de la entidad para tramitar y comparar cotizaciones son válidas si respetan el numeral 226.1 del artículo 226 del Reglamento.
 - Las penalidades son facultativas. Si se pactan, hay un solo tope: la mora y las otras penalidades, sumadas, no exceden el 10 % del monto del contrato menor (numeral 229.2 del artículo 229 del Reglamento). La base de cálculo de cada penalidad es otra cosa.
-- Lo que el requerimiento no diga sobre la conformidad o el pago lo completan el artículo 144 del Reglamento y el artículo 67 de la Ley (numeral 229.4 del artículo 229 del Reglamento).
+${conformidadYPago('el artículo 144 del Reglamento y el artículo 67 de la Ley (numeral 229.4 del artículo 229 del Reglamento)')}
 - Las controversias se resuelven por conciliación; el arbitraje y la JPRD no aplican.
 - Un precedente de un procedimiento de selección solo orienta, y solo si su criterio no depende de las bases, la calificación o la selección. Dilo en la aplicabilidad.
-- "posible_nulidad" es siempre null: la del artículo 70 de la Ley es de los procedimientos de selección, y la del 71.1, del contrato ya perfeccionado.`;
+- "posible_nulidad" es siempre null: la del artículo 70 de la Ley es de los procedimientos de selección, y la del 71.1, del contrato ya perfeccionado. No menciones la nulidad en los textos. En esta etapa corresponde ajustar el requerimiento antes de solicitar cotizaciones (numeral 227.2 del artículo 227 del Reglamento).`;
   }
   return `RÉGIMEN Y ETAPA: ${
     regimen === 'seleccion' ? 'PROCEDIMIENTO DE SELECCIÓN' : 'no se indicó; revísalo como procedimiento de selección, salvo que el documento indique que es un contrato menor'
-  }, requerimiento antes de la convocatoria. Lo que corresponde a otra parte de las bases, a la oferta, a la proforma o al contrato no es una omisión del requerimiento. Si lo regula, se revisa lo que dice.`;
+  }, requerimiento antes de la convocatoria. Lo que corresponde a otra parte de las bases, a la oferta, a la proforma o al contrato no es una omisión del requerimiento. Si lo regula, se revisa lo que dice.
+${conformidadYPago('las bases y la proforma del contrato')}`;
 }

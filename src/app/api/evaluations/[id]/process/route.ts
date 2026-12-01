@@ -15,7 +15,7 @@ import {
   SELF_REVIEW_EVALUATION_PROMPT,
   SELF_REVIEW_SUMMARY_PROMPT,
   promptDeAuditoriaTdr,
-  TDR_AUDIT_SUMMARY_PROMPT,
+  promptDelResumen,
 } from '@/lib/ai/evaluator-prompts';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { textoDelWord } from '@/lib/evaluacion/mejora/control-de-cambios';
@@ -357,7 +357,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       };
       const resumen = await generateText({
         model: chatModel,
-        system: TDR_AUDIT_SUMMARY_PROMPT,
+        system: promptDelResumen(ev.regimen),
         prompt: `Resultado de la auditoría:\n${JSON.stringify(
           {
             tipo_documento: parsed.tipo_documento,
@@ -377,7 +377,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         maxRetries: 1,
         abortSignal: AbortSignal.timeout(Math.min(PARA_EL_RESUMEN, quedan())),
       })
-        .then((r) => sinDeclararNulidad(r.text.trim()) || resumenPorCodigo())
+        .then((r) => sinDeclararNulidad(r.text.trim(), ev.regimen) || resumenPorCodigo())
         .catch((e) => {
           console.error('[tdr-audit] el resumen falló:', (e as Error).message);
           return resumenPorCodigo();

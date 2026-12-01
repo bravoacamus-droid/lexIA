@@ -27,7 +27,7 @@ import { aplicarConfirmacion, leerConfirmacion } from '@/lib/evaluacion/requerim
 import { REVISAR_EN_MENORES, controlSegunRegimen, reglasDelRegimen } from '@/lib/evaluacion/requerimiento/contratos-menores';
 import { CRITERIO_NO_UNIFORME, SIN_DETERMINAR, discrepanciaEnTexto, etiquetaDelCriterio, pertinenciaDe, leerDiscrepancia, permiteLoObservado, revisarAplicable, soloPorLaFecha, unirDiscrepancias } from '@/lib/evaluacion/requerimiento/discrepancias';
 import { ContrasteZ } from '@/lib/evaluacion/requerimiento/esquemas';
-import { EXIGIBLES, estaSinCompletar, exigiblesDe, siNoLoTrata } from '@/lib/evaluacion/requerimiento/exigibles';
+import { EXIGIBLES, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle } from '@/lib/evaluacion/requerimiento/exigibles';
 import { esDelRegimenAnterior, juntar, parejasPosibles } from '@/lib/evaluacion/requerimiento/depurar';
 import { completarEscaneadas } from '@/lib/evaluacion/requerimiento/leer-paginas';
 import { nombrarPaginas } from '@/lib/evaluacion/requerimiento/nombrar-paginas';
@@ -35,7 +35,7 @@ import { MARCO_GENERAL, articulosCitados, marcoGeneral, citaComprobada, fundamen
 import { fundamentarConLaBiblioteca } from '@/lib/evaluacion/bases/biblioteca';
 import { extractPdfText, textoPorPagina } from '@/lib/ai/pdf';
 import { PDFDocument } from 'pdf-lib';
-import { promptDeAuditoriaTdr } from '@/lib/ai/evaluator-prompts';
+import { promptDeAuditoriaTdr, promptDelResumen } from '@/lib/ai/evaluator-prompts';
 import { conEdicion, fundamentoCompleto } from '@/lib/evaluacion/requerimiento/observaciones';
 import { piezasDeObservaciones } from '@/lib/evaluacion/requerimiento/informe-observaciones';
 import type { ObjetoDeContratacion, Regimen } from '@/lib/evaluacion/requerimiento/comprobaciones';
@@ -380,6 +380,60 @@ const filas = fundamentoComprobado([{ norma: 'Ley N° 32069', articulo: '20' }, 
 ok(filas.length === 2 && !filas[0].articulo && !!filas[1].articulo, 'el auditor: quita «artículo 20», no lo repite y conserva el 144.3');
 ok(!/viciando|es nulo|insubsanable|acarrea la nulidad/i.test(sinDeclararNulidad('viciando de nulidad las bases; es nulo de pleno derecho; vicio insubsanable; acarrea la nulidad')), 'pasa a condicional lo que declara la nulidad');
 ok(sinDeclararNulidad('podría generar la nulidad') === 'podría generar la nulidad' && sinDeclararNulidad('Posible vicio de nulidad') === 'Posible vicio de nulidad', 'no toca lo que ya es condicional');
+
+// ── Conformidad, pago y nulidad (respuesta de César del 01/12/2026) ──
+console.log('\nConformidad, pago y nulidad');
+for (const [control, titulo] of [
+  ['4.2.1', 'Omisión de procedimiento de subsanación de observaciones'],
+  ['4.2.1', 'No se precisa el plazo para otorgar la conformidad'],
+  ['4.3.1', 'Falta el plazo de pago'],
+  ['4.3.2', 'No se indica qué documentos se presentan para el pago'],
+]) ok(soloFaltaDetalle(control, titulo), `no se observa: «${titulo}»`);
+for (const [control, titulo] of [
+  ['4.2.1', 'Plazo de conformidad de 30 días, mayor al máximo legal'],
+  ['4.2.1', 'Omisión de procedimiento de subsanación de observaciones y asignación indebida de conformidad'],
+  ['4.2.1', 'Falta de claridad sobre quién otorga la conformidad'],
+  ['4.3.1', 'No se establece un plazo de pago coherente: 10 y 30 días'],
+  ['4.3.1', 'Omite los intereses legales y excluye su pago'],
+  ['4.3.2', 'Exigencia indebida de presentar la conformidad'],
+  ['4.2.2', 'Falta de criterios para aceptar las pruebas'],
+  ['3.7.2', 'Falta la forma de cálculo de las otras penalidades'],
+]) ok(!soloFaltaDetalle(control, titulo), `sí se observa: «${titulo}»`);
+ok(!soloFaltaDetalle(undefined, 'Falta el plazo de pago'), 'sin control no se descarta nada');
+for (const [regimen, documento] of [['seleccion', /bases|proforma/], ['menor_8uit', /orden de compra/]] as const) {
+  const r = leer({ controles: [{ id: '4.2.1', estado: 'con_observacion', motivo: 'm' }], hallazgos: [{ ...base, control: '4.2.1', titulo: 'Omisión del procedimiento de subsanación' }] }, [item('4.2.1', regimen)], regimen);
+  ok(r.hallazgos.length === 0 && r.controles[0].estado === 'no_verificable' && documento.test(r.controles[0].falta ?? ''), `${regimen}: si solo falta detalle, «No verificable» y qué documento hace falta (${r.controles[0].falta})`);
+}
+const conOtro = leer({ hallazgos: [{ ...base, control: '4.2.1', titulo: 'Omisión del procedimiento de subsanación' }, { ...base, control: '4.2.1', titulo: 'La conformidad la otorga un área distinta' }] }, [item('4.2.1', 'seleccion')], 'seleccion');
+ok(conOtro.hallazgos.length === 1 && conOtro.controles[0].estado === 'con_observacion', 'si además hay un problema real, queda «Observado» solo por ese');
+ok(normalizarAuditoria({ hallazgos: [{ control: '4.3.1', titulo: 'Falta el plazo de pago', extracto_literal: 'y' }, { control: '4.3.1', titulo: 'Plazo de pago de 30 días, mayor al legal', extracto_literal: 'y' }] }, 'seleccion').hallazgos.length === 1, 'el auditor tampoco lo observa, y conserva lo contrario a la norma');
+const dePago = (extracto_literal: string, recomendacion: string, descripcion = 'd') => normalizarAuditoria({ hallazgos: [{ control: '4.3.1', titulo: 'Plazo de pago contrario a la Ley', extracto_literal, descripcion, recomendacion }] }, 'seleccion').hallazgos.length;
+ok(dePago('paga dentro de los diez días hábiles siguientes de otorgada la conformidad', 'Establecer diez (10) días calendario.') === 0, 'no observa los 10 días hábiles: es el plazo de la Ley (67.3)');
+ok(dePago('paga dentro de los treinta días hábiles siguientes', 'Fijar un máximo de diez (10) días hábiles.') === 1, 'sí observa 30 días hábiles');
+ok(dePago('paga dentro de los treinta días hábiles siguientes', 'Cambiar los días calendario del numeral 8 por diez (10) días hábiles.') === 1, 'ni descarta una contradicción que deja los días hábiles');
+ok(dePago('la valorización se paga en diez días hábiles', 'Fijar los días calendario del Reglamento.') === 1, 'las valorizaciones de obra tienen su propio plazo');
+ok(leer({ hallazgos: [{ ...base, control: '4.3.1', titulo: 'Plazo de pago en días hábiles', extracto_literal: 'diez días hábiles', recomendacion: 'Diez días calendario.' }] }, [item('4.3.1', 'seleccion')], 'seleccion').hallazgos.length === 0, 'el juez tampoco');
+ok((['seleccion', 'menor_8uit', null] as const).every((r) => /máximo 10 días HÁBILES, no calendario/.test(reglasDelRegimen(r))), 'todos reciben lo que dice la norma, no solo su número');
+ok((['seleccion', 'menor_8uit', null] as const).every((r) => /no diga o no detalle NO se observa/.test(reglasDelRegimen(r)) && /bases ya publicadas o integradas/.test(reglasDelRegimen(r))), 'jueces, auditor y contraste conocen la regla, en todos los regímenes');
+
+ok(marcoGeneral('seleccion').some((m) => /^Numeral 44\.7/.test(m)) && !marcoGeneral('menor_8uit').some((m) => /44\.7/.test(m)), 'el 44.7, en los procedimientos de selección');
+ok(marcoGeneral('menor_8uit').some((m) => /^Numeral 227\.2.*antes de solicitar cotizaciones/.test(m)) && !marcoGeneral('seleccion').some((m) => /227\.2/.test(m)), 'el 227.2, en los contratos menores y antes de solicitar cotizaciones');
+
+const sinNulidadEnMenor = (x: string) => sinDeclararNulidad(x, 'menor_8uit');
+for (const [entrada, esperado] of [
+  ['La suma llega al 15 %, lo que podría generar la nulidad del contrato.', 'La suma llega al 15 %.'],
+  ['Excede el tope del numeral 229.2. Esto acarrea la nulidad del contrato según el 71.1 de la Ley.', 'Excede el tope del numeral 229.2.'],
+  ['Contraviene la Ley N° 32069. La nulidad la declara la entidad. Debe corregirse.', 'Contraviene la Ley N° 32069. Debe corregirse.'],
+  ['Restringe la competencia, con riesgo de nulidad conforme al numeral 71.1 de la Ley, y encarece el servicio.', 'Restringe la competencia, y encarece el servicio.'],
+  ['Posible vicio de nulidad por exigir una marca', 'Posible incumplimiento de la norma por exigir una marca'],
+  ['El requisito podría ser nulo', 'El requisito podría incumplir la norma'],
+  ['La experiencia de S.A. Empresa es válida, según el art. 46 de la Ley.', 'La experiencia de S.A. Empresa es válida, según el art. 46 de la Ley.'],
+]) ok(sinNulidadEnMenor(entrada) === esperado, `contrato menor: «${entrada.slice(0, 60)}» → «${sinNulidadEnMenor(entrada)}»`);
+const conTexto = leer({ controles: [], hallazgos: [{ ...base, control: '3.7.2', titulo: 'Penalidades con vicio de nulidad', descripcion: 'No tienen supuestos. Podrían generar la nulidad.', recomendacion: 'Precisarlas, pudiendo evitar así la nulidad.', competencia: 'Desalienta cotizar. Hay riesgo de nulidad.' }] }, [item('3.7.2', 'menor_8uit')], 'menor_8uit').hallazgos[0];
+ok(!!conTexto && !/nulidad/i.test([conTexto.titulo, conTexto.descripcion, conTexto.recomendacion, conTexto.competencia].join(' ')) && /No tienen supuestos/.test(conTexto.descripcion), 'contrato menor: ningún texto del juez habla de nulidad, y el problema se conserva');
+ok(!/nulidad/i.test(JSON.stringify(normalizarAuditoria({ hallazgos: [{ titulo: 'Vicio de nulidad', descripcion: 'Es grave. Genera la nulidad del contrato.', extracto_literal: 'y' }] }, 'menor_8uit').hallazgos)), 'ni los del auditor');
+ok(/nulidad/i.test(sinDeclararNulidad('Posible vicio de nulidad', 'seleccion')), 'en los procedimientos de selección el posible vicio se sigue advirtiendo');
+ok(/solicitar cotizaciones/.test(promptDelResumen('menor_8uit')) && !/cotizaciones/.test(promptDelResumen('seleccion')), 'el resumen de un contrato menor no habla de publicar');
 
 // ── Páginas sin leer ──
 console.log('\nPáginas sin leer');

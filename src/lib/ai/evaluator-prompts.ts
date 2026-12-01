@@ -283,8 +283,8 @@ Recorre TODOS. En cada tema, si el texto tiene un problema, repórtalo con su ci
 3. Lugar, plazo de ejecución o entrega y cronograma: razonables y sin contradicciones entre numerales.
 4. Entregables (servicios y consultorías): qué se entrega, cuándo, con qué contenido y cómo se revisa.
 5. Lo exigido al proveedor: perfil, experiencia, personal, equipamiento, certificaciones. Necesario y proporcional al objeto y al monto; sin años o montos desproporcionados; sin exigir que todo el equipamiento sea propio; sin requisitos que no aportan a la ejecución.
-6. Conformidad: quién la otorga, en qué plazo y con qué procedimiento; qué pasa si hay observaciones.
-7. Forma de pago: oportunidad (pago único o parciales), documentos que se exigen y plazo.
+6. Conformidad: si dice quién la otorga, en qué plazo o con qué procedimiento, que respete la norma, sea claro y no se contradiga.
+7. Forma de pago: si dice la oportunidad, los documentos o el plazo, que respeten la norma, sean claros y no se contradigan.
 8. Penalidad por mora${menor ? ' (facultativa): si se pacta, que se entienda cómo se calcula y, si remite al artículo 120 del Reglamento, que coincida con él.' : ': que se aplique la fórmula del Reglamento y no una distinta o un monto fijo arbitrario.'}
 9. Otras penalidades: cada una con un supuesto objetivo, razonable y congruente con el objeto, su forma de cálculo y su procedimiento de verificación; que no castiguen lo mismo que la mora; que en conjunto no excedan el 10 % del monto del contrato; montos desproporcionados frente a la falta (p. ej., una penalidad alta por un retraso documental menor).
 10. Garantías y responsabilidad: ${menor ? 'si hay pago anticipado, su garantía;' : 'garantía de fiel cumplimiento cuando corresponda por régimen y monto (que no se exija si no corresponde),'} garantía comercial o por vicios ocultos en bienes, responsabilidad del contratista.
@@ -363,7 +363,18 @@ ${
 - Empieza tu respuesta directamente con {.`;
 }
 
-export const TDR_AUDIT_SUMMARY_PROMPT = `Eres un auditor especializado en Contrataciones del Estado. Acabas de auditar un documento de Términos de Referencia o Especificaciones Técnicas. Te paso los hallazgos detectados (críticos / altos / medios / bajos).
+/**
+ * El resumen, según el régimen: un contrato menor no se publica ni se
+ * convoca, y en él no se invoca la nulidad (César, 01/12/2026).
+ */
+export const promptDelResumen = (regimen: ContextoDeAuditoriaTdr['regimen']): string =>
+  regimen === 'menor_8uit'
+    ? `${TDR_AUDIT_SUMMARY_PROMPT}
+
+Es un CONTRATO MENOR: no se publica ni se convoca. Donde arriba dice «publicar», di «solicitar cotizaciones» (p. ej., «Corregir antes de solicitar cotizaciones»). No menciones la nulidad, la convocatoria ni las bases.`
+    : TDR_AUDIT_SUMMARY_PROMPT;
+
+const TDR_AUDIT_SUMMARY_PROMPT = `Eres un auditor especializado en Contrataciones del Estado. Acabas de auditar un documento de Términos de Referencia o Especificaciones Técnicas. Te paso los hallazgos detectados (críticos / altos / medios / bajos).
 
 Redacta un RESUMEN EJECUTIVO técnico (4 a 8 oraciones) dirigido al ÁREA USUARIA que elaboró el documento. Incluye:
 

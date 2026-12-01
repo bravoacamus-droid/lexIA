@@ -25,7 +25,11 @@
  *     regula mal o a medias, y eso se sigue observando. César los pone
  *     entre los controles principales, «sujetos a la norma y al formato»:
  *     se revisan siempre y, si no están, quedan «No verificable» con el
- *     documento que hace falta, nunca «No aplica».
+ *     documento que hace falta, nunca «No aplica». Lo confirmó el
+ *     01/12/2026. Y lo que el requerimiento regula sin todo el detalle lo
+ *     completan las bases y la proforma (en los menores, el 229.4): solo se
+ *     observa lo que contraviene la norma, se contradice o es ambiguo
+ *     (`soloFaltaDetalle`).
  *   · La mora se aplica por el artículo 120 y su texto está en las bases.
  *
  * Antes de mostrar una omisión se busca el contenido en todo el documento,
@@ -309,6 +313,59 @@ export function siNoLoTrata(
   return falta
     ? { estado: 'no_verificable', motivo: 'El requerimiento no lo trata, y falta un dato para saber si corresponde.', falta }
     : { estado: 'no_corresponde', motivo: 'No se activa: es facultativo y no se encontró en el requerimiento.' };
+}
+
+/** «Omisión de…», «No se indica…»: títulos de algo que falta. */
+export const DICE_QUE_FALTA =
+  /^(?:omisi[óo]n|omite|falta|ausencia|carencia|inexistencia|no (?:se )?(?:indica|precisa|establece|consigna|define|regula|incluye|contempla|especifica|señala))/i;
+
+/** La conformidad y el pago: su detalle se completa después del requerimiento. */
+const SE_COMPLETA_DESPUES = new Set(['4.2.1', '4.3.1', '4.3.2']);
+
+/** Además de lo que falta, el título dice que algo está mal o no se entiende. */
+const TAMBIEN_ESTA_MAL =
+  /contradic|contrari|contravien|coheren|inconsisten|ambig|confus|clari|imprecis|precisi[óo]n|indefini|indebid|incorrect|err[óo]ne|improceden|ilegal|exced|excesiv|supera|mayor (?:a|al|que)|ajen[oa]|distint[oa]|excluye|exclusi[óo]n|condiciona/i;
+
+/**
+ * ¿La observación solo dice que falta detalle sobre la conformidad o el
+ * pago? No procede en esta etapa (César, 01/12/2026). En el CPA 008-2026
+ * salía «Omisión de procedimiento de subsanación…» con el Pronunciamiento
+ * N° 155-2026, que revisa unas bases ya integradas que no seguían la
+ * proforma: es otra etapa.
+ */
+export const soloFaltaDetalle = (control: string | undefined, titulo: string): boolean =>
+  !!control && SE_COMPLETA_DESPUES.has(control) && DICE_QUE_FALTA.test(titulo.trim()) && !TAMBIEN_ESTA_MAL.test(titulo);
+
+/**
+ * ¿Pide pasar a días calendario un plazo de pago en días hábiles? La Ley
+ * lo fija en días hábiles (67.3). En el CPA 008-2026, el auditor observó
+ * «diez días hábiles» como contrario a ese mismo numeral (01/12/2026). Las
+ * valorizaciones de obra tienen su propio plazo, y no se tocan.
+ */
+export function confundeLosDiasDePago(h: {
+  control?: string;
+  titulo: string;
+  extracto_literal: string;
+  descripcion: string;
+  recomendacion: string;
+}): boolean {
+  if (h.control !== '4.3.1' || !/d[íi]as\s+h[áa]biles/i.test(h.extracto_literal)) return false;
+  if (/valorizaci/i.test(`${h.titulo} ${h.extracto_literal} ${h.descripcion}`)) return false;
+  // Si la recomendación conserva los días hábiles, el problema es otro.
+  return /d[íi]as\s+calendario/i.test(h.recomendacion) && !/d[íi]as\s+h[áa]biles/i.test(h.recomendacion);
+}
+
+/** El estado del control si lo único que se dijo fue eso. */
+export function detallePorCompletar(
+  control: string,
+  regimen: Regimen | null | undefined,
+  objeto?: ObjetoDeContratacion | null,
+): SiNoLoTrata {
+  return {
+    estado: 'no_verificable',
+    motivo: 'El requerimiento no desarrolla todo el detalle. En esta etapa no es una observación: se completa y se comprueba después.',
+    falta: siNoLoTrata(control, regimen, objeto).falta,
+  };
 }
 
 /**
