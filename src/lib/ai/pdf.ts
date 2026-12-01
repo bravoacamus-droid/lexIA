@@ -59,10 +59,7 @@ export async function extractPdfText(
 ): Promise<{ text: string; pages: number }> {
   const { detectScanned = true } = options;
 
-  const data =
-    buffer instanceof Buffer
-      ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
-      : new Uint8Array(buffer);
+  const data = copiaParaPdfJs(buffer);
   const pdf = await getDocumentProxy(data);
   const result = await extractText(pdf, { mergePages: true });
   const text = String(result.text).trim();
@@ -75,12 +72,19 @@ export async function extractPdfText(
   return { text, pages };
 }
 
+/**
+ * pdf.js se queda con la memoria que recibe y la deja en cero bytes. La
+ * evaluación del requerimiento leía el mismo archivo dos veces: la segunda
+ * fallaba en silencio y el modelo nunca recibía las páginas marcadas
+ * (visto el 01/12/2026). Con una copia, quien llama conserva su archivo.
+ */
+function copiaParaPdfJs(buffer: ArrayBuffer | Buffer): Uint8Array {
+  return Uint8Array.from(buffer instanceof Buffer ? buffer : new Uint8Array(buffer));
+}
+
 /** El texto de cada página, por separado. */
 export async function textoPorPagina(buffer: ArrayBuffer | Buffer): Promise<string[]> {
-  const data =
-    buffer instanceof Buffer
-      ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
-      : new Uint8Array(buffer);
+  const data = copiaParaPdfJs(buffer);
   const pdf = await getDocumentProxy(data);
   const result = await extractText(pdf, { mergePages: false });
   return (result.text as unknown as string[]).map((t) => String(t));
