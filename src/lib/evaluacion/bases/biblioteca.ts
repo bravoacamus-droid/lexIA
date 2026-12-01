@@ -29,6 +29,7 @@
  *      que aparecer en el texto del fragmento; si no, no se cita.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { citaEnElFragmento, conCitaTextual } from '@/lib/evaluacion/requerimiento/cita-textual';
 import { generateText } from 'ai';
 import { generatorModel } from '@/lib/ai/gemini';
 import { embedOne } from '@/lib/ai/embeddings';
@@ -99,6 +100,10 @@ const DEPENDENCIAS: Dependencias = {
       prompt,
       temperature: 0,
       maxTokens: 8000,
+      maxRetries: 1,
+      // Sin límite, una llamada colgada dejaba la evaluación «procesando»
+      // hasta que Vercel la cortaba (visto el 01/12/2026).
+      abortSignal: AbortSignal.timeout(90_000),
     });
     return { texto: text, entrada: usage?.promptTokens ?? 0, salida: usage?.completionTokens ?? 0 };
   },
@@ -151,6 +156,13 @@ function numeroDe(f: Fragmento): string {
   return (f.doc_number || f.doc_title || '').replace(/\s+\(Tribunal de Contrataciones\)$/, '').trim();
 }
 
+/** Solo con `exigirCita` (la evaluación del requerimiento): ver `cita-textual.ts`. */
+const REGLA_DE_LA_CITA = `
+
+REGLA ADICIONAL: LA CITA
+En cada fuente agrega "cita": la frase EXACTA del fragmento (entre 8 y 40 palabras seguidas, sin puntos suspensivos ni cambios) en que se apoya el criterio. Tiene que ser lo que decide o establece el documento, no lo que alega una parte ni el texto de unas bases que solo se transcribe. El criterio no puede decir más que esa frase. Si no hay una frase así, no cites ese documento. Antes de citar, comprueba que el documento no diga lo contrario de la observación.
+Formato de cada fuente: {"f": "F3", "articulo": "<solo Ley/Reglamento>", "criterio": "…", "cita": "…"}`;
+
 const SISTEMA = `Eres abogado especialista en contratación pública del Perú. Recibes observaciones a unas bases o a un requerimiento y, para cada una, fragmentos de la biblioteca normativa con un código (F1, F2…). Eliges los fragmentos que SUSTENTAN esa observación.
 
 ORDEN DE LAS FUENTES: Ley N° 32069 → su Reglamento (D.S. N° 009-2025-EF) → bases estándar → resoluciones del Tribunal → acuerdos de Sala Plena → opiniones y pronunciamientos del OECE → lo demás.
@@ -189,8 +201,19 @@ export async function fundamentarConLaBiblioteca(
     contexto?: string;
     alUsar?: (uso: { entrada: number; salida: number }) => void;
     dependencias?: Dependencias;
+    /**
+     * Cuánto puede tardar. Al acabarse devuelve lo que tenga: los
+     * problemas van por orden, así que los primeros (los más graves) son
+     * los que alcanzan a tener fuentes.
+     */
+    limiteMs?: number;
+    /** Cada fuente con una frase textual comprobada en su fragmento. */
+    exigirCita?: boolean;
   } = {},
 ): Promise<Map<string, FuenteCitada[]>> {
+  const fin = opciones.limiteMs !== undefined ? Date.now() + opciones.limiteMs : Infinity;
+  // Casi la mitad del tiempo es para que el modelo elija.
+  const finDeLaBusqueda = opciones.limiteMs !== undefined ? Date.now() + opciones.limiteMs * 0.6 : Infinity;
   const dep = opciones.dependencias ?? DEPENDENCIAS;
   const salida = new Map<string, FuenteCitada[]>();
   if (problemas.length === 0) return salida;
@@ -200,6 +223,10 @@ export async function fundamentarConLaBiblioteca(
   //    las búsquedas de resoluciones por tiempo.
   const fragmentos = new Map<string, Fragmento[]>();
   for (let i = 0; i < problemas.length; i += 2) {
+    if (Date.now() > finDeLaBusqueda) {
+      console.warn(`[bases] biblioteca: sin tiempo para ${problemas.length - i} de ${problemas.length} problemas`);
+      break;
+    }
     await Promise.all(
       problemas.slice(i, i + 2).map(async (p) => {
         const consulta = `${p.titulo}. ${p.texto.slice(0, 300)} ${p.analisis.slice(0, 300)}`;
@@ -216,9 +243,10 @@ export async function fundamentarConLaBiblioteca(
   }
 
   // 2. El modelo elige, por tandas.
+  const conFragmentos = problemas.filter((p) => fragmentos.has(p.id));
   const tandas: ProblemaAFundamentar[][] = [];
-  for (let i = 0; i < problemas.length; i += TAMANO_TANDA) tandas.push(problemas.slice(i, i + TAMANO_TANDA));
-  await Promise.all(
+  for (let i = 0; i < conFragmentos.length; i += TAMANO_TANDA) tandas.push(conFragmentos.slice(i, i + TAMANO_TANDA));
+  const eleccion = Promise.all(
     tandas.map(async (tanda) => {
       const bloques = tanda.map((p) => {
         const fs = fragmentos.get(p.id) ?? [];
@@ -237,7 +265,7 @@ export async function fundamentarConLaBiblioteca(
         let crudo: { observaciones?: Array<{ id?: string; fuentes?: Array<Record<string, unknown>> }> } | null = null;
         for (let intento = 1; intento <= 2 && !crudo; intento++) {
           const r = await dep.elegir(
-            SISTEMA,
+            opciones.exigirCita ? SISTEMA + REGLA_DE_LA_CITA : SISTEMA,
             `${opciones.contexto ? `PROCEDIMIENTO: ${opciones.contexto}\n\n` : ''}${bloques.join('\n\n')}\n\nResponde SOLO con el JSON, empezando por {.`,
           );
           opciones.alUsar?.({ entrada: r.entrada, salida: r.salida });
@@ -256,8 +284,14 @@ export async function fundamentarConLaBiblioteca(
           for (const e of (o.fuentes ?? []).slice(0, 4)) {
             const k = Number(String(e.f ?? '').replace(/\D/g, ''));
             const f = fs[k - 1];
-            const criterio = typeof e.criterio === 'string' ? e.criterio.trim() : '';
+            let criterio = typeof e.criterio === 'string' ? e.criterio.trim() : '';
             if (!f || !criterio) continue;
+            if (opciones.exigirCita) {
+              // Contra lo que leyó el modelo, no contra el fragmento entero.
+              const cita = citaEnElFragmento(e.cita, f.content.replace(/\s+/g, ' ').slice(0, 1300));
+              if (!cita) continue;
+              criterio = conCitaTextual(criterio, cita);
+            }
             if (elegidas.some((x) => x.documentId === f.document_id && f.doc_type !== 'ley')) continue;
             if (f.doc_type === 'ley') {
               const parte = partes.get(f.chunk_id);
@@ -284,7 +318,20 @@ export async function fundamentarConLaBiblioteca(
       }
     }),
   );
-  return salida;
+  if (fin === Infinity) {
+    await eleccion;
+    return salida;
+  }
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    eleccion,
+    new Promise<void>((ok) => {
+      reloj = setTimeout(ok, Math.max(0, fin - Date.now()));
+    }),
+  ]);
+  clearTimeout(reloj);
+  // Una copia: una tanda que llegue tarde ya no cambia lo devuelto.
+  return new Map(salida);
 }
 
 

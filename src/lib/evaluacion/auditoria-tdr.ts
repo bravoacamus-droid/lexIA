@@ -34,6 +34,9 @@ import {
   precedentesDeDisponibilidad,
   TEMA_DISPONIBILIDAD,
 } from './bases/disponibilidad-del-bien';
+import { advertirRegimenAnterior, juntarRepetidos } from './requerimiento/depurar';
+import { cerrarEstados, controlPorId, type ResultadoDelControl } from './requerimiento/indice-maestro';
+import { citaComprobada, fundamentoComprobado, sinDeclararNulidad } from './requerimiento/normas';
 
 /** Página, capítulo, numeral y literal; «No corresponde» cuando el documento no tiene ese nivel. */
 export interface UbicacionDetallada {
@@ -45,10 +48,28 @@ export interface UbicacionDetallada {
 
 export type Solicitud = 'modificar' | 'suprimir' | 'ampliar' | 'precisar' | 'incorporar';
 
+/**
+ * Un posible vicio de nulidad. A-LexIA lo advierte y nunca lo declara: lo
+ * evalúa la autoridad competente, artículo 70 de la Ley (César, doc 18,
+ * 01/12/2026).
+ */
+export interface PosibleNulidad {
+  /** La disposición contravenida. */
+  disposicion: string;
+  /** El acto afectado. */
+  acto: string;
+  /** Su incidencia concreta. */
+  incidencia: string;
+}
+
 /** La forma de un hallazgo de la auditoría (`process/route.ts`). */
 export interface HallazgoDeAuditoria {
   id: string;
   categoria: string;
+  /** El control del índice maestro de César (doc 18): «3.7.2». */
+  control?: string;
+  /** Otros controles donde salía el mismo problema (`juntarRepetidos`). */
+  tambien?: string[];
   severidad: 'critico' | 'alto' | 'medio' | 'bajo';
   titulo: string;
   /** La ubicación en una línea (la usan la vista, la mejora y el Word). */
@@ -59,6 +80,9 @@ export interface HallazgoDeAuditoria {
   descripcion: string;
   recomendacion: string;
   solicitud?: Solicitud;
+  /** Qué proveedor apto quedaría fuera y por qué exigencia (doc 18). */
+  competencia?: string;
+  posible_nulidad?: PosibleNulidad;
   /** Expresiones literales del tema, para buscar en la biblioteca. */
   terminos_clave?: string[];
   fundamento_normativo?: Array<{ norma: string; articulo?: string }>;
@@ -94,6 +118,12 @@ export interface AuditoriaDeRequerimiento {
   stats: { criticos: number; altos: number; medios: number; bajos: number };
   hallazgos: HallazgoDeAuditoria[];
   cobertura?: CoberturaDeLaRevision[];
+  /** El estado de los 60 controles del índice maestro (doc 18). */
+  controles?: ResultadoDelControl[];
+  /** Páginas escaneadas que se leyeron transcribiendo la imagen. */
+  paginas_transcritas?: number[];
+  /** Páginas que no se pudieron leer: con alguna no se reportan omisiones. */
+  paginas_ilegibles?: number[];
 }
 
 const NO_CORRESPONDE = 'No corresponde';
@@ -112,13 +142,21 @@ function mismoPunto(a: HallazgoDeAuditoria, b: HallazgoDeAuditoria): boolean {
   if (a.categoria !== b.categoria) return false;
   const omisionA = a.extracto_literal.startsWith('(omisión)');
   const omisionB = b.extracto_literal.startsWith('(omisión)');
-  if (omisionA && omisionB) return true;
+  // Con el índice (doc 18) una misma categoría reúne varios controles:
+  // dos problemas del mismo numeral son el mismo punto solo si son del
+  // mismo control, y dos omisiones, si son del mismo grupo (el auditor
+  // pone «falta el pago» en 4.3.2 y el índice en 4.3.1). La misma cita sí
+  // lo es siempre.
+  const ka = controlPorId(a.control);
+  const kb = controlPorId(b.control);
+  const otroControl = !!ka && !!kb && ka.id !== kb.id;
+  if (omisionA && omisionB) return !ka || !kb || ka.grupo === kb.grupo;
   const ca = plano(a.extracto_literal).slice(0, 60);
   const cb = plano(b.extracto_literal).slice(0, 60);
   if (ca.length >= 25 && cb.length >= 25 && (plano(b.extracto_literal).includes(ca) || plano(a.extracto_literal).includes(cb))) return true;
   const ua = a.ubicacion_detalle;
   const ub = b.ubicacion_detalle;
-  if (!ua || !ub || ua.numeral === NO_CORRESPONDE) return false;
+  if (otroControl || !ua || !ub || ua.numeral === NO_CORRESPONDE) return false;
   // «f.» y «f)», «3.3» y «3.3.»: el mismo literal escrito distinto (lo
   // vio la prueba con el CPA 008-2026: «otras penalidades» salía dos veces).
   const marca = (t: string) => t.toLowerCase().replace(/[^a-z0-9ñ]/g, '');
@@ -132,7 +170,7 @@ function mismoPunto(a: HallazgoDeAuditoria, b: HallazgoDeAuditoria): boolean {
  */
 export function fusionarConElContraste(
   auditoria: AuditoriaDeRequerimiento,
-  contraste: { hallazgos: HallazgoDeAuditoria[]; cobertura: CoberturaDeLaRevision[] },
+  contraste: { hallazgos: HallazgoDeAuditoria[]; cobertura: CoberturaDeLaRevision[]; controles?: ResultadoDelControl[] },
 ): AuditoriaDeRequerimiento {
   const delTema = contraste.hallazgos.map((h) => ({ ...h }));
   const delAuditor: HallazgoDeAuditoria[] = [];
@@ -140,12 +178,30 @@ export function fusionarConElContraste(
     const igual = delTema.find((t) => mismoPunto(t, h));
     if (igual) {
       if (ORDEN[h.severidad] < ORDEN[igual.severidad]) igual.severidad = h.severidad;
+      igual.competencia ??= h.competencia;
+      igual.posible_nulidad ??= h.posible_nulidad;
+      if (h.control && h.control !== igual.control) {
+        igual.tambien = [...new Set([...(igual.tambien ?? []), h.control])].sort();
+      }
       continue;
     }
     delAuditor.push({ ...h, origen: h.origen ?? 'auditor' });
   }
   const hallazgos = [...delTema, ...delAuditor].sort((a, b) => ORDEN[a.severidad] - ORDEN[b.severidad]);
-  return { ...auditoria, hallazgos, stats: contar(hallazgos), cobertura: contraste.cobertura };
+  return {
+    ...auditoria,
+    hallazgos,
+    stats: contar(hallazgos),
+    cobertura: contraste.cobertura,
+    ...(contraste.controles
+      ? {
+          controles: cerrarEstados(contraste.controles, hallazgos, {
+            regimen: auditoria.regimen,
+            objeto: auditoria.objeto_contratacion,
+          }),
+        }
+      : {}),
+  };
 }
 const SOLICITUDES: Solicitud[] = ['modificar', 'suprimir', 'ampliar', 'precisar', 'incorporar'];
 const SEVERIDADES = ['critico', 'alto', 'medio', 'bajo'] as const;
@@ -183,16 +239,30 @@ export function normalizarAuditoria(crudo: Record<string, unknown>): AuditoriaDe
         ? (h.severidad as HallazgoDeAuditoria['severidad'])
         : 'medio';
       const solicitud = SOLICITUDES.includes(h.solicitud as Solicitud) ? (h.solicitud as Solicitud) : undefined;
+      const control = controlPorId(typeof h.control === 'string' ? h.control : undefined);
+      const competencia = typeof h.competencia === 'string' ? h.competencia.trim() : '';
+      const n = (h.posible_nulidad ?? {}) as Record<string, unknown>;
+      const parte = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+      const nulidad: PosibleNulidad = {
+        disposicion: parte(n.disposicion),
+        acto: parte(n.acto),
+        incidencia: sinDeclararNulidad(parte(n.incidencia)),
+      };
       return {
         id: String(h.id || `hallazgo_${i + 1}`).slice(0, 80),
-        categoria: String(h.categoria || 'otro'),
+        // Con control, su categoría: así se reconoce el mismo punto del índice.
+        categoria: control?.categoria ?? String(h.categoria || 'otro'),
+        ...(control ? { control: control.id } : {}),
+        ...(competencia ? { competencia } : {}),
+        // La disposición, con un artículo comprobado (`normas.ts`).
+        ...(citaComprobada(nulidad.disposicion) && nulidad.acto && nulidad.incidencia ? { posible_nulidad: nulidad } : {}),
         severidad,
-        titulo: String(h.titulo).trim(),
+        titulo: sinDeclararNulidad(String(h.titulo).trim()),
         ubicacion: conDetalle ? ubicacionEnUnaLinea(detalle) : String(h.ubicacion ?? '').trim() || ubicacionEnUnaLinea(detalle),
         ubicacion_detalle: detalle,
         extracto_literal: String(h.extracto_literal ?? ''),
-        descripcion: String(h.descripcion ?? ''),
-        recomendacion: String(h.recomendacion ?? ''),
+        descripcion: sinDeclararNulidad(String(h.descripcion ?? '')),
+        recomendacion: sinDeclararNulidad(String(h.recomendacion ?? '')),
         ...(solicitud ? { solicitud } : {}),
         terminos_clave: (Array.isArray(h.terminos_clave) ? h.terminos_clave : [])
           .filter((t): t is string => typeof t === 'string')
@@ -200,7 +270,9 @@ export function normalizarAuditoria(crudo: Record<string, unknown>): AuditoriaDe
           .filter((t) => t.length >= 3 && t.split(/\s+/).length <= 5)
           .slice(0, 4),
         fundamento_normativo: Array.isArray(h.fundamento_normativo)
-          ? (h.fundamento_normativo as Array<{ norma: string; articulo?: string }>).filter((f) => f && typeof f.norma === 'string')
+          ? fundamentoComprobado(
+              (h.fundamento_normativo as Array<{ norma: string; articulo?: string }>).filter((f) => f && typeof f.norma === 'string'),
+            )
           : [],
       };
     });
@@ -212,6 +284,16 @@ export function normalizarAuditoria(crudo: Record<string, unknown>): AuditoriaDe
     stats: contar(hallazgos),
     hallazgos,
   };
+}
+
+/**
+ * Con páginas sin leer no se puede decir que algo falta. Caso: los
+ * términos de referencia del CPA 008-2026 están escaneados (páginas 28 a
+ * 46) y se reportaba su «omisión total» como crítica (01/12/2026).
+ */
+export function sinOmisiones(a: AuditoriaDeRequerimiento): AuditoriaDeRequerimiento {
+  const hallazgos = a.hallazgos.filter((h) => !h.extracto_literal.trim().toLowerCase().startsWith('(omisi'));
+  return { ...a, hallazgos, stats: contar(hallazgos) };
 }
 
 /**
@@ -262,7 +344,10 @@ export async function reforzarAuditoria(
   texto: string,
   auditoria: AuditoriaDeRequerimiento,
   alUsar?: (uso: { entrada: number; salida: number }) => void,
+  /** Cuánto puede tardar todo; al acabarse queda con las fuentes que tenga. */
+  limiteMs = 90_000,
 ): Promise<AuditoriaDeRequerimiento> {
+  const fin = Date.now() + limiteMs;
   let hallazgos = [...(auditoria.hallazgos ?? [])];
 
   // 1. Obras como servicios similares: control propio.
@@ -277,6 +362,7 @@ export async function reforzarAuditoria(
       const nuevos: HallazgoDeAuditoria[] = encontradas.map((o, i) => ({
         id: `obras_como_servicios_similares_${i + 1}`,
         origen: 'control',
+        control: '6.1.2',
         categoria: 'experiencia_restrictiva',
         severidad: 'critico',
         titulo: 'Se admiten obras como servicios similares en una contratación de servicios',
@@ -348,12 +434,21 @@ export async function reforzarAuditoria(
     }
   }
 
+  // 1c. Los repetidos, antes de buscarles precedentes dos veces.
+  hallazgos = await juntarRepetidos(hallazgos, { alUsar, limiteMs: Math.max(1, Math.min(15_000, (fin - Date.now()) / 3)) }).catch((e) => {
+    console.error('[tdr-audit] no se juntaron los repetidos:', (e as Error).message);
+    return hallazgos;
+  });
+  // Los más graves, primero: son los que alcanzan si falta tiempo.
+  hallazgos.sort((a, b) => ORDEN[a.severidad] - ORDEN[b.severidad]);
+
   // 2. La biblioteca para cada hallazgo.
   const fuentes = await fundamentarConLaBiblioteca(
     cliente,
     hallazgos
-      // Lo del contraste por tema ya viene con sus precedentes.
-      .filter((h) => !h.id.startsWith('obras_como_servicios_similares') && h.origen !== 'tema')
+      // Lo del contraste ya viene con sus precedentes; si el juez no
+      // encontró uno que aplique, se busca otra vez con el hallazgo mismo.
+      .filter((h) => !h.id.startsWith('obras_como_servicios_similares') && !h.fuentes?.length)
       .map((h) => ({
         id: h.id,
         titulo: h.titulo,
@@ -362,7 +457,7 @@ export async function reforzarAuditoria(
         norma: (h.fundamento_normativo ?? []).map((f) => f.norma).join('; '),
         claves: h.terminos_clave,
       })),
-    { contexto: auditoria.objeto_inferido, alUsar },
+    { contexto: auditoria.objeto_inferido, alUsar, exigirCita: true, limiteMs: Math.max(1, fin - Date.now() - 3_000) },
   ).catch(() => new Map<string, FuenteCitada[]>());
   for (const h of hallazgos) {
     const fs = fuentes.get(h.id) ?? [];
@@ -377,6 +472,24 @@ export async function reforzarAuditoria(
     h.fundamento_normativo = [...(h.fundamento_normativo ?? []), ...nuevas];
   }
 
+  // 3. Que se vea cuáles son de la Ley N° 30225.
+  await advertirRegimenAnterior(cliente, hallazgos).catch((e) => {
+    console.error('[tdr-audit] no se advirtió el régimen anterior:', (e as Error).message);
+  });
+
   hallazgos.sort((a, b) => ORDEN[a.severidad] - ORDEN[b.severidad]);
-  return { ...auditoria, hallazgos, stats: contar(hallazgos) };
+  return {
+    ...auditoria,
+    hallazgos,
+    stats: contar(hallazgos),
+    // Los controles propios también observan: se vuelven a cerrar los estados.
+    ...(auditoria.controles
+      ? {
+          controles: cerrarEstados(auditoria.controles, hallazgos, {
+            regimen: auditoria.regimen,
+            objeto: auditoria.objeto_contratacion,
+          }),
+        }
+      : {}),
+  };
 }

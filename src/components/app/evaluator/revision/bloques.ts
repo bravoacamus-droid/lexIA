@@ -8,13 +8,16 @@ import {
   Scale,
   ShieldAlert,
   UserCheck,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import { CAPITULOS, capituloDelHallazgo, type Capitulo } from '@/lib/evaluacion/requerimiento/indice-maestro';
 
 /**
  * Cómo se presenta la revisión de un requerimiento: niveles de prioridad y
- * los cinco bloques del prototipo de César (reunión del 27/11/2026). Una
- * sola fuente para la pantalla y sus filtros.
+ * los seis capítulos del índice maestro de César (doc 18, 01/12/2026), que
+ * reemplazan a los cinco bloques de su prototipo. Una sola fuente para la
+ * pantalla y sus filtros.
  */
 
 export type Severidad = 'critico' | 'alto' | 'medio' | 'bajo';
@@ -59,49 +62,29 @@ export const SEVERIDAD: Record<
   },
 };
 
-export type IdDeBloque = 'alcance' | 'proveedor' | 'plazos' | 'conformidad_pago' | 'garantias_otros';
+/** Los seis capítulos del índice maestro (César, doc 18, 01/12/2026). */
+export type IdDeBloque = Capitulo;
 
-export const BLOQUES: Array<{ id: IdDeBloque; nombre: string; pregunta: string; icono: LucideIcon; categorias: string[] }> = [
-  {
-    id: 'alcance',
-    nombre: 'Objeto y alcance',
-    pregunta: '¿Qué se está contratando y se describe sin dirigirlo?',
-    icono: FileSearch,
-    categorias: ['direccionamiento_marca', 'especificaciones_ambiguas', 'finalidad_publica_debil'],
-  },
-  {
-    id: 'proveedor',
-    nombre: 'Lo exigido al proveedor',
-    pregunta: '¿Lo que se pide es necesario y proporcional?',
-    icono: UserCheck,
-    categorias: ['personal_desproporcionado', 'experiencia_restrictiva', 'equipamiento_restrictivo', 'requisito_no_previsto'],
-  },
-  {
-    id: 'plazos',
-    nombre: 'Plazos y entregables',
-    pregunta: '¿Cuándo, dónde y qué se entrega?',
-    icono: CalendarClock,
-    categorias: ['plazos_insustentables', 'entregables_incompletos'],
-  },
-  {
-    id: 'conformidad_pago',
-    nombre: 'Conformidad, pago y penalidades',
-    pregunta: '¿Cómo se verifica, se paga y se penaliza?',
-    icono: Scale,
-    categorias: ['conformidad', 'forma_de_pago', 'penalidades'],
-  },
-  {
-    id: 'garantias_otros',
-    nombre: 'Garantías y otras condiciones',
-    pregunta: 'Garantías, certificaciones, ubicación, subcontratación y coherencia.',
-    icono: ClipboardList,
-    categorias: ['garantias', 'incoherencia', 'otro'],
-  },
-];
+const DETALLE: Record<Capitulo, { pregunta: string; icono: LucideIcon }> = {
+  1: { pregunta: '¿Qué se contrata, para qué y por qué?', icono: FileSearch },
+  2: { pregunta: '¿Se describe con claridad y sin dirigirlo?', icono: ClipboardList },
+  3: { pregunta: 'Plazos, entregables, adelantos, penalidades y responsabilidad.', icono: CalendarClock },
+  4: { pregunta: '¿Cómo se verifica y se paga?', icono: Scale },
+  5: { pregunta: '¿Lo que pone el contratista es necesario y proporcional?', icono: Wrench },
+  6: { pregunta: 'Habilitación, experiencia, personal, equipamiento y consorcios.', icono: UserCheck },
+};
 
-export function bloqueDe(categoria: string): IdDeBloque {
-  return BLOQUES.find((b) => b.categorias.includes(categoria))?.id ?? 'garantias_otros';
-}
+export const BLOQUES: Array<{ id: IdDeBloque; nombre: string; pregunta: string; icono: LucideIcon }> = CAPITULOS.map((k) => ({
+  id: k.n,
+  nombre: `${k.n}. ${k.corto}`,
+  ...DETALLE[k.n],
+}));
+
+/**
+ * El capítulo de un hallazgo. Los de evaluaciones anteriores y los que
+ * añade el usuario no traen control: van por su categoría.
+ */
+export const bloqueDe = capituloDelHallazgo;
 
 export const NOMBRE_CATEGORIA: Record<string, string> = {
   direccionamiento_marca: 'Direccionamiento a marca',

@@ -11,7 +11,8 @@
  * cambios y el veredicto que descarta lo que no procede.
  *
  *   · tarjetas de prioridad que filtran;
- *   · los cinco bloques del requerimiento en una fila, con su contador;
+ *   · los seis capítulos del índice maestro en una fila, con su contador, y
+ *     el estado de sus 60 controles (César, doc 18, 01/12/2026);
  *   · buscador, selección de lo visible y una barra fija para el Word;
  *   · editar o precisar cualquier hallazgo y añadir observaciones propias,
  *     contrastándolas con A-LexIA (`revision/editor-de-observacion.tsx`).
@@ -19,7 +20,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { ArrowLeft, BookOpen, CheckCircle2, Download, Plus, Search, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, Download, Plus, Search, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RelativeTime } from '@/components/ui/relative-time';
@@ -28,8 +29,11 @@ import { cn } from '@/lib/utils';
 import { numerarHallazgos } from '@/lib/evaluacion/mejora/orden';
 import type { Mejora, MejoraDelRequerimiento } from '@/lib/evaluacion/mejora/tipos';
 import type { CoberturaDeLaRevision, HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
+import { esDelControl, type ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
+import { nombrarPaginas } from '@/lib/evaluacion/requerimiento/nombrar-paginas';
 import {
   conEdicion,
+  fundamentoCompleto,
   type CamposDeObservacion,
   type ContrasteDeObservacion,
   type EdicionDeHallazgo,
@@ -38,6 +42,7 @@ import {
 import { PanelVersionMejorada } from './version-mejorada';
 import { BLOQUES, SEVERIDAD, SEVERIDADES, bloqueDe, plegar, type IdDeBloque, type Severidad } from './revision/bloques';
 import { TarjetaDeHallazgo, type HallazgoEnPantalla } from './revision/tarjeta-de-hallazgo';
+import { PanelDeControles } from './revision/panel-de-controles';
 import { EditorDeObservacion, OBSERVACION_VACIA } from './revision/editor-de-observacion';
 import { DialogoWord } from './revision/dialogo-word';
 
@@ -51,6 +56,10 @@ interface TdrAuditResult {
   hallazgos: HallazgoDeAuditoria[];
   resumen_ejecutivo: string;
   cobertura?: CoberturaDeLaRevision[];
+  /** Las evaluaciones anteriores al 01/12/2026 no lo traen. */
+  controles?: ResultadoDelControl[];
+  paginas_transcritas?: number[];
+  paginas_ilegibles?: number[];
   mejora?: MejoraDelRequerimiento;
   ediciones?: Record<string, EdicionDeHallazgo>;
   manuales?: ObservacionManual[];
@@ -74,7 +83,7 @@ function camposDe(h: HallazgoEnPantalla): CamposDeObservacion {
     categoria: h.categoria,
     ubicacion_detalle: h.ubicacion_detalle ?? OBSERVACION_VACIA.ubicacion_detalle,
     extracto_literal: h.extracto_literal,
-    descripcion: h.descripcion,
+    descripcion: fundamentoCompleto(h),
     solicitud: h.solicitud ?? 'modificar',
     recomendacion: h.recomendacion,
     marco_normativo: (h.fundamento_normativo ?? [])
@@ -91,6 +100,8 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
   const [prioridad, setPrioridad] = useState<FiltroDePrioridad>(null);
   const [bloque, setBloque] = useState<IdDeBloque | 'todos'>('todos');
+  const [control, setControl] = useState<string | null>(null);
+  const lista = useRef<HTMLElement>(null);
   const [buscar, setBuscar] = useState('');
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [editor, setEditor] = useState<{ hallazgoId?: string; inicial: CamposDeObservacion; esManual: boolean } | null>(null);
@@ -144,7 +155,10 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
         ? { texto: 'Revisar y corregir', tono: 'text-orange-700 dark:text-orange-400' }
         : stats.medio > 0
           ? { texto: 'Ajustes menores', tono: 'text-amber-700 dark:text-amber-400' }
-          : { texto: 'Listo para continuar', tono: 'text-emerald-700 dark:text-emerald-400' };
+          : // Con partes sin leer o sin evaluar no se puede decir que está listo.
+            (result.paginas_ilegibles?.length ?? 0) > 0 || result.controles?.some((c) => c.estado === 'no_evaluado')
+            ? { texto: 'Revisión incompleta', tono: 'text-amber-700 dark:text-amber-400' }
+            : { texto: 'Listo para continuar', tono: 'text-emerald-700 dark:text-emerald-400' };
 
   const pasaPrioridad = (h: HallazgoEnPantalla) =>
     !prioridad || (prioridad === 'alta' ? h.severidad === 'critico' || h.severidad === 'alto' : h.severidad === prioridad);
@@ -152,13 +166,13 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
   const pasaBusqueda = (h: HallazgoEnPantalla) =>
     !q || plegar(`${h.titulo} ${h.descripcion} ${h.extracto_literal} ${h.recomendacion} ${h.ubicacion}`).includes(q);
   const visibles = todos
-    .filter((h) => (bloque === 'todos' || bloqueDe(h.categoria) === bloque) && pasaPrioridad(h) && pasaBusqueda(h))
+    .filter((h) => (bloque === 'todos' || bloqueDe(h) === bloque) && (!control || esDelControl(h, control)) && pasaPrioridad(h) && pasaBusqueda(h))
     .sort((a, b) => SEVERIDADES.indexOf(a.severidad) - SEVERIDADES.indexOf(b.severidad) || (numeroDe.get(a.id) ?? 0) - (numeroDe.get(b.id) ?? 0));
   const porBloque = Object.fromEntries(
-    BLOQUES.map((b) => [b.id, todos.filter((h) => bloqueDe(h.categoria) === b.id && pasaPrioridad(h)).length]),
+    BLOQUES.map((b) => [b.id, todos.filter((h) => bloqueDe(h) === b.id && pasaPrioridad(h)).length]),
   ) as Record<IdDeBloque, number>;
   const seleccionadosPorBloque = Object.fromEntries(
-    BLOQUES.map((b) => [b.id, todos.filter((h) => seleccion.has(h.id) && bloqueDe(h.categoria) === b.id).length]),
+    BLOQUES.map((b) => [b.id, todos.filter((h) => seleccion.has(h.id) && bloqueDe(h) === b.id).length]),
   ) as Record<IdDeBloque, number>;
 
   const visiblesSeleccionados = visibles.filter((h) => seleccion.has(h.id)).length;
@@ -265,13 +279,28 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           </p>
         </header>
 
+        {(result.paginas_ilegibles?.length ?? 0) > 0 && (
+          <div role="alert" className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-[13px] leading-relaxed text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              <span className="font-semibold">No se pudo leer {nombrarPaginas(result.paginas_ilegibles!)}.</span> Parecen escaneadas. La revisión es parcial: A-LexIA no
+              reporta omisiones, porque lo que falta puede estar ahí. Para una revisión completa, vuelve a evaluar con el documento en Word o en un PDF con texto.
+            </p>
+          </div>
+        )}
+        {(result.paginas_transcritas?.length ?? 0) > 0 && (
+          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+            A-LexIA transcribió {nombrarPaginas(result.paginas_transcritas!)} porque contienen texto escaneado. Confirma en el original las cifras y citas de esas páginas.
+          </p>
+        )}
+
         {/* Veredicto y prioridades: las tarjetas filtran. */}
         <div className="grid gap-4 lg:grid-cols-[minmax(260px,1fr)_2fr]">
           <Card className="p-5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Veredicto general</p>
             <p className={cn('mt-1 text-xl font-semibold tracking-tight', veredicto.tono)}>{veredicto.texto}</p>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              {total} observación{total === 1 ? '' : 'es'}
+              {total} {total === 1 ? 'observación' : 'observaciones'}
               {manuales.length > 0 && ` (${manuales.length} tuya${manuales.length === 1 ? '' : 's'})`}
               {descartados.size > 0 && ` · ${descartados.size} no procede${descartados.size === 1 ? '' : 'n'} tras comprobarla${descartados.size === 1 ? '' : 's'}`}
             </p>
@@ -301,7 +330,7 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
                     <p className="text-[12.5px] font-medium leading-snug">{c.nombre}</p>
                     <p className="text-[11px] text-muted-foreground">
                       {c.clausulas === 0 ? 'Sin cláusulas' : `${c.clausulas} cláusula${c.clausulas === 1 ? '' : 's'}`} · {c.leidos} precedente
-                      {c.leidos === 1 ? '' : 's'} · {c.error ? 'no se pudo contrastar' : c.hallazgos === 0 ? 'conforme' : `${c.hallazgos} observación${c.hallazgos === 1 ? '' : 'es'}`}
+                      {c.leidos === 1 ? '' : 's'} · {c.error ? 'no se pudo contrastar' : c.hallazgos === 0 ? 'sin observaciones' : `${c.hallazgos} ${c.hallazgos === 1 ? 'observación' : 'observaciones'}`}
                     </p>
                   </div>
                 ))}
@@ -321,8 +350,8 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           }}
         />
 
-        {/* Bloques, en fila: nunca una columna lateral (César). */}
-        <nav aria-label="Bloques del requerimiento" className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+        {/* Capítulos, en fila: nunca una columna lateral (César). */}
+        <nav aria-label="Capítulos del requerimiento" className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
           {[{ id: 'todos' as const, nombre: 'Todos', pregunta: 'Todas las observaciones', icono: CheckCircle2 }, ...BLOQUES].map((b) => {
             const n = b.id === 'todos' ? todos.filter(pasaPrioridad).length : porBloque[b.id];
             const activo = bloque === b.id;
@@ -331,7 +360,10 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
                 key={b.id}
                 type="button"
                 aria-pressed={activo}
-                onClick={() => setBloque(b.id)}
+                onClick={() => {
+                  setBloque(b.id);
+                  setControl(null);
+                }}
                 className={cn(
                   'flex min-h-[64px] items-start gap-2.5 rounded-xl border bg-card p-3 text-left transition-all hover:border-brand-400',
                   activo ? 'border-brand-500 bg-brand-50 shadow-[inset_0_0_0_1px] shadow-brand-500 dark:bg-brand-950/30' : 'border-border',
@@ -344,12 +376,29 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
                   <span className="block text-[13px] font-semibold leading-tight">
                     {b.nombre} <span className="font-normal text-muted-foreground">· {n}</span>
                   </span>
-                  <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-muted-foreground">{b.pregunta}</span>
+                  <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">{b.pregunta}</span>
                 </span>
               </button>
             );
           })}
         </nav>
+
+        {result.controles && result.controles.length > 0 && (
+          <PanelDeControles
+            controles={result.controles}
+            capitulo={bloque === 'todos' ? null : bloque}
+            observacionesDe={(cid) => todos.filter((h) => esDelControl(h, cid)).length}
+            control={control}
+            onVerControl={(cid) => {
+              setControl(cid);
+              if (!cid) return;
+              // Con otro filtro puesto, su observación podía no verse.
+              setPrioridad(null);
+              setBuscar('');
+              requestAnimationFrame(() => lista.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            }}
+          />
+        )}
 
         {/* Buscar, añadir, seleccionar. */}
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center">
@@ -379,14 +428,16 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
         </div>
 
         <p className="text-[12px] text-muted-foreground" aria-live="polite">
-          {visibles.length} de {todos.length} observación{todos.length === 1 ? '' : 'es'} visibles
-          {(prioridad || bloque !== 'todos' || q) && (
+          {visibles.length} de {todos.length} {todos.length === 1 ? 'observación' : 'observaciones'} visibles
+          {control && <span className="ml-1 font-medium text-foreground">· Control {control}</span>}
+          {(prioridad || bloque !== 'todos' || control || q) && (
             <button
               type="button"
               className="ml-2 font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-400"
               onClick={() => {
                 setPrioridad(null);
                 setBloque('todos');
+                setControl(null);
                 setBuscar('');
               }}
             >
@@ -395,7 +446,7 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           )}
         </p>
 
-        <section className="space-y-3">
+        <section ref={lista} className="scroll-mt-32 space-y-3" aria-label="Observaciones">
           {visibles.map((h) => (
             <TarjetaDeHallazgo
               key={h.id}
@@ -422,7 +473,7 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
               <p className="text-sm text-muted-foreground">
                 {todos.length === 0
                   ? 'A-LexIA no detectó vicios significativos. Si ves algo, añádelo con «Añadir observación».'
-                  : 'Prueba con otro bloque o quita los filtros. La selección de otros bloques se conserva.'}
+                  : 'Prueba con otro capítulo o quita los filtros. La selección de otros capítulos se conserva.'}
               </p>
             </Card>
           )}
@@ -433,7 +484,7 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm" aria-live="polite">
               <span className="font-semibold">{seleccion.size}</span> seleccionada{seleccion.size === 1 ? '' : 's'}
-              <span className="ml-2 text-[12px] text-slate-400">La selección se conserva al cambiar de bloque.</span>
+              <span className="ml-2 text-[12px] text-slate-400">La selección se conserva al cambiar de capítulo.</span>
             </p>
             <Button onClick={() => setWordAbierto(true)} disabled={seleccion.size === 0} variant="secondary">
               <Download className="h-4 w-4" /> Descargar Word

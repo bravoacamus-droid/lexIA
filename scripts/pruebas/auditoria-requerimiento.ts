@@ -2,13 +2,15 @@
  * El auditor de requerimientos con el prompt del 27/11/2026 (reunión con
  * César): régimen y objeto, temas obligatorios (penalidades, pago,
  * conformidad, garantías), ubicación por partes sin blancos, solicitud y
- * términos clave para buscar en la biblioteca.
+ * términos clave para buscar en la biblioteca. Desde el 01/12/2026, también
+ * el índice maestro (César, doc 18): estado de los 60 controles, tiempo y
+ * costo. Las reglas sin IA se prueban en `indice-maestro.ts`.
  *
  * Usa el requerimiento real del Capítulo III de las bases del CPA
  * 008-2026 (servicios) y llama a Gemini de verdad (unos centavos). No
  * escribe en la base: solo lee la biblioteca.
  *
- * Uso: npx tsx scripts/pruebas/auditoria-requerimiento.ts [ruta.pdf] [menor_8uit|seleccion]
+ * Uso: npx tsx scripts/pruebas/auditoria-requerimiento.ts [ruta.pdf] [menor_8uit|seleccion] [bienes|servicios|consultoria_obras|obras]
  */
 import { config } from 'dotenv';
 config({ path: '.env.local', override: true });
@@ -16,16 +18,19 @@ import { readFileSync } from 'node:fs';
 import { generateText } from 'ai';
 import { createClient } from '@supabase/supabase-js';
 import { generatorModel } from '@/lib/ai/gemini';
-import { textoPorPagina } from '@/lib/ai/pdf';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { promptDeAuditoriaTdr } from '@/lib/ai/evaluator-prompts';
-import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria } from '@/lib/evaluacion/auditoria-tdr';
-import { contrastarPorTema } from '@/lib/evaluacion/requerimiento/contrastar';
+import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria, sinOmisiones } from '@/lib/evaluacion/auditoria-tdr';
+import { leerPaginasDelRequerimiento } from '@/lib/evaluacion/requerimiento/leer-paginas';
+import { articulosCitados, citaComprobada } from '@/lib/evaluacion/requerimiento/normas';
+import { evaluarIndice } from '@/lib/evaluacion/requerimiento/evaluar-indice';
+import { NOMBRE_ESTADO, controlPorId, type EstadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { segmentarRequerimiento } from '@/lib/evaluacion/requerimiento/segmentar';
 import { denominacionPorRotulo, leerDenominacion } from '@/lib/evaluacion/denominacion';
 
 const RUTA = process.argv[2] ?? '2. DOCUMENTOS PARA PROCEDIMIENTOS DE SELECCIÓN/2. BASES LLENADAS/MODELO DE SERVICIOS/2.- BASES INTEGRADAS CPA 008-2026[R][R][R].pdf';
 const REGIMEN = (process.argv[3] as 'menor_8uit' | 'seleccion' | undefined) ?? 'seleccion';
+const OBJETO = (process.argv[4] as 'bienes' | 'servicios' | 'consultoria_obras' | 'obras' | undefined) ?? 'servicios';
 
 let fallas = 0;
 const ok = (c: unknown, t: string) => {
@@ -34,7 +39,11 @@ const ok = (c: unknown, t: string) => {
 };
 
 void (async () => {
-  const paginas = await textoPorPagina(readFileSync(RUTA));
+  const tP = Date.now();
+  const lectura = await leerPaginasDelRequerimiento(readFileSync(RUTA), { limiteMs: 70_000 });
+  const lecturaS = (Date.now() - tP) / 1000;
+  const { paginas, ilegibles, transcritas } = lectura;
+  console.log(`Lectura: ${lecturaS.toFixed(0)} s · transcritas: ${lectura.transcritas.join(', ') || 'ninguna'} · ilegibles: ${ilegibles.join(', ') || 'ninguna'}`);
   // Del Capítulo III (requerimiento) al IV, si son unas bases; si no, todo.
   const iIII = paginas.findIndex((p) => /CAP[IÍ]TULO\s+III\b/i.test(p) && /REQUERIMIENTO/i.test(p));
   const iIV = paginas.findIndex((p, i) => i > iIII && /CAP[IÍ]TULO\s+IV\b/i.test(p));
@@ -65,13 +74,15 @@ void (async () => {
   const t0 = Date.now();
   const r = await generateText({
     model: generatorModel,
-    system: promptDeAuditoriaTdr({ regimen: REGIMEN, objeto: 'servicios', conPaginas: true }),
+    system: promptDeAuditoriaTdr({ regimen: REGIMEN, objeto: OBJETO, conPaginas: true, ilegibles, transcritas }),
     prompt: `Audita el siguiente requerimiento. Devuelve EXCLUSIVAMENTE el JSON con la auditoría completa.\n\n${texto}`,
     temperature: 0.2,
     maxTokens: 32000,
   });
-  console.log(`\nAuditoría: ${((Date.now() - t0) / 1000).toFixed(0)} s · ${r.usage?.promptTokens} tok entrada · ${r.usage?.completionTokens} tok salida`);
-  const a = normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(r.text));
+  const t0Fin = Date.now();
+  console.log(`\nAuditoría: ${((t0Fin - t0) / 1000).toFixed(0)} s · ${r.usage?.promptTokens} tok entrada · ${r.usage?.completionTokens} tok salida`);
+  const normal = normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(r.text));
+  const a = { ...(ilegibles.length ? sinOmisiones(normal) : normal), regimen: REGIMEN, objeto_contratacion: OBJETO };
   ok(a.hallazgos.length > 0, `${a.hallazgos.length} hallazgos (${a.stats.criticos} críticos, ${a.stats.altos} altos, ${a.stats.medios} medios, ${a.stats.bajos} bajos)`);
   const cats = new Map<string, number>();
   for (const h of a.hallazgos) cats.set(h.categoria, (cats.get(h.categoria) ?? 0) + 1);
@@ -87,21 +98,45 @@ void (async () => {
   const noOmisiones = a.hallazgos.filter((h) => !h.extracto_literal.startsWith('(omisión)')).length;
   ok(citasReales >= noOmisiones * 0.7, `las citas literales existen en el texto (${citasReales}/${noOmisiones})`);
 
-  // ── Contraste por tema (Fase 1) ──
+  // ── Índice maestro (doc 18) ──
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
   const tC = Date.now();
-  const contraste = await contrastarPorTema(db, texto, { regimen: REGIMEN, objeto: 'servicios', conPaginas: true });
-  console.log(`\nContraste por tema: ${((Date.now() - tC) / 1000).toFixed(0)} s`);
+  const uso = { llamadas: 0, entrada: 0, salida: 0 };
+  const contraste = await evaluarIndice(
+    db,
+    texto,
+    { regimen: REGIMEN, objeto: OBJETO, conPaginas: true, ilegibles, transcritas },
+    {
+      limiteMs: 170_000,
+      alUsar: (u) => {
+        uso.llamadas++;
+        uso.entrada += u.entrada;
+        uso.salida += u.salida;
+      },
+    },
+  );
+  const segundos = (Date.now() - tC) / 1000;
+  console.log(`\nÍndice maestro: ${segundos.toFixed(0)} s · ${uso.llamadas} llamadas · ${uso.entrada} tok entrada · ${uso.salida} tok salida`);
   for (const c of contraste.cobertura) {
-    console.log(`  · ${c.nombre}: ${c.clausulas} cláusula(s) · ${c.documentosEnLaBiblioteca} doc(s) en la biblioteca · ${c.leidos} leídos · ${c.hallazgos} hallazgo(s)${c.error ? ` · ERROR ${c.error}` : ''}`);
+    console.log(`  · ${c.nombre}: ${c.clausulas} cláusula(s) · ${c.leidos} precedentes leídos · ${c.hallazgos} hallazgo(s)${c.error ? ` · ERROR ${c.error}` : ''}`);
   }
-  ok(contraste.cobertura.some((c) => c.tema === 'penalidades' && c.documentosEnLaBiblioteca > 0), 'penalidades se contrasta con documentos de la biblioteca');
-  ok(contraste.cobertura.every((c) => !c.error), 'ningún tema falló');
-  const conCita = contraste.hallazgos.filter((h) => (h.fundamento_normativo ?? []).some((f) => f.articulo)).length;
-  ok(contraste.hallazgos.length === 0 || conCita >= contraste.hallazgos.length * 0.6, `los hallazgos del contraste traen precedentes (${conCita}/${contraste.hallazgos.length})`);
-  ok(contraste.hallazgos.every((h) => h.ubicacion_detalle && Object.values(h.ubicacion_detalle).every((v) => v.trim())), 'ubicación del contraste completa');
+  ok(segundos <= 175, 'termina dentro del límite');
+  ok(contraste.controles.length === 60 && contraste.controles.every((c) => c?.estado && c.motivo), 'los 60 controles tienen estado y motivo');
+  const sinEvaluar = contraste.controles.filter((c) => c.estado === 'no_evaluado');
+  ok(contraste.cobertura.every((c) => !c.error), 'ningún grupo falló');
+  ok(sinEvaluar.length <= 2, `${sinEvaluar.length} control(es) sin evaluar${sinEvaluar.length ? `: ${sinEvaluar.map((c) => c.id).join(', ')}` : ''}`);
+  ok(contraste.cobertura.some((c) => c.tema === 'penalidades' && c.leidos > 0), 'penalidades se contrasta con documentos de la biblioteca');
+  ok(contraste.controles.filter((c) => c.estado === 'no_verificable').every((c) => c.falta), '«No verificable» siempre dice qué documento falta');
+  const conCita = contraste.hallazgos.filter((h) => (h.fuentes ?? []).length > 0).length;
+  console.log(`Hallazgos del índice con precedentes del juez: ${conCita}/${contraste.hallazgos.length}`);
+  ok(contraste.hallazgos.every((h) => h.ubicacion_detalle && Object.values(h.ubicacion_detalle).every((v) => v.trim())), 'ubicación del índice completa');
+  ok(contraste.hallazgos.every((h) => controlPorId(h.control)), 'todos los hallazgos del índice tienen control');
+  ok(
+    !contraste.hallazgos.some((h) => /nul[oa]s? de pleno derecho|insubsanable|(?:es|son|resulta) nul[oa]s?\b/i.test(`${h.titulo} ${h.descripcion} ${h.recomendacion}`)),
+    'ningún hallazgo declara la nulidad',
+  );
   const fusionada = fusionarConElContraste(a, contraste);
-  console.log(`Fusión: ${a.hallazgos.length} del auditor + ${contraste.hallazgos.length} del contraste → ${fusionada.hallazgos.length}`);
+  console.log(`Fusión: ${a.hallazgos.length} del auditor + ${contraste.hallazgos.length} del índice → ${fusionada.hallazgos.length}`);
 
   // ── Biblioteca ──
   const t1 = Date.now();
@@ -110,12 +145,47 @@ void (async () => {
     (h.fundamento_normativo ?? []).some((f) => /resoluci|pronunciamiento|opini|acuerdo|tribunal/i.test(`${f.norma} ${f.articulo ?? ''}`)),
   ).length;
   console.log(`\nBiblioteca: ${((Date.now() - t1) / 1000).toFixed(0)} s`);
-  ok(conFuentes > 0, `${conFuentes}/${reforzada.hallazgos.length} hallazgos con precedentes de la biblioteca`);
+  ok(conFuentes >= reforzada.hallazgos.length * 0.5, `${conFuentes}/${reforzada.hallazgos.length} hallazgos con precedentes de la biblioteca`);
+  ok(
+    reforzada.hallazgos.every((h) => !h.control || ['con_observacion', 'omitido'].includes(reforzada.controles?.find((c) => c.id === h.control)?.estado ?? '')),
+    'ningún control con observaciones queda como conforme',
+  );
+  const totalS = lecturaS + Math.max((t0Fin - t0) / 1000, segundos) + (Date.now() - t1) / 1000;
+  console.log(`Tiempo total estimado: ${totalS.toFixed(0)} s (el auditor y el índice van en paralelo; falta el resumen, hasta 15 s)`);
+  ok(totalS <= 270, 'cabe en los 300 s de la ruta, con margen');
+  const sinComprobar = reforzada.hallazgos.flatMap((h) =>
+    (h.fundamento_normativo ?? [])
+      // Las filas con criterio vienen de la biblioteca, que comprueba su artículo.
+      .filter((f) => !f.articulo || f.articulo.length <= 60)
+      .map((f) => (f.articulo ? `${f.articulo} de ${f.norma}` : f.norma))
+      .filter((t) => articulosCitados(t).length > 0 && !citaComprobada(t)),
+  );
+  ok(sinComprobar.length === 0, `ningún artículo sin comprobar en el marco normativo${sinComprobar.length ? `: ${sinComprobar.join(' | ')}` : ''}`);
+  const enElTexto = reforzada.hallazgos.flatMap((h) =>
+    `${h.descripcion} ${h.recomendacion}`.split(/(?<=\.)\s+(?=[A-ZÁÉÍÓÚ])/).filter((t) => articulosCitados(t).length > 0 && !citaComprobada(t)).map((t) => `${h.control}: ${t.slice(0, 140)}`),
+  );
+  console.log(`Artículos sin comprobar dentro de los textos: ${enElTexto.length}${enElTexto.length ? `\n  - ${enElTexto.join('\n  - ')}` : ''}`);
+
+  const precedentes = reforzada.hallazgos.flatMap((h) => (h.fundamento_normativo ?? []).filter((f) => (f.articulo?.length ?? 0) > 60));
+  ok(precedentes.every((f) => /Texto citado: «.+»/.test(f.articulo!)), `las ${precedentes.length} citas de la biblioteca traen su frase textual comprobada`);
+  const viejos = precedentes.filter((f) => /\/OSCE|-TCE-|-20(?:1\d|2[0-4])\//.test(f.norma));
+  ok(viejos.every((f) => /30225|r[ée]gimen anterior/i.test(f.articulo!)), `${viejos.length} precedente(s) de la ley anterior, todos con su aviso`);
+  const conCodigos = [...reforzada.hallazgos.map((h) => `${h.descripcion} ${h.recomendacion}`), ...(reforzada.controles ?? []).map((c) => c.motivo)].filter((t) => /\b[CF]\d{1,2}\b/.test(t));
+  console.log(`Textos con códigos tipo «C1»: ${conCodigos.length}${conCodigos.length ? ` → ${conCodigos[0].slice(0, 160)}` : ''}`);
+
+  console.log('\nEstado de los controles:');
+  for (const e of Object.keys(NOMBRE_ESTADO) as EstadoDelControl[]) {
+    const lista = (reforzada.controles ?? []).filter((c) => c.estado === e);
+    if (lista.length) console.log(`  ${NOMBRE_ESTADO[e]} (${lista.length}): ${lista.map((c) => c.id).join(', ')}`);
+  }
+  for (const c of (reforzada.controles ?? []).filter((x) => ['conforme', 'omitido', 'no_verificable', 'no_evaluado'].includes(x.estado))) {
+    console.log(`  · ${c.id} ${controlPorId(c.id)!.nombre} → ${NOMBRE_ESTADO[c.estado]}: ${c.motivo}${c.falta ? ` [falta: ${c.falta}]` : ''}`);
+  }
 
   console.log('\nMuestra:');
-  for (const h of reforzada.hallazgos.slice(0, 6)) {
-    console.log(`\n· [${h.severidad}] ${h.titulo}\n  ${h.ubicacion}\n  Solicitud: ${h.solicitud ?? '—'} · claves: ${(h.terminos_clave ?? []).join(', ')}`);
-    for (const f of (h.fundamento_normativo ?? []).slice(0, 4)) console.log(`  - ${f.norma}${f.articulo ? ` — ${f.articulo.slice(0, 110)}` : ''}`);
+  for (const h of reforzada.hallazgos) {
+    console.log(`\n· [${h.severidad}] ${h.control ?? '—'} ${h.titulo} (${h.origen})\n  ${h.ubicacion}\n  Texto: ${h.extracto_literal.slice(0, 160)}\n  Fundamento: ${h.descripcion.slice(0, 300)}\n  Recomendación: ${h.recomendacion.slice(0, 220)}${h.competencia ? `\n  Competencia: ${h.competencia.slice(0, 200)}` : ''}${h.posible_nulidad ? `\n  Posible nulidad: ${JSON.stringify(h.posible_nulidad).slice(0, 300)}` : ''}\n  Solicitud: ${h.solicitud ?? '—'} · claves: ${(h.terminos_clave ?? []).join(', ')}`);
+    for (const f of (h.fundamento_normativo ?? []).slice(0, 4)) console.log(`  - ${f.norma}${f.articulo ? ` — ${f.articulo.slice(0, 700)}` : ''}`);
   }
   console.log(fallas ? `\n❌ ${fallas} falla(s)` : '\n✅ todo bien');
   process.exit(fallas ? 1 : 0);

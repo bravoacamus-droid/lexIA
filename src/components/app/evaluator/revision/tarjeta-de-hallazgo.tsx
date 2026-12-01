@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MapPin, Pencil, Quote, RotateCcw, Trash2, UserRound } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Gavel, Lightbulb, MapPin, Pencil, Quote, RotateCcw, Trash2, UserRound, Users } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import type { Mejora } from '@/lib/evaluacion/mejora/tipos';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { NOMBRE_VEREDICTO, type ContrasteDeObservacion } from '@/lib/evaluacion/requerimiento/observaciones';
+import { controlPorId } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { InsigniaVeredicto, MejoraDelHallazgo } from '../version-mejorada';
 import { NOMBRE_CATEGORIA, NOMBRE_SOLICITUD, SEVERIDAD } from './bloques';
 
@@ -48,6 +49,7 @@ export function TarjetaDeHallazgo({
 }) {
   const meta = SEVERIDAD[h.severidad];
   const manual = h.origen === 'manual';
+  const control = controlPorId(h.control);
   const precedentes = (h.fundamento_normativo ?? []).filter((f) => f.articulo && f.articulo.length > 40);
   const normas = (h.fundamento_normativo ?? []).filter((f) => !f.articulo || f.articulo.length <= 40);
 
@@ -68,8 +70,9 @@ export function TarjetaDeHallazgo({
           <div className="mb-1 flex flex-wrap items-center gap-1.5">
             <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider', meta.pastilla)}>{meta.nombre}</span>
             <Badge variant="outline" className="text-[10px]">
-              {NOMBRE_CATEGORIA[h.categoria] ?? h.categoria}
+              {control ? `${control.id} · ${control.nombre}` : (NOMBRE_CATEGORIA[h.categoria] ?? h.categoria)}
             </Badge>
+            {h.tambien && h.tambien.length > 0 && <span className="text-[11px] text-muted-foreground">también {h.tambien.join(', ')}</span>}
             <span className="text-[11px] text-muted-foreground">N.° {numero}</span>
             {manual && (
               <Badge variant="secondary" className="text-[10px]">
@@ -77,7 +80,12 @@ export function TarjetaDeHallazgo({
               </Badge>
             )}
             {h.editado && !manual && <Badge variant="secondary" className="text-[10px]">Editada</Badge>}
-            {h.origen === 'tema' && <Badge className="text-[10px]">Contrastado con la biblioteca</Badge>}
+            {h.origen !== 'manual' && precedentes.length > 0 && <Badge className="text-[10px]">Con precedentes de la biblioteca</Badge>}
+            {h.posible_nulidad && (
+              <Badge variant="danger" className="text-[10px]">
+                Posible vicio de nulidad
+              </Badge>
+            )}
             {h.contraste && (
               <Badge variant={h.contraste.veredicto === 'incompatible' ? 'danger' : h.contraste.veredicto === 'evidencia_insuficiente' ? 'warning' : 'success'} className="text-[10px]">
                 {NOMBRE_VEREDICTO[h.contraste.veredicto]}
@@ -124,6 +132,40 @@ export function TarjetaDeHallazgo({
               <p className="text-[13px] leading-relaxed text-foreground/90">{h.descripcion}</p>
             </div>
           </div>
+
+          {(h.competencia || h.posible_nulidad) && (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {h.competencia && (
+                <div className="rounded-lg border border-border bg-background/60 px-3 py-2.5">
+                  <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Users className="h-3 w-3" /> Efecto en la competencia
+                  </p>
+                  <p className="text-[13px] leading-relaxed text-foreground/90">{h.competencia}</p>
+                </div>
+              )}
+              {h.posible_nulidad && (
+                <div className="rounded-lg border border-red-200 bg-red-50/50 px-3 py-2.5 dark:border-red-900 dark:bg-red-950/20">
+                  <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-red-800 dark:text-red-300">
+                    <Gavel className="h-3 w-3" /> Posible vicio de nulidad
+                  </p>
+                  <dl className="space-y-0.5 text-[13px] leading-relaxed text-foreground/90">
+                    {(
+                      [
+                        ['Disposición', h.posible_nulidad.disposicion],
+                        ['Acto afectado', h.posible_nulidad.acto],
+                        ['Incidencia', h.posible_nulidad.incidencia],
+                      ] as const
+                    ).map(([etiqueta, valor]) => (
+                      <div key={etiqueta}>
+                        <dt className="inline font-medium">{etiqueta}:</dt> <dd className="inline">{valor}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-1.5 text-[11.5px] text-muted-foreground">Lo evalúa la autoridad competente (artículo 70 de la Ley N° 32069).</p>
+                </div>
+              )}
+            </div>
+          )}
 
           {!mejora && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 dark:border-emerald-900 dark:bg-emerald-950/20">

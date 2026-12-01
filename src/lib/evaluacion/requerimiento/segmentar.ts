@@ -55,6 +55,12 @@ export function segmentarRequerimiento(texto: string, opciones: { conPaginas: bo
       pagina = marca[1];
       continue;
     }
+    // La fila de una tabla transcrita («20 | EGK 552 | MITSUBISHI») no es
+    // un numeral ni un literal (CPA 008-2026, 01/12/2026).
+    if (linea.includes('|')) {
+      actual.push(linea);
+      continue;
+    }
     const n = NUMERAL.exec(linea);
     // Un número suelto al inicio de una línea de una tabla («2 unidades»)
     // no es un numeral: se exige que lo siga texto con alguna letra.

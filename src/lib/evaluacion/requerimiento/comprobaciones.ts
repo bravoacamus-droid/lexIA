@@ -14,9 +14,9 @@
  *   · qué debe revisar el especialista (`revisar`);
  *   · si su ausencia es una omisión (`obligatorio`).
  *
- * ES UN BORRADOR PARA QUE CÉSAR LO VALIDE: los temas, lo que se revisa en
- * cada uno y cuáles son obligatorios por régimen y objeto. Cuando
- * responda, se ajusta aquí y la regla lleva su fecha.
+ * Desde el 01/12/2026 solo lo usa la evaluación de BASES
+ * (`bases/contraste-de-las-bases.ts`). Para el requerimiento, César mandó
+ * su propio índice de 60 controles (doc 18): `indice-maestro.ts`.
  */
 
 export type ObjetoDeContratacion = 'bienes' | 'servicios' | 'consultoria_obras' | 'obras';
