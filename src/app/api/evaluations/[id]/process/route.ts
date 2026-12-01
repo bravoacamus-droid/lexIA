@@ -22,10 +22,10 @@ import { textoDelWord } from '@/lib/evaluacion/mejora/control-de-cambios';
 import { origenDe } from '@/lib/evaluacion/mejora/fuente';
 import { evaluarBases } from '@/lib/evaluacion/bases/evaluar';
 import { cacheEnEvaluacion, camposDeLaLectura, leerBases } from '@/lib/evaluacion/bases/leer';
-import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria, sinOmisiones } from '@/lib/evaluacion/auditoria-tdr';
+import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { leerPaginasDelRequerimiento } from '@/lib/evaluacion/requerimiento/leer-paginas';
 import { sinDeclararNulidad } from '@/lib/evaluacion/requerimiento/normas';
-import { evaluarIndice } from '@/lib/evaluacion/requerimiento/evaluar-indice';
+import { evaluarIndice, indiceSinEvaluar } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
 import { GENERATOR_MODEL_ID, generatorModel } from '@/lib/ai/gemini';
 import { borrarSubidas, rutasAjenas, rutasDeEvaluacion } from '@/lib/archivos/borrar-subidas';
@@ -297,7 +297,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
           { alUsar: usoDe('indice_maestro'), limiteMs: Math.min(170_000, paraRevisar) },
         ).catch((e) => {
           console.error('[tdr-audit] el índice maestro falló:', (e as Error).message);
-          return { hallazgos: [], cobertura: [], controles: undefined };
+          return indiceSinEvaluar();
         }),
       ]);
       void recordAiUsage({
@@ -310,10 +310,10 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         metadata: { evaluation_id: ev.id, step: 'audit', regimen: ev.regimen, objeto: ev.objeto_contratacion },
       });
 
-      const delAuditor = normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(auditRes.text));
+      const delAuditor = normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(auditRes.text), ev.regimen);
       const auditado = fusionarConElContraste(
         {
-          ...(ilegibles.length > 0 ? sinOmisiones(delAuditor) : delAuditor),
+          ...delAuditor,
           regimen: ev.regimen,
           objeto_contratacion: ev.objeto_contratacion,
           ...(transcritas.length > 0 ? { paginas_transcritas: transcritas } : {}),
@@ -340,7 +340,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         textoCompleto,
         auditado,
         alReforzar,
-        Math.min(90_000, quedan() - PARA_EL_RESUMEN),
+        Math.min(110_000, quedan() - PARA_EL_RESUMEN),
       ).catch((e) => {
         console.error('[tdr-audit] refuerzo con la biblioteca falló:', (e as Error).message);
         return auditado;

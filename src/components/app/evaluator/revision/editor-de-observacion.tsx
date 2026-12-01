@@ -30,6 +30,7 @@ import {
   type ContrasteDeObservacion,
 } from '@/lib/evaluacion/requerimiento/observaciones';
 import { NOMBRE_CATEGORIA, NOMBRE_SOLICITUD, SEVERIDAD, SEVERIDADES } from './bloques';
+import { CriteriosOpuestos } from './criterios-opuestos';
 
 const SELECT =
   'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -300,6 +301,11 @@ export function EditorDeObservacion({
                       </li>
                     ))}
                   </ul>
+                )}
+                {contraste.discrepancia && (
+                  <div className="mt-3 text-foreground">
+                    <CriteriosOpuestos discrepancias={[contraste.discrepancia]} enObservacion />
+                  </div>
                 )}
                 {(contraste.propuesta.descripcion || contraste.propuesta.recomendacion) && (
                   <div className="mt-3 rounded-md bg-background/70 p-2.5 text-foreground">

@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils';
 import type { Mejora } from '@/lib/evaluacion/mejora/tipos';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { NOMBRE_VEREDICTO, type ContrasteDeObservacion } from '@/lib/evaluacion/requerimiento/observaciones';
+import { permiteLoObservado } from '@/lib/evaluacion/requerimiento/discrepancias';
 import { controlPorId } from '@/lib/evaluacion/requerimiento/indice-maestro';
+import { CriteriosOpuestos } from './criterios-opuestos';
 import { InsigniaVeredicto, MejoraDelHallazgo } from '../version-mejorada';
 import { NOMBRE_CATEGORIA, NOMBRE_SOLICITUD, SEVERIDAD } from './bloques';
 
@@ -81,6 +83,20 @@ export function TarjetaDeHallazgo({
             )}
             {h.editado && !manual && <Badge variant="secondary" className="text-[10px]">Editada</Badge>}
             {h.origen !== 'manual' && precedentes.length > 0 && <Badge className="text-[10px]">Con precedentes de la biblioteca</Badge>}
+            {h.omision && (
+              <Badge variant="danger" className="text-[10px]">
+                Omitido
+              </Badge>
+            )}
+            {!!h.discrepancias?.length && (
+              <Badge variant="warning" className="text-[10px]">
+                {h.discrepancias.some(permiteLoObservado)
+                  ? 'El criterio aplicable lo permite'
+                  : h.discrepancias.some((d) => !d.aplicable)
+                    ? 'Criterio no uniforme'
+                    : 'Criterios que se contradicen'}
+              </Badge>
+            )}
             {h.posible_nulidad && (
               <Badge variant="danger" className="text-[10px]">
                 Posible vicio de nulidad
@@ -214,11 +230,14 @@ export function TarjetaDeHallazgo({
             </div>
           )}
 
+          <CriteriosOpuestos discrepancias={h.discrepancias} enObservacion />
+
           {h.contraste && (
             <div className="rounded-lg border border-violet-200 bg-violet-50/50 px-3 py-2.5 text-[12.5px] leading-relaxed dark:border-violet-900 dark:bg-violet-950/20">
               <span className="font-semibold">Contraste de A-LexIA: {NOMBRE_VEREDICTO[h.contraste.veredicto]}.</span> {h.contraste.explicacion}
             </div>
           )}
+          {h.contraste?.discrepancia && <CriteriosOpuestos discrepancias={[h.contraste.discrepancia]} enObservacion />}
 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={onEditar}>

@@ -15,6 +15,7 @@ import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
+import { unirDiscrepancias, type Discrepancia } from './discrepancias';
 import { capituloDelHallazgo } from './indice-maestro';
 
 const ORDEN = { critico: 0, alto: 1, medio: 2, bajo: 3 } as const;
@@ -43,6 +44,8 @@ export function parejasPosibles(hallazgos: HallazgoDeAuditoria[]): Array<[number
       const b = hallazgos[j];
       if (esOmision(a) !== esOmision(b)) continue;
       if (esOmision(a)) {
+        // Cada contenido exigible es uno distinto.
+        if (a.omision && b.omision) continue;
         if (capituloDelHallazgo(a) === capituloDelHallazgo(b)) salida.push([i, j]);
         continue;
       }
@@ -76,6 +79,8 @@ export function juntar(hallazgos: HallazgoDeAuditoria[], iguales: Array<[number,
     if (ORDEN[sale.severidad] < ORDEN[queda.severidad]) queda.severidad = sale.severidad;
     queda.competencia ??= sale.competencia;
     queda.posible_nulidad ??= sale.posible_nulidad;
+    const discrepancias = unirDiscrepancias(queda.discrepancias, sale.discrepancias);
+    if (discrepancias.length) queda.discrepancias = discrepancias;
     const otros = new Set([...(queda.tambien ?? []), ...(sale.tambien ?? []), ...(sale.control ? [sale.control] : [])]);
     if (queda.control) otros.delete(queda.control);
     if (otros.size) queda.tambien = [...otros].sort();
@@ -144,14 +149,35 @@ export function esDelRegimenAnterior(f: FichaDePrecedente): boolean {
   return /30225/.test(norma) && !/32069/.test(norma);
 }
 
-export async function advertirRegimenAnterior(db: SupabaseClient, hallazgos: HallazgoDeAuditoria[]): Promise<void> {
+export async function advertirRegimenAnterior(
+  db: SupabaseClient,
+  hallazgos: HallazgoDeAuditoria[],
+  discrepancias: Discrepancia[] = [],
+): Promise<void> {
+  const criterios = discrepancias.flatMap((d) => d.criterios);
   // Los precedentes son las filas con criterio; Ley y Reglamento no tienen ficha.
-  const numeros = [...new Set(hallazgos.flatMap((h) => (h.fundamento_normativo ?? []).filter((f) => f.articulo).map((f) => f.norma)))];
+  const numeros = [
+    ...new Set([
+      ...hallazgos.flatMap((h) => (h.fundamento_normativo ?? []).filter((f) => f.articulo).map((f) => f.norma)),
+      ...criterios.map((c) => c.numero),
+    ]),
+  ];
   if (numeros.length === 0) return;
   const { data, error } = await db.from('normative_documents').select('number, date, ai_summary').in('number', numeros);
   if (error) throw new Error(error.message);
   const anteriores = new Set(((data ?? []) as FichaDePrecedente[]).filter(esDelRegimenAnterior).map((f) => f.number));
-  const avisar = (t: string) => (/30225|r[ée]gimen anterior/i.test(t) ? t : `${t} ${AVISO}`);
+  const fechas = new Map(((data ?? []) as FichaDePrecedente[]).map((f) => [f.number, f.date?.slice(0, 10)]));
+  for (const c of criterios) {
+    const fecha = fechas.get(c.numero);
+    if (fecha) c.fecha = fecha;
+    if (anteriores.has(c.numero)) c.regimenAnterior = true;
+  }
+  // «Si una fuente pertenece a la Ley N.° 30225, indicarlo y justificar su
+  // pertinencia como antecedente» (César, 01/12/2026).
+  const avisar = (t: string) => {
+    const conAviso = /30225|r[ée]gimen anterior/i.test(t) ? t : `${t} ${AVISO}`;
+    return /pertinencia como antecedente/i.test(conAviso) ? conAviso : `${conAviso} Su pertinencia como antecedente requiere revisión.`;
+  };
   for (const h of hallazgos) {
     for (const f of h.fundamento_normativo ?? []) {
       if (f.articulo && anteriores.has(f.norma)) f.articulo = avisar(f.articulo);

@@ -35,6 +35,8 @@ import {
   TEMA_DISPONIBILIDAD,
 } from './bases/disponibilidad-del-bien';
 import { advertirRegimenAnterior, juntarRepetidos } from './requerimiento/depurar';
+import { permiteLoObservado, revisarAplicable, unirDiscrepancias, type Discrepancia } from './requerimiento/discrepancias';
+import { estaSinCompletar } from './requerimiento/exigibles';
 import { cerrarEstados, controlPorId, type ResultadoDelControl } from './requerimiento/indice-maestro';
 import { citaComprobada, fundamentoComprobado, sinDeclararNulidad } from './requerimiento/normas';
 
@@ -83,6 +85,10 @@ export interface HallazgoDeAuditoria {
   /** Qué proveedor apto quedaría fuera y por qué exigencia (doc 18). */
   competencia?: string;
   posible_nulidad?: PosibleNulidad;
+  /** Falta un contenido exigible, con la norma que lo exige (`exigibles.ts`). */
+  omision?: { id: string; contenido: string; sustento: string };
+  /** Criterios que se contradicen sobre este punto, con el que se aplica. */
+  discrepancias?: Discrepancia[];
   /** Expresiones literales del tema, para buscar en la biblioteca. */
   terminos_clave?: string[];
   fundamento_normativo?: Array<{ norma: string; articulo?: string }>;
@@ -174,7 +180,12 @@ export function fusionarConElContraste(
 ): AuditoriaDeRequerimiento {
   const delTema = contraste.hallazgos.map((h) => ({ ...h }));
   const delAuditor: HallazgoDeAuditoria[] = [];
-  for (const h of auditoria.hallazgos) {
+  // El auditor no reporta omisiones: solo lo exigible, que revisa el
+  // índice y se confirma en todo el documento (César, respuesta 1).
+  for (const h of sinOmisiones(auditoria).hallazgos) {
+    // El campo sin completar de un contenido que ya sale «Omitido» es el
+    // mismo problema.
+    if (estaSinCompletar(h.extracto_literal) && delTema.some((t) => t.omision && t.control === h.control)) continue;
     const igual = delTema.find((t) => mismoPunto(t, h));
     if (igual) {
       if (ORDEN[h.severidad] < ORDEN[igual.severidad]) igual.severidad = h.severidad;
@@ -195,10 +206,7 @@ export function fusionarConElContraste(
     cobertura: contraste.cobertura,
     ...(contraste.controles
       ? {
-          controles: cerrarEstados(contraste.controles, hallazgos, {
-            regimen: auditoria.regimen,
-            objeto: auditoria.objeto_contratacion,
-          }),
+          controles: cerrarEstados(contraste.controles, hallazgos),
         }
       : {}),
   };
@@ -222,7 +230,10 @@ export function ubicacionEnUnaLinea(u: UbicacionDetallada): string {
  * válidas, términos clave cortos y conteos recalculados (el modelo ya no
  * los da: se equivocaba al sumar).
  */
-export function normalizarAuditoria(crudo: Record<string, unknown>): AuditoriaDeRequerimiento {
+export function normalizarAuditoria(
+  crudo: Record<string, unknown>,
+  regimen?: AuditoriaDeRequerimiento['regimen'],
+): AuditoriaDeRequerimiento {
   const lista = Array.isArray(crudo.hallazgos) ? (crudo.hallazgos as Array<Record<string, unknown>>) : [];
   const hallazgos: HallazgoDeAuditoria[] = lista
     .filter((h) => h && typeof h.titulo === 'string' && h.titulo.trim())
@@ -255,7 +266,8 @@ export function normalizarAuditoria(crudo: Record<string, unknown>): AuditoriaDe
         ...(control ? { control: control.id } : {}),
         ...(competencia ? { competencia } : {}),
         // La disposición, con un artículo comprobado (`normas.ts`).
-        ...(citaComprobada(nulidad.disposicion) && nulidad.acto && nulidad.incidencia ? { posible_nulidad: nulidad } : {}),
+        // En un contrato menor no hay (`contratos-menores.ts`).
+        ...(regimen !== 'menor_8uit' && citaComprobada(nulidad.disposicion, regimen) && nulidad.acto && nulidad.incidencia ? { posible_nulidad: nulidad } : {}),
         severidad,
         titulo: sinDeclararNulidad(String(h.titulo).trim()),
         ubicacion: conDetalle ? ubicacionEnUnaLinea(detalle) : String(h.ubicacion ?? '').trim() || ubicacionEnUnaLinea(detalle),
@@ -272,6 +284,7 @@ export function normalizarAuditoria(crudo: Record<string, unknown>): AuditoriaDe
         fundamento_normativo: Array.isArray(h.fundamento_normativo)
           ? fundamentoComprobado(
               (h.fundamento_normativo as Array<{ norma: string; articulo?: string }>).filter((f) => f && typeof f.norma === 'string'),
+              regimen,
             )
           : [],
       };
@@ -287,9 +300,10 @@ export function normalizarAuditoria(crudo: Record<string, unknown>): AuditoriaDe
 }
 
 /**
- * Con páginas sin leer no se puede decir que algo falta. Caso: los
- * términos de referencia del CPA 008-2026 están escaneados (páginas 28 a
- * 46) y se reportaba su «omisión total» como crítica (01/12/2026).
+ * El auditor no tiene la lista de lo exigible ni sabe qué quedó sin leer.
+ * Caso: los términos de referencia del CPA 008-2026 están escaneados
+ * (páginas 28 a 46) y reportaba su «omisión total» como crítica
+ * (01/12/2026).
  */
 export function sinOmisiones(a: AuditoriaDeRequerimiento): AuditoriaDeRequerimiento {
   const hallazgos = a.hallazgos.filter((h) => !h.extracto_literal.trim().toLowerCase().startsWith('(omisi'));
@@ -350,8 +364,13 @@ export async function reforzarAuditoria(
   const fin = Date.now() + limiteMs;
   let hallazgos = [...(auditoria.hallazgos ?? [])];
 
+  // Los dos controles propios que siguen son de las bases y los requisitos
+  // de calificación: no se aplican a los contratos menores, que se evalúan
+  // con reglas propias (César, respuesta 2).
+  const menor = auditoria.regimen === 'menor_8uit';
+
   // 1. Obras como servicios similares: control propio.
-  if (esServicio(auditoria, texto)) {
+  if (!menor && esServicio(auditoria, texto)) {
     const encontradas = obrasComoSimilares(texto);
     if (encontradas.length > 0) {
       const precedentes = await precedentesEnLaBiblioteca(cliente).catch(() => []);
@@ -391,7 +410,7 @@ export async function reforzarAuditoria(
 
   // 1b. Disponibilidad o stock del bien exigido para calificar o admitir
   // (documento 15 de César): control propio, como el de obras.
-  if (esBien(auditoria, texto)) {
+  if (!menor && esBien(auditoria, texto)) {
     const plano = aplanarBases(texto);
     const encontradas = disponibilidadDelBien(plano);
     if (encontradas.length > 0) {
@@ -442,13 +461,15 @@ export async function reforzarAuditoria(
   // Los más graves, primero: son los que alcanzan si falta tiempo.
   hallazgos.sort((a, b) => ORDEN[a.severidad] - ORDEN[b.severidad]);
 
-  // 2. La biblioteca para cada hallazgo.
+  // 2. La biblioteca para cada hallazgo, con los criterios que se
+  // contradigan (César, respuesta 3).
+  const opuestos = new Map<string, Discrepancia[]>();
   const fuentes = await fundamentarConLaBiblioteca(
     cliente,
     hallazgos
-      // Lo del contraste ya viene con sus precedentes; si el juez no
-      // encontró uno que aplique, se busca otra vez con el hallazgo mismo.
-      .filter((h) => !h.id.startsWith('obras_como_servicios_similares') && !h.fuentes?.length)
+      // También los que ya traen precedentes del juez: aquí se busca con el
+      // hallazgo mismo y puede aparecer un criterio contrario.
+      .filter((h) => !h.id.startsWith('obras_como_servicios_similares'))
       .map((h) => ({
         id: h.id,
         titulo: h.titulo,
@@ -457,10 +478,21 @@ export async function reforzarAuditoria(
         norma: (h.fundamento_normativo ?? []).map((f) => f.norma).join('; '),
         claves: h.terminos_clave,
       })),
-    { contexto: auditoria.objeto_inferido, alUsar, exigirCita: true, limiteMs: Math.max(1, fin - Date.now() - 3_000) },
+    {
+      contexto: `${auditoria.objeto_inferido}${menor ? '. ES UN CONTRATO MENOR (≤ 8 UIT), sin procedimiento de selección: un precedente de un procedimiento solo sirve si su criterio no depende de las bases, la calificación ni la selección. Del Reglamento, solo los artículos 144, 145, 226 a 229 y 330.' : ''}`,
+      alUsar,
+      exigirCita: true,
+      alDiscrepar: (id, d) => opuestos.set(id, [...(opuestos.get(id) ?? []), d]),
+      limiteMs: Math.max(1, fin - Date.now() - 3_000),
+    },
   ).catch(() => new Map<string, FuenteCitada[]>());
   for (const h of hallazgos) {
-    const fs = fuentes.get(h.id) ?? [];
+    const opuestas = unirDiscrepancias(h.discrepancias, opuestos.get(h.id));
+    if (opuestas.length) h.discrepancias = opuestas;
+    // En un contrato menor solo valen los artículos de su lista.
+    const fs = (fuentes.get(h.id) ?? []).filter(
+      (f) => !menor || (f.tipo !== 'ley' && f.tipo !== 'reglamento') || citaComprobada(f.numero, 'menor_8uit'),
+    );
     if (fs.length === 0) continue;
     const ya = new Set((h.fundamento_normativo ?? []).map((f) => f.norma.toLowerCase()));
     const nuevas = fs
@@ -473,9 +505,21 @@ export async function reforzarAuditoria(
   }
 
   // 3. Que se vea cuáles son de la Ley N° 30225.
-  await advertirRegimenAnterior(cliente, hallazgos).catch((e) => {
+  const todas = [...hallazgos.flatMap((h) => h.discrepancias ?? []), ...(auditoria.controles ?? []).flatMap((c) => c.discrepancias ?? [])];
+  await advertirRegimenAnterior(cliente, hallazgos, todas).catch((e) => {
     console.error('[tdr-audit] no se advirtió el régimen anterior:', (e as Error).message);
   });
+
+  // 4. Si el criterio que se aplica permite lo observado, la observación se
+  // muestra para que la revise el especialista, pero no como grave.
+  for (const h of hallazgos) {
+    if (!h.discrepancias?.length) continue;
+    h.discrepancias = h.discrepancias.map(revisarAplicable);
+    if (!h.discrepancias.some(permiteLoObservado)) continue;
+    if (ORDEN[h.severidad] < ORDEN.medio) h.severidad = 'medio';
+    delete h.posible_nulidad;
+  }
+  const controles = auditoria.controles?.map((c) => (c.discrepancias ? { ...c, discrepancias: c.discrepancias.map(revisarAplicable) } : c));
 
   hallazgos.sort((a, b) => ORDEN[a.severidad] - ORDEN[b.severidad]);
   return {
@@ -483,13 +527,6 @@ export async function reforzarAuditoria(
     hallazgos,
     stats: contar(hallazgos),
     // Los controles propios también observan: se vuelven a cerrar los estados.
-    ...(auditoria.controles
-      ? {
-          controles: cerrarEstados(auditoria.controles, hallazgos, {
-            regimen: auditoria.regimen,
-            objeto: auditoria.objeto_contratacion,
-          }),
-        }
-      : {}),
+    ...(controles ? { controles: cerrarEstados(controles, hallazgos) } : {}),
   };
 }

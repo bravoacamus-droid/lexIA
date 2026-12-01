@@ -157,6 +157,30 @@ export async function guardar<T>(
   return { ok: false, motivo: 'conflicto' };
 }
 
+/**
+ * El contraste con lo que existe en la biblioteca. Una discrepancia se
+ * guarda entera o no se guarda: con un solo criterio ya no lo es.
+ */
+export async function contrasteReal(db: SupabaseClient, contraste: ContrasteDeObservacion): Promise<ContrasteDeObservacion> {
+  const { discrepancia, ...resto } = contraste;
+  const fuentes = await fuentesReales(db, contraste.fuentes);
+  if (!discrepancia) return { ...resto, fuentes };
+  const reales = await fuentesReales(db, discrepancia.criterios.map((c) => ({ tipo: c.tipo, numero: c.numero, documentId: c.documentId, criterio: '' })));
+  if (reales.length !== discrepancia.criterios.length) return { ...resto, fuentes };
+  const numero = new Map(reales.map((f) => [f.documentId, f.numero]));
+  const aplicable = discrepancia.criterios.find((c) => c.numero === discrepancia.aplicable);
+  const { aplicable: _a, razon, ...d } = discrepancia;
+  return {
+    ...resto,
+    fuentes,
+    discrepancia: {
+      ...d,
+      criterios: discrepancia.criterios.map((c) => ({ ...c, numero: numero.get(c.documentId)! })),
+      ...(aplicable && razon ? { aplicable: numero.get(aplicable.documentId)!, razon } : {}),
+    },
+  };
+}
+
 /** Solo las fuentes cuyo documento existe en la biblioteca (un contraste puede venir del navegador). */
 export async function fuentesReales(db: SupabaseClient, fuentes: FuenteCitada[] | undefined): Promise<FuenteCitada[]> {
   const lista = (fuentes ?? []).filter((f) => f && typeof f.documentId === 'string' && /^[0-9a-f-]{36}$/i.test(f.documentId));

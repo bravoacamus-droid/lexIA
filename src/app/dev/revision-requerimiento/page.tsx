@@ -61,6 +61,18 @@ const H = [
   {
     id: 'tema_ubicacion_1',
     control: '3.4.1',
+    discrepancias: [
+      {
+        punto: 'exigir el taller dentro de un radio (textos de ejemplo, no son criterios reales)',
+        criterios: [
+          { tipo: 'pronunciamiento' as const, numero: 'Pronunciamiento de ejemplo A', documentId: 'ejemplo-a', postura: 'observa' as const, sostiene: 'El radio exigido no tenía sustento técnico.', hechos: 'Servicio de mantenimiento, en la etapa de consultas y observaciones.', cita: 'texto de ejemplo del criterio que observa la exigencia', fecha: '2025-11-05' },
+          { tipo: 'resolucion_tce' as const, numero: 'Resolución de ejemplo B', documentId: 'ejemplo-b', postura: 'permite' as const, sostiene: 'El radio era necesario por la urgencia de las atenciones.', hechos: 'Ambulancias que requerían atención inmediata.', fundamento: '15', cita: 'texto de ejemplo del criterio que permite la exigencia', fecha: '2024-03-18', regimenAnterior: true, pertinencia: 'El análisis de proporcionalidad es similar en las dos leyes.' },
+        ],
+        aplicable: 'Pronunciamiento de ejemplo A',
+        razon: 'hechos' as const,
+        explicacion: 'Como en el pronunciamiento, se trata de un mantenimiento programado. La resolución se limita a vehículos de emergencia.',
+      },
+    ],
     competencia: 'Quedarían fuera los talleres con capacidad para atender el servicio ubicados a más de 7 km, por el radio exigido.',
     categoria: 'otro',
     severidad: 'alto' as const,
@@ -77,18 +89,19 @@ const H = [
   },
   {
     id: 'tema_conformidad_1',
-    control: '4.2.1',
-    categoria: 'conformidad',
+    control: '1.2.3',
+    omision: { id: '1.2.3/a', contenido: 'El objetivo de la contratación.', sustento: 'numeral 46.1 del artículo 46 de la Ley' },
+    categoria: 'finalidad_publica_debil',
     severidad: 'alto' as const,
-    titulo: 'Omisión del procedimiento y plazo de la conformidad',
-    ubicacion_detalle: ub('No corresponde', 'Conformidad de la prestación', 'No corresponde', 'No corresponde'),
-    extracto_literal: '(omisión) No se indica quién otorga la conformidad, en qué plazo ni qué ocurre si hay observaciones.',
-    descripcion: 'Sin reglas de conformidad no se puede verificar la prestación ni computar los plazos de pago.',
+    titulo: 'Falta el objetivo de la contratación',
+    ubicacion_detalle: ub('No corresponde', 'Objetivo general y objetivos específicos', 'No corresponde', 'No corresponde'),
+    extracto_literal: '(omisión) No se indica qué se busca obtener con la contratación ni para qué.',
+    descripcion: 'Sin el objetivo no se puede relacionar lo que se exige con lo que la entidad busca obtener.',
     solicitud: 'incorporar' as const,
-    recomendacion: 'Incorporar el área que otorga la conformidad, su plazo y el procedimiento ante observaciones.',
+    recomendacion: 'Incorporar qué se busca obtener con la contratación y para qué.',
     origen: 'tema' as const,
     fundamento_normativo: [
-      { norma: 'Informe IVN N° 051-2025/DSAT', articulo: 'Informe de vicio de nulidad del OECE: el área usuaria es responsable de verificar las obligaciones y otorgar la conformidad.' },
+      { norma: 'numeral 46.1 del artículo 46 de la Ley' },
     ],
   },
   {
@@ -127,10 +140,10 @@ function controlesDeEjemplo(): ResultadoDelControl[] {
   const lista = CONTROLES.map((c): ResultadoDelControl => {
     if (c.id === '6.1.2') return { id: c.id, estado: 'no_verificable', motivo: 'El monto exigido no se puede comparar con el tope.', falta: 'la cuantía de la contratación', clausulas: 2 };
     if (c.id === '6.2.3') return { id: c.id, estado: 'no_evaluado', motivo: 'No se pudo revisar esta parte. Vuelve a evaluar o revísala manualmente.', clausulas: 1 };
-    if (c.id === '4.2.1') return { id: c.id, estado: 'omitido', motivo: 'No se indica quién otorga la conformidad ni en qué plazo.', clausulas: 0 };
+    if (c.id === '1.2.3') return { id: c.id, estado: 'omitido', motivo: 'Falta: El objetivo de la contratación. Lo exige: numeral 46.1 del artículo 46 de la Ley.', clausulas: 0 };
     return ya.get(c.id) ?? { id: c.id, estado: 'conforme', motivo: 'Está tratado y cumple lo que se revisa.', clausulas: 1 };
   });
-  return cerrarEstados(lista, H as Array<{ control?: string; extracto_literal: string }>, ctx);
+  return cerrarEstados(lista, H as Array<{ control?: string; omision?: unknown }>);
 }
 
 export default function VistaPreviaRevision() {

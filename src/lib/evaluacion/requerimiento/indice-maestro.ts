@@ -18,14 +18,24 @@
  * Tampoco se copian sus citas de resoluciones y pronunciamientos: los
  * precedentes salen siempre de la biblioteca, con su número real.
  *
- * OBLIGATORIOS
+ * LAS RESPUESTAS DE CÉSAR (diciembre de 2026)
  *
- * Solo se reporta «Omitido» lo que ya se reportaba (conformidad, pago y
- * penalidades) y lo que la Ley exige con claridad en un procedimiento de
- * selección. Qué más es obligatorio por objeto, y qué aplica a los
- * contratos menores, se le preguntó a César.
+ *   1. «Omitido» es que falta un contenido exigible para el objeto, el
+ *      régimen y la etapa, con su norma: `exigibles.ts`.
+ *   2. Los contratos menores tienen sus propias reglas, que reemplazan a
+ *      lo que se revisa aquí: `contratos-menores.ts`.
+ *   3. Dos criterios que se contradicen se muestran los dos, con cuál se
+ *      aplica y por qué: `discrepancias.ts`.
+ *
+ * Las tres se detallan en su documento «Criterios para la evaluación de
+ * requerimientos» (01/12/2026), de donde salen también los nombres de los
+ * estados.
+ *
+ * Lo que dice «revisar» en este archivo es para los procedimientos de
+ * selección, salvo los controles que `contratos-menores.ts` no cambia.
  */
-import type { ObjetoDeContratacion, Regimen } from './comprobaciones';
+import type { ObjetoDeContratacion } from './comprobaciones';
+import type { Discrepancia } from './discrepancias';
 
 export type Capitulo = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -92,16 +102,11 @@ export interface ControlDelIndice {
   revisar: string[];
   /** Solo corresponde a estos objetos. */
   soloPara?: ObjetoDeContratacion[];
-  /** Su ausencia es una omisión en estos casos (`{}` = siempre). */
-  obligatorio?: { regimen?: Regimen[]; objeto?: ObjetoDeContratacion[] };
   /** Documentos fuera del requerimiento que hacen falta para comprobarlo. */
   evidencia?: string[];
-  /** Si el requerimiento no lo dice, se comprueba con otro documento: «No verificable», no «No previsto». */
-  sinClausulas?: 'no_verificable';
 }
 
 const OBRA: ObjetoDeContratacion[] = ['consultoria_obras', 'obras'];
-const EN_SELECCION = { regimen: ['seleccion'] as Regimen[] };
 
 export const CONTROLES: ControlDelIndice[] = [
   // ───────────── I. Datos generales y justificación ─────────────
@@ -121,7 +126,6 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /\bPOI\b|plan operativo/i,
     revisar: ['La contratación está vinculada a una actividad del POI.'],
     evidencia: ['el POI aprobado'],
-    sinClausulas: 'no_verificable',
   },
   {
     id: '1.1.3',
@@ -131,7 +135,6 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /\bCMN\b|cuadro multianual|\bSIGA\b/i,
     revisar: ['La contratación está programada en el Cuadro Multianual de Necesidades.'],
     evidencia: ['el Cuadro Multianual de Necesidades (CMN)'],
-    sinClausulas: 'no_verificable',
   },
   {
     id: '1.2.1',
@@ -156,8 +159,6 @@ export const CONTROLES: ControlDelIndice[] = [
       'Es coherente con el objetivo, el alcance, las cantidades, los entregables y la conformidad.',
       'No se usa para justificar exigencias que restringen la competencia.',
     ],
-    // «en el cual se identifican la finalidad pública y los objetivos de la contratación» (Ley, 46.1).
-    obligatorio: EN_SELECCION,
   },
   {
     id: '1.2.3',
@@ -172,7 +173,6 @@ export const CONTROLES: ControlDelIndice[] = [
       'Cada objetivo específico es claro y medible, se desarrolla en una actividad del contrato y no agrega obligaciones fuera del alcance.',
       'Los objetivos no incorporan características que solo un proveedor puede cumplir sin una compatibilización aprobada por la autoridad de la gestión administrativa.',
     ],
-    obligatorio: EN_SELECCION, // Ley, 46.1
   },
   {
     id: '1.3.1',
@@ -213,8 +213,6 @@ export const CONTROLES: ControlDelIndice[] = [
       'Si va por separado, verificar si por su naturaleza correspondía agrupar. Un posible fraccionamiento se advierte con los hechos que lo indican, sin afirmarlo.',
     ],
     evidencia: ['la estrategia de contratación'],
-    // «El requerimiento contiene… como mínimo… a) el alcance de la contratación» (Reglamento, 44.2).
-    obligatorio: EN_SELECCION,
   },
   {
     id: '2.1.2',
@@ -241,6 +239,7 @@ export const CONTROLES: ControlDelIndice[] = [
     soloPara: OBRA,
     revisar: [
       'Queda claro el origen, la versión y la aprobación o viabilidad del documento técnico, según la etapa y el sistema de entrega.',
+      'En obras de solo construcción, contar con el expediente técnico aprobado es requisito para convocar (163.1). Si no se tiene, es «no verificable».',
       'No se equiparan fases distintas del ciclo de inversión (p. ej., un perfil con un expediente técnico).',
       'La información necesaria para ofertar está disponible para todos por igual y no en enlaces externos que reemplacen su registro en el SEACE.',
     ],
@@ -284,7 +283,8 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /metas? f[íi]sicas?|objetivos? funcional(?:es)?|rendimiento|desempe[ñn]o|niveles? de servicio|\bSLA\b/i,
     revisar: [
       'De cada indicador se sabe qué se mide, cuál es el umbral, en qué condiciones, quién lo verifica y con qué evidencia se acepta.',
-      'Los valores exigidos no excluyen soluciones aptas sin sustento. En obras, las metas son las del expediente técnico.',
+      'Los valores exigidos no excluyen soluciones aptas sin sustento. En obras de solo construcción, las metas son las del expediente técnico.',
+      'En obras con otro sistema de entrega, el requerimiento se plasma en objetivos funcionales, con los requerimientos de rendimiento o desempeño (154.3).',
     ],
     evidencia: ['el expediente técnico o documento técnico de origen'],
   },
@@ -299,9 +299,9 @@ export const CONTROLES: ControlDelIndice[] = [
     revisar: [
       'Se identifica cada predio, acceso o frente indispensable, el documento que habilita su uso y cuándo estará disponible.',
       'Las restricciones pendientes y su responsable son conocidos por todos los postores.',
+      'El requerimiento sustenta la disponibilidad física del terreno, según el sistema de entrega (literal e del 154.1). En obras de solo construcción es requisito para convocar (163.1). Si no se tienen sus documentos, es «no verificable».',
     ],
     evidencia: ['los documentos de disponibilidad del terreno', 'el expediente técnico'],
-    sinClausulas: 'no_verificable',
   },
   {
     id: '2.2.5',
@@ -392,7 +392,7 @@ export const CONTROLES: ControlDelIndice[] = [
     nombre: 'Seguros (SCTR, póliza CAR y responsabilidad civil)',
     grupo: 'calidad_y_seguros',
     categoria: 'otro',
-    reconocer: /\bSCTR\b|seguro complementario|p[óo]lizas?\b|seguros?\s+(?:de|contra|complementario|vehicular)|responsabilidad civil/i,
+    reconocer: /\bSCTR\b|seguro complementario|p[óo]lizas?\b|^seguros?\b|contar con (?:un |los )?seguros?\b|seguros?\s+(?:contra|complementario|vehicular|de (?:vida|salud|accidentes|responsabilidad|transporte|incendio|todo riesgo|deshonestidad))|responsabilidad civil/i,
     expresiones: [['SCTR'], ['póliza', 'responsabilidad civil']],
     revisar: [
       'SCTR: se exige solo si las tareas lo requieren; incluye salud y pensión, dice a quién cubre, su vigencia, renovación y acreditación. No se confunde con responsabilidad civil o accidentes personales.',
@@ -443,8 +443,9 @@ export const CONTROLES: ControlDelIndice[] = [
       'Obras y consultoría de obras que no sea supervisión (161.1): suma alzada, precios unitarios, esquema mixto o costo reembolsable. Supervisión (161.2): tarifas o esquema mixto.',
       'La modalidad es coherente con la certeza del alcance y las cantidades, y no se confunde con los pagos parciales ni con el sistema de entrega.',
       'En suma alzada no se exige la estructura de costos en la oferta; en un esquema mixto se distingue qué va en cada modalidad.',
+      'En consultoría de obras, el requerimiento incluye una estructura de costos (literal h del 154.1). Puede estar en un anexo: si no se tiene, es «no verificable».',
     ],
-    evidencia: ['la estrategia de contratación'],
+    evidencia: ['la estrategia de contratación', 'la estructura de costos, en consultoría de obras'],
   },
   {
     id: '3.2.1',
@@ -528,7 +529,7 @@ export const CONTROLES: ControlDelIndice[] = [
     nombre: 'Adelantos y sus garantías',
     grupo: 'adelantos_y_reajustes',
     categoria: 'garantias',
-    reconocer: /adelantos?\b/i,
+    reconocer: /adelantos?\b|pagos? anticipados?|pago (?:[íi]ntegro|total|parcial) al inicio/i,
     expresiones: [['adelanto directo'], ['adelanto', 'fideicomiso']],
     revisar: [
       'Bienes y servicios (art. 137): solo adelanto directo, hasta 30 %, y solo en los casos previstos (p. ej., llave en mano de alta complejidad, mantenimiento vial u otros sustentados por condiciones de mercado). No dar adelantos no es una observación.',
@@ -553,7 +554,6 @@ export const CONTROLES: ControlDelIndice[] = [
       // Doc 18: pone el tope en el art. 120; está en el 119.2.
       'La mora y las otras penalidades, sumadas, no exceden el 10 % del monto vigente del contrato o ítem (119.2).',
     ],
-    obligatorio: {},
   },
   {
     id: '3.7.2',
@@ -614,7 +614,7 @@ export const CONTROLES: ControlDelIndice[] = [
     nombre: 'JPRD e instituciones arbitrales',
     grupo: 'controversias_y_responsabilidad',
     categoria: 'otro',
-    reconocer: /\bJPRD\b|junta de (?:prevenci[óo]n|resoluci[óo]n)|arbitra(?:je|l(?:es)?)\b|soluci[óo]n de controversias/i,
+    reconocer: /\bJPRD\b|junta de (?:prevenci[óo]n|resoluci[óo]n)|arbitra(?:je|l(?:es)?)\b|conciliaci[óo]n|controversias/i,
     expresiones: [['instituciones arbitrales'], ['JPRD', 'centro de administración']],
     revisar: [
       'JPRD en obras (art. 346): obligatoria desde S/ 10 000 000; facultativa por debajo, y no procede en menos de S/ 5 000 000. En suministros es facultativa si supera S/ 10 000 000. Si no se conoce el monto, es «no verificable».',
@@ -656,7 +656,7 @@ export const CONTROLES: ControlDelIndice[] = [
     nombre: 'Anticorrupción, subcontratación y terminación anticipada',
     grupo: 'controversias_y_responsabilidad',
     categoria: 'otro',
-    reconocer: /anticorrupci[óo]n|antisoborno|subcontrat|terminaci[óo]n anticipada|resoluci[óo]n (?:del|de) contrato/i,
+    reconocer: /anticorrupci[óo]n|antisoborno|subcontrat|terminaci[óo]n anticipada|resoluci[óo]n (?:del?|por)|causales de resoluci[óo]n|resolver (?:el|la)|integridad/i,
     expresiones: [['subcontratación'], ['anticorrupción', 'bases estándar']],
     revisar: [
       'La cláusula anticorrupción y antisoborno no se aparta del texto de las bases estándar ni agrega declaraciones o certificados no previstos.',
@@ -691,7 +691,6 @@ export const CONTROLES: ControlDelIndice[] = [
       'Dice qué pasa si hay observaciones: el plazo para subsanar no excede el 30 % del plazo del entregable (144.4).',
       'No depende de órganos ajenos ni de requisitos que no están en el requerimiento.',
     ],
-    obligatorio: {},
   },
   {
     id: '4.2.2',
@@ -717,14 +716,14 @@ export const CONTROLES: ControlDelIndice[] = [
       'Plazo: máximo 10 días hábiles desde la conformidad, prorrogable 5 días hábiles con justificación (Ley, 67.3). Las valorizaciones de obra tienen su propio plazo en el Reglamento.',
       'Los trámites internos no retrasan el inicio del plazo, y no se excluyen los intereses legales por demora (67.5).',
     ],
-    obligatorio: {},
   },
   {
     id: '4.3.2',
     nombre: 'Documentos para el pago',
     grupo: 'pago',
     categoria: 'forma_de_pago',
-    reconocer: /comprobante de pago|factura|gu[íi]as? de remisi[óo]n|valorizaci[óo]n|(?:para (?:efectos d)?el pago|documentos?[^.]{0,30}pago)/i,
+    // «factura» sin límite de palabra también reconocía «monto facturado».
+    reconocer: /comprobantes? de pago|\bfacturas?\b|gu[íi]as? de remisi[óo]n|valorizaci[óo]n|(?:para (?:efectos d)?el pago|documentos?[^.]{0,30}pago)/i,
     expresiones: [['documentación', 'para el pago', 'comprobante de pago']],
     revisar: [
       'Dice qué documentos presenta el contratista y qué acredita cada uno.',
@@ -777,7 +776,7 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /personal (?:clave|propuesto|m[íi]nimo|requerido)|perfil (?:del|profesional)|formaci[óo]n acad[ée]mica|colegiad[oa]|colegiatura/i,
     expresiones: [['personal clave', 'formación académica']],
     revisar: [
-      // Doc 18: «requisitos de pago»; por el contexto, son los de calificación (se le avisó a César).
+      // Doc 18: «requisitos de pago». Son los de calificación: César lo confirmó (01/12/2026).
       'Describe con qué personal clave se ejecuta, sus actividades y su perfil. No es el lugar para establecer requisitos de calificación.',
       'Cada cargo es necesario para el objeto, sin perfiles incompatibles en una misma persona.',
       'Las carreras admiten afines o equivalentes pertinentes; la colegiatura y la habilitación se piden solo si la norma las exige para la función y en la etapa que corresponde.',
@@ -935,18 +934,6 @@ export function aplicaAlObjeto(c: ControlDelIndice, objeto: ObjetoDeContratacion
   return !c.soloPara || !objeto || c.soloPara.includes(objeto);
 }
 
-/** ¿Su ausencia es una omisión en esta contratación? */
-export function esControlObligatorio(
-  c: ControlDelIndice,
-  regimen: Regimen | null | undefined,
-  objeto: ObjetoDeContratacion | null | undefined,
-): boolean {
-  if (!c.obligatorio) return false;
-  if (c.obligatorio.regimen && (!regimen || !c.obligatorio.regimen.includes(regimen))) return false;
-  if (c.obligatorio.objeto && (!objeto || !c.obligatorio.objeto.includes(objeto))) return false;
-  return true;
-}
-
 /**
  * El capítulo de un hallazgo sin control (uno propio del usuario, o de una
  * evaluación anterior al índice): por su categoría.
@@ -976,30 +963,34 @@ export function capituloDelHallazgo(h: { control?: string; categoria: string }):
 // ───────────── El resultado de cada control ─────────────
 
 /**
- * «Omitido», «Con observación» y «No verificable» son los de César (doc
- * 18). Los demás completan el recorrido: sin ellos no se distingue «está
- * bien» de «no lo revisó».
+ * Los cinco estados de César («Criterios para la evaluación de
+ * requerimientos», 01/12/2026) y uno técnico, «No evaluado»: sin él no se
+ * distingue «cumple» de «no se pudo revisar».
  */
 export type EstadoDelControl =
+  /** Cumple: está incorporado y satisface la regla aplicable. */
   | 'conforme'
+  /** Observado: existe, pero es incompleto, ambiguo, contradictorio, desproporcionado o contrario a la regla. */
   | 'con_observacion'
+  /** Omitido: es exigible y se confirma su ausencia en los documentos pertinentes. */
   | 'omitido'
+  /** No verificable: falta un documento o dato decisivo, y se dice cuál. */
   | 'no_verificable'
-  /** El requerimiento no lo trata y no está confirmado que sea exigible. */
-  | 'no_previsto'
-  /** No corresponde a este tipo de contratación. */
+  /** No aplica: fuera del objeto, régimen o etapa, o no se activa. */
   | 'no_corresponde'
-  /** Falló o no alcanzó el tiempo: nunca se muestra como conforme. */
-  | 'no_evaluado';
+  /** Falló o no alcanzó el tiempo: nunca se muestra como «Cumple». */
+  | 'no_evaluado'
+  /** Ya no se asigna: solo está en evaluaciones del 01/12/2026. */
+  | 'no_previsto';
 
 export const NOMBRE_ESTADO: Record<EstadoDelControl, string> = {
-  conforme: 'Conforme',
-  con_observacion: 'Con observación',
+  conforme: 'Cumple',
+  con_observacion: 'Observado',
   omitido: 'Omitido',
   no_verificable: 'No verificable',
-  no_previsto: 'No previsto',
-  no_corresponde: 'No corresponde',
+  no_corresponde: 'No aplica',
   no_evaluado: 'No evaluado',
+  no_previsto: 'No previsto',
 };
 
 export interface ResultadoDelControl {
@@ -1011,6 +1002,8 @@ export interface ResultadoDelControl {
   falta?: string;
   /** Cláusulas del requerimiento que lo tratan. */
   clausulas: number;
+  /** Criterios que se contradicen sobre este control (César, respuesta 3). */
+  discrepancias?: Discrepancia[];
 }
 
 /** ¿El hallazgo es de este control? Uno repetido en varios se junta y los conserva (`tambien`). */
@@ -1020,22 +1013,18 @@ export const esDelControl = (h: { control?: string; tambien?: string[] }, id: st
 /**
  * Cierra los estados con la lista FINAL de hallazgos. El auditor general y
  * los controles propios también observan: sin esto, un control podía salir
- * «Conforme» con una observación al lado.
+ * «Conforme» con una observación al lado. Si falta un contenido exigible
+ * queda «Omitido», aunque tenga otras observaciones.
  */
 export function cerrarEstados(
   controles: ResultadoDelControl[],
-  hallazgos: Array<{ control?: string; tambien?: string[]; extracto_literal: string }>,
-  ctx: { regimen?: Regimen | null; objeto?: ObjetoDeContratacion | null },
+  hallazgos: Array<{ control?: string; tambien?: string[]; omision?: unknown }>,
 ): ResultadoDelControl[] {
   return controles.map((r) => {
     const suyos = hallazgos.filter((h) => esDelControl(h, r.id));
     if (suyos.length === 0) return r;
-    const c = controlPorId(r.id);
-    const soloOmisiones = suyos.every((h) => h.extracto_literal.startsWith('(omisión)'));
-    const omitido =
-      soloOmisiones && (r.clausulas === 0 || r.estado === 'omitido') && !!c && esControlObligatorio(c, ctx.regimen, ctx.objeto);
-    const estado: EstadoDelControl = omitido ? 'omitido' : 'con_observacion';
+    const estado: EstadoDelControl = suyos.some((h) => h.omision) ? 'omitido' : 'con_observacion';
     const { falta: _falta, ...resto } = r;
-    return { ...resto, estado, motivo: r.estado === estado ? r.motivo : `${suyos.length} observación${suyos.length === 1 ? '' : 'es'}.` };
+    return { ...resto, estado, motivo: r.estado === estado ? r.motivo : `${suyos.length} ${suyos.length === 1 ? 'observación' : 'observaciones'}.` };
   });
 }

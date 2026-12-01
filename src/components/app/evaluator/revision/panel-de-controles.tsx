@@ -5,8 +5,9 @@
  * 01/12/2026), por capítulo.
  *
  * La lista de observaciones solo dice lo que está mal. Aquí se ve también
- * qué está conforme, qué no se pudo verificar (y con qué documento se
- * comprobaría) y qué no se evaluó, que nunca se confunde con «Conforme».
+ * qué cumple, qué no se pudo verificar (y con qué documento se
+ * comprobaría) y qué no se evaluó, que nunca se confunde con «Cumple».
+ * Los estados son los de César (01/12/2026).
  */
 import { useState } from 'react';
 import {
@@ -23,6 +24,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CriteriosOpuestos } from './criterios-opuestos';
 import {
   CAPITULOS,
   NOMBRE_ESTADO,
@@ -133,6 +135,16 @@ export function PanelDeControles({
                           <p className="mt-1 text-[12px] leading-relaxed">
                             <span className="font-medium">Para verificarlo hace falta:</span> {r.falta}.
                           </p>
+                        )}
+                        {!!r.discrepancias?.length && (
+                          <details className="mt-2">
+                            <summary className="cursor-pointer text-[12px] font-medium text-violet-800 dark:text-violet-300">
+                              {r.discrepancias.length === 1 ? 'Hay criterios que se contradicen' : `Hay ${r.discrepancias.length} puntos con criterios que se contradicen`}
+                            </summary>
+                            <div className="mt-2">
+                              <CriteriosOpuestos discrepancias={r.discrepancias} />
+                            </div>
+                          </details>
                         )}
                         {n > 0 && (
                           <button

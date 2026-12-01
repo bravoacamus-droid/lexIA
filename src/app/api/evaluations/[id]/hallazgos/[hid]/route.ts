@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/server';
 import { cargarEvaluacionDeRequerimiento } from '@/lib/evaluacion/requerimiento/cargar';
 import { CamposParcialesZ, ContrasteZ } from '@/lib/evaluacion/requerimiento/esquemas';
-import { aplicarBorrado, aplicarCambio, fuentesReales, guardar } from '@/lib/evaluacion/requerimiento/guardar-observaciones';
+import { aplicarBorrado, aplicarCambio, contrasteReal, guardar } from '@/lib/evaluacion/requerimiento/guardar-observaciones';
 import type { CamposDeObservacion, ContrasteDeObservacion } from '@/lib/evaluacion/requerimiento/observaciones';
 
 export const runtime = 'nodejs';
@@ -36,7 +36,7 @@ export async function PATCH(req: Request, ctx: { params: { id: string; hid: stri
   }
   const admin = createAdminClient();
   const contraste = p.data.contraste
-    ? ({ ...p.data.contraste, fuentes: await fuentesReales(admin, p.data.contraste.fuentes as never) } as ContrasteDeObservacion)
+    ? await contrasteReal(admin, p.data.contraste as ContrasteDeObservacion)
     : undefined;
 
   const r = await guardar(admin, c.ev.id, (actual) => {
