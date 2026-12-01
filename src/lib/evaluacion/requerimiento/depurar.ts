@@ -1,0 +1,163 @@
+/**
+ * Dos pasadas sobre la lista final de hallazgos del requerimiento:
+ * juntar los repetidos y advertir los precedentes de la ley anterior.
+ *
+ * POR QUÉ (prueba con el CPA 008-2026, 01/12/2026)
+ *
+ *   · El taller a 7 km salía dos veces, como lugar (3.4.1) y como
+ *     infraestructura (6.3.2), y la contradicción de los anexos otras dos:
+ *     los jueces de cada grupo y el auditor no se ven entre sí.
+ *   · Se citaban pronunciamientos del OSCE de 2024 sin decir que son de la
+ *     Ley N° 30225. Se le dijo a César que siempre se advertiría.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { generateText } from 'ai';
+import { fastModel } from '@/lib/ai/gemini';
+import { parseJsonLoose } from '@/lib/ai/json-suelto';
+import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
+import { capituloDelHallazgo } from './indice-maestro';
+
+const ORDEN = { critico: 0, alto: 1, medio: 2, bajo: 3 } as const;
+
+const plano = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9ñ%. ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const esOmision = (h: HallazgoDeAuditoria) => h.extracto_literal.startsWith('(omisión)');
+
+/**
+ * ¿Podrían ser el mismo problema? El código decide qué se pregunta y el
+ * modelo solo responde sobre esas parejas: nunca junta dos hallazgos que
+ * no compartan la cita, el lugar o el capítulo de la omisión.
+ */
+export function parejasPosibles(hallazgos: HallazgoDeAuditoria[]): Array<[number, number]> {
+  const salida: Array<[number, number]> = [];
+  for (let i = 0; i < hallazgos.length; i++) {
+    for (let j = i + 1; j < hallazgos.length; j++) {
+      const a = hallazgos[i];
+      const b = hallazgos[j];
+      if (esOmision(a) !== esOmision(b)) continue;
+      if (esOmision(a)) {
+        if (capituloDelHallazgo(a) === capituloDelHallazgo(b)) salida.push([i, j]);
+        continue;
+      }
+      const ca = plano(a.extracto_literal);
+      const cb = plano(b.extracto_literal);
+      const seCitan = ca.length >= 25 && cb.length >= 25 && (cb.includes(ca.slice(0, 60)) || ca.includes(cb.slice(0, 60)));
+      const ua = a.ubicacion_detalle;
+      const ub = b.ubicacion_detalle;
+      const mismoLugar = !!ua && !!ub && ua.pagina === ub.pagina && plano(ua.numeral) === plano(ub.numeral);
+      if (seCitan || mismoLugar) salida.push([i, j]);
+    }
+  }
+  return salida.slice(0, 40);
+}
+
+/** Junta cada pareja en el mejor sustentado y conserva los dos controles. */
+export function juntar(hallazgos: HallazgoDeAuditoria[], iguales: Array<[number, number]>): HallazgoDeAuditoria[] {
+  const lista: Array<HallazgoDeAuditoria | null> = hallazgos.map((h) => ({ ...h }));
+  const destino = hallazgos.map((_, i) => i);
+  const raiz = (i: number): number => (destino[i] === i ? i : raiz(destino[i]));
+  for (const [x, y] of iguales) {
+    const i = raiz(x);
+    const j = raiz(y);
+    if (i === j) continue;
+    const a = lista[i]!;
+    const b = lista[j]!;
+    // Los controles por código mandan: su cifra es exacta. Después, el que
+    // trae más precedentes; a igualdad, el más grave.
+    const puntos = (h: HallazgoDeAuditoria) => (h.origen === 'control' ? 100 : 0) + (h.fuentes?.length ?? 0) * 10 + (3 - ORDEN[h.severidad]);
+    const [queda, sale, iQueda, iSale] = puntos(b) > puntos(a) ? [b, a, j, i] : [a, b, i, j];
+    if (ORDEN[sale.severidad] < ORDEN[queda.severidad]) queda.severidad = sale.severidad;
+    queda.competencia ??= sale.competencia;
+    queda.posible_nulidad ??= sale.posible_nulidad;
+    const otros = new Set([...(queda.tambien ?? []), ...(sale.tambien ?? []), ...(sale.control ? [sale.control] : [])]);
+    if (queda.control) otros.delete(queda.control);
+    if (otros.size) queda.tambien = [...otros].sort();
+    lista[iSale] = null;
+    destino[iSale] = iQueda;
+  }
+  return lista.filter((h): h is HallazgoDeAuditoria => h !== null);
+}
+
+export async function juntarRepetidos(
+  hallazgos: HallazgoDeAuditoria[],
+  opciones: { limiteMs?: number; alUsar?: (u: { entrada: number; salida: number }) => void } = {},
+): Promise<HallazgoDeAuditoria[]> {
+  const parejas = parejasPosibles(hallazgos);
+  if (parejas.length === 0) return hallazgos;
+  const enJuego = [...new Set(parejas.flat())].sort((a, b) => a - b);
+  const r = await generateText({
+    model: fastModel,
+    system: `Comparas observaciones a un mismo requerimiento. Dos son LA MISMA solo si señalan el mismo defecto del mismo texto y una sola corrección resuelve las dos. Si comparten el tema o el texto, pero señalan defectos distintos (p. ej., el área mínima del taller y su distancia), son distintas. Ante la duda, son distintas.
+Responde SOLO JSON con las parejas que son la misma: {"iguales": [[1, 4]]}. Si no hay, {"iguales": []}.`,
+    prompt: `OBSERVACIONES:\n${enJuego
+      .map((i) => {
+        const h = hallazgos[i];
+        return `[${i}] ${h.titulo}\nTexto: ${h.extracto_literal.slice(0, 220)}\nFundamento: ${h.descripcion.slice(0, 300)}\nSe pide: ${h.recomendacion.slice(0, 200)}`;
+      })
+      .join('\n\n')}\n\nPAREJAS POR COMPARAR: ${parejas.map(([a, b]) => `[${a}, ${b}]`).join(' ')}`,
+    temperature: 0,
+    maxTokens: 1_500,
+    maxRetries: 1,
+    abortSignal: AbortSignal.timeout(opciones.limiteMs ?? 15_000),
+  });
+  opciones.alUsar?.({ entrada: r.usage?.promptTokens ?? 0, salida: r.usage?.completionTokens ?? 0 });
+  const crudo = parseJsonLoose<{ iguales?: unknown }>(r.text);
+  const permitidas = new Set(parejas.map(([a, b]) => `${a}-${b}`));
+  const iguales = (Array.isArray(crudo.iguales) ? crudo.iguales : [])
+    .filter((p): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isInteger(n)))
+    .map(([a, b]): [number, number] => (a < b ? [a, b] : [b, a]))
+    .filter(([a, b]) => permitidas.has(`${a}-${b}`));
+  return juntar(hallazgos, iguales);
+}
+
+// ───────────── Régimen anterior ─────────────
+
+/** La Ley N° 32069 rige desde el 22/04/2025. */
+const VIGENCIA = '2025-04-22';
+const AVISO = '(Régimen anterior: Ley N° 30225.)';
+
+export interface FichaDePrecedente {
+  number: string | null;
+  date: string | null;
+  ai_summary: unknown;
+}
+
+/**
+ * Antes de la vigencia, siempre es el régimen anterior. Después puede serlo
+ * también: los procedimientos convocados antes siguieron con su ley (p.
+ * ej., la Resolución N° 3591-2025-TCP-S1, de mayo de 2025). Ahí decide la
+ * norma aplicada que consta en la ficha de la biblioteca. La columna
+ * `applicable_law` no sirve: sale de la fecha, y a esa resolución le pone
+ * la Ley N° 32069 (revisado el 01/12/2026).
+ */
+export function esDelRegimenAnterior(f: FichaDePrecedente): boolean {
+  if (f.date && f.date.slice(0, 10) < VIGENCIA) return true;
+  const preguntas = (f.ai_summary as { questions?: Array<{ key?: string; answer?: string }> } | null)?.questions;
+  const norma = Array.isArray(preguntas) ? (preguntas.find((q) => q?.key === 'normativa_aplicada')?.answer ?? '') : '';
+  return /30225/.test(norma) && !/32069/.test(norma);
+}
+
+export async function advertirRegimenAnterior(db: SupabaseClient, hallazgos: HallazgoDeAuditoria[]): Promise<void> {
+  // Los precedentes son las filas con criterio; Ley y Reglamento no tienen ficha.
+  const numeros = [...new Set(hallazgos.flatMap((h) => (h.fundamento_normativo ?? []).filter((f) => f.articulo).map((f) => f.norma)))];
+  if (numeros.length === 0) return;
+  const { data, error } = await db.from('normative_documents').select('number, date, ai_summary').in('number', numeros);
+  if (error) throw new Error(error.message);
+  const anteriores = new Set(((data ?? []) as FichaDePrecedente[]).filter(esDelRegimenAnterior).map((f) => f.number));
+  const avisar = (t: string) => (/30225|r[ée]gimen anterior/i.test(t) ? t : `${t} ${AVISO}`);
+  for (const h of hallazgos) {
+    for (const f of h.fundamento_normativo ?? []) {
+      if (f.articulo && anteriores.has(f.norma)) f.articulo = avisar(f.articulo);
+    }
+    for (const f of h.fuentes ?? []) {
+      if (anteriores.has(f.numero)) f.criterio = avisar(f.criterio);
+    }
+  }
+}

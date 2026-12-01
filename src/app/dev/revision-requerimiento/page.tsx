@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
 import { TdrAuditResultView } from '@/components/app/evaluator/tdr-audit-result-view';
+import { planificarRevision } from '@/lib/evaluacion/requerimiento/evaluar-indice';
+import { CONTROLES, cerrarEstados, type ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 
 /**
  * Vista previa de la pantalla de resultados del requerimiento con datos de
@@ -15,6 +17,12 @@ const linea = (u: ReturnType<typeof ub>) => `Pág. ${u.pagina} · Cap. ${u.capit
 const H = [
   {
     id: 'tema_penalidades_1',
+    control: '3.7.2',
+    posible_nulidad: {
+      disposicion: 'artículo 119 del Reglamento',
+      acto: 'la convocatoria, si se publica con este texto',
+      incidencia: 'los postores no podrían conocer ni costear las penalidades que se les aplicarían',
+    },
     categoria: 'penalidades',
     severidad: 'critico' as const,
     titulo: 'Omisión de supuestos, cálculo y verificación de otras penalidades',
@@ -35,6 +43,7 @@ const H = [
   },
   {
     id: 'plazo_indeterminado',
+    control: '3.3.1',
     categoria: 'plazos_insustentables',
     severidad: 'critico' as const,
     titulo: 'Plazo de ejecución indeterminado hasta agotar el monto contratado',
@@ -51,6 +60,8 @@ const H = [
   },
   {
     id: 'tema_ubicacion_1',
+    control: '3.4.1',
+    competencia: 'Quedarían fuera los talleres con capacidad para atender el servicio ubicados a más de 7 km, por el radio exigido.',
     categoria: 'otro',
     severidad: 'alto' as const,
     titulo: 'Exigencia de taller a no más de 7 km sin sustento técnico',
@@ -66,6 +77,7 @@ const H = [
   },
   {
     id: 'tema_conformidad_1',
+    control: '4.2.1',
     categoria: 'conformidad',
     severidad: 'alto' as const,
     titulo: 'Omisión del procedimiento y plazo de la conformidad',
@@ -107,6 +119,20 @@ const H = [
   },
 ].map((h) => ({ ...h, ubicacion: linea(h.ubicacion_detalle) }));
 
+/** Estados de ejemplo: lo que resuelve el código y, en lo demás, uno de cada tipo. */
+function controlesDeEjemplo(): ResultadoDelControl[] {
+  const ctx = { regimen: 'seleccion', objeto: 'servicios' } as const;
+  const { resueltos } = planificarRevision([], ctx);
+  const ya = new Map(resueltos.map((r) => [r.id, r]));
+  const lista = CONTROLES.map((c): ResultadoDelControl => {
+    if (c.id === '6.1.2') return { id: c.id, estado: 'no_verificable', motivo: 'El monto exigido no se puede comparar con el tope.', falta: 'la cuantía de la contratación', clausulas: 2 };
+    if (c.id === '6.2.3') return { id: c.id, estado: 'no_evaluado', motivo: 'No se pudo revisar esta parte. Vuelve a evaluar o revísala manualmente.', clausulas: 1 };
+    if (c.id === '4.2.1') return { id: c.id, estado: 'omitido', motivo: 'No se indica quién otorga la conformidad ni en qué plazo.', clausulas: 0 };
+    return ya.get(c.id) ?? { id: c.id, estado: 'conforme', motivo: 'Está tratado y cumple lo que se revisa.', clausulas: 1 };
+  });
+  return cerrarEstados(lista, H as Array<{ control?: string; extracto_literal: string }>, ctx);
+}
+
 export default function VistaPreviaRevision() {
   if (process.env.NODE_ENV === 'production') notFound();
   return (
@@ -123,6 +149,7 @@ export default function VistaPreviaRevision() {
           objeto_contratacion: 'servicios',
           stats: { criticos: 2, altos: 2, medios: 1, bajos: 1 },
           hallazgos: H,
+          controles: controlesDeEjemplo(),
           resumen_ejecutivo:
             'El requerimiento requiere correcciones antes de llevarse al mercado: omite el cuadro de otras penalidades y fija un plazo indeterminado, dos vicios críticos. Además restringe la concurrencia con la ubicación del taller y no regula la conformidad.',
           cobertura: [

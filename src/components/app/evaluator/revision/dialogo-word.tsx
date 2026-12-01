@@ -70,7 +70,7 @@ export function DialogoWord({
         <DialogHeader>
           <DialogTitle>Descargar en Word</DialogTitle>
           <DialogDescription>
-            {ids.length} observación{ids.length === 1 ? '' : 'es'} seleccionada{ids.length === 1 ? '' : 's'}. Los datos de la carátula
+            {ids.length} {ids.length === 1 ? 'observación' : 'observaciones'} seleccionada{ids.length === 1 ? '' : 's'}. Los datos de la carátula
             son opcionales.
           </DialogDescription>
         </DialogHeader>

@@ -98,6 +98,25 @@ export interface CaratulaDelWord {
   fecha?: string;
 }
 
+/**
+ * El fundamento con su efecto en la competencia y el posible vicio de
+ * nulidad (César, doc 18, 01/12/2026). Es lo que se edita y lo que va al
+ * Word: A-LexIA advierte el posible vicio y nunca lo declara.
+ */
+export function fundamentoCompleto(h: Pick<HallazgoDeAuditoria, 'descripcion' | 'competencia' | 'posible_nulidad'>): string {
+  const punto = (t: string) => (/[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+  const n = h.posible_nulidad;
+  return [
+    h.descripcion,
+    h.competencia ? `Efecto en la competencia: ${punto(h.competencia)}` : '',
+    n
+      ? `Posible vicio de nulidad, para evaluación de la autoridad competente conforme al artículo 70 de la Ley N° 32069. Disposición: ${punto(n.disposicion)} Acto afectado: ${punto(n.acto)} Incidencia: ${punto(n.incidencia)}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** El hallazgo con la edición del usuario aplicada (lo que se ve y se descarga). */
 export function conEdicion(h: HallazgoDeAuditoria, e?: EdicionDeHallazgo): HallazgoDeAuditoria & { editado?: boolean } {
   if (!e) return h;
@@ -109,7 +128,9 @@ export function conEdicion(h: HallazgoDeAuditoria, e?: EdicionDeHallazgo): Halla
     ...(c.categoria !== undefined ? { categoria: c.categoria } : {}),
     ...(c.ubicacion_detalle !== undefined ? { ubicacion_detalle: c.ubicacion_detalle } : {}),
     ...(c.extracto_literal !== undefined ? { extracto_literal: c.extracto_literal } : {}),
-    ...(c.descripcion !== undefined ? { descripcion: c.descripcion } : {}),
+    // El editor ya trae la competencia y la posible nulidad dentro del
+    // fundamento: si se editó, manda su texto y no se repiten.
+    ...(c.descripcion !== undefined ? { descripcion: c.descripcion, competencia: undefined, posible_nulidad: undefined } : {}),
     ...(c.solicitud !== undefined ? { solicitud: c.solicitud } : {}),
     ...(c.recomendacion !== undefined ? { recomendacion: c.recomendacion } : {}),
     ...(c.marco_normativo

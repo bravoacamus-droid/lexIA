@@ -7,7 +7,6 @@ import {
   extractPdfText,
   PdfHasNoTextError,
   PDF_OCR_INSTRUCTIONS,
-  textoPorPagina,
 } from '@/lib/ai/pdf';
 import {
   REQUIREMENTS_EXTRACTION_PROMPT,
@@ -23,8 +22,10 @@ import { textoDelWord } from '@/lib/evaluacion/mejora/control-de-cambios';
 import { origenDe } from '@/lib/evaluacion/mejora/fuente';
 import { evaluarBases } from '@/lib/evaluacion/bases/evaluar';
 import { cacheEnEvaluacion, camposDeLaLectura, leerBases } from '@/lib/evaluacion/bases/leer';
-import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria } from '@/lib/evaluacion/auditoria-tdr';
-import { contrastarPorTema } from '@/lib/evaluacion/requerimiento/contrastar';
+import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria, sinOmisiones } from '@/lib/evaluacion/auditoria-tdr';
+import { leerPaginasDelRequerimiento } from '@/lib/evaluacion/requerimiento/leer-paginas';
+import { sinDeclararNulidad } from '@/lib/evaluacion/requerimiento/normas';
+import { evaluarIndice } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
 import { GENERATOR_MODEL_ID, generatorModel } from '@/lib/ai/gemini';
 import { borrarSubidas, rutasAjenas, rutasDeEvaluacion } from '@/lib/archivos/borrar-subidas';
@@ -203,6 +204,13 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
   // evaluación. Ver el informe del 18/10/2026 (pregunta para César).
   // ════════════════════════════════════════════════════════
   if (mode === 'tdr_audit') {
+    // El reparto de los 300 s de la ruta, con 15 de margen para guardar.
+    // Cada paso tiene su límite: sin él, una llamada colgada dejaba la
+    // evaluación «procesando» para siempre (visto el 01/12/2026).
+    const inicio = Date.now();
+    const quedan = () => Math.max(1_000, maxDuration * 1_000 - 15_000 - (Date.now() - inicio));
+    const PARA_LA_BIBLIOTECA = 60_000;
+    const PARA_EL_RESUMEN = 15_000;
     try {
       const tdrBlob = await downloadFromStorage(admin, ev.bases_file_path);
       // El requerimiento puede venir en Word: es lo que permite entregar
@@ -217,13 +225,24 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       // Reunión con César, 27/11/2026: «¿qué página, qué numeral, qué
       // literal?». Del PDF se le pasan al modelo las páginas marcadas; el
       // texto sin marcas sigue sirviendo a los controles con expresiones.
+      // Las páginas escaneadas se transcriben, como en las bases: los
+      // términos de referencia del CPA 008-2026 lo están, y se reportaban
+      // como omitidos la conformidad, el pago y el alcance (01/12/2026).
       let paraElModelo = fullTdrText;
+      let textoCompleto = fullTdrText;
+      let transcritas: number[] = [];
+      let ilegibles: number[] = [];
       if (!esWord) {
         try {
-          const paginas = await textoPorPagina(tdrBlob);
-          if (paginas.length > 0) paraElModelo = paginas.map((t, i) => `[[PÁGINA ${i + 1}]]\n${t}`).join('\n\n');
-        } catch {
-          /* sin páginas, el texto corrido */
+          const lectura = await leerPaginasDelRequerimiento(Buffer.from(tdrBlob), { limiteMs: 70_000 });
+          ({ transcritas, ilegibles } = lectura);
+          if (lectura.paginas.length > 0) {
+            paraElModelo = lectura.paginas.map((t, i) => `[[PÁGINA ${i + 1}]]\n${t}`).join('\n\n');
+            if (transcritas.length > 0) textoCompleto = lectura.paginas.join('\n');
+          }
+        } catch (e) {
+          // Sin páginas, el texto corrido. No se sabe si había escaneadas.
+          console.error('[tdr-audit] no se leyó por páginas:', (e as Error).message);
         }
       }
       // Antes se cortaba a 60 mil caracteres quitando el medio: en un
@@ -241,11 +260,12 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       // revisar un requerimiento como un especialista necesita pensar.
       // Dos lecturas a la vez (Fase 1, reunión con César del 27/11/2026):
       //   · el auditor general, que lee el documento entero;
-      //   · el contraste por tema, que toma las cláusulas de cada tema
-      //     (penalidades, conformidad, pago, experiencia…) y las contrasta
-      //     con TODOS los documentos de la biblioteca que tratan ese tema.
-      // Si el contraste falla, queda el auditor; si falla el auditor, la
-      // evaluación falla como antes.
+      //   · el índice maestro de César (doc 18, 01/12/2026), que revisa
+      //     sus 60 controles con las cláusulas de cada uno y los
+      //     precedentes de la biblioteca, y da un estado a cada control.
+      // Si el índice falla, queda el auditor; si falla el auditor, la
+      // evaluación falla como antes. El límite deja tiempo para buscar
+      // precedentes (~50 s) y para el resumen.
       const conPaginas = !esWord && tdrText.includes('[[PÁGINA ');
       const auditStarted = Date.now();
       const usoDe = (step: string) => (u: { entrada: number; salida: number }) => {
@@ -259,22 +279,25 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
           metadata: { evaluation_id: ev.id, step },
         });
       };
+      const paraRevisar = Math.max(30_000, quedan() - PARA_LA_BIBLIOTECA - PARA_EL_RESUMEN);
       const [auditRes, contraste] = await Promise.all([
         generateText({
           model: generatorModel,
-          system: promptDeAuditoriaTdr({ regimen: ev.regimen, objeto: ev.objeto_contratacion, conPaginas }),
+          system: promptDeAuditoriaTdr({ regimen: ev.regimen, objeto: ev.objeto_contratacion, conPaginas, ilegibles, transcritas }),
           prompt: `Audita el siguiente requerimiento. Devuelve EXCLUSIVAMENTE el JSON con la auditoría completa.\n\n${tdrText}`,
           temperature: 0.2,
           maxTokens: 32000,
+          // Si no responde, la evaluación termina en error y no colgada.
+          abortSignal: AbortSignal.timeout(Math.max(30_000, quedan() - PARA_EL_RESUMEN)),
         }),
-        contrastarPorTema(
+        evaluarIndice(
           supabase,
           paraElModelo,
-          { regimen: ev.regimen, objeto: ev.objeto_contratacion, conPaginas },
-          { alUsar: usoDe('contraste_por_tema') },
+          { regimen: ev.regimen, objeto: ev.objeto_contratacion, conPaginas, ilegibles, transcritas },
+          { alUsar: usoDe('indice_maestro'), limiteMs: Math.min(170_000, paraRevisar) },
         ).catch((e) => {
-          console.error('[tdr-audit] contraste por tema falló:', (e as Error).message);
-          return { hallazgos: [], cobertura: [] };
+          console.error('[tdr-audit] el índice maestro falló:', (e as Error).message);
+          return { hallazgos: [], cobertura: [], controles: undefined };
         }),
       ]);
       void recordAiUsage({
@@ -287,18 +310,21 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         metadata: { evaluation_id: ev.id, step: 'audit', regimen: ev.regimen, objeto: ev.objeto_contratacion },
       });
 
+      const delAuditor = normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(auditRes.text));
       const auditado = fusionarConElContraste(
         {
-          ...normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(auditRes.text)),
+          ...(ilegibles.length > 0 ? sinOmisiones(delAuditor) : delAuditor),
           regimen: ev.regimen,
           objeto_contratacion: ev.objeto_contratacion,
+          ...(transcritas.length > 0 ? { paginas_transcritas: transcritas } : {}),
+          ...(ilegibles.length > 0 ? { paginas_ilegibles: ilegibles } : {}),
         },
         contraste,
       );
       // La biblioteca (Tribunal, Sala Plena, OECE) para cada hallazgo y el
       // control de obras como servicios similares (documento 14 de César).
       // Si algo falla, queda la auditoría tal como vino.
-      const parsed = await reforzarAuditoria(supabase, fullTdrText, auditado, (u) => {
+      const alReforzar = (u: { entrada: number; salida: number }) => {
         void recordAiUsage({
           userId: ev.user_id,
           feature: 'evaluation_tdr_audit',
@@ -308,13 +334,28 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
           latencyMs: 0,
           metadata: { evaluation_id: ev.id, step: 'biblioteca' },
         });
-      }).catch((e) => {
+      };
+      const parsed = await reforzarAuditoria(
+        supabase,
+        textoCompleto,
+        auditado,
+        alReforzar,
+        Math.min(90_000, quedan() - PARA_EL_RESUMEN),
+      ).catch((e) => {
         console.error('[tdr-audit] refuerzo con la biblioteca falló:', (e as Error).message);
         return auditado;
       });
 
       // Resumen ejecutivo con prompt aparte
-      const summaryRes = await generateText({
+      // Si el resumen falla no se pierde la evaluación: va uno con los conteos.
+      const resumenPorCodigo = () => {
+        const { criticos, altos, medios, bajos } = parsed.stats;
+        const total = criticos + altos + medios + bajos;
+        return total === 0
+          ? 'A-LexIA no encontró observaciones en lo que pudo revisar. Verifica los controles que figuran como «No verificable» o «No evaluado».'
+          : `A-LexIA encontró ${total} ${total === 1 ? 'observación' : 'observaciones'}: ${criticos} de prioridad crítica, ${altos} alta, ${medios} media y ${bajos} baja. Revisa primero las críticas y altas antes de llevar el requerimiento al mercado.`;
+      };
+      const resumen = await generateText({
         model: chatModel,
         system: TDR_AUDIT_SUMMARY_PROMPT,
         prompt: `Resultado de la auditoría:\n${JSON.stringify(
@@ -333,11 +374,18 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         )}`,
         temperature: 0.3,
         maxTokens: 1500,
-      });
+        maxRetries: 1,
+        abortSignal: AbortSignal.timeout(Math.min(PARA_EL_RESUMEN, quedan())),
+      })
+        .then((r) => sinDeclararNulidad(r.text.trim()) || resumenPorCodigo())
+        .catch((e) => {
+          console.error('[tdr-audit] el resumen falló:', (e as Error).message);
+          return resumenPorCodigo();
+        });
 
       const finalResult: TdrAuditResult = {
         ...parsed,
-        resumen_ejecutivo: summaryRes.text.trim(),
+        resumen_ejecutivo: resumen,
       };
 
       await admin

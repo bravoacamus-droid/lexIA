@@ -13,7 +13,7 @@
 import type { CeldaCuadro, Pieza } from '@/lib/documentos/piezas';
 import { FORMATO_DOCUMENTO, piezasADocx } from '@/lib/documentos/word';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
-import type { CaratulaDelWord } from './observaciones';
+import { fundamentoCompleto, type CaratulaDelWord } from './observaciones';
 
 const NO_CORRESPONDE = 'No corresponde';
 const SEVERIDAD: Record<string, string> = { critico: 'Crítico', alto: 'Alto', medio: 'Medio', bajo: 'Bajo' };
@@ -60,7 +60,7 @@ function escrito(h: HallazgoDeAuditoria): string {
   const solicitud = h.solicitud ? `${SOLICITUD[h.solicitud]}: ` : '';
   return [
     `**Referencia:** ${referencia}`,
-    `**1. Sustento fáctico:** ${h.descripcion}`,
+    `**1. Sustento fáctico:** ${fundamentoCompleto(h)}`,
     `**2. Sustento jurídico:** ${sustentoJuridico(h)}`,
     `**3. Solicitud:** ${solicitud}${h.recomendacion}`,
   ].join('\n');

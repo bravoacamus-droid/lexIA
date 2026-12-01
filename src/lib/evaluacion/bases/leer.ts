@@ -62,7 +62,7 @@ const MAX_ESCANEADAS = 120;
 const TRAMO = 8;
 
 /** «=== Página 12 ===\n…» → mapa página → texto. */
-function porPagina(transcrito: string): Map<number, string> {
+export function porPagina(transcrito: string): Map<number, string> {
   const salida = new Map<number, string>();
   for (const trozo of transcrito.split(/(?==== P[áa]gina \d+ ===)/)) {
     const n = Number(/=== P[áa]gina (\d+) ===/.exec(trozo)?.[1]);
@@ -73,7 +73,7 @@ function porPagina(transcrito: string): Map<number, string> {
   return salida;
 }
 
-function enTramos(paginas: number[]): Array<[number, number]> {
+export function enTramos(paginas: number[]): Array<[number, number]> {
   const rangos: Array<[number, number]> = [];
   for (const n of paginas) {
     const ultimo = rangos[rangos.length - 1];
