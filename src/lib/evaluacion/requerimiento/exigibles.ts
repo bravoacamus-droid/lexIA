@@ -32,6 +32,12 @@
  *     (`soloFaltaDetalle`).
  *   · La mora se aplica por el artículo 120 y su texto está en las bases.
  *
+ * César confirmó el 01/12/2026 que siguen siendo «Omitido» las cláusulas
+ * del 227.5 que falten en un contrato menor y los demás contenidos que
+ * exige la norma (46.1 de la Ley y, en selección, 44.2 del Reglamento).
+ * Reservarlo para las EETT o los TDR esenciales se refería solo a la
+ * conformidad y al pago.
+ *
  * Antes de mostrar una omisión se busca el contenido en todo el documento,
  * con cualquier título (`confirmar-omisiones.ts`).
  */
@@ -317,7 +323,7 @@ export function siNoLoTrata(
 
 /** «Omisión de…», «No se indica…»: títulos de algo que falta. */
 export const DICE_QUE_FALTA =
-  /^(?:omisi[óo]n|omite|falta|ausencia|carencia|inexistencia|no (?:se )?(?:indica|precisa|establece|consigna|define|regula|incluye|contempla|especifica|señala))/i;
+  /^(?:omisi[óo]n|omite|falta|ausencia|carencia|inexistencia|incompletitud|no (?:se )?(?:indica|precisa|establece|consigna|define|regula|incluye|contempla|especifica|señala))/i;
 
 /** La conformidad y el pago: su detalle se completa después del requerimiento. */
 const SE_COMPLETA_DESPUES = new Set(['4.2.1', '4.3.1', '4.3.2']);
@@ -353,6 +359,40 @@ export function confundeLosDiasDePago(h: {
   if (/valorizaci/i.test(`${h.titulo} ${h.extracto_literal} ${h.descripcion}`)) return false;
   // Si la recomendación conserva los días hábiles, el problema es otro.
   return /d[íi]as\s+calendario/i.test(h.recomendacion) && !/d[íi]as\s+h[áa]biles/i.test(h.recomendacion);
+}
+
+/** El problema está en lo que la cláusula dice, no en lo que le falta. */
+const ESTA_MAL_LO_QUE_DICE =
+  /contradic|incoheren|inconsisten|contrari|contravien|indebid|ilegal|improceden|incorrect|err[óo]ne|exced|excesiv|desproporcion|restri[cn]|exclu|supera|mayor (?:a|al|que)|ajen[oa]|distint[oa]|direcciona/i;
+
+const DICE_QUE_NO_ESTA =
+  /\bno (?:se )?(?:ha(?:n)? )?(?:precis|indic|establec|consign|defin|regul|incluy|inclu[íi]d|contempl|especific|señal|detall|desarroll|fij|describ)|\bomit|\bomisi[óo]n|\bsin (?:precisar|indicar|establecer|consignar|definir|regular|especificar|señalar|detallar|desarrollar|fijar|describir)|\bcarec|\bausencia/i;
+
+/** El título dice que algo falta, y no que lo escrito esté mal. */
+export const diceQueAlgoFalta = (titulo: string, extracto: string): boolean =>
+  // Un campo vacío o una nota de llenado se ven en lo que sí se leyó.
+  !estaSinCompletar(extracto) && DICE_QUE_FALTA.test(titulo.trim()) && !ESTA_MAL_LO_QUE_DICE.test(titulo);
+
+/**
+ * Con páginas sin leer, ¿lo que se observa podría estar en ellas?
+ *
+ * Una omisión sin cláusula ya no se mostraba, pero una unida a otra
+ * cláusula sí. En una LP abreviada de obras (01-2026, Huancavelica,
+ * 01/12/2026) se observó que no se precisaban los adelantos, a partir de
+ * un documento para valorizar que los nombra. El numeral 3.3.15, en la
+ * página 48, que no se leyó, fija el adelanto directo en 10 %.
+ */
+export function dependeDeLoNoLeido(h: {
+  titulo: string;
+  extracto_literal: string;
+  descripcion: string;
+  solicitud?: string;
+}): boolean {
+  if (diceQueAlgoFalta(h.titulo, h.extracto_literal)) return true;
+  if (estaSinCompletar(h.extracto_literal) || ESTA_MAL_LO_QUE_DICE.test(h.titulo)) return false;
+  // «Ambigüedad en…», «Deficiencia en…»: lo dice el fundamento. Si se pide
+  // modificar o suprimir, el problema es lo que está escrito.
+  return /^(?:precisar|ampliar|incorporar)$/.test(h.solicitud ?? '') && DICE_QUE_NO_ESTA.test(h.descripcion);
 }
 
 /** El estado del control si lo único que se dijo fue eso. */

@@ -38,7 +38,7 @@ import { confirmarOmisiones } from './confirmar-omisiones';
 import { precedentesParaTexto, type Precedente } from './contrastar';
 import { controlSegunRegimen, reglasDelRegimen } from './contratos-menores';
 import { leerDiscrepancia, reglaDeDiscrepancias, unirDiscrepancias, type Discrepancia } from './discrepancias';
-import { DICE_QUE_FALTA, confundeLosDiasDePago, detallePorCompletar, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle, type ContenidoExigible } from './exigibles';
+import { DICE_QUE_FALTA, confundeLosDiasDePago, dependeDeLoNoLeido, detallePorCompletar, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle, type ContenidoExigible } from './exigibles';
 import {
   CONTROLES,
   GRUPOS,
@@ -383,6 +383,7 @@ export function leerRespuestaDelJuez(
   const indiceDe = (v: unknown) => (typeof v === 'string' ? Number(v.replace(/\D/g, '') || '0') - 1 : -1);
   const todoElTexto = d.clausulas.map((c) => c.texto).join('\n');
   const porCompletar = new Set<string>();
+  const sinComprobar = new Set<string>();
   /** De qué cláusula es cada hallazgo, para sus discrepancias. */
   const clausulaDe = new Map<string, number>();
 
@@ -424,6 +425,13 @@ export function leerRespuestaDelJuez(
       if (!cita || !normalizar(c.texto).includes(cita)) extracto = c.texto.replace(/\s+/g, ' ').slice(0, 300);
     } else {
       extracto = `(omisión) ${extracto.replace(/^\(omisi[óo]n\)\s*/i, '')}`.trim();
+    }
+    if (
+      d.sinLeer &&
+      dependeDeLoNoLeido({ titulo, extracto_literal: extracto, descripcion: texto(h.descripcion), solicitud: texto(h.solicitud) })
+    ) {
+      sinComprobar.add(control.id);
+      continue;
     }
 
     const fundamento: Array<{ norma: string; articulo?: string }> = [];
@@ -514,6 +522,14 @@ export function leerRespuestaDelJuez(
         ? { ...base, estado: 'omitido', motivo: faltan.map((o) => `Falta: ${o.contenido} Lo exige: ${o.sustento}.`).join(' ') }
         : { ...base, estado: 'con_observacion', motivo };
     }
+    if (sinComprobar.has(control.id)) {
+      return {
+        ...base,
+        estado: 'no_verificable',
+        motivo: 'Lo que parece faltar puede estar en las páginas que no se pudieron leer.',
+        falta: d.sinLeer,
+      };
+    }
     if (porCompletar.has(control.id)) return { ...base, ...detallePorCompletar(control.id, d.regimen, d.objeto) };
     const estado = texto(r?.estado) as EstadoDelControl | '';
     // Sin cláusulas reconocidas, «Cumple» necesita una frase del texto.
@@ -534,6 +550,35 @@ export function leerRespuestaDelJuez(
   return { hallazgos, controles };
 }
 
+/**
+ * Lo que se reserva para el juez. Los grupos esperan su turno para buscar
+ * precedentes (hasta 70 s), y en obras el de la inversión y el terreno se
+ * quedaba sin revisar. Es mejor revisarlo sin ellos: la biblioteca busca
+ * después los de cada observación.
+ */
+const PARA_EL_JUEZ = 45_000;
+const SIN_PRECEDENTES: { total: number; fragmentos: Precedente[] } = { total: 0, fragmentos: [] };
+
+/** El resultado de `fn`, o `siNo` si no llega a tiempo. */
+export async function aTiempo<T>(ms: number, siNo: T, fn: (vencio: () => boolean) => Promise<T>): Promise<T> {
+  let vencido = ms <= 0;
+  if (vencido) return siNo;
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      fn(() => vencido),
+      new Promise<T>((listo) => {
+        reloj = setTimeout(() => {
+          vencido = true;
+          listo(siNo);
+        }, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
 async function juzgarGrupo(
   db: SupabaseClient,
   grupo: (typeof GRUPOS)[number],
@@ -548,8 +593,11 @@ async function juzgarGrupo(
   const elegidas = clausulasDelGrupo(items, todas, !!grupo.conInicio);
   const t0 = Date.now();
   // Con la fila incluida: es lo que espera el grupo.
-  const prec = await enFila(() => precedentesDelGrupo(db, grupo, items));
+  const prec = await aTiempo(quedan() - PARA_EL_JUEZ, SIN_PRECEDENTES, (vencio) =>
+    enFila(async () => (vencio() ? SIN_PRECEDENTES : precedentesDelGrupo(db, grupo, items))),
+  );
   const tPrec = Date.now() - t0;
+  if (prec === SIN_PRECEDENTES) console.warn(`[índice] ${grupo.id}: sin precedentes, se acabó el tiempo de buscarlos`);
   if (quedan() < 15_000) throw new Error('sin tiempo para el juez');
   const r = await generateText({
     model: generatorModel,
@@ -690,11 +738,13 @@ export async function evaluarIndice(
   const calculados = calcularDelRequerimiento(todas, ctx);
 
   const enFila = fila(GRUPOS_BUSCANDO);
-  const tareas = GRUPOS.filter((g) => porGrupo.has(g.id));
+  // En obras, la inversión, el expediente y el terreno van primero.
+  const primero = ctx.objeto === 'obras' || ctx.objeto === 'consultoria_obras' ? 'inversion' : '';
+  const tareas = GRUPOS.filter((g) => porGrupo.has(g.id)).sort((a, b) => Number(b.id === primero) - Number(a.id === primero));
   const resultados: Array<{ hallazgos: HallazgoDeAuditoria[]; controles: ResultadoDelControl[]; cobertura: CoberturaDeLaRevision }> = new Array(tareas.length);
   let siguiente = 0;
   await Promise.all(
-    Array.from({ length: Math.min(opciones.concurrencia ?? 7, tareas.length) }, async () => {
+    Array.from({ length: Math.min(opciones.concurrencia ?? GRUPOS.length, tareas.length) }, async () => {
       while (siguiente < tareas.length) {
         const i = siguiente++;
         const grupo = tareas[i];

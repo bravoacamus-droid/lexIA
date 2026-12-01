@@ -37,6 +37,8 @@ import {
 } from '@/lib/ai/fuentes-del-tema';
 import { embedOne } from '@/lib/ai/embeddings';
 import { NOMBRE_DE_FUENTE, type FuenteCitada, type TipoDeFuente } from '@/lib/evaluacion/bases/fuentes';
+import { deAPocos } from '@/lib/evaluacion/de-a-pocos';
+import { dependeDeLoNoLeido, soloFaltaDetalle } from './exigibles';
 import type { HallazgoDeAuditoria, Solicitud } from '@/lib/evaluacion/auditoria-tdr';
 import { segmentarRequerimiento, dondeEsta, type Clausula } from './segmentar';
 import {
@@ -78,7 +80,43 @@ const normalizar = (t: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-function sistemaDelJuez(tema: TemaDeComprobacion, ctx: { regimen?: Regimen | null; objeto?: ObjetoDeContratacion | null }, obligatorio: boolean) {
+/**
+ * Los temas que se completan fuera del Capítulo III, y cómo se reconoce
+ * que están: la forma de pago (numeral 2.5) y la proforma del contrato.
+ *
+ * César, 01/12/2026: su detalle se define y se completa en las bases y en
+ * la proforma, y solo se observa lo contrario a la norma o ambiguo. En el
+ * CPA 008-2026 se observaba que faltaba el trámite de subsanación, y está
+ * en la cláusula novena de la proforma.
+ */
+const SE_COMPLETA: Record<string, { control: string; regula: RegExp }> = {
+  conformidad: {
+    control: '4.2.1',
+    regula: /conformidad[^.]{0,200}(?:art[íi]culo\s+144|es otorgada|ser[áa] otorgada|es dada con)|recepci[óo]n de (?:la )?obra[^.]{0,200}art[íi]culo\s+\d/i,
+  },
+  forma_de_pago: {
+    control: '4.3.1',
+    regula: /se obliga a pagar|entidad contratante paga\b|el pago se realiza/i,
+  },
+};
+
+/** ¿El resto de las bases regula este tema? */
+export const seCompletaEnElResto = (tema: string, resto: string | undefined): boolean =>
+  !!resto && !!SE_COMPLETA[tema]?.regula.test(resto);
+
+interface Alcance {
+  /** El resto de las bases completa este tema. */
+  seCompleta?: boolean;
+  /** «las páginas 44 a 51», si no se pudieron leer. */
+  sinLeer?: string;
+}
+
+export function sistemaDelJuez(
+  tema: TemaDeComprobacion,
+  ctx: { regimen?: Regimen | null; objeto?: ObjetoDeContratacion | null },
+  obligatorio: boolean,
+  alcance: Alcance = {},
+) {
   const regimen =
     ctx.regimen === 'menor_8uit'
       ? 'contrato menor (≤ 8 UIT), sin procedimiento de selección: lo exigido debe ser proporcional a ese monto'
@@ -95,7 +133,15 @@ Recibes:
 
 Tu trabajo: contrastar cada cláusula con lo que se debe revisar y con los precedentes, como lo haría un especialista. Si un precedente decidió que una exigencia igual o parecida no procede (o sí procede), úsalo.
 - Reporta solo problemas reales. Si una cláusula está bien, no la reportes.
-${obligatorio ? '- Si no hay cláusulas sobre el tema, o falta algo de lo que se debe revisar, repórtalo como omisión (clausula: null).\n' : '- Si no hay cláusulas sobre el tema, no reportes nada.\n'}- Cita en "fuentes" SOLO los códigos F que traten el mismo punto y respalden lo que dices; si ninguno aplica, deja "fuentes" vacío. Nunca inventes números de resoluciones ni de pronunciamientos.
+${obligatorio ? '- Si no hay cláusulas sobre el tema, o falta algo de lo que se debe revisar, repórtalo como omisión (clausula: null).\n' : '- Si no hay cláusulas sobre el tema, no reportes nada.\n'}${
+    alcance.seCompleta
+      ? '- El detalle de este tema también se regula en el resto de las bases (forma de pago o proforma del contrato). Lo que aquí no se diga o no se detalle NO se reporta. Reporta solo lo que contraviene la norma, se contradice o es ambiguo.\n'
+      : ''
+  }${
+    alcance.sinLeer
+      ? `- NO SE PUDIERON LEER ${alcance.sinLeer} (están escaneadas). No digas que algo falta o está incompleto: puede estar ahí. Observa solo lo que se lee.\n`
+      : ''
+  }- Cita en "fuentes" SOLO los códigos F que traten el mismo punto y respalden lo que dices; si ninguno aplica, deja "fuentes" vacío. Nunca inventes números de resoluciones ni de pronunciamientos.
 - En "norma" pon el artículo de la Ley o del Reglamento solo si estás seguro; si no, vacío.
 
 Responde SOLO JSON:
@@ -269,6 +315,7 @@ async function juzgarTema(
   clausulas: Clausula[],
   ctx: { regimen?: Regimen | null; objeto?: ObjetoDeContratacion | null },
   obligatorio: boolean,
+  alcance: Alcance,
   alUsar?: (u: { entrada: number; salida: number }) => void,
 ): Promise<{ hallazgos: HallazgoDeAuditoria[]; cobertura: CoberturaDelTema }> {
   const prec = await precedentesDelTema(db, tema, clausulas);
@@ -277,7 +324,7 @@ async function juzgarTema(
   );
   const r = await generateText({
     model: generatorModel,
-    system: sistemaDelJuez(tema, ctx, obligatorio),
+    system: sistemaDelJuez(tema, ctx, obligatorio, alcance),
     prompt: `QUÉ SE DEBE REVISAR:\n${tema.revisar.map((x) => `- ${x}`).join('\n')}\n\nCLÁUSULAS DEL REQUERIMIENTO:\n${
       clausulas.length ? textoDeLasClausulas(clausulas) : '(el requerimiento no tiene cláusulas sobre este tema)'
     }\n\nPRECEDENTES DE LA BIBLIOTECA:\n${bloquesF.join('\n\n') || '(ninguno)'}\n\nResponde SOLO con el JSON, empezando por {.`,
@@ -295,6 +342,20 @@ async function juzgarTema(
     const c = idx >= 0 ? clausulas[idx] : undefined;
     // Sin cláusula solo vale como omisión de un tema obligatorio.
     if (!c && !obligatorio) continue;
+    if (
+      !sirveElHallazgo(
+        {
+          tema: tema.id,
+          titulo: h.titulo,
+          extracto_literal: String(h.extracto_literal ?? ''),
+          descripcion: String(h.descripcion ?? ''),
+          solicitud: String(h.solicitud ?? ''),
+        },
+        alcance,
+      )
+    ) {
+      continue;
+    }
     let extracto = String(h.extracto_literal ?? '').trim();
     if (c) {
       const cita = normalizar(extracto.replace(/…$/, '')).slice(0, 50);
@@ -357,45 +418,60 @@ async function juzgarTema(
   };
 }
 
-/** De a `n` a la vez: con todos juntos, la base corta búsquedas por tiempo. */
-async function deAPocos<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
-  const salida: R[] = new Array(items.length);
-  let siguiente = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(n, items.length) }, async () => {
-      while (siguiente < items.length) {
-        const i = siguiente++;
-        salida[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return salida;
+/** Lo que no se puede afirmar con lo que se leyó, o se completa fuera del capítulo. */
+export function sirveElHallazgo(
+  h: { tema: string; titulo: string; extracto_literal: string; descripcion: string; solicitud?: string },
+  alcance: Alcance,
+): boolean {
+  if (alcance.seCompleta && soloFaltaDetalle(SE_COMPLETA[h.tema]?.control, h.titulo)) return false;
+  return !(alcance.sinLeer && dependeDeLoNoLeido(h));
 }
 
 export async function contrastarPorTema(
   db: SupabaseClient,
   texto: string,
   ctx: { regimen?: Regimen | null; objeto?: ObjetoDeContratacion | null; conPaginas: boolean },
-  opciones: { alUsar?: (u: { entrada: number; salida: number }) => void; concurrencia?: number } = {},
+  opciones: {
+    alUsar?: (u: { entrada: number; salida: number }) => void;
+    concurrencia?: number;
+    /** El resto de las bases, para no reportar como omisión lo que está ahí. */
+    resto?: string;
+    sinLeer?: string;
+    /** El tema que no termine en este tiempo queda con error. */
+    limiteMs?: number;
+  } = {},
 ): Promise<ResultadoDelContraste> {
+  const fin = opciones.limiteMs === undefined ? Infinity : Date.now() + opciones.limiteMs;
   const clausulas = segmentarRequerimiento(texto, { conPaginas: ctx.conPaginas });
   const tareas = temasPara(ctx.objeto)
     .map((tema) => {
       const delTema = clausulas.filter((c) => tema.reconocer.test(c.texto) || tema.reconocer.test(c.rotulo));
-      const obligatorio = esObligatorio(tema, ctx.regimen, ctx.objeto);
-      return { tema, delTema, obligatorio };
+      const alcance: Alcance = { seCompleta: seCompletaEnElResto(tema.id, opciones.resto), sinLeer: opciones.sinLeer };
+      const obligatorio = esObligatorio(tema, ctx.regimen, ctx.objeto) && !alcance.seCompleta && !alcance.sinLeer;
+      return { tema, delTema, obligatorio, alcance };
     })
     .filter((t) => t.delTema.length > 0 || t.obligatorio);
 
-  const resultados = await deAPocos(tareas, opciones.concurrencia ?? 3, async ({ tema, delTema, obligatorio }) => {
+  const resultados = await deAPocos(tareas, opciones.concurrencia ?? 3, async ({ tema, delTema, obligatorio, alcance }) => {
+    let reloj: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await juzgarTema(db, tema, delTema, ctx, obligatorio, opciones.alUsar);
+      if (Date.now() >= fin) throw new Error('se acabó el tiempo');
+      const juicio = juzgarTema(db, tema, delTema, ctx, obligatorio, alcance, opciones.alUsar);
+      if (fin === Infinity) return await juicio;
+      return await Promise.race([
+        juicio,
+        new Promise<never>((_, mal) => {
+          reloj = setTimeout(() => mal(new Error('se acabó el tiempo')), fin - Date.now());
+        }),
+      ]);
     } catch (e) {
       console.error('[contraste] tema', tema.id, (e as Error).message);
       return {
         hallazgos: [],
         cobertura: { tema: tema.id, nombre: tema.nombre, clausulas: delTema.length, documentosEnLaBiblioteca: 0, leidos: 0, hallazgos: 0, error: (e as Error).message.slice(0, 200) },
       };
+    } finally {
+      clearTimeout(reloj);
     }
   });
   return { hallazgos: resultados.flatMap((r) => r.hallazgos), cobertura: resultados.map((r) => r.cobertura) };

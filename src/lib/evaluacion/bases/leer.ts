@@ -17,14 +17,16 @@
  * cabecera. La evaluación de bases revisaba un Capítulo III vacío y no
  * podía ver que esas bases aceptaban OBRAS como servicios similares,
  * que es justo lo que César pidió detectar. Esas páginas se transcriben
- * con el modelo (`transcribirPaginasSueltas`, el mismo de la evaluación
+ * con el modelo (`transcribirLoLegible`, el mismo lector de la evaluación
  * de ofertas) y la transcripción se guarda en la evaluación, para que
  * una reevaluación o el pliego de consultas no la repitan.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { extractText, getDocumentProxy } from 'unpdf';
-import { assertHasExtractableText, paginasSinTexto } from '@/lib/ai/pdf';
-import { transcribirPaginasSueltas } from '@/lib/ai/ocr-pdf';
+import { assertHasExtractableText } from '@/lib/ai/pdf';
+import { transcribirLoLegible } from '@/lib/ai/ocr-pdf';
+import { deAPocos } from '@/lib/evaluacion/de-a-pocos';
+import { paginasPorTranscribir, soloConImagen, type BuscarImagenes } from '@/lib/evaluacion/paginas-escaneadas';
 import { paginasSinCabeceras } from './paginas';
 
 export interface BasesLeidas {
@@ -58,8 +60,19 @@ export function camposDeLaLectura(l: BasesLeidas) {
 
 /** Más de esto escaneado no cabe en el tiempo de una evaluación de bases. */
 const MAX_ESCANEADAS = 120;
-/** Páginas por llamada al modelo. Tramos cortos y en paralelo: acaba antes. */
-const TRAMO = 8;
+/**
+ * Páginas por llamada al modelo. Tramos cortos y en paralelo: acaba antes,
+ * y si uno falla se pierden menos páginas.
+ */
+const TRAMO = 4;
+/** Cada tramo abre el PDF entero: más a la vez llena la memoria. */
+export const TRAMOS_A_LA_VEZ = 10;
+/**
+ * Una hoja que ya traía texto solo se completa si la transcripción añade
+ * al menos esto. Si no, era una hoja corta (una carátula) ya leída, y
+ * repetirla confundiría el cotejo con el estándar.
+ */
+const TEXTO_NUEVO = 200;
 
 /** «=== Página 12 ===\n…» → mapa página → texto. */
 export function porPagina(transcrito: string): Map<number, string> {
@@ -113,41 +126,64 @@ export function cacheEnEvaluacion(cliente: SupabaseClient, evaluacionId: string)
   };
 }
 
+type LeerTramo = typeof transcribirLoLegible;
+
 /**
  * Transcribe las páginas escaneadas que falten y devuelve todas las que
- * se tengan. Lo transcrito se guarda aunque una parte falle.
+ * se tengan. Lo transcrito se guarda aunque una parte falle. El segundo
+ * intento es solo con las páginas que faltaron.
  */
 async function transcribirEscaneadas(
   ruta: string,
   buffer: Buffer,
   escaneadas: number[],
-  cache?: CacheDeTranscripcion,
+  cache: CacheDeTranscripcion | undefined,
+  opciones: { limiteMs?: number; leerTramo?: LeerTramo },
 ): Promise<Map<number, string>> {
+  const leerTramo = opciones.leerTramo ?? transcribirLoLegible;
   const guardadas = { ...((await cache?.leer().catch(() => null)) ?? {}) };
-  const faltan = escaneadas.filter((n) => !guardadas[String(n)]);
-  if (faltan.length > 0) {
+  const faltan = new Set(escaneadas.filter((n) => !guardadas[String(n)]));
+  if (faltan.size > 0) {
     const nombre = (ruta.split('/').pop() ?? 'bases.pdf').replace(/\.pdf$/i, '');
-    const resultados = await Promise.all(
-      enTramos(faltan).map(async ([desde, fin]) => {
-        for (let intento = 1; intento <= 2; intento++) {
+    const nuevas = new Map<number, string>();
+    let seAcabo = false;
+    const trabajo = deAPocos(enTramos([...faltan]), TRAMOS_A_LA_VEZ, async (tramo) => {
+      let pendientes = [tramo];
+      for (let intento = 1; intento <= 2 && pendientes.length > 0; intento++) {
+        const otraVez: Array<[number, number]> = [];
+        for (const [desde, fin] of pendientes) {
+          if (seAcabo) return;
           try {
-            return await transcribirPaginasSueltas(buffer, desde, fin, nombre);
+            const r = await leerTramo(buffer, desde, fin, nombre);
+            for (const [n, t] of porPagina(r.texto)) {
+              if (t.length >= 20 && n >= desde && n <= fin) nuevas.set(n, t);
+            }
+            // Sin páginas perdidas, una que no llegó está en blanco.
+            if (r.fallidas > 0) {
+              const perdidas = Array.from({ length: fin - desde + 1 }, (_, i) => desde + i).filter((n) => !nuevas.has(n));
+              otraVez.push(...enTramos(perdidas));
+            }
           } catch (e) {
             console.error(`[bases] transcripción ${desde}-${fin}, intento ${intento}:`, (e as Error).message.slice(0, 120));
+            otraVez.push([desde, fin]);
           }
         }
-        return '';
-      }),
-    );
-    let nuevas = 0;
-    for (const r of resultados) {
-      for (const [n, t] of porPagina(r)) {
-        if (t.length < 20) continue;
-        guardadas[String(n)] = t;
-        nuevas++;
+        pendientes = otraVez;
       }
-    }
-    if (nuevas > 0) await cache?.guardar(guardadas);
+    });
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    await (opciones.limiteMs === undefined
+      ? trabajo
+      : Promise.race([
+          trabajo,
+          new Promise<void>((ok) => {
+            reloj = setTimeout(ok, opciones.limiteMs);
+          }),
+        ]));
+    clearTimeout(reloj);
+    seAcabo = true;
+    for (const [n, t] of nuevas) guardadas[String(n)] = t;
+    if (nuevas.size > 0) await cache?.guardar(guardadas);
   }
   return new Map(Object.entries(guardadas).map(([k, v]) => [Number(k), v]));
 }
@@ -163,6 +199,11 @@ export async function leerBases(
      * donde basta saber dónde empieza cada página.
      */
     transcribir?: boolean;
+    /** Cuánto puede tardar la transcripción. Lo que no llegue queda en `ilegibles`. */
+    limiteMs?: number;
+    /** Para probarlo sin Gemini. */
+    leerTramo?: LeerTramo;
+    conImagen?: BuscarImagenes;
   } = {},
 ): Promise<BasesLeidas> {
   const { cache, transcribir = true } = opciones;
@@ -180,24 +221,27 @@ export async function leerBases(
   const pdf = await getDocumentProxy(new Uint8Array(buffer));
   const crudas = ((await extractText(pdf, { mergePages: false })).text as string[]).map(String);
 
-  const escaneadas = paginasSinTexto(crudas);
+  const { escaneadas, dudosas } = await paginasPorTranscribir(crudas, buffer, opciones.conImagen);
   const transcritas: number[] = [];
   let ilegibles: number[] = [];
   if (escaneadas.length > 0 && escaneadas.length <= MAX_ESCANEADAS) {
     const leidas = transcribir
-      ? await transcribirEscaneadas(ruta, Buffer.from(buffer), escaneadas, cache)
+      ? await transcribirEscaneadas(ruta, Buffer.from(buffer), escaneadas, cache, opciones)
       : new Map(Object.entries((await cache?.leer().catch(() => null)) ?? {}).map(([k, v]) => [Number(k), v]));
+    const sinLeer: number[] = [];
     for (const n of escaneadas) {
       const t = leidas.get(n);
       if (t) {
+        if (dudosas.has(n) && t.length < crudas[n - 1].trim().length + TEXTO_NUEVO) continue;
         // Se conserva lo que traía la capa de texto —la cabecera— delante:
         // así la cabecera se sigue quitando igual que en las demás hojas.
         crudas[n - 1] = `${crudas[n - 1]}\n${t}`;
         transcritas.push(n);
       } else {
-        ilegibles.push(n);
+        sinLeer.push(n);
       }
     }
+    ilegibles = await soloConImagen(sinLeer, buffer, opciones.conImagen);
   } else if (escaneadas.length > MAX_ESCANEADAS) {
     ilegibles = escaneadas;
   }

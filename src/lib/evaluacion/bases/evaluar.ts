@@ -32,6 +32,7 @@ import {
 } from './cotejo';
 import { partirEnCapitulos, type CapituloDeLasBases, type CapituloEstandar } from './capitulos';
 import { revisarCapitulo } from './revision';
+import { nombrarPaginas } from '@/lib/evaluacion/requerimiento/nombrar-paginas';
 import { paginasDeLasBases, ubicarEnCapitulo, type PaginasDeLasBases } from './ubicacion';
 import { fundamentarConLaBiblioteca, normaEnJerarquia, ordenar, type FuenteCitada } from './biblioteca';
 import {
@@ -157,6 +158,8 @@ export interface PeticionDeEvaluacion {
   ilegibles?: number[];
   /** Para corregir la bases estándar elegida. */
   estandarId?: string;
+  /** Cuánto puede tardar. Lo que no llegue se dice en el resumen. */
+  limiteMs?: number;
   buscarSustento: BuscarSustento;
   buscarEnBiblioteca?: BuscarEnBiblioteca;
   /**
@@ -336,7 +339,26 @@ export async function controlDeDisponibilidadDelBien(
   });
 }
 
+/** Lo que se reserva para buscar los precedentes, al final. */
+const PARA_LA_BIBLIOTECA = 50_000;
+
+/** Las páginas sin leer que caen en un capítulo: «las páginas 44 a 51». */
+export function sinLeerEnElCapitulo(
+  c: Pick<CapituloDeLasBases, 'desde' | 'bases'>,
+  ilegibles: number[] | undefined,
+  paginas: PaginasDeLasBases | undefined,
+): string | undefined {
+  if (!ilegibles?.length) return undefined;
+  const hasta = c.desde + c.bases.length;
+  const suyas = paginas
+    ? ilegibles.filter((n) => (paginas.inicios[n - 1] ?? Infinity) <= hasta && (paginas.inicios[n] ?? Infinity) >= c.desde)
+    : ilegibles;
+  return suyas.length ? nombrarPaginas(suyas) : undefined;
+}
+
 export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBases> {
+  const fin = p.limiteMs === undefined ? undefined : Date.now() + p.limiteMs;
+  const quedan = (reserva = 0) => (fin === undefined ? undefined : Math.max(1_000, fin - reserva - Date.now()));
   const b = prepararBases(p.texto);
   const ranking = identificarEstandar(b, ESTANDARES);
   const elegida = (p.estandarId && ranking.find((r) => r.estandar.id === p.estandarId)) || ranking[0];
@@ -367,6 +389,12 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
           objeto: objetoDelEstandar(estandar.id, contrataUnBien(estandar.id, b.texto)),
           paginas,
           alUsar: p.alUsar,
+          resto: capitulos
+            .filter((c) => c !== capReq)
+            .map((c) => c.bases)
+            .join('\n'),
+          sinLeer: sinLeerEnElCapitulo(capReq, p.ilegibles, paginas),
+          limiteMs: quedan(PARA_LA_BIBLIOTECA),
         }).catch((e) => {
           console.error('[bases] contraste por tema falló:', (e as Error).message);
           return { hallazgos: [] as HallazgoBases[], temas: 0 };
@@ -382,6 +410,8 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
         buscarEnBiblioteca: p.buscarEnBiblioteca,
         alUsar: p.alUsar,
         paginas,
+        sinLeer: sinLeerEnElCapitulo(c, p.ilegibles, paginas),
+        limiteMs: quedan(PARA_LA_BIBLIOTECA),
       }),
     ),
   );
@@ -421,7 +451,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     (x, y) => (ORDEN[x.severidad] ?? 9) - (ORDEN[y.severidad] ?? 9),
   );
 
-  if (p.cliente) await conLaBiblioteca(p.cliente, hallazgos, estandar.titulo, p.alUsar);
+  if (p.cliente) await conLaBiblioteca(p.cliente, hallazgos, estandar.titulo, p.alUsar, quedan());
   const criticos = hallazgos.filter((h) => h.severidad === 'critico').length;
   const resumen =
     `Se cotejaron ${general.length} textos de la Sección General con las bases estándar de ${estandar.titulo}: ` +
@@ -529,6 +559,7 @@ async function conLaBiblioteca(
   hallazgos: HallazgoBases[],
   procedimiento: string,
   alUsar?: (uso: { entrada: number; salida: number }) => void,
+  limiteMs?: number,
 ): Promise<void> {
   const observaciones = hallazgos.filter((h) => h.paraElProveedor.tipo === 'observacion');
   const generales = observaciones.filter((h) => h.origen === 'cotejo');
@@ -558,7 +589,7 @@ async function conLaBiblioteca(
       norma: generales[0].norma,
     });
   }
-  const fuentes = await fundamentarConLaBiblioteca(cliente, problemas, { contexto: procedimiento, alUsar });
+  const fuentes = await fundamentarConLaBiblioteca(cliente, problemas, { contexto: procedimiento, alUsar, limiteMs });
   for (const h of observaciones) {
     const nuevas = fuentes.get(h.origen === 'cotejo' ? 'seccion-general' : h.id) ?? [];
     const ya = new Set((h.fuentes ?? []).map((f) => f.numero));

@@ -1,8 +1,10 @@
 /**
  * El contraste por tema con la biblioteca (Fase 1) sobre el Capítulo III
  * de unas bases reales (CPA 008-2026, servicios), y cómo se suma a la
- * revisión por capítulos. Llama a Gemini (unos centavos) y solo lee la
- * base.
+ * revisión por capítulos. Lee el PDF como la app, con las páginas
+ * escaneadas: sin ellas (28 a 46) salía como omitido lo que sí está, y con
+ * menos precedentes (01/12/2026). Llama a Gemini, también para
+ * transcribir, y solo lee la base.
  *
  * Uso: npx tsx scripts/pruebas/contraste-de-bases.ts [ruta.pdf]
  */
@@ -10,11 +12,11 @@ import { config } from 'dotenv';
 config({ path: '.env.local', override: true });
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { extractText, getDocumentProxy } from 'unpdf';
 import estandares from '../../src/lib/evaluacion/bases/estandar.generado.json';
 import { cotejarBases, identificarEstandar, prepararBases, type BasesEstandar } from '../../src/lib/evaluacion/bases/cotejo';
 import { partirEnCapitulos } from '../../src/lib/evaluacion/bases/capitulos';
 import { capitulosDe, contrataUnBien } from '../../src/lib/evaluacion/bases/evaluar';
+import { leerBases } from '../../src/lib/evaluacion/bases/leer';
 import {
   capituloDelRequerimiento,
   contrastarLasBases,
@@ -31,9 +33,12 @@ const ok = (c: unknown, t: string) => {
 };
 
 void (async () => {
-  const pdf = await getDocumentProxy(new Uint8Array(readFileSync(RUTA)));
-  const { text } = await extractText(pdf, { mergePages: true });
-  const b = prepararBases(String(text));
+  // El almacenamiento se simula con el archivo y no hay caché: no escribe.
+  const admin = { storage: { from: () => ({ download: async () => ({ data: new Blob([readFileSync(RUTA)]), error: null }) }) } } as never;
+  const leidas = await leerBases(admin, 'x/bases.pdf');
+  console.log(`Transcritas: ${leidas.transcritas?.join(', ') ?? 'ninguna'} · ilegibles: ${leidas.ilegibles?.join(', ') ?? 'ninguna'}`);
+  ok(!leidas.ilegibles?.length, 'se leyeron todas las páginas');
+  const b = prepararBases(leidas.texto);
   const ES = estandares as unknown as BasesEstandar[];
   const estandar = identificarEstandar(b, ES)[0].estandar;
   const capitulos = partirEnCapitulos(b, cotejarBases(b, estandar), await capitulosDe(estandar.id));
@@ -44,7 +49,19 @@ void (async () => {
 
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
   const t0 = Date.now();
-  const r = await contrastarLasBases({ cliente: db, capitulo: cap!, objeto });
+  const r = await contrastarLasBases({
+    cliente: db,
+    capitulo: cap!,
+    objeto,
+    resto: capitulos
+      .filter((c) => c !== cap)
+      .map((c) => c.bases)
+      .join('\n'),
+  });
+  ok(
+    !r.hallazgos.some((h) => h.tipo === 'omision' && /conformidad|subsana|forma de pago/i.test(h.titulo)),
+    'no observa como omisión lo que está en el numeral 2.5 o en la proforma',
+  );
   console.log(`\nContraste: ${((Date.now() - t0) / 1000).toFixed(0)} s · ${r.temas} temas · ${r.hallazgos.length} hallazgos`);
   ok(r.hallazgos.length > 0, 'el contraste observa algo en el Capítulo III');
   ok(r.hallazgos.filter((h) => h.fuentes?.length).length >= r.hallazgos.length * 0.4, `con precedentes (${r.hallazgos.filter((h) => h.fuentes?.length).length}/${r.hallazgos.length})`);

@@ -36,7 +36,7 @@ import {
 } from './bases/disponibilidad-del-bien';
 import { advertirRegimenAnterior, juntarRepetidos } from './requerimiento/depurar';
 import { permiteLoObservado, revisarAplicable, unirDiscrepancias, type Discrepancia } from './requerimiento/discrepancias';
-import { confundeLosDiasDePago, estaSinCompletar, soloFaltaDetalle } from './requerimiento/exigibles';
+import { confundeLosDiasDePago, dependeDeLoNoLeido, estaSinCompletar, soloFaltaDetalle } from './requerimiento/exigibles';
 import { cerrarEstados, controlPorId, type ResultadoDelControl } from './requerimiento/indice-maestro';
 import { citaComprobada, fundamentoComprobado, sinDeclararNulidad } from './requerimiento/normas';
 
@@ -183,6 +183,8 @@ export function fusionarConElContraste(
   // El auditor no reporta omisiones: solo lo exigible, que revisa el
   // índice y se confirma en todo el documento (César, respuesta 1).
   for (const h of sinOmisiones(auditoria).hallazgos) {
+    // Lo que parece faltar puede estar en las páginas que no se leyeron.
+    if (auditoria.paginas_ilegibles?.length && dependeDeLoNoLeido(h)) continue;
     // El campo sin completar de un contenido que ya sale «Omitido» es el
     // mismo problema.
     if (estaSinCompletar(h.extracto_literal) && delTema.some((t) => t.omision && t.control === h.control)) continue;

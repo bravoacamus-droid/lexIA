@@ -89,12 +89,17 @@ export async function contrastarLasBases(args: {
   objeto: ObjetoDeContratacion;
   paginas?: PaginasDeLasBases;
   alUsar?: (u: { entrada: number; salida: number }) => void;
+  /** Los demás capítulos: lo que regulan no es una omisión del requerimiento. */
+  resto?: string;
+  /** Las páginas de este capítulo que no se pudieron leer. */
+  sinLeer?: string;
+  limiteMs?: number;
 }): Promise<{ hallazgos: HallazgoBases[]; temas: number }> {
   const r = await contrastarPorTema(
     args.cliente,
     args.capitulo.bases,
     { regimen: 'seleccion', objeto: args.objeto, conPaginas: false },
-    { alUsar: args.alUsar },
+    { alUsar: args.alUsar, resto: args.resto, sinLeer: args.sinLeer, limiteMs: args.limiteMs },
   );
   return {
     hallazgos: r.hallazgos.map((h) => comoHallazgoDeBases(h, args.capitulo, args.paginas)),

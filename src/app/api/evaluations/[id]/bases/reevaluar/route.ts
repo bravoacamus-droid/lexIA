@@ -44,6 +44,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   }
   const resultado = await evaluarBases({
     ...camposDeLaLectura(leidas),
+    limiteMs: maxDuration * 1_000 - 15_000 - (Date.now() - inicio),
     estandarId: pedido.data.estandarId,
     buscarSustento: buscadorDeSustento(c.supabase),
     cliente: c.supabase,
