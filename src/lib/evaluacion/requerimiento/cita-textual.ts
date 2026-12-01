@@ -40,3 +40,13 @@ export function citaEnElFragmento(cita: unknown, fragmento: string): string {
 /** «criterio. Texto citado: «…».» */
 export const conCitaTextual = (criterio: string, cita: string): string =>
   `${/[.!?]$/.test(criterio) ? criterio : `${criterio}.`} Texto citado: «${cita}».`;
+
+/** Quita los códigos internos que a veces se le escapan al modelo («establecida en C1»). */
+export const sinCodigos = (t: string): string =>
+  t
+    // Los de los contenidos exigibles: «el contenido exigible 1.2.3/a».
+    .replace(/\s*\(?\b\d\.\d{1,2}(?:\.\d{1,2})?\/[a-z]\b\)?/g, '')
+    .replace(/\s*[([](?:[CF]\d{1,2}(?:\s*(?:,|y)\s*)?)+[)\]]/g, '')
+    .replace(/\s+(?:en|seg[úu]n|conforme a)\s+(?:la\s+cl[áa]usula\s+)?[CF]\d{1,2}\b(?!\s*\d)/g, '')
+    .replace(/\s+([.,;])/g, '$1')
+    .trim();

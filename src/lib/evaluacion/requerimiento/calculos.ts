@@ -8,10 +8,12 @@
  * mismo. Lo que es una cifra contra un tope de la norma se comprueba aquí.
  *
  * Son pocos y prudentes a propósito: solo observan cuando la frase nombra
- * el tema y la cifra. Lo demás lo revisa el juez. Los topes del Reglamento
- * y de las bases estándar no se aplican a los contratos menores hasta que
- * César diga cuáles corresponden; los de la Ley sí, porque los contratos
- * menores se rigen por ella (3.1).
+ * el tema y la cifra. Lo demás lo revisa el juez.
+ *
+ * En los contratos menores (respuesta 2 de César, diciembre de 2026) solo
+ * se aplican: el tope de 10 % de las penalidades (229.2), la conformidad
+ * (144.3) y el pago (67.3 de la Ley), a los que remite el 229.4, y los
+ * vicios ocultos (69.2 de la Ley).
  */
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import type { ObjetoDeContratacion, Regimen } from './comprobaciones';
@@ -153,7 +155,7 @@ export function calcularDelRequerimiento(
             descripcion: `El requerimiento fija ${v.valor} ${enMeses ? (v.valor === 1 ? 'mes' : 'meses') : v.valor === 1 ? 'año' : 'años'}. ${
               ctx.objeto === 'obras'
                 ? 'En obras, el plazo no puede ser menor de 7 años desde la conformidad de la recepción.'
-                : 'En bienes y servicios, el plazo no puede ser menor de 1 año desde la conformidad. Solo puede exceptuarse para bienes fungibles o perecibles, si así se determinó en la estrategia de contratación.'
+                : 'En bienes y servicios, el plazo no puede ser menor de 1 año desde la conformidad. Solo puede exceptuarse para bienes fungibles o perecibles, según su naturaleza.'
             }`,
             recomendacion: `Fijar un plazo de responsabilidad por vicios ocultos no menor de ${minimoDeVicios} ${minimoDeVicios === 1 ? 'año' : 'años'}, contado desde la conformidad${ctx.objeto === 'obras' ? ' de la recepción de la obra' : ''}.`,
             solicitud: 'modificar',
@@ -180,7 +182,7 @@ export function calcularDelRequerimiento(
           descripcion: `El pago se realiza en un máximo de 10 días hábiles desde la conformidad, y solo puede prorrogarse 5 días hábiles si se justifica la demora. El requerimiento fija ${p.valor} días hábiles como regla.`,
           recomendacion: 'Indicar que el pago se realiza dentro de los diez (10) días hábiles siguientes a la conformidad, prorrogables por cinco (5) días hábiles previa justificación.',
           solicitud: 'modificar',
-          norma: 'numeral 67.3 del artículo 67 de la Ley',
+          norma: `numeral 67.3 del artículo 67 de la Ley${menor ? ' y numeral 229.4 del artículo 229 del Reglamento' : ''}`,
         }),
       );
     }
@@ -188,7 +190,7 @@ export function calcularDelRequerimiento(
 
   // ── 4.2.1 Conformidad: ningún caso admite más de 20 días (144.3). Entre
   // 8 y 20 depende de si hay pruebas o es consultoría: lo ve el juez.
-  if (deBienesOServicios && !menor) {
+  if (deBienesOServicios) {
     const k = primero(
       clausulas,
       new RegExp(`conformidad[^.]{0,160}?${CIFRA}\\s*d[íi]as`, 'i'),
@@ -205,7 +207,7 @@ export function calcularDelRequerimiento(
           descripcion: `La conformidad se emite en un máximo de 7 días desde el día siguiente de recibido el entregable, o de 20 días si se requieren pruebas o se trata de una consultoría. El requerimiento fija ${k.valor} días, lo que además retrasa el pago.`,
           recomendacion: 'Fijar un plazo máximo de siete (7) días o, si hay pruebas o es una consultoría, de veinte (20) días, e indicar qué pruebas lo justifican.',
           solicitud: 'modificar',
-          norma: 'numeral 144.3 del artículo 144 del Reglamento',
+          norma: menor ? 'numerales 144.3 del artículo 144 y 229.4 del artículo 229 del Reglamento' : 'numeral 144.3 del artículo 144 del Reglamento',
         }),
       );
     }
@@ -234,30 +236,37 @@ export function calcularDelRequerimiento(
     }
   }
 
-  // ── 3.7.1 Tope de las penalidades: 10 % en conjunto (119.2).
-  if (!menor) {
+  // ── 3.7.1 Tope de las penalidades: 10 % en conjunto (119.2; en los
+  // contratos menores, 229.2).
+  {
     const t = primero(
       clausulas,
       new RegExp(`(?:tope|m[áa]xim[oa]|no (?:debe|deben|puede|pueden|podr[áa]n?) (?:exceder|superar)|hasta)[^.%]{0,80}?${CIFRA}\\s*%`, 'i'),
-      (o) => /penalidad/i.test(o) && /monto (?:vigente|total|del contrato)|del (?:monto|contrato)|contractual/i.test(o),
+      // El tope de la suma, no lo que cuesta cada penalidad («distinguir la
+      // base de cálculo individual del tope acumulado», César, 01/12/2026).
+      (o) =>
+        /penalidades/i.test(o) &&
+        /monto (?:vigente|total|contractual|del contrato)|del contrato/i.test(o) &&
+        !/\bpor (?:cada|ocurrencia|vez|d[íi]a|evento|hora)|cada (?:d[íi]a|ocurrencia|vez|incumplimiento)|entregable|\bUIT\b|f[óo]rmula|forma de c[áa]lculo/i.test(o),
     );
     if (t && t.valor > 10) {
       salida.push(
         hallazgo('3.7.1', 'tope_de_penalidades', t, {
           severidad: 'critico',
           titulo: `El tope de las penalidades (${t.valor} %) supera el 10 %`,
-          descripcion: `La suma de la penalidad por mora y de las otras penalidades no puede exceder el 10 % del monto vigente del contrato o del ítem. El requerimiento permite hasta ${t.valor} %.`,
-          recomendacion: 'Indicar que la suma de la penalidad por mora y de las otras penalidades no excede el 10 % del monto vigente del contrato o, de ser el caso, del ítem.',
+          descripcion: `La suma de la penalidad por mora y de las otras penalidades no puede exceder el 10 % del monto ${menor ? 'del contrato menor' : 'vigente del contrato o del ítem'}. El requerimiento permite hasta ${t.valor} %.`,
+          recomendacion: `Indicar que la suma de la penalidad por mora y de las otras penalidades no excede el 10 % del monto ${menor ? 'del contrato menor' : 'vigente del contrato o, de ser el caso, del ítem'}.`,
           solicitud: 'modificar',
-          norma: 'numeral 119.2 del artículo 119 del Reglamento',
+          norma: menor ? 'numeral 229.2 del artículo 229 del Reglamento' : 'numeral 119.2 del artículo 119 del Reglamento',
         }),
       );
     }
   }
 
   // ── 3.6.1 Adelanto directo: nunca más de 30 % (Ley, 66.3). Los topes
-  // menores de obras dependen del sistema de entrega: los ve el juez.
-  const a = primero(clausulas, new RegExp(`adelantos? directos?[^.%]{0,120}?${CIFRA}\\s*%`, 'i'));
+  // menores de obras dependen del sistema de entrega: los ve el juez. El
+  // 66.3 es de los procedimientos de selección, no de los contratos menores.
+  const a = menor ? null : primero(clausulas, new RegExp(`adelantos? directos?[^.%]{0,120}?${CIFRA}\\s*%`, 'i'));
   if (a && a.valor > 30) {
     salida.push(
       hallazgo('3.6.1', 'adelanto_directo', a, {

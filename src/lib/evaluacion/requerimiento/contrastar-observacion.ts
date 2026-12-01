@@ -25,7 +25,13 @@ import { temaDeLaPregunta } from '@/lib/ai/fuentes-del-tema';
 import type { FuenteCitada, TipoDeFuente } from '@/lib/evaluacion/bases/fuentes';
 import type { Solicitud } from '@/lib/evaluacion/auditoria-tdr';
 import { precedentesParaTexto } from './contrastar';
+import { citaEnElFragmento, conCitaTextual } from './cita-textual';
 import type { ObjetoDeContratacion, Regimen } from './comprobaciones';
+import { reglasDelRegimen } from './contratos-menores';
+import { advertirRegimenAnterior } from './depurar';
+import { leerDiscrepancia, reglaDeDiscrepancias, revisarAplicable } from './discrepancias';
+import { EXIGIBLES } from './exigibles';
+import { marcoGeneral } from './normas';
 import type { CamposDeObservacion, ContrasteDeObservacion, Veredicto } from './observaciones';
 
 const VEREDICTOS: Veredicto[] = ['compatible', 'compatible_con_condiciones', 'incompatible', 'evidencia_insuficiente'];
@@ -53,7 +59,24 @@ export function citaEnElTexto(extracto: string, texto?: string): boolean | null 
   return plano(texto).includes(inicio);
 }
 
-const SISTEMA = `Eres especialista en Contrataciones del Estado peruano (Ley N° 32069 y su Reglamento). Un especialista formuló una OBSERVACIÓN a un requerimiento (términos de referencia o especificaciones técnicas). Tu trabajo es contrastarla, no darle la razón: decidir si procede frente al requerimiento, la normativa y los precedentes de la biblioteca [F1], [F2]… (resoluciones del Tribunal, acuerdos de Sala Plena, pronunciamientos, opiniones, informes de vicio de nulidad y dictámenes del OECE).
+/** Lo que lee el modelo de cada precedente; las frases se comprueban contra esto. */
+const LARGO_DEL_PRECEDENTE = 1_300;
+
+/**
+ * Con las respuestas de César al doc 18 (diciembre de 2026): qué es una
+ * omisión, las reglas de los contratos menores y los criterios que se
+ * contradicen. Cada precedente lleva su frase textual comprobada.
+ */
+const sistema = (ctx: { regimen?: Regimen | null; objeto?: ObjetoDeContratacion | null }) => `Eres especialista en Contrataciones del Estado peruano (Ley N° 32069 y su Reglamento). Un especialista formuló una OBSERVACIÓN a un requerimiento (términos de referencia o especificaciones técnicas). Tu trabajo es contrastarla, no darle la razón: decidir si procede frente al requerimiento, la normativa y los precedentes de la biblioteca [F1], [F2]… (resoluciones del Tribunal, acuerdos de Sala Plena, pronunciamientos, opiniones, informes de vicio de nulidad y dictámenes del OECE).
+
+${reglasDelRegimen(ctx.regimen)}
+Artículos que puedes citar, además de los que aparecen arriba: ${marcoGeneral(ctx.regimen).join(' ')} No cites los de los precedentes: muchos son de la ley anterior.
+
+OMISIONES: solo procede observar que algo falta si es un contenido exigible para este objeto, régimen y etapa. Que no esté un título o un apartado de un formato no es una omisión. Un campo vacío, una nota de llenado o un ejemplo sin adaptar no acredita el contenido. Contenidos exigibles en este caso:
+${EXIGIBLES.filter((e) => (!e.regimen || (!!ctx.regimen && e.regimen.includes(ctx.regimen))) && (!e.objeto || (!!ctx.objeto && e.objeto.includes(ctx.objeto))))
+  .map((e) => `- ${e.contenido}${e.si ? ` (solo si ${e.si})` : ''} (${e.sustento})`)
+  .join('\n')}
+Si la observación dice que falta un contenido que aquí no figura, no procede como omisión, salvo que una norma o un precedente aplicable lo exija en el requerimiento.
 
 Veredicto:
 - "compatible": la observación procede tal como está planteada.
@@ -63,11 +86,12 @@ Veredicto:
 
 Reglas:
 - Si se te indica que la cita NO está en el requerimiento, dilo en la explicación y no la des por cierta.
-- Cita en "fuentes" SOLO códigos F que traten el mismo punto; si ninguno aplica, deja la lista vacía. Nunca inventes números de resoluciones, pronunciamientos ni opiniones.
+- Cita en "fuentes" SOLO códigos F que decidan sobre el mismo punto, con su "cita": la frase EXACTA del precedente (8 a 40 palabras seguidas, sin puntos suspensivos) donde se decide, no lo que alega una parte. "criterio" no puede decir más que esa frase. Si ninguno aplica, deja la lista vacía. Nunca inventes números de resoluciones, pronunciamientos ni opiniones.
+- "discrepancia": los criterios que se contradicen sobre este punto, o null. El veredicto sigue el criterio que se aplica; si no se puede determinar, es un criterio no uniforme: usa "evidencia_insuficiente" y explica que requiere revisión jurídica. ${reglaDeDiscrepancias('codigo')}
 - "propuesta": la observación redactada como en un pliego de observaciones formal (español del Perú, tercera persona, sin primera persona): título breve, fundamento (descripcion) que explique la contravención y su base, solicitud y la redacción concreta de lo que se pide (recomendacion). Si el veredicto es "incompatible", la propuesta reformula la observación para que proceda, o, si no hay forma, lo dice en el fundamento.
 
 Responde SOLO JSON:
-{"veredicto": "...", "explicacion": "2 a 5 oraciones", "fuentes": [{"codigo": "F2", "criterio": "qué decidió ese precedente sobre este punto, en una oración"}], "propuesta": {"titulo": "máx. 120 caracteres", "descripcion": "fundamento, máx. 900 caracteres", "solicitud": "modificar|suprimir|ampliar|precisar|incorporar", "recomendacion": "máx. 700 caracteres"}}`;
+{"veredicto": "...", "explicacion": "2 a 5 oraciones", "fuentes": [{"codigo": "F2", "criterio": "qué decidió ese precedente sobre este punto, en una oración", "cita": "frase exacta"}], "discrepancia": null, "propuesta": {"titulo": "máx. 120 caracteres", "descripcion": "fundamento, máx. 900 caracteres", "solicitud": "modificar|suprimir|ampliar|precisar|incorporar", "recomendacion": "máx. 700 caracteres"}}`;
 
 export async function contrastarObservacion(
   db: SupabaseClient,
@@ -92,10 +116,8 @@ export async function contrastarObservacion(
   }));
 
   const ubic = campos.ubicacion_detalle;
-  const regimen =
-    ctx.regimen === 'menor_8uit' ? 'contrato menor (≤ 8 UIT)' : ctx.regimen === 'seleccion' ? 'procedimiento de selección' : 'no indicado';
   const prompt = [
-    `CONTRATACIÓN: ${regimen}; objeto: ${ctx.objeto ?? 'no indicado'}.`,
+    `OBJETO DE LA CONTRATACIÓN: ${ctx.objeto ?? 'no indicado'}.`,
     '',
     'OBSERVACIÓN FORMULADA:',
     `Título: ${campos.titulo}`,
@@ -111,7 +133,7 @@ export async function contrastarObservacion(
     campos.marco_normativo ? `Marco normativo que invoca: ${campos.marco_normativo}` : '',
     '',
     'PRECEDENTES DE LA BIBLIOTECA:',
-    prec.fragmentos.map((f, k) => `[F${k + 1}] ${f.tipo} — ${f.numero}\n${f.content.replace(/\s+/g, ' ').slice(0, 1_300)}`).join('\n\n') ||
+    prec.fragmentos.map((f, k) => `[F${k + 1}] ${f.tipo} — ${f.numero}\n${f.content.replace(/\s+/g, ' ').slice(0, LARGO_DEL_PRECEDENTE)}`).join('\n\n') ||
       '(ninguno)',
     '',
     'Responde SOLO con el JSON, empezando por {.',
@@ -121,7 +143,7 @@ export async function contrastarObservacion(
 
   const r = await generateText({
     model: generatorModel,
-    system: SISTEMA,
+    system: sistema(ctx),
     prompt,
     temperature: 0.1,
     maxTokens: 12_000,
@@ -132,11 +154,13 @@ export async function contrastarObservacion(
   const crudo = parseJsonLoose<{
     veredicto?: string;
     explicacion?: string;
-    fuentes?: Array<{ codigo?: string; criterio?: string }>;
+    fuentes?: Array<{ codigo?: string; criterio?: string; cita?: string }>;
+    discrepancia?: unknown;
     propuesta?: { titulo?: string; descripcion?: string; solicitud?: string; recomendacion?: string };
   }>(r.text);
 
   const veredicto = VEREDICTOS.includes(crudo.veredicto as Veredicto) ? (crudo.veredicto as Veredicto) : 'evidencia_insuficiente';
+  const leido = (doc: { content: string }) => doc.content.replace(/\s+/g, ' ').slice(0, LARGO_DEL_PRECEDENTE);
   const vistos = new Set<string>();
   const fuentes: FuenteCitada[] = [];
   for (const f of Array.isArray(crudo.fuentes) ? crudo.fuentes : []) {
@@ -145,8 +169,26 @@ export async function contrastarObservacion(
     if (k < 0 || k >= prec.fragmentos.length || !criterio) continue;
     const doc = prec.fragmentos[k];
     if (vistos.has(doc.document_id)) continue;
+    const cita = citaEnElFragmento(f?.cita, leido(doc));
+    if (!cita) continue;
     vistos.add(doc.document_id);
-    fuentes.push({ tipo: doc.tipo as TipoDeFuente, numero: doc.numero, documentId: doc.document_id, criterio: criterio.slice(0, 400) });
+    fuentes.push({
+      tipo: doc.tipo as TipoDeFuente,
+      numero: doc.numero,
+      documentId: doc.document_id,
+      criterio: conCitaTextual(criterio.slice(0, 400), cita),
+    });
+  }
+  let discrepancia = leerDiscrepancia(crudo.discrepancia, (codigo) => {
+    const doc = prec.fragmentos[Number(codigo.replace(/\D/g, '')) - 1];
+    return doc && { tipo: doc.tipo, numero: doc.numero, documentId: doc.document_id, texto: leido(doc) };
+  });
+  if (fuentes.length || discrepancia) {
+    const conFuentes = { fuentes, fundamento_normativo: fuentes.map((f) => ({ norma: f.numero, articulo: f.criterio })) };
+    await advertirRegimenAnterior(db, [conFuentes as never], discrepancia ? [discrepancia] : []).catch((e) => {
+      console.error('[contraste] no se advirtió el régimen anterior:', (e as Error).message);
+    });
+    if (discrepancia) discrepancia = revisarAplicable(discrepancia);
   }
   let explicacion = String(crudo.explicacion ?? '').trim().slice(0, 1_500);
   if (enElTexto === false && !/no (aparece|figura|se encuentra|consta)/i.test(explicacion)) {
@@ -157,6 +199,7 @@ export async function contrastarObservacion(
     veredicto,
     explicacion: explicacion || 'No se pudo explicar el contraste.',
     fuentes,
+    ...(discrepancia ? { discrepancia } : {}),
     propuesta: {
       titulo: String(p.titulo ?? campos.titulo).trim().slice(0, 200) || campos.titulo,
       descripcion: String(p.descripcion ?? campos.descripcion).trim().slice(0, 4_000) || campos.descripcion,

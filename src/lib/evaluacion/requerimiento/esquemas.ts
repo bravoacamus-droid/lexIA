@@ -34,13 +34,40 @@ const FuenteZ = z.object({
   tipo: texto(40),
   numero: texto(300),
   documentId: z.string().uuid(),
-  criterio: texto(600),
+  // Criterio y su frase textual (`cita-textual.ts`).
+  criterio: texto(1200),
+});
+
+const DiscrepanciaZ = z.object({
+  punto: texto(300),
+  criterios: z
+    .array(
+      z.object({
+        tipo: texto(40),
+        numero: texto(300),
+        documentId: z.string().uuid(),
+        postura: z.enum(['observa', 'permite']),
+        sostiene: texto(500),
+        cita: texto(400),
+        hechos: texto(500).optional(),
+        fundamento: texto(20).optional(),
+        pertinencia: texto(500).optional(),
+        fecha: texto(10).optional(),
+        regimenAnterior: z.boolean().optional(),
+      }),
+    )
+    .min(2)
+    .max(6),
+  aplicable: texto(300).optional(),
+  razon: z.enum(['regimen', 'objeto', 'etapa', 'hechos', 'vinculante', 'jerarquia', 'norma_vigente']).optional(),
+  explicacion: texto(1200),
 });
 
 export const ContrasteZ = z.object({
   veredicto: z.enum(['compatible', 'compatible_con_condiciones', 'incompatible', 'evidencia_insuficiente']),
   explicacion: texto(2000),
   fuentes: z.array(FuenteZ).max(12),
+  discrepancia: DiscrepanciaZ.optional(),
   propuesta: z.object({
     titulo: texto(200),
     descripcion: texto(4000),

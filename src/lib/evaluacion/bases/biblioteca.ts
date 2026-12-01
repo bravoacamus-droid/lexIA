@@ -30,6 +30,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { citaEnElFragmento, conCitaTextual } from '@/lib/evaluacion/requerimiento/cita-textual';
+import { leerDiscrepancia, reglaDeDiscrepancias, type Discrepancia } from '@/lib/evaluacion/requerimiento/discrepancias';
 import { generateText } from 'ai';
 import { generatorModel } from '@/lib/ai/gemini';
 import { embedOne } from '@/lib/ai/embeddings';
@@ -99,7 +100,7 @@ const DEPENDENCIAS: Dependencias = {
       system: sistema,
       prompt,
       temperature: 0,
-      maxTokens: 8000,
+      maxTokens: 14000,
       maxRetries: 1,
       // Sin límite, una llamada colgada dejaba la evaluación «procesando»
       // hasta que Vercel la cortaba (visto el 01/12/2026).
@@ -160,8 +161,12 @@ function numeroDe(f: Fragmento): string {
 const REGLA_DE_LA_CITA = `
 
 REGLA ADICIONAL: LA CITA
-En cada fuente agrega "cita": la frase EXACTA del fragmento (entre 8 y 40 palabras seguidas, sin puntos suspensivos ni cambios) en que se apoya el criterio. Tiene que ser lo que decide o establece el documento, no lo que alega una parte ni el texto de unas bases que solo se transcribe. El criterio no puede decir más que esa frase. Si no hay una frase así, no cites ese documento. Antes de citar, comprueba que el documento no diga lo contrario de la observación.
-Formato de cada fuente: {"f": "F3", "articulo": "<solo Ley/Reglamento>", "criterio": "…", "cita": "…"}`;
+En cada fuente agrega "cita": la frase EXACTA del fragmento (entre 8 y 40 palabras seguidas, sin puntos suspensivos ni cambios) en que se apoya el criterio. Tiene que ser lo que decide o establece el documento, no lo que alega una parte ni el texto de unas bases que solo se transcribe. El criterio no puede decir más que esa frase. Si no hay una frase así, no cites ese documento. Un documento que dice lo contrario de la observación no va en "fuentes".
+Si el documento es de la Ley N° 30225, en "antecedente" explica por qué su criterio sirve para este caso con la Ley N° 32069; si no puedes explicarlo, no lo cites.
+Formato de cada fuente: {"f": "F3", "articulo": "<solo Ley/Reglamento>", "criterio": "…", "cita": "…", "antecedente": ""}
+
+REGLA ADICIONAL: CRITERIOS QUE SE CONTRADICEN
+En cada observación agrega "discrepancia", o null si no hay. ${reglaDeDiscrepancias('f')}`;
 
 const SISTEMA = `Eres abogado especialista en contratación pública del Perú. Recibes observaciones a unas bases o a un requerimiento y, para cada una, fragmentos de la biblioteca normativa con un código (F1, F2…). Eliges los fragmentos que SUSTENTAN esa observación.
 
@@ -209,6 +214,8 @@ export async function fundamentarConLaBiblioteca(
     limiteMs?: number;
     /** Cada fuente con una frase textual comprobada en su fragmento. */
     exigirCita?: boolean;
+    /** Con `exigirCita`: los criterios que se contradicen sobre un problema. */
+    alDiscrepar?: (id: string, discrepancia: Discrepancia) => void;
   } = {},
 ): Promise<Map<string, FuenteCitada[]>> {
   const fin = opciones.limiteMs !== undefined ? Date.now() + opciones.limiteMs : Infinity;
@@ -262,7 +269,7 @@ export async function fundamentarConLaBiblioteca(
       try {
         // El modelo a veces contesta en viñetas en vez de JSON, o lo deja
         // mal cerrado: un segundo intento casi siempre sale bien.
-        let crudo: { observaciones?: Array<{ id?: string; fuentes?: Array<Record<string, unknown>> }> } | null = null;
+        let crudo: { observaciones?: Array<{ id?: string; fuentes?: Array<Record<string, unknown>>; discrepancia?: unknown }> } | null = null;
         for (let intento = 1; intento <= 2 && !crudo; intento++) {
           const r = await dep.elegir(
             opciones.exigirCita ? SISTEMA + REGLA_DE_LA_CITA : SISTEMA,
@@ -290,7 +297,8 @@ export async function fundamentarConLaBiblioteca(
               // Contra lo que leyó el modelo, no contra el fragmento entero.
               const cita = citaEnElFragmento(e.cita, f.content.replace(/\s+/g, ' ').slice(0, 1300));
               if (!cita) continue;
-              criterio = conCitaTextual(criterio, cita);
+              const antecedente = typeof e.antecedente === 'string' ? e.antecedente.replace(/\s+/g, ' ').trim() : '';
+              criterio = `${conCitaTextual(criterio, cita)}${antecedente.length > 15 ? ` Pertinencia como antecedente: ${antecedente}` : ''}`;
             }
             if (elegidas.some((x) => x.documentId === f.document_id && f.doc_type !== 'ley')) continue;
             if (f.doc_type === 'ley') {
@@ -312,6 +320,13 @@ export async function fundamentarConLaBiblioteca(
             elegidas.push({ tipo: f.doc_type as TipoDeFuente, numero: numeroDe(f), documentId: f.document_id, criterio });
           }
           salida.set(p.id, ordenar(elegidas));
+          if (opciones.exigirCita && opciones.alDiscrepar) {
+            const discrepancia = leerDiscrepancia(o.discrepancia, (codigo) => {
+              const f = fs[Number(codigo.replace(/\D/g, '')) - 1];
+              return f && { tipo: f.doc_type, numero: numeroDe(f), documentId: f.document_id, texto: f.content.replace(/\s+/g, ' ').slice(0, 1300) };
+            });
+            if (discrepancia) opciones.alDiscrepar(p.id, discrepancia);
+          }
         }
       } catch (e) {
         console.error('[bases] biblioteca: la selección falló:', (e as Error).message);

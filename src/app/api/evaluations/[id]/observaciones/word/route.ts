@@ -35,7 +35,10 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
 
   const r = c.ev.result;
   const porId = new Map<string, HallazgoDeAuditoria>();
-  for (const h of r.hallazgos ?? []) porId.set(h.id, conEdicion(h, r.ediciones?.[h.id]));
+  for (const h of r.hallazgos ?? []) {
+    const contraste = r.ediciones?.[h.id]?.contraste;
+    porId.set(h.id, { ...conEdicion(h, r.ediciones?.[h.id]), ...(contraste ? { contraste } : {}) });
+  }
   for (const m of r.manuales ?? []) porId.set(m.id, m);
   const elegidas = Array.from(new Set(p.data.ids))
     .map((id) => porId.get(id))

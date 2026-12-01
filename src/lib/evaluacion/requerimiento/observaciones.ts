@@ -20,6 +20,7 @@
  */
 import type { FuenteCitada } from '@/lib/evaluacion/bases/fuentes';
 import type { HallazgoDeAuditoria, Solicitud, UbicacionDetallada } from '@/lib/evaluacion/auditoria-tdr';
+import type { Discrepancia } from './discrepancias';
 
 /** El veredicto del contraste: nunca reemplaza el texto en silencio. */
 export type Veredicto = 'compatible' | 'compatible_con_condiciones' | 'incompatible' | 'evidencia_insuficiente';
@@ -54,6 +55,8 @@ export interface ContrasteDeObservacion {
   explicacion: string;
   /** Solo documentos de la biblioteca, con su número real. */
   fuentes: FuenteCitada[];
+  /** Los criterios que se contradicen, si los hay, y cuál se aplica. */
+  discrepancia?: Discrepancia;
   /** La redacción mejorada que propone (el usuario decide si la aplica). */
   propuesta: Pick<CamposDeObservacion, 'titulo' | 'descripcion' | 'recomendacion' | 'solicitud'>;
   en: string;

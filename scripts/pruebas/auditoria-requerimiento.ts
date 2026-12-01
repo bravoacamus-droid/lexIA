@@ -20,7 +20,7 @@ import { createClient } from '@supabase/supabase-js';
 import { generatorModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { promptDeAuditoriaTdr } from '@/lib/ai/evaluator-prompts';
-import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria, sinOmisiones } from '@/lib/evaluacion/auditoria-tdr';
+import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { leerPaginasDelRequerimiento } from '@/lib/evaluacion/requerimiento/leer-paginas';
 import { articulosCitados, citaComprobada } from '@/lib/evaluacion/requerimiento/normas';
 import { evaluarIndice } from '@/lib/evaluacion/requerimiento/evaluar-indice';
@@ -81,8 +81,7 @@ void (async () => {
   });
   const t0Fin = Date.now();
   console.log(`\nAuditoría: ${((t0Fin - t0) / 1000).toFixed(0)} s · ${r.usage?.promptTokens} tok entrada · ${r.usage?.completionTokens} tok salida`);
-  const normal = normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(r.text));
-  const a = { ...(ilegibles.length ? sinOmisiones(normal) : normal), regimen: REGIMEN, objeto_contratacion: OBJETO };
+  const a = { ...normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(r.text), REGIMEN), regimen: REGIMEN, objeto_contratacion: OBJETO };
   ok(a.hallazgos.length > 0, `${a.hallazgos.length} hallazgos (${a.stats.criticos} críticos, ${a.stats.altos} altos, ${a.stats.medios} medios, ${a.stats.bajos} bajos)`);
   const cats = new Map<string, number>();
   for (const h of a.hallazgos) cats.set(h.categoria, (cats.get(h.categoria) ?? 0) + 1);
@@ -140,7 +139,7 @@ void (async () => {
 
   // ── Biblioteca ──
   const t1 = Date.now();
-  const reforzada = await reforzarAuditoria(db, texto, fusionada);
+  const reforzada = await reforzarAuditoria(db, texto, fusionada, undefined, 110_000);
   const conFuentes = reforzada.hallazgos.filter((h) =>
     (h.fundamento_normativo ?? []).some((f) => /resoluci|pronunciamiento|opini|acuerdo|tribunal/i.test(`${f.norma} ${f.articulo ?? ''}`)),
   ).length;
@@ -158,16 +157,27 @@ void (async () => {
       // Las filas con criterio vienen de la biblioteca, que comprueba su artículo.
       .filter((f) => !f.articulo || f.articulo.length <= 60)
       .map((f) => (f.articulo ? `${f.articulo} de ${f.norma}` : f.norma))
-      .filter((t) => articulosCitados(t).length > 0 && !citaComprobada(t)),
+      .filter((t) => articulosCitados(t).length > 0 && !citaComprobada(t, REGIMEN)),
   );
   ok(sinComprobar.length === 0, `ningún artículo sin comprobar en el marco normativo${sinComprobar.length ? `: ${sinComprobar.join(' | ')}` : ''}`);
   const enElTexto = reforzada.hallazgos.flatMap((h) =>
-    `${h.descripcion} ${h.recomendacion}`.split(/(?<=\.)\s+(?=[A-ZÁÉÍÓÚ])/).filter((t) => articulosCitados(t).length > 0 && !citaComprobada(t)).map((t) => `${h.control}: ${t.slice(0, 140)}`),
+    `${h.descripcion} ${h.recomendacion}`.split(/(?<=\.)\s+(?=[A-ZÁÉÍÓÚ])/).filter((t) => articulosCitados(t).length > 0 && !citaComprobada(t, REGIMEN)).map((t) => `${h.control}: ${t.slice(0, 140)}`),
   );
   console.log(`Artículos sin comprobar dentro de los textos: ${enElTexto.length}${enElTexto.length ? `\n  - ${enElTexto.join('\n  - ')}` : ''}`);
 
   const precedentes = reforzada.hallazgos.flatMap((h) => (h.fundamento_normativo ?? []).filter((f) => (f.articulo?.length ?? 0) > 60));
   ok(precedentes.every((f) => /Texto citado: «.+»/.test(f.articulo!)), `las ${precedentes.length} citas de la biblioteca traen su frase textual comprobada`);
+  // Las respuestas de César (diciembre de 2026).
+  const omisiones = reforzada.hallazgos.filter((h) => h.extracto_literal.startsWith('(omisión)'));
+  ok(omisiones.every((h) => h.omision && h.fundamento_normativo?.[0]?.norma === h.omision.sustento), `${omisiones.length} omisión(es), todas de un contenido exigible y con su norma: ${omisiones.map((h) => h.omision?.id).join(', ') || 'ninguna'}`);
+  const opuestas = [...reforzada.hallazgos, ...(reforzada.controles ?? [])].flatMap((x) => x.discrepancias ?? []);
+  ok(opuestas.every((x) => x.criterios.length >= 2 && x.explicacion && !!x.aplicable === !!x.razon), `${opuestas.length} contradicción(es) entre criterios, con los dos a la vista`);
+  for (const x of opuestas) console.log(`  ⇄ ${x.punto}\n${x.criterios.map((c) => `     · ${c.numero} (${c.postura}${c.regimenAnterior ? ', Ley 30225' : ''}, ${c.fecha ?? 's/f'}): ${c.sostiene} «${c.cita}»`).join('\n')}\n     → ${x.aplicable ?? 'sin determinar'}${x.razon ? ` por ${x.razon}` : ''}: ${x.explicacion}`);
+  if (REGIMEN === 'menor_8uit') {
+    ok(reforzada.hallazgos.every((h) => !h.posible_nulidad), 'contrato menor: sin «posible nulidad»');
+    const ajenos = reforzada.hallazgos.filter((h) => /bases? est[áa]ndar|estrategia de contrataci[óo]n|art[íi]culo (?:44|70|72|119) /i.test(`${h.descripcion} ${h.recomendacion} ${(h.fundamento_normativo ?? []).filter((f) => !f.articulo || f.articulo.length <= 60).map((f) => f.norma).join(' ')}`));
+    ok(ajenos.length === 0, `contrato menor: ninguna observación usa reglas de selección${ajenos.length ? `: ${ajenos.map((h) => `${h.control} ${h.titulo}`).join(' | ')}` : ''}`);
+  }
   const viejos = precedentes.filter((f) => /\/OSCE|-TCE-|-20(?:1\d|2[0-4])\//.test(f.norma));
   ok(viejos.every((f) => /30225|r[ée]gimen anterior/i.test(f.articulo!)), `${viejos.length} precedente(s) de la ley anterior, todos con su aviso`);
   const conCodigos = [...reforzada.hallazgos.map((h) => `${h.descripcion} ${h.recomendacion}`), ...(reforzada.controles ?? []).map((c) => c.motivo)].filter((t) => /\b[CF]\d{1,2}\b/.test(t));

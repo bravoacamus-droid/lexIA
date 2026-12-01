@@ -13,7 +13,8 @@
 import type { CeldaCuadro, Pieza } from '@/lib/documentos/piezas';
 import { FORMATO_DOCUMENTO, piezasADocx } from '@/lib/documentos/word';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
-import { fundamentoCompleto, type CaratulaDelWord } from './observaciones';
+import { discrepanciaEnTexto, unirDiscrepancias } from './discrepancias';
+import { fundamentoCompleto, type CaratulaDelWord, type ContrasteDeObservacion } from './observaciones';
 
 const NO_CORRESPONDE = 'No corresponde';
 const SEVERIDAD: Record<string, string> = { critico: 'Crítico', alto: 'Alto', medio: 'Medio', bajo: 'Bajo' };
@@ -49,6 +50,10 @@ function sustentoJuridico(h: HallazgoDeAuditoria): string {
     const criterio = (p.articulo ?? '').replace(/^[^:]+:\s*/, '');
     partes.push(`**${p.norma}**: ${criterio.length > 420 ? `${criterio.slice(0, 420)}…` : criterio}`);
   }
+  // Los criterios que se contradicen van los dos, con el que se aplica
+  // (César, respuesta 3 al doc 18).
+  const delContraste = (h as { contraste?: ContrasteDeObservacion }).contraste?.discrepancia;
+  for (const d of unirDiscrepancias(h.discrepancias, delContraste ? [delContraste] : [])) partes.push(discrepanciaEnTexto(d));
   return partes.join(' ') || 'Ley N° 32069 y su Reglamento.';
 }
 
