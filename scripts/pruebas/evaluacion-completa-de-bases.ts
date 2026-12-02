@@ -1,0 +1,72 @@
+/**
+ * Una evaluación de bases completa, como la hace la ruta: lectura con las
+ * páginas escaneadas, cotejo, revisión por capítulo, contraste por tema y
+ * biblioteca, con los mismos límites de tiempo. Sirve para medir tiempo y
+ * consumo, sobre todo en obras (01/12/2026: solo leer unas bases de obras
+ * tomó 212 s, y la revisión ahora lee capítulos enteros).
+ *
+ * Llama a Gemini (una evaluación completa) y solo LEE la base: el archivo
+ * se lee del disco y la transcripción no se guarda.
+ *
+ * Uso: npx tsx scripts/pruebas/evaluacion-completa-de-bases.ts [ruta.pdf] [objeto esperado]
+ */
+import { config } from 'dotenv';
+config({ path: '.env.local', override: true });
+import { readFileSync } from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
+import { leerBases, camposDeLaLectura } from '@/lib/evaluacion/bases/leer';
+import { evaluarBases } from '@/lib/evaluacion/bases/evaluar';
+import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
+
+const RUTA =
+  process.argv[2] ??
+  '2. DOCUMENTOS PARA PROCEDIMIENTOS DE SELECCIÓN/2. BASES LLENADAS/MODELO DE EJECUCIÓN DE OBRAS/9.+basesintegradaslicitacionpublicaabreviadadeobras+SEGUNDA+CONVOCATORIA_20260420_183112_651.pdf';
+/** Lo mismo que la ruta: 300 s menos 15 de margen para guardar. */
+const RUTA_MS = 300_000 - 15_000;
+
+let fallas = 0;
+const ok = (c: unknown, t: string) => {
+  console.log(`${c ? '✅' : '❌'} ${t}`);
+  if (!c) fallas++;
+};
+
+void (async () => {
+  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+  // El almacenamiento se simula con el archivo y no hay caché: no escribe.
+  const admin = { storage: { from: () => ({ download: async () => ({ data: new Blob([readFileSync(RUTA)]), error: null }) }) } } as never;
+  const inicio = Date.now();
+  const leidas = await leerBases(admin, 'x/bases.pdf', { limiteMs: 110_000 });
+  const lectura = (Date.now() - inicio) / 1000;
+  console.log(`Lectura: ${lectura.toFixed(0)} s · transcritas: ${leidas.transcritas?.length ?? 0} · ilegibles: ${leidas.ilegibles?.join(', ') || 'ninguna'}`);
+
+  const uso = { entrada: 0, salida: 0, llamadas: 0 };
+  const r = await evaluarBases({
+    ...camposDeLaLectura(leidas),
+    limiteMs: RUTA_MS - (Date.now() - inicio),
+    buscarSustento: buscadorDeSustento(db),
+    cliente: db,
+    alUsar: (u) => {
+      uso.entrada += u.entrada;
+      uso.salida += u.salida;
+      uso.llamadas++;
+    },
+  });
+  const total = (Date.now() - inicio) / 1000;
+  console.log(`Evaluación: ${(total - lectura).toFixed(0)} s · ${uso.llamadas} llamadas · ${uso.entrada} tok entrada · ${uso.salida} tok salida (sin contar la transcripción)`);
+  console.log(`Estándar: ${r.estandar.id} ${r.estandar.titulo} (${r.estandar.parecido.toFixed(3)})`);
+  console.log(`Capítulos revisados: ${r.capitulosRevisados.join(' | ')}`);
+  console.log(`Resumen: ${r.resumen}`);
+  ok(total <= 285, `termina dentro del límite de la ruta (${total.toFixed(0)} s de 285)`);
+  ok(!leidas.ilegibles?.length, 'se leyeron todas las páginas');
+  ok(!/No se pudo revisar con el modelo/.test(r.resumen), 'se revisaron todos los capítulos');
+  ok(r.hallazgos.length > 0, `${r.hallazgos.length} hallazgos`);
+  const conPrecedentes = r.hallazgos.filter((h) => h.fuentes?.length).length;
+  console.log(`Con precedentes: ${conPrecedentes}/${r.hallazgos.length}`);
+
+  console.log('\nHallazgos:');
+  for (const h of r.hallazgos) {
+    console.log(`· [${h.severidad}] ${h.tipo === 'omision' ? 'OMISIÓN ' : ''}${h.titulo} (${h.capitulo.slice(0, 40)} · num. ${h.numeral || '—'} · pág. ${h.pagina || '—'} · ${h.fuentes?.length ?? 0} prec. · ${h.origen})`);
+  }
+  console.log(fallas ? `\n❌ ${fallas} falla(s)` : '\n✅ todo bien');
+  process.exit(fallas ? 1 : 0);
+})();

@@ -6,7 +6,7 @@
  * menos precedentes (01/12/2026). Llama a Gemini, también para
  * transcribir, y solo lee la base.
  *
- * Uso: npx tsx scripts/pruebas/contraste-de-bases.ts [ruta.pdf]
+ * Uso: npx tsx scripts/pruebas/contraste-de-bases.ts [ruta.pdf] [objeto esperado]
  */
 import { config } from 'dotenv';
 config({ path: '.env.local', override: true });
@@ -45,7 +45,7 @@ void (async () => {
   const cap = capituloDelRequerimiento(capitulos);
   ok(cap, `capítulo del requerimiento: ${cap?.rotulo} — ${cap?.titulo} (${cap?.bases.length} caracteres)`);
   const objeto = objetoDelEstandar(estandar.id, contrataUnBien(estandar.id, b.texto));
-  ok(objeto === 'servicios', `objeto según el estándar ${estandar.id}: ${objeto}`);
+  ok(objeto === (process.argv[3] ?? 'servicios'), `objeto según el estándar ${estandar.id}: ${objeto}`);
 
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
   const t0 = Date.now();

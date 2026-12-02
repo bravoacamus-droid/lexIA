@@ -437,6 +437,27 @@ ok(!/nulidad/i.test(JSON.stringify(normalizarAuditoria({ hallazgos: [{ titulo: '
 ok(/nulidad/i.test(sinDeclararNulidad('Posible vicio de nulidad', 'seleccion')), 'en los procedimientos de selección el posible vicio se sigue advirtiendo');
 ok(/solicitar cotizaciones/.test(promptDelResumen('menor_8uit')) && !/cotizaciones/.test(promptDelResumen('seleccion')), 'el resumen de un contrato menor no habla de publicar');
 
+// ── Página y numeral de cada trozo (LP abreviada de obras 01-2026, 02/12/2026) ──
+console.log('\nPágina y numeral de cada trozo');
+{
+  const relleno = (n: number) => Array.from({ length: n }, (_, i) => `Texto de la cláusula, línea ${i + 1}, con bastante contenido para llenar.`).join('\n');
+  const largo = segmentarRequerimiento(
+    `[[PÁGINA 50]]\n3.3.20 OTRAS PENALIDADES\n${relleno(30)}\n[[PÁGINA 57]]\nDieciocho (18) meses como Especialista en Instalaciones Eléctricas\n[[PÁGINA 58]]\nFin.`,
+    { conPaginas: true },
+  );
+  const deLa57 = largo.find((c) => c.texto.includes('Dieciocho'));
+  ok(largo[0].pagina === '50', `el primer trozo es de la página donde empieza (${largo[0].pagina})`);
+  ok(deLa57?.pagina === '57' && deLa57.numeral === '3.3.20', `lo que está en la página 57 dice 57, aunque la cláusula empiece en la 50 (${deLa57?.pagina})`);
+  ok(largo.every((c) => c.texto.length <= 3_000) && largo.map((c) => c.texto).join(' ').includes('Fin.'), 'ningún trozo pasa de 3 000 caracteres y no se pierde texto');
+  const tabla = segmentarRequerimiento(
+    '[[PÁGINA 50]]\n3.3.20 OTRAS PENALIDADES\nTexto de la penalidad por inasistencia.\n[[PÁGINA 55]]\n| 3.4.1 REQUISITOS DE CALIFICACIÓN OBLIGATORIOS |\n| 01 | TORRE GRÚA | 1 |\nDieciocho (18) meses como Especialista en Instalaciones Eléctricas',
+    { conPaginas: true },
+  );
+  const req = tabla.find((c) => c.texto.includes('Dieciocho'));
+  ok(req?.numeral === '3.4.1' && req.rotulo === 'REQUISITOS DE CALIFICACIÓN OBLIGATORIOS' && req.pagina === '55', `un título en una fila de tabla abre su numeral (${req?.numeral}, pág. ${req?.pagina})`);
+  ok(tabla.filter((c) => c.numeral === '01').length === 0, 'y la fila «01 | TORRE GRÚA» no');
+}
+
 // ── Repetidos de la misma página (LP abreviada de obras 01-2026) ──
 console.log('\nRepetidos de la misma página');
 const enPagina = (titulo: string, pagina: string, numeral: string): HallazgoDeAuditoria => ({
