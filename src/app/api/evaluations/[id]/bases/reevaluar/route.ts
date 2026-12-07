@@ -53,9 +53,16 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
       uso.salida += u.salida;
     },
   });
+  // Lo que añadió el usuario se conserva. Sus ediciones no: los hallazgos
+  // son otros y un id puede repetirse con otro contenido.
+  const conservado = {
+    ...resultado,
+    ...(c.ev.result.propias?.length ? { propias: c.ev.result.propias } : {}),
+    ...(typeof c.ev.result.observaciones_rev === 'number' ? { observaciones_rev: c.ev.result.observaciones_rev + 1 } : {}),
+  };
   const { error } = await admin
     .from('evaluations')
-    .update({ result: resultado as never } as never)
+    .update({ result: conservado as never } as never)
     .eq('id', c.ev.id);
   if (error) return NextResponse.json({ error: 'no_guardado', detail: error.message }, { status: 500 });
   void recordAiUsage({
@@ -67,5 +74,5 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     latencyMs: Date.now() - inicio,
     metadata: { evaluation_id: c.ev.id, estandar: resultado.estandar.id, reevaluada: true },
   });
-  return NextResponse.json({ resultado });
+  return NextResponse.json({ resultado: conservado });
 }

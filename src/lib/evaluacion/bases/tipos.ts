@@ -85,7 +85,10 @@ export interface HallazgoBases {
    * Del cotejo con el estándar, de la revisión del capítulo, o de un
    * control propio (las obras como servicios similares, `similares-obras.ts`).
    */
-  origen: 'cotejo' | 'revision' | 'control';
+  /** `usuario`: la añadió quien revisa («Añadir consulta», 07/12/2026). */
+  origen: 'cotejo' | 'revision' | 'control' | 'usuario';
+  /** El usuario cambió su propuesta («Editar propuesta»); el original queda en `hallazgos`. */
+  editado?: boolean;
   avisos: Aviso[];
 }
 
@@ -122,4 +125,25 @@ export interface ResultadoBases {
    * traen.
    */
   controlesDelRequerimiento?: ResultadoDelControl[];
+  /** Lo que el usuario cambió de cada hallazgo, por id (`del-usuario.ts`). */
+  ediciones?: Record<string, EdicionDeBases>;
+  /** Las consultas u observaciones que añadió el usuario. */
+  propias?: HallazgoBases[];
+  /** Sello de los guardados del usuario, para no pisar uno con otro. */
+  observaciones_rev?: number;
+}
+
+/** Lo que el usuario puede cambiar de un hallazgo. */
+export interface CamposEditablesDeBases {
+  titulo: string;
+  severidad: Severidad;
+  analisis: string;
+  paraLaEntidad: string;
+  tipoDeSolicitud: 'consulta' | 'observacion';
+  solicitud: string;
+}
+
+export interface EdicionDeBases {
+  campos: Partial<CamposEditablesDeBases>;
+  editadoEn: string;
 }

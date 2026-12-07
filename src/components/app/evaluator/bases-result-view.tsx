@@ -15,7 +15,9 @@
  * revisar?», «¿Qué parte quieres revisar?» con lo que abarca cada sección,
  * y tarjetas con la fuente de comparación y por qué importa. Las secciones
  * van en la cabecera, como pidió César en la reunión del 27/11/2026.
- * Rediseñado el 05/12/2026.
+ * Rediseñado el 05/12/2026. «Editar propuesta» y «Añadir consulta», del
+ * mismo prototipo, el 07/12/2026: lo del usuario se guarda aparte del
+ * hallazgo de la IA (`bases/del-usuario.ts`).
  */
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -31,6 +33,10 @@ import {
   Loader2,
   MapPin,
   MessagesSquare,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
   RefreshCw,
   Search,
 } from 'lucide-react';
@@ -44,6 +50,8 @@ import { TEXTO_TIPO, type HallazgoBases, type ResultadoBases } from '@/lib/evalu
 import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
 import { SEVERIDAD, SEVERIDADES, plegar, type Severidad } from './revision/bloques';
 import { PanelDeControles } from './revision/panel-de-controles';
+import { EditorDeBases } from './revision/editor-de-bases';
+import { aplicarBorrado, aplicarEdicion, aplicarPropiaNueva, conLoDelUsuario } from '@/lib/evaluacion/bases/del-usuario';
 
 type Lectura = 'proveedor' | 'entidad';
 type FiltroDePrioridad = Severidad | 'alta' | null;
@@ -97,22 +105,27 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   const [control, setControl] = useState<string | null>(null);
   const [buscar, setBuscar] = useState('');
   const [cambiarReferencia, setCambiarReferencia] = useState(false);
+  const [editor, setEditor] = useState<{ tipo: 'editar'; hallazgo: HallazgoBases } | { tipo: 'anadir'; seccion: string } | null>(null);
+  const [quitando, setQuitando] = useState<string | null>(null);
 
-  const numero = useMemo(() => new Map(resultado.hallazgos.map((h, i) => [h.id, i + 1])), [resultado]);
+  // Los hallazgos con lo que editó y añadió el usuario.
+  const todos = useMemo(() => conLoDelUsuario(resultado), [resultado]);
+
+  const numero = useMemo(() => new Map(todos.map((h, i) => [h.id, i + 1])), [resultado]);
   const conSeleccion = puedeFormular && lectura === 'proveedor';
 
   // Las secciones en el orden de las bases: la General y luego cada capítulo.
   const secciones = useMemo(() => {
     const orden: string[] = ['Sección General'];
-    for (const h of resultado.hallazgos) if (h.seccion !== 'General' && !orden.includes(seccionDe(h))) orden.push(seccionDe(h));
+    for (const h of todos) if (h.seccion !== 'General' && !orden.includes(seccionDe(h))) orden.push(seccionDe(h));
     for (const c of resultado.capitulosRevisados) if (!orden.includes(c)) orden.push(c);
     return orden;
   }, [resultado]);
 
-  const cuenta = (s: Severidad) => resultado.hallazgos.filter((h) => h.severidad === s).length;
+  const cuenta = (s: Severidad) => todos.filter((h) => h.severidad === s).length;
   const stats = { critico: cuenta('critico'), alto: cuenta('alto'), medio: cuenta('medio'), bajo: cuenta('bajo') };
-  const consultas = resultado.hallazgos.filter((h) => h.paraElProveedor.tipo === 'consulta').length;
-  const observaciones = resultado.hallazgos.length - consultas;
+  const consultas = todos.filter((h) => h.paraElProveedor.tipo === 'consulta').length;
+  const observaciones = todos.length - consultas;
 
   const pasaPrioridad = (h: HallazgoBases) =>
     !prioridad || (prioridad === 'alta' ? h.severidad === 'critico' || h.severidad === 'alto' : h.severidad === prioridad);
@@ -125,10 +138,10 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   const delRequerimiento = seccion !== 'todas' && /REQUERIMIENTO/i.test(seccion) && !!resultado.controlesDelRequerimiento?.length;
   const controlElegido = delRequerimiento ? control : null;
   const deEseControl = (h: HallazgoBases) => !controlElegido || h.control === controlElegido;
-  const visibles = resultado.hallazgos
+  const visibles = todos
     .filter((h) => (seccion === 'todas' || seccionDe(h) === seccion) && pasaPrioridad(h) && pasaClase(h) && pasaBusqueda(h) && deEseControl(h))
     .sort((a, b) => SEVERIDADES.indexOf(a.severidad) - SEVERIDADES.indexOf(b.severidad) || (numero.get(a.id) ?? 0) - (numero.get(b.id) ?? 0));
-  const enSeccion = (s: string) => resultado.hallazgos.filter((h) => seccionDe(h) === s && pasaPrioridad(h) && pasaClase(h)).length;
+  const enSeccion = (s: string) => todos.filter((h) => seccionDe(h) === s && pasaPrioridad(h) && pasaClase(h)).length;
 
   const visiblesSeleccionados = visibles.filter((h) => seleccion.has(h.id)).length;
   const todasVisibles = visibles.length > 0 && visiblesSeleccionados === visibles.length;
@@ -162,7 +175,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   }
 
   async function formular() {
-    const ids = resultado.hallazgos.filter((h) => seleccion.has(h.id)).map((h) => h.id);
+    const ids = todos.filter((h) => seleccion.has(h.id)).map((h) => h.id);
     if (ids.length === 0) return;
     setFormulando(true);
     try {
@@ -203,6 +216,23 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
     }
   }
 
+  /** Borra lo añadido por el usuario, o vuelve un hallazgo editado a su original. */
+  async function quitar(h: HallazgoBases) {
+    setQuitando(h.id);
+    try {
+      const res = await fetch(`/api/evaluations/${id}/bases/hallazgos/${encodeURIComponent(h.id)}`, { method: 'DELETE' });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.message || j.error || `Error ${res.status}`);
+      setResultado((r) => aplicarBorrado(r, h.id) ?? r);
+      if (h.origen === 'usuario') setSeleccion((s) => new Set([...s].filter((x) => x !== h.id)));
+      toast.success(h.origen === 'usuario' ? 'Borrada' : 'Vuelve a la propuesta de A-LexIA');
+    } catch (e) {
+      toast.error(`No se pudo: ${(e as Error).message}`);
+    } finally {
+      setQuitando(null);
+    }
+  }
+
   const filtro = (activa: boolean, onClick: () => void, etiqueta: string, n: number) => (
     <button
       type="button"
@@ -231,6 +261,12 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
               <span className="text-[12px] text-muted-foreground">
                 {tipo} · {seccionDe(h)}
               </span>
+              {h.origen === 'usuario' && (
+                <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10.5px] font-medium text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">Añadida por ti</span>
+              )}
+              {h.editado && (
+                <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10.5px] font-medium text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">Editada por ti</span>
+              )}
               {(h.id.startsWith('tema-') || precedentes.length > 0) && (
                 <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10.5px] font-medium text-brand-800 dark:bg-brand-950/40 dark:text-brand-200">
                   Contrastado con la biblioteca
@@ -334,6 +370,23 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
                 Cita por verificar: {h.avisos.map((a) => a.cita).join('; ')}. No venía en el sustento consultado.
               </p>
             )}
+            <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+              <Button variant="outline" size="sm" onClick={() => setEditor({ tipo: 'editar', hallazgo: h })}>
+                <Pencil className="h-3.5 w-3.5" /> Editar propuesta
+              </Button>
+              {(h.editado || h.origen === 'usuario') && (
+                <Button variant="ghost" size="sm" onClick={() => quitar(h)} disabled={quitando === h.id}>
+                  {quitando === h.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : h.origen === 'usuario' ? (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  )}
+                  {h.origen === 'usuario' ? 'Borrar' : 'Volver al original'}
+                </Button>
+              )}
+            </div>
           </div>
         )}
       </article>
@@ -451,7 +504,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
         </h2>
         <nav aria-label="Secciones de las bases" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {[
-            { id: 'todas', nombre: 'Todos los hallazgos', ayuda: 'Todas las secciones', n: resultado.hallazgos.filter((h) => pasaPrioridad(h) && pasaClase(h)).length },
+            { id: 'todas', nombre: 'Todos los hallazgos', ayuda: 'Todas las secciones', n: todos.filter((h) => pasaPrioridad(h) && pasaClase(h)).length },
             ...secciones.map((s) => ({ id: s, nombre: s, ayuda: ayudaDe(s), n: enSeccion(s) })),
           ].map((s) => {
             const activo = seccion === s.id;
@@ -492,7 +545,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
           <PanelDeControles
             controles={resultado.controlesDelRequerimiento!}
             capitulo={null}
-            observacionesDe={(id) => resultado.hallazgos.filter((h) => h.control === id).length}
+            observacionesDe={(id) => todos.filter((h) => h.control === id).length}
             control={controlElegido}
             onVerControl={setControl}
           />
@@ -504,6 +557,9 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por título, página o numeral" className="h-10 pl-9" aria-label="Buscar en los hallazgos" />
         </div>
+        <Button variant="outline" onClick={() => setEditor({ tipo: 'anadir', seccion: seccion === 'todas' ? 'Sección General' : seccion })}>
+          <Plus className="h-4 w-4" /> Añadir consulta
+        </Button>
         {conSeleccion && (
           <Button variant="outline" onClick={() => seleccionar(visibles.map((h) => h.id), !todasVisibles)} disabled={visibles.length === 0}>
             {todasVisibles ? 'Quitar selección visible' : 'Seleccionar resultados visibles'} ({visibles.length})
@@ -538,7 +594,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
             <p className="text-[13px] leading-relaxed text-foreground/85">
               {seccion === 'Sección General' && !prioridad && !clase && !q
                 ? `Los ${resultado.seccionGeneral.textos} textos de la Sección General coinciden con la bases estándar. Esta sección no puede modificarse en ningún extremo, bajo sanción de nulidad.`
-                : resultado.hallazgos.length === 0
+                : todos.length === 0
                   ? 'No se encontraron hallazgos en los capítulos revisados.'
                   : 'No hay hallazgos para estos filtros. Prueba otra sección; la selección se conserva.'}
             </p>
@@ -567,6 +623,16 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
           </div>
         </div>
       )}
+
+      <EditorDeBases
+        evaluacionId={id}
+        modo={editor}
+        secciones={secciones}
+        onCerrar={() => setEditor(null)}
+        onGuardado={(c) =>
+          setResultado((r) => (c.tipo === 'editar' ? (aplicarEdicion(r, c.id, c.campos) ?? r) : aplicarPropiaNueva(r, c.hallazgo)))
+        }
+      />
     </div>
   );
 }
