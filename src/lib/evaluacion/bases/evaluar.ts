@@ -55,6 +55,7 @@ import type { BuscarSustento } from '@/lib/evaluacion/mejora/sustento';
 import type { BuscarEnBiblioteca } from '@/lib/normativa/citas';
 import type { HallazgoBases, ResultadoBases } from './tipos';
 import { capituloDelRequerimiento, contrastarLasBases, objetoDelEstandar, sumarAlaRevision } from './contraste-de-las-bases';
+import { aplicarReglasFijas } from './reglas-fijas';
 
 const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
 
@@ -434,7 +435,11 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   const deDisponibilidad = contrataUnBien(estandar.id, b.texto)
     ? await controlDeDisponibilidadDelBien(b, capitulos, paginas, p.cliente, estandar.titulo)
     : [];
+  // Las reglas fijas del documento 19 de César (07/12/2026): topes y
+  // mínimos del cuadro resumen, evaluador, notas y corchetes sin eliminar.
+  const fijas = aplicarReglasFijas({ texto: b.texto, capitulos, estandarId: estandar.id, paginas });
   const controles: Array<{ tramo: [number, number]; tema: RegExp }> = [
+    ...fijas.tramos,
     ...deObras
       .map((h) => {
         const o = b.texto.indexOf(h.enLasBases.slice(0, 80));
@@ -445,7 +450,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   ];
   const delContraste = await contraste;
   const deLaRevision = sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto);
-  const deControl: HallazgoBases[] = [...deObras, ...deDisponibilidad.map(({ tramo: _tramo, ...h }) => h)];
+  const deControl: HallazgoBases[] = [...fijas.hallazgos, ...deObras, ...deDisponibilidad.map(({ tramo: _tramo, ...h }) => h)];
 
   const hallazgos = [...deLaGeneral, ...deControl, ...deLaRevision].sort(
     (x, y) => (ORDEN[x.severidad] ?? 9) - (ORDEN[y.severidad] ?? 9),

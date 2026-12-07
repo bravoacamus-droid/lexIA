@@ -1,0 +1,140 @@
+/**
+ * Las reglas fijas del documento 19 de César (`bases/reglas-fijas.ts`).
+ *
+ * Dos partes, sin modelo y sin escribir en la base:
+ *   1. Casos armados: cada regla con un cuadro que la incumple y otro que
+ *      la cumple.
+ *   2. Las tres bases integradas reales (bienes, servicios, obras), leídas
+ *      solo con la capa de texto del PDF: el cuadro se lee completo, suma
+ *      100 y no salen avisos falsos.
+ *
+ * Uso: npx tsx scripts/pruebas/reglas-fijas-de-bases.ts
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { leerBases } from '@/lib/evaluacion/bases/leer';
+import { cotejarBases, identificarEstandar, prepararBases, type BasesEstandar } from '@/lib/evaluacion/bases/cotejo';
+import { partirEnCapitulos } from '@/lib/evaluacion/bases/capitulos';
+import { capitulosDe } from '@/lib/evaluacion/bases/evaluar';
+import { paginasDeLasBases } from '@/lib/evaluacion/bases/ubicacion';
+import { aplicarReglasFijas, leerCuadroResumen } from '@/lib/evaluacion/bases/reglas-fijas';
+import estandaresJson from '@/lib/evaluacion/bases/estandar.generado.json';
+
+const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
+
+let fallas = 0;
+const ok = (c: unknown, t: string) => {
+  console.log(`${c ? '✅' : '❌'} ${t}`);
+  if (!c) fallas++;
+};
+
+/** Unas bases mínimas: solo el capítulo de evaluación con su cuadro. */
+function conCuadro(estandarId: string, cuadro: string, extra = '') {
+  const texto = `${extra}\nCAPÍTULO IV EVALUACIÓN DE OFERTAS Los factores de evaluación son los siguientes. CUADRO RESUMEN FACTORES DE EVALUACIÓN ${cuadro}\nCAPÍTULO V PROFORMA DEL CONTRATO Conste por el presente documento.`;
+  const desde = texto.indexOf('CAPÍTULO IV');
+  const hasta = texto.indexOf('CAPÍTULO V PROFORMA');
+  const capitulos = [{ numero: 4, rotulo: 'CAPÍTULO IV', titulo: 'EVALUACIÓN DE OFERTAS', estandar: '', bases: texto.slice(desde, hasta), desde }];
+  return aplicarReglasFijas({ texto, capitulos, estandarId });
+}
+const ids = (r: ReturnType<typeof conCuadro>) => r.hallazgos.map((h) => h.id);
+
+function casos() {
+  console.log('\n— Casos armados —');
+
+  // El cuadro de obras real, con las llamadas a pie de página pegadas.
+  const obras = leerCuadroResumen(
+    'CUADRO RESUMEN FACTORES DE EVALUACIÓN FACTORES DE EVALUACIÓN FACULTATIVOS PUNTAJE TIPO DE EVALUADOR A. EXPERIENCIA ESPECÍFICA ADICIONAL DEL PERSONAL CLAVE 40 COMITÉ/JURADO B. SOSTENIBILIDAD AMBIENTAL NO CORRESPONDE COMITÉ/JURADO27 F. GESTIÓN DE CALIDAD29 NO CORRESPONDE COMITÉ/JURADO G. MEJORA AL REQUERIMIENTO NO CORRESPONDE JURADO D. INTEGRIDAD EN LA CONTRATACION PÚBLICA 5 COMITÉ/JURADO M. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 55 COMITÉ/JURADO PUNTAJE TOTAL 100 puntos31',
+  );
+  ok(obras?.factores.length === 6, `cuadro de obras: 6 filas (${obras?.factores.length})`);
+  ok(obras?.total === 100 && obras.completo, 'cuadro de obras: total 100 y leído completo');
+  ok(obras?.factores.find((f) => /CALIDAD/.test(f.nombre))?.puntos === null, '«GESTIÓN DE CALIDAD29 NO CORRESPONDE»: la llamada 29 no es el puntaje');
+  ok(obras?.factores[0].evaluador === 'comite_o_jurado', 'columna del evaluador: COMITÉ/JURADO');
+
+  // ISO 9001 en el nombre no es un puntaje.
+  const iso = leerCuadroResumen('CUADRO RESUMEN FACTORES DE EVALUACIÓN A. SISTEMA DE GESTIÓN DE LA CALIDAD ISO 9001 5 puntos B. PLAZO 95 puntos PUNTAJE TOTAL 100 puntos');
+  ok(iso?.factores[0].puntos === 5, `«ISO 9001 5 puntos» → 5 (${iso?.factores[0].puntos})`);
+
+  // 1. La suma.
+  ok(!ids(conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 50 puntos B. INTEGRIDAD EN LA CONTRATACIÓN PÚBLICA 5 puntos C. MEJORAS A LOS TÉRMINOS DE REFERENCIA 45 puntos PUNTAJE TOTAL 100 puntos')).includes('regla-suma-del-cuadro'), 'suma 100: sin hallazgo');
+  const malSumado = conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 50 puntos B. INTEGRIDAD EN LA CONTRATACIÓN PÚBLICA 5 puntos C. MEJORAS A LOS TÉRMINOS DE REFERENCIA 40 puntos PUNTAJE TOTAL 100 puntos');
+  ok(malSumado.hallazgos.find((h) => h.id === 'regla-suma-del-cuadro')?.severidad === 'critico', 'suma 95 con total 100: crítico');
+
+  // 2. La oferta económica.
+  ok(ids(conCuadro('be-1', 'A. OFERTA ECONÓMICA 50 puntos B. PLAZO DE ENTREGA 50 puntos PUNTAJE TOTAL 100 puntos')).includes('regla-tope-oferta-economica'), 'bienes: oferta económica 50 > 40');
+  ok(!ids(conCuadro('be-1', 'A. OFERTA ECONÓMICA 40 puntos B. PLAZO DE ENTREGA 60 puntos PUNTAJE TOTAL 100 puntos')).includes('regla-tope-oferta-economica'), 'bienes: oferta económica 40, sin hallazgo');
+  ok(!ids(conCuadro('be-2', 'A. OFERTA ECONÓMICA 70 puntos B. PLAZO DE ENTREGA 30 puntos PUNTAJE TOTAL 100 puntos', 'Bien homologado según la ficha de homologación')).includes('regla-tope-oferta-economica'), 'LP abreviada con bien homologado: 70, sin hallazgo');
+  const sinFicha = conCuadro('be-2', 'A. OFERTA ECONÓMICA 70 puntos B. PLAZO DE ENTREGA 30 puntos PUNTAJE TOTAL 100 puntos');
+  ok(sinFicha.hallazgos.find((h) => h.id === 'regla-tope-oferta-economica')?.severidad === 'alto', 'LP abreviada con 70 sin homologación: alto (consulta)');
+
+  // 3. NO CORRESPONDE.
+  ok(ids(conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 95 puntos B. SOSTENIBILIDAD SOCIAL NO CORRESPONDE C. INTEGRIDAD EN LA CONTRATACIÓN PÚBLICA 5 puntos PUNTAJE TOTAL 100 puntos')).includes('regla-factores-no-corresponde'), 'factor con NO CORRESPONDE: medio');
+
+  // 4. Jurado.
+  ok(ids(conCuadro('be-5', 'TIPO DE EVALUADOR A. GESTIÓN DE RIESGOS 30 COMITÉ B. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 70 COMITÉ/JURADO PUNTAJE TOTAL 100 puntos')).includes('regla-jurado-gestion_riesgos'), 'gestión de riesgos evaluada por el comité: crítico');
+  ok(!ids(conCuadro('be-5', 'TIPO DE EVALUADOR A. GESTIÓN DE RIESGOS 30 JURADO B. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 70 COMITÉ/JURADO PUNTAJE TOTAL 100 puntos')).some((i) => i.startsWith('regla-jurado')), 'gestión de riesgos con jurado: sin hallazgo');
+
+  // 5. Vaso de Leche.
+  const pvl = conCuadro('be-3', 'A. OFERTA ECONÓMICA 40 puntos B. VALORES NUTRICIONALES 20 puntos C. CONDICIONES DE PROCESAMIENTO 20 puntos D. PORCENTAJES DE COMPONENTES NACIONALES 20 puntos PUNTAJE TOTAL 100 puntos');
+  ok(pvl.hallazgos.find((h) => h.id === 'regla-factores-vaso-de-leche')?.titulo.includes('Preferencia'), 'Vaso de Leche sin «Preferencia de los consumidores»: crítico');
+  ok(!ids(conCuadro('be-3', 'A. OFERTA ECONÓMICA 40 puntos B. VALORES NUTRICIONALES 20 puntos C. CONDICIONES DE PROCESAMIENTO 20 puntos E. PREFERENCIA DE LOS CONSUMIDORES BENEFICIARIOS 20 puntos PUNTAJE TOTAL 100 puntos', 'El producto debe ser 100 % de insumos nacionales.')).includes('regla-factores-vaso-de-leche'), 'Vaso de Leche 100 % nacional: componentes nacionales no se exige');
+
+  // 6. Expertos.
+  const expertos = conCuadro('be-16', 'A. RESOLUCIÓN DE CASOS PRÁCTICOS POR ESCRITO 15 puntos B. ENTREVISTA 20 puntos C. EXPERIENCIA DEL POSTOR EN LA ESPECIALIDAD 65 puntos PUNTAJE TOTAL 100 puntos');
+  ok(ids(expertos).includes('regla-minimo-casos_practicos') && !ids(expertos).includes('regla-minimo-entrevista'), 'expertos: casos prácticos 15 < 20; entrevista 20 cumple');
+
+  // 7. Arquitectónicos.
+  ok(ids(conCuadro('be-7', 'A. PROPUESTA ARQUITECTÓNICA 70 puntos B. EXPERIENCIA ESPECÍFICA ADICIONAL DEL PERSONAL CLAVE 30 puntos PUNTAJE TOTAL 100 puntos')).includes('regla-minimo-propuesta-arquitectonica'), 'propuesta arquitectónica 70 < 80 en solo diseño');
+  ok(!ids(conCuadro('be-7', 'A. PROPUESTA ARQUITECTÓNICA 60 puntos B. EXPERIENCIA ESPECÍFICA ADICIONAL DEL PERSONAL CLAVE 40 puntos PUNTAJE TOTAL 100 puntos', 'SISTEMA DE ENTREGA: diseño y construcción')).includes('regla-minimo-propuesta-arquitectonica'), 'propuesta arquitectónica 60 ≥ 50 en diseño y construcción');
+
+  // 8. Monitoreo y control.
+  ok(ids(conCuadro('be-12', 'TIPO DE EVALUADOR A. MONITOREO Y CONTROL 20 JURADO B. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 80 COMITÉ/JURADO PUNTAJE TOTAL 100 puntos', 'Elaboración del expediente técnico del proyecto')).includes('regla-monitoreo-fuera-de-supervision'), 'monitoreo y control en elaboración de expediente: crítico');
+  ok(!ids(conCuadro('be-12', 'TIPO DE EVALUADOR A. MONITOREO Y CONTROL 20 JURADO B. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 80 COMITÉ/JURADO PUNTAJE TOTAL 100 puntos', 'Supervisión de la obra')).includes('regla-monitoreo-fuera-de-supervision'), 'monitoreo y control en supervisión: sin hallazgo');
+
+  // Notas y corchetes.
+  const notas = conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 100 puntos PUNTAJE TOTAL 100 puntos', 'Importante para la entidad contratante En caso de... Esta nota debe ser eliminada una vez culminada la elaboración de las bases.');
+  ok(notas.hallazgos.find((h) => h.id === 'regla-notas-para-la-entidad')?.titulo.includes('2 notas'), 'dos notas para la entidad: un solo hallazgo bajo');
+  const corchetes = conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 100 puntos PUNTAJE TOTAL 100 puntos [CONSIGNAR LOS SERVICIOS SIMILARES]');
+  ok(ids(corchetes).includes('regla-corchetes-capitulo-4'), 'corchete [CONSIGNAR …] en el capítulo de evaluación: medio');
+  ok(!ids(conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 100 puntos PUNTAJE TOTAL 100 puntos [40]')).includes('regla-corchetes-capitulo-4'), 'un valor llenado entre corchetes [40] no es un campo vacío');
+}
+
+const RAIZ = '2. DOCUMENTOS PARA PROCEDIMIENTOS DE SELECCIÓN/2. BASES LLENADAS';
+const REALES: Array<{ nombre: string; ruta: string; esperado: string; esperadas: string[] }> = [
+  { nombre: 'bienes (LP, ANIN)', ruta: `${RAIZ}/MODELO DE BIENES/BASES++INTEGRADASRRR_20260427_234320_130.pdf`, esperado: 'be-1', esperadas: ['regla-notas-para-la-entidad'] },
+  { nombre: 'servicios (CPA 008-2026)', ruta: `${RAIZ}/MODELO DE SERVICIOS/2.- BASES INTEGRADAS CPA 008-2026[R][R][R].pdf`, esperado: 'be-9', esperadas: ['regla-notas-para-la-entidad'] },
+  {
+    nombre: 'obras (LP abreviada)',
+    ruta: `${RAIZ}/MODELO DE EJECUCIÓN DE OBRAS/9.+basesintegradaslicitacionpublicaabreviadadeobras+SEGUNDA+CONVOCATORIA_20260420_183112_651.pdf`,
+    esperado: 'be-6',
+    esperadas: ['regla-factores-no-corresponde', 'regla-notas-para-la-entidad'],
+  },
+];
+
+async function reales() {
+  console.log('\n— Bases reales (solo la capa de texto) —');
+  for (const r of REALES) {
+    if (!existsSync(r.ruta)) {
+      console.log(`· ${r.nombre}: no está en este equipo, se omite`);
+      continue;
+    }
+    const admin = { storage: { from: () => ({ download: async () => ({ data: new Blob([readFileSync(r.ruta)]), error: null }) }) } } as never;
+    const l = await leerBases(admin, 'x/bases.pdf', { transcribir: false });
+    const b = prepararBases(l.texto);
+    const estandar = identificarEstandar(b, ESTANDARES)[0].estandar;
+    const capitulos = partirEnCapitulos(b, cotejarBases(b, estandar), await capitulosDe(estandar.id));
+    const paginas = l.textoPaginas && l.textoPaginas.join('\n') === l.texto ? paginasDeLasBases(l.textoPaginas, l.folios) : undefined;
+    const res = aplicarReglasFijas({ texto: b.texto, capitulos, estandarId: estandar.id, paginas });
+    console.log(`· ${r.nombre} → ${estandar.id}; cuadro: ${res.cuadro?.factores.map((f) => `${f.nombre.slice(0, 30)}=${f.puntos ?? 'NC'}`).join(' | ')}`);
+    for (const h of res.hallazgos) console.log(`    ${h.severidad.padEnd(7)} ${h.id} · ${h.titulo} · ${h.capitulo} · pág. ${h.pagina ?? '—'}`);
+    ok(estandar.id === r.esperado, `${r.nombre}: estándar ${r.esperado}`);
+    ok(res.cuadro?.completo && res.cuadro.total === 100, `${r.nombre}: cuadro leído completo con total 100`);
+    const obtenidas = res.hallazgos.map((h) => h.id).sort();
+    ok(JSON.stringify(obtenidas) === JSON.stringify([...r.esperadas].sort()), `${r.nombre}: solo ${r.esperadas.join(', ')} (salió: ${obtenidas.join(', ') || 'nada'})`);
+  }
+}
+
+void (async () => {
+  casos();
+  await reales();
+  console.log(fallas ? `\n${fallas} fallas` : '\nTodo bien');
+  process.exit(fallas ? 1 : 0);
+})();
