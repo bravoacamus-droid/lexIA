@@ -54,6 +54,7 @@ import {
 import type { BuscarSustento } from '@/lib/evaluacion/mejora/sustento';
 import type { BuscarEnBiblioteca } from '@/lib/normativa/citas';
 import type { HallazgoBases, ResultadoBases } from './tipos';
+import type { ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { capituloDelRequerimiento, contrastarLasBases, objetoDelEstandar, sumarAlaRevision } from './contraste-de-las-bases';
 import { aplicarReglasFijas } from './reglas-fijas';
 
@@ -343,6 +344,20 @@ export async function controlDeDisponibilidadDelBien(
 /** Lo que se reserva para buscar los precedentes, al final. */
 const PARA_LA_BIBLIOTECA = 50_000;
 
+/** Las páginas de la lista que caen en un capítulo. */
+export function paginasDelCapitulo(
+  c: Pick<CapituloDeLasBases, 'desde' | 'bases'>,
+  lista: number[] | undefined,
+  paginas: PaginasDeLasBases | undefined,
+): number[] | undefined {
+  if (!lista?.length) return undefined;
+  const hasta = c.desde + c.bases.length;
+  const suyas = paginas
+    ? lista.filter((n) => (paginas.inicios[n - 1] ?? Infinity) <= hasta && (paginas.inicios[n] ?? Infinity) >= c.desde)
+    : lista;
+  return suyas.length ? suyas : undefined;
+}
+
 /** Las páginas sin leer que caen en un capítulo: «las páginas 44 a 51». */
 export function sinLeerEnElCapitulo(
   c: Pick<CapituloDeLasBases, 'desde' | 'bases'>,
@@ -394,13 +409,14 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
             .filter((c) => c !== capReq)
             .map((c) => c.bases)
             .join('\n'),
-          sinLeer: sinLeerEnElCapitulo(capReq, p.ilegibles, paginas),
+          ilegibles: paginasDelCapitulo(capReq, p.ilegibles, paginas),
+          transcritas: paginasDelCapitulo(capReq, p.transcritas, paginas),
           limiteMs: quedan(PARA_LA_BIBLIOTECA),
         }).catch((e) => {
-          console.error('[bases] contraste por tema falló:', (e as Error).message);
-          return { hallazgos: [] as HallazgoBases[], temas: 0 };
+          console.error('[bases] el índice maestro del Capítulo III falló:', (e as Error).message);
+          return { hallazgos: [] as HallazgoBases[], temas: 0, controles: [] as ResultadoDelControl[] };
         })
-      : Promise.resolve({ hallazgos: [] as HallazgoBases[], temas: 0 });
+      : Promise.resolve({ hallazgos: [] as HallazgoBases[], temas: 0, controles: [] as ResultadoDelControl[] });
   const revisiones = await Promise.allSettled(
     aRevisar.map((c) =>
       revisarCapitulo({
@@ -497,6 +513,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     paginacion: !paginas ? 'sin_paginas' : paginas.folios.some((f) => f !== null) ? 'impresa' : 'archivo',
     ...(p.transcritas?.length ? { transcritas: p.transcritas } : {}),
     ...(p.ilegibles?.length ? { ilegibles: p.ilegibles } : {}),
+    ...(delContraste.controles.length ? { controlesDelRequerimiento: delContraste.controles } : {}),
   };
 }
 

@@ -14,7 +14,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { leerBases } from '@/lib/evaluacion/bases/leer';
 import { cotejarBases, identificarEstandar, prepararBases, type BasesEstandar } from '@/lib/evaluacion/bases/cotejo';
 import { partirEnCapitulos } from '@/lib/evaluacion/bases/capitulos';
-import { capitulosDe } from '@/lib/evaluacion/bases/evaluar';
+import { capitulosDe, sinLoQueCubrenLosControles } from '@/lib/evaluacion/bases/evaluar';
+import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
 import { paginasDeLasBases } from '@/lib/evaluacion/bases/ubicacion';
 import { aplicarReglasFijas, leerCuadroResumen } from '@/lib/evaluacion/bases/reglas-fijas';
 import estandaresJson from '@/lib/evaluacion/bases/estandar.generado.json';
@@ -92,6 +93,19 @@ function casos() {
   // Notas y corchetes.
   const notas = conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 100 puntos PUNTAJE TOTAL 100 puntos', 'Importante para la entidad contratante En caso de... Esta nota debe ser eliminada una vez culminada la elaboración de las bases.');
   ok(notas.hallazgos.find((h) => h.id === 'regla-notas-para-la-entidad')?.titulo.includes('2 notas'), 'dos notas para la entidad: un solo hallazgo bajo');
+  // La revisión del modelo que observa la segunda nota se descarta: la
+  // regla ya la cubre (bases de obras, 07/12/2026).
+  const textoConNotas = 'Importante para la entidad contratante En caso de... Esta nota debe ser eliminada una vez culminada la elaboración de las bases.';
+  const delModelo = {
+    id: 'cap-vi-1',
+    titulo: 'Inclusión de instrucciones para la Entidad en el texto final de la proforma del contrato',
+    enLasBases: 'Esta nota debe ser eliminada una vez culminada la elaboración de las bases.',
+    analisis: '',
+  } as unknown as HallazgoBases;
+  const fijasDeNotas = conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 100 puntos PUNTAJE TOTAL 100 puntos', textoConNotas);
+  const textoCompleto = `${textoConNotas}\nCAPÍTULO IV EVALUACIÓN DE OFERTAS Los factores de evaluación son los siguientes. CUADRO RESUMEN FACTORES DE EVALUACIÓN A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 100 puntos PUNTAJE TOTAL 100 puntos\nCAPÍTULO V PROFORMA DEL CONTRATO Conste por el presente documento.`;
+  ok(sinLoQueCubrenLosControles([delModelo], fijasDeNotas.tramos, textoCompleto).length === 0, 'la revisión del modelo sobre otra nota sin eliminar no se repite');
+
   const corchetes = conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 100 puntos PUNTAJE TOTAL 100 puntos [CONSIGNAR LOS SERVICIOS SIMILARES]');
   ok(ids(corchetes).includes('regla-corchetes-capitulo-4'), 'corchete [CONSIGNAR …] en el capítulo de evaluación: medio');
   ok(!ids(conCuadro('be-8', 'A. EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD 100 puntos PUNTAJE TOTAL 100 puntos [40]')).includes('regla-corchetes-capitulo-4'), 'un valor llenado entre corchetes [40] no es un campo vacío');
