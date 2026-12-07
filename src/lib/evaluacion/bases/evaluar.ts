@@ -57,6 +57,7 @@ import type { HallazgoBases, ResultadoBases } from './tipos';
 import type { ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { capituloDelRequerimiento, contrastarLasBases, objetoDelEstandar, sumarAlaRevision } from './contraste-de-las-bases';
 import { aplicarReglasFijas } from './reglas-fijas';
+import { juntarRepetidosDeLasBases } from './repetidos';
 
 const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
 
@@ -465,7 +466,16 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     ...deDisponibilidad.map((h) => ({ tramo: h.tramo, tema: TEMA_DISPONIBILIDAD })),
   ];
   const delContraste = await contraste;
-  const deLaRevision = sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto);
+  const sumados = sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto);
+  // Lo que la revisión y los 60 controles dicen con otras palabras se junta
+  // antes de buscarle biblioteca dos veces (`repetidos.ts`).
+  const deLaRevision = await juntarRepetidosDeLasBases(sumados, {
+    alUsar: p.alUsar,
+    limiteMs: Math.min(15_000, Math.max(3_000, (quedan() ?? 45_000) / 3)),
+  }).catch((e) => {
+    console.error('[bases] no se juntaron los repetidos:', (e as Error).message);
+    return sumados;
+  });
   const deControl: HallazgoBases[] = [...fijas.hallazgos, ...deObras, ...deDisponibilidad.map(({ tramo: _tramo, ...h }) => h)];
 
   const hallazgos = [...deLaGeneral, ...deControl, ...deLaRevision].sort(

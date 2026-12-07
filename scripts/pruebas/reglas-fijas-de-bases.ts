@@ -18,6 +18,7 @@ import { capitulosDe, sinLoQueCubrenLosControles } from '@/lib/evaluacion/bases/
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
 import { paginasDeLasBases } from '@/lib/evaluacion/bases/ubicacion';
 import { aplicarReglasFijas, leerCuadroResumen } from '@/lib/evaluacion/bases/reglas-fijas';
+import { juntarParejas, parejasPorPreguntar } from '@/lib/evaluacion/bases/repetidos';
 import estandaresJson from '@/lib/evaluacion/bases/estandar.generado.json';
 
 const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
@@ -146,8 +147,47 @@ async function reales() {
   }
 }
 
+/**
+ * Los repetidos entre la revisión y los 60 controles (`bases/repetidos.ts`),
+ * sin el modelo: qué parejas se preguntan y cómo se juntan.
+ */
+function repetidos() {
+  console.log('\n— Repetidos (bases de obras, 07/12/2026) —');
+  const h = (x: Partial<HallazgoBases> & Pick<HallazgoBases, 'id' | 'titulo'>): HallazgoBases => ({
+    tipo: 'inconsistencia',
+    severidad: 'alto',
+    seccion: 'Específica',
+    capitulo: 'CAPÍTULO III — REQUERIMIENTO',
+    numeral: '3.3.6',
+    pagina: '33',
+    enLasBases: '',
+    analisis: '',
+    norma: '',
+    paraElProveedor: { tipo: 'observacion', solicitud: '' },
+    paraLaEntidad: '',
+    origen: 'revision',
+    avisos: [],
+    ...x,
+  });
+  const lista = [
+    h({ id: 'cap-iii-1', titulo: 'Contradicción entre la modalidad de pago a suma alzada y el sistema de precios unitarios', enLasBases: 'El sistema de contratación es a suma alzada', enElEstandar: 'SISTEMA DE CONTRATACIÓN' }),
+    h({ id: 'tema-4-3-1-1', control: '4.3.1', titulo: 'Contradicción en la modalidad de pago', enLasBases: 'el pago se efectuará por precios unitarios', fuentes: [{ tipo: 'pronunciamiento', numero: 'Pronunciamiento N° 1-2026/OECE', criterio: 'x', documentId: 'd1' }] as HallazgoBases['fuentes'] }),
+    h({ id: 'cap-iii-2', titulo: 'Plazo de ejecución sin unidad', numeral: '3.3', pagina: '30', enLasBases: 'plazo de 120' }),
+    h({ id: 'control-1', titulo: 'Quedan 22 notas', origen: 'control', numeral: '3.3.6', pagina: '33' }),
+  ];
+  const parejas = parejasPorPreguntar(lista);
+  ok(parejas.some(([a, b]) => a === 0 && b === 1), 'se pregunta por las dos «contradicciones en la modalidad de pago» (misma página y numeral)');
+  ok(!parejas.some(([a, b]) => a === 3 || b === 3), 'los controles propios no entran');
+  ok(!parejas.some(([a, b]) => (a === 2 || b === 2)), 'otra página y otro numeral: no se pregunta');
+  const juntos = juntarParejas(lista, [[0, 1]]);
+  const quedo = juntos.find((x) => /modalidad de pago/.test(x.titulo))!;
+  ok(juntos.length === 3, `quedan 3 de 4 (${juntos.length})`);
+  ok(quedo.control === '4.3.1' && quedo.fuentes?.length === 1 && !!quedo.enElEstandar, 'el que queda conserva el control, el precedente y el texto del estándar');
+}
+
 void (async () => {
   casos();
+  repetidos();
   await reales();
   console.log(fallas ? `\n${fallas} fallas` : '\nTodo bien');
   process.exit(fallas ? 1 : 0);

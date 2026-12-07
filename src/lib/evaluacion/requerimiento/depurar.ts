@@ -114,8 +114,21 @@ export async function juntarRepetidos(
   hallazgos: HallazgoDeAuditoria[],
   opciones: { limiteMs?: number; alUsar?: (u: { entrada: number; salida: number }) => void } = {},
 ): Promise<HallazgoDeAuditoria[]> {
+  const iguales = await parejasIguales(hallazgos, opciones);
+  return iguales.length ? juntar(hallazgos, iguales) : hallazgos;
+}
+
+/**
+ * Las parejas que el modelo confirma como el mismo problema, entre las que
+ * el código deja preguntar (`parejasPosibles`). La evaluación de bases las
+ * usa para juntar sus propios hallazgos, que tienen otra forma.
+ */
+export async function parejasIguales(
+  hallazgos: HallazgoDeAuditoria[],
+  opciones: { limiteMs?: number; alUsar?: (u: { entrada: number; salida: number }) => void } = {},
+): Promise<Array<[number, number]>> {
   const parejas = parejasPosibles(hallazgos);
-  if (parejas.length === 0) return hallazgos;
+  if (parejas.length === 0) return [];
   const enJuego = [...new Set(parejas.flat())].sort((a, b) => a - b);
   const r = await generateText({
     model: fastModel,
@@ -135,11 +148,10 @@ Responde SOLO JSON con las parejas que son la misma: {"iguales": [[1, 4]]}. Si n
   opciones.alUsar?.({ entrada: r.usage?.promptTokens ?? 0, salida: r.usage?.completionTokens ?? 0 });
   const crudo = parseJsonLoose<{ iguales?: unknown }>(r.text);
   const permitidas = new Set(parejas.map(([a, b]) => `${a}-${b}`));
-  const iguales = (Array.isArray(crudo.iguales) ? crudo.iguales : [])
+  return (Array.isArray(crudo.iguales) ? crudo.iguales : [])
     .filter((p): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isInteger(n)))
     .map(([a, b]): [number, number] => (a < b ? [a, b] : [b, a]))
     .filter(([a, b]) => permitidas.has(`${a}-${b}`));
-  return juntar(hallazgos, iguales);
 }
 
 // ───────────── Régimen anterior ─────────────
