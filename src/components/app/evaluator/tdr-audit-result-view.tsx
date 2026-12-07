@@ -3,24 +3,24 @@
 /**
  * El resultado de la evaluación de un requerimiento.
  *
- * Rediseño del 27/11/2026 sobre el prototipo de César: todo a lo ancho,
- * con los controles en la cabecera y no en una columna que achica los
- * resultados («para que se visualice más amplio la evaluación y no esté
- * estorbando»). Se mantiene lo que el prototipo no tenía y ya funcionaba:
- * las fuentes reales de la biblioteca, la versión mejorada con control de
- * cambios y el veredicto que descarta lo que no procede.
+ * Sigue el prototipo de César (alexia-evaluacion-requerimientos): barra
+ * con «Mis evaluaciones», «Cómo se prioriza» y eliminar; el recuadro con
+ * la pregunta y el alcance del capítulo elegido; tarjetas que se abren con
+ * «Ver detalle y editar»; selección de lo visible y la barra para exportar
+ * a Word. Con una diferencia que pidió él mismo en la reunión del
+ * 27/11/2026: los capítulos van en la cabecera y no en una columna, «para
+ * que se visualice más amplio la evaluación y no esté estorbando».
  *
- *   · tarjetas de prioridad que filtran;
- *   · los seis capítulos del índice maestro en una fila, con su contador, y
- *     el estado de sus 60 controles (César, doc 18, 01/12/2026);
- *   · buscador, selección de lo visible y una barra fija para el Word;
- *   · editar o precisar cualquier hallazgo y añadir observaciones propias,
- *     contrastándolas con A-LexIA (`revision/editor-de-observacion.tsx`).
+ * Lo que el prototipo no tenía y ya funcionaba se conserva, más compacto:
+ * los seis capítulos y el estado de sus 60 controles (doc 18, 01/12/2026),
+ * el diagnóstico, el contraste con la biblioteca y la versión mejorada.
+ * Rediseñado el 05/12/2026: el usuario vio que las pantallas no se
+ * parecían a lo que César pidió.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, Download, Plus, Search, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, Download, Info, Plus, Search, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RelativeTime } from '@/components/ui/relative-time';
@@ -45,6 +45,8 @@ import { TarjetaDeHallazgo, type HallazgoEnPantalla } from './revision/tarjeta-d
 import { PanelDeControles } from './revision/panel-de-controles';
 import { EditorDeObservacion, OBSERVACION_VACIA } from './revision/editor-de-observacion';
 import { DialogoWord } from './revision/dialogo-word';
+import { DialogoPrioridades, DialogoVersiones } from './revision/dialogos-de-revision';
+import { EliminarEvaluacion } from './eliminar-evaluacion';
 
 interface TdrAuditResult {
   tipo_documento: 'TDR' | 'EETT' | 'MIXTO';
@@ -106,6 +108,8 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [editor, setEditor] = useState<{ hallazgoId?: string; inicial: CamposDeObservacion; esManual: boolean } | null>(null);
   const [wordAbierto, setWordAbierto] = useState(false);
+  const [prioridadesAbierto, setPrioridadesAbierto] = useState(false);
+  const [versionesDe, setVersionesDe] = useState<HallazgoEnPantalla | null>(null);
 
   // La selección se conserva al cambiar de bloque y al recargar la página.
   const claveSeleccion = `seleccion-requerimiento-${id}`;
@@ -231,42 +235,52 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
     }
   }
 
-  const tarjetaDePrioridad = (clave: FiltroDePrioridad, etiqueta: string, n: number, clase: string, activa: string) => (
+  const filtroDePrioridad = (clave: FiltroDePrioridad, etiqueta: string, n: number) => (
     <button
       key={String(clave)}
       type="button"
       aria-pressed={prioridad === clave}
       onClick={() => setPrioridad((p) => (p === clave ? null : clave))}
-      className={cn('rounded-xl px-3 py-2.5 text-left transition-shadow hover:shadow-sm', clase, prioridad === clave && activa)}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors',
+        prioridad === clave
+          ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+          : 'border-border bg-card hover:border-brand-400',
+      )}
     >
-      <span className="block font-mono text-2xl font-semibold tabular-nums">{n}</span>
-      <span className="block text-[10.5px] font-semibold uppercase tracking-wider opacity-80">{etiqueta}</span>
+      {etiqueta} <span className="tabular-nums opacity-80">{n}</span>
     </button>
   );
+  const capituloActivo = bloque === 'todos' ? null : BLOQUES.find((b) => b.id === bloque);
 
   return (
     <>
       <div className="sticky top-14 z-10 border-b border-border bg-card/85 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-2.5 sm:px-6">
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="outline" size="sm">
             <Link href="/revisor-tdr">
               <ArrowLeft className="h-4 w-4" /> Mis evaluaciones
             </Link>
           </Button>
-          <span className="text-muted-foreground">/</span>
-          <p className="truncate text-sm font-semibold">{title}</p>
+          <p className="hidden min-w-0 flex-1 truncate text-sm text-muted-foreground md:block">{title}</p>
+          <div className="ml-auto flex items-center gap-1.5">
+            <Button variant="outline" size="sm" onClick={() => setPrioridadesAbierto(true)}>
+              <Info className="h-4 w-4" /> Cómo se prioriza
+            </Button>
+            <EliminarEvaluacion id={id} titulo={title} alEliminar="/revisor-tdr" />
+          </div>
         </div>
       </div>
 
-      <div className="mx-auto max-w-[1400px] space-y-6 px-4 pb-8 pt-6 sm:px-6">
+      <div className="mx-auto max-w-[1400px] space-y-5 px-4 pb-8 pt-6 sm:px-6">
         <header>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-600 dark:text-violet-400">Revisión del requerimiento</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-600 dark:text-violet-400">Revisión por capítulos</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
             {[
-              result.tipo_documento,
               result.objeto_contratacion ? OBJETO[result.objeto_contratacion] : null,
               result.regimen === 'menor_8uit' ? 'Contrato menor (≤ 8 UIT)' : result.regimen === 'seleccion' ? 'Procedimiento de selección' : null,
+              'Seis capítulos de revisión',
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -279,12 +293,16 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           </p>
         </header>
 
+        <p className="rounded-lg border border-border bg-secondary/40 px-4 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
+          Las prioridades son propias de A-LexIA; no constituyen una calificación legal automática. La decisión final sigue siendo tuya.
+        </p>
+
         {(result.paginas_ilegibles?.length ?? 0) > 0 && (
           <div role="alert" className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-[13px] leading-relaxed text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               <span className="font-semibold">No se pudo leer {nombrarPaginas(result.paginas_ilegibles!)}.</span> Parecen escaneadas. La revisión es parcial: A-LexIA no
-              reporta omisiones, porque lo que falta puede estar ahí. Para una revisión completa, vuelve a evaluar con el documento en Word o en un PDF con texto.
+              reporta lo que falta, porque puede estar ahí. Para una revisión completa, vuelve a evaluar con el documento en Word o en un PDF con texto.
             </p>
           </div>
         )}
@@ -294,37 +312,31 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           </p>
         )}
 
-        {/* Veredicto y prioridades: las tarjetas filtran. */}
-        <div className="grid gap-4 lg:grid-cols-[minmax(260px,1fr)_2fr]">
-          <Card className="p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Veredicto general</p>
-            <p className={cn('mt-1 text-xl font-semibold tracking-tight', veredicto.tono)}>{veredicto.texto}</p>
-            <p className="mt-1 text-[13px] text-muted-foreground">
+        {/* Resumen: cuántas, qué hacer y el diagnóstico, en una tarjeta. */}
+        <Card className="space-y-3 p-5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p className="text-lg font-semibold">
               {total} {total === 1 ? 'observación' : 'observaciones'}
-              {manuales.length > 0 && ` (${manuales.length} tuya${manuales.length === 1 ? '' : 's'})`}
-              {descartados.size > 0 && ` · ${descartados.size} no procede${descartados.size === 1 ? '' : 'n'} tras comprobarla${descartados.size === 1 ? '' : 's'}`}
             </p>
-          </Card>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="group" aria-label="Filtrar por prioridad">
-            {tarjetaDePrioridad('alta', 'Crítica y alta', stats.critico + stats.alto, prioridad === 'alta' ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border border-border bg-card text-foreground', 'ring-2 ring-brand-500')}
-            {SEVERIDADES.map((s) => tarjetaDePrioridad(s, SEVERIDAD[s].nombre, stats[s], SEVERIDAD[s].pastilla, SEVERIDAD[s].activa))}
+            <p className={cn('text-[15px] font-semibold', veredicto.tono)}>{veredicto.texto}</p>
+            <p className="text-[13px] text-muted-foreground">
+              {manuales.length > 0 && `${manuales.length} tuya${manuales.length === 1 ? '' : 's'} · `}
+              {descartados.size > 0 && `${descartados.size} no procede${descartados.size === 1 ? '' : 'n'} tras comprobarla${descartados.size === 1 ? '' : 's'} · `}
+              Elige un capítulo y selecciona lo que incluirás en Word.
+            </p>
           </div>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          <details className="group rounded-xl border border-brand-200/60 bg-gradient-to-br from-brand-50/50 to-violet-50/30 p-5 dark:border-brand-900/50 dark:from-brand-950/30 dark:to-violet-950/20" open>
-            <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-400">
-              <Sparkles className="h-3.5 w-3.5" /> Diagnóstico
+          <details className="group" open>
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-400">
+              <Sparkles className="h-3.5 w-3.5" /> Diagnóstico de A-LexIA
             </summary>
-            <p className="mt-3 text-[14px] leading-relaxed text-foreground/95">{result.resumen_ejecutivo}</p>
+            <p className="mt-2 text-[14px] leading-relaxed text-foreground/90">{result.resumen_ejecutivo}</p>
           </details>
           {result.cobertura && result.cobertura.length > 0 && (
-            <details className="rounded-xl border border-border bg-card p-5">
-              <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <BookOpen className="h-3.5 w-3.5" /> Contraste con la Biblioteca Normativa ·{' '}
-                {result.cobertura.reduce((t, c) => t + c.leidos, 0)} precedentes leídos
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <BookOpen className="h-3.5 w-3.5" /> Contraste con la Biblioteca Normativa · {result.cobertura.reduce((s, c) => s + c.leidos, 0)} precedentes leídos
               </summary>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {result.cobertura.map((c) => (
                   <div key={c.tema} className="rounded-lg bg-secondary/40 px-3 py-2">
                     <p className="text-[12.5px] font-medium leading-snug">{c.nombre}</p>
@@ -337,7 +349,7 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
               </div>
             </details>
           )}
-        </div>
+        </Card>
 
         <PanelVersionMejorada
           id={id}
@@ -350,38 +362,50 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           }}
         />
 
-        {/* Capítulos, en fila: nunca una columna lateral (César). */}
-        <nav aria-label="Capítulos del requerimiento" className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
-          {[{ id: 'todos' as const, nombre: 'Todos', pregunta: 'Todas las observaciones', icono: CheckCircle2 }, ...BLOQUES].map((b) => {
-            const n = b.id === 'todos' ? todos.filter(pasaPrioridad).length : porBloque[b.id];
-            const activo = bloque === b.id;
-            return (
-              <button
-                key={b.id}
-                type="button"
-                aria-pressed={activo}
-                onClick={() => {
-                  setBloque(b.id);
-                  setControl(null);
-                }}
-                className={cn(
-                  'flex min-h-[64px] items-start gap-2.5 rounded-xl border bg-card p-3 text-left transition-all hover:border-brand-400',
-                  activo ? 'border-brand-500 bg-brand-50 shadow-[inset_0_0_0_1px] shadow-brand-500 dark:bg-brand-950/30' : 'border-border',
-                )}
-              >
-                <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', activo ? 'bg-brand-600 text-white' : 'bg-secondary text-muted-foreground')}>
-                  <b.icono className="h-4 w-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[13px] font-semibold leading-tight">
-                    {b.nombre} <span className="font-normal text-muted-foreground">· {n}</span>
+        {/* ¿Qué parte quieres revisar? En la cabecera, a pedido de César. */}
+        <section aria-labelledby="titulo-capitulos" className="space-y-3">
+          <h2 id="titulo-capitulos" className="text-[15px] font-semibold">
+            ¿Qué parte quieres revisar?
+          </h2>
+          <nav aria-label="Capítulos del requerimiento" className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
+            {[{ id: 'todos' as const, nombre: 'Ver todos', pregunta: 'Todas las observaciones', icono: CheckCircle2 }, ...BLOQUES].map((b) => {
+              const n = b.id === 'todos' ? todos.filter(pasaPrioridad).length : porBloque[b.id];
+              const activo = bloque === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  aria-pressed={activo}
+                  onClick={() => {
+                    setBloque(b.id);
+                    setControl(null);
+                  }}
+                  className={cn(
+                    'flex min-h-[64px] items-start gap-2.5 rounded-xl border bg-card p-3 text-left transition-all hover:border-brand-400',
+                    activo ? 'border-brand-500 bg-brand-50 shadow-[inset_0_0_0_1px] shadow-brand-500 dark:bg-brand-950/30' : 'border-border',
+                  )}
+                >
+                  <span className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', activo ? 'bg-brand-600 text-white' : 'bg-secondary text-muted-foreground')}>
+                    <b.icono className="h-4 w-4" />
                   </span>
-                  <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">{b.pregunta}</span>
-                </span>
-              </button>
-            );
-          })}
-        </nav>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-start justify-between gap-1.5">
+                      <span className="min-w-0 text-[13px] font-semibold leading-tight">{b.nombre}</span>
+                      <span className="shrink-0 rounded-md bg-secondary px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{n}</span>
+                    </span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">{b.pregunta}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+          {capituloActivo && (
+            <div className="rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 dark:border-brand-900 dark:bg-brand-950/20">
+              <p className="text-[15px] font-semibold">{capituloActivo.pregunta}</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{capituloActivo.alcance}</p>
+            </div>
+          )}
+        </section>
 
         {result.controles && result.controles.length > 0 && (
           <PanelDeControles
@@ -400,13 +424,25 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           />
         )}
 
-        {/* Buscar, añadir, seleccionar. */}
-        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar en las observaciones" className="pl-9" aria-label="Buscar en las observaciones" />
+        {/* Buscar, prioridad y añadir. */}
+        <div className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar en observaciones…" className="h-10 pl-9" aria-label="Buscar en observaciones" />
+            </div>
+            <Button onClick={() => setEditor({ inicial: OBSERVACION_VACIA, esManual: true })}>
+              <Plus className="h-4 w-4" /> Añadir observación
+            </Button>
           </div>
-          <label className="flex items-center gap-2 whitespace-nowrap text-[13px]">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por prioridad">
+            {filtroDePrioridad('alta', 'Prioridad alta y crítica', stats.critico + stats.alto)}
+            {SEVERIDADES.map((s) => filtroDePrioridad(s, SEVERIDAD[s].nombre, stats[s]))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border pb-2 text-[13px]">
+          <label className="flex items-center gap-2">
             <input
               ref={casillaTodas}
               type="checkbox"
@@ -415,25 +451,16 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
               disabled={visibles.length === 0}
               onChange={(e) => seleccionar(visibles.map((h) => h.id), e.target.checked)}
             />
-            Seleccionar visibles ({visibles.length})
+            Seleccionar visibles
           </label>
-          {seleccion.size > 0 && (
-            <Button variant="ghost" size="sm" onClick={() => setSeleccion(new Set())}>
-              <X className="h-3.5 w-3.5" /> Limpiar selección
-            </Button>
-          )}
-          <Button size="sm" onClick={() => setEditor({ inicial: OBSERVACION_VACIA, esManual: true })}>
-            <Plus className="h-4 w-4" /> Añadir observación
-          </Button>
-        </div>
-
-        <p className="text-[12px] text-muted-foreground" aria-live="polite">
-          {visibles.length} de {todos.length} {todos.length === 1 ? 'observación' : 'observaciones'} visibles
-          {control && <span className="ml-1 font-medium text-foreground">· Control {control}</span>}
+          <span className="text-muted-foreground" aria-live="polite">
+            {visibles.length} visible{visibles.length === 1 ? '' : 's'}
+            {control && <span className="ml-1 font-medium text-foreground">· Control {control}</span>}
+          </span>
           {(prioridad || bloque !== 'todos' || control || q) && (
             <button
               type="button"
-              className="ml-2 font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-400"
+              className="font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-400"
               onClick={() => {
                 setPrioridad(null);
                 setBloque('todos');
@@ -444,7 +471,15 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
               Quitar filtros
             </button>
           )}
-        </p>
+          <button
+            type="button"
+            className="ml-auto font-semibold text-brand-700 underline-offset-2 hover:underline disabled:opacity-40 dark:text-brand-400"
+            disabled={seleccion.size === 0}
+            onClick={() => setSeleccion(new Set())}
+          >
+            Limpiar selección
+          </button>
+        </div>
 
         <section ref={lista} className="scroll-mt-32 space-y-3" aria-label="Observaciones">
           {visibles.map((h) => (
@@ -462,6 +497,8 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
               onCambioMejora={cambiarMejora}
               onEditar={() => setEditor({ hallazgoId: h.id, inicial: camposDe(h), esManual: h.origen === 'manual' })}
               onDeshacer={h.origen === 'manual' || h.editado ? () => deshacer(h) : undefined}
+              version={ediciones[h.id]?.version}
+              onVersiones={ediciones[h.id] ? () => setVersionesDe(h) : undefined}
             />
           ))}
           {visibles.length === 0 && (
@@ -469,25 +506,27 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
               <span className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
                 <CheckCircle2 className="h-5 w-5" />
               </span>
-              <h3 className="mb-1 text-lg font-semibold">{todos.length === 0 ? 'Sin observaciones' : 'Nada con estos filtros'}</h3>
+              <h3 className="mb-1 text-lg font-semibold">{todos.length === 0 ? 'Sin observaciones' : 'No hay observaciones con estos filtros'}</h3>
               <p className="text-sm text-muted-foreground">
                 {todos.length === 0
                   ? 'A-LexIA no detectó vicios significativos. Si ves algo, añádelo con «Añadir observación».'
-                  : 'Prueba con otro capítulo o quita los filtros. La selección de otros capítulos se conserva.'}
+                  : 'Las selecciones de otros capítulos se conservan. Prueba otra prioridad o búsqueda.'}
               </p>
             </Card>
           )}
         </section>
 
-      {/* Barra fija para el Word de lo seleccionado. */}
+        {/* Barra fija para exportar lo seleccionado. */}
         <div className="sticky bottom-3 z-20 rounded-xl border border-slate-800 bg-slate-900/95 text-white shadow-lg backdrop-blur-sm">
           <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm" aria-live="polite">
-              <span className="font-semibold">{seleccion.size}</span> seleccionada{seleccion.size === 1 ? '' : 's'}
-              <span className="ml-2 text-[12px] text-slate-400">La selección se conserva al cambiar de capítulo.</span>
-            </p>
-            <Button onClick={() => setWordAbierto(true)} disabled={seleccion.size === 0} variant="secondary">
-              <Download className="h-4 w-4" /> Descargar Word
+            <div aria-live="polite">
+              <p className="text-sm font-semibold">
+                {seleccion.size} {seleccion.size === 1 ? 'observación seleccionada' : 'observaciones seleccionadas'}
+              </p>
+              <p className="text-[12px] text-slate-400">El Word incluye únicamente tu selección y la última propuesta guardada.</p>
+            </div>
+            <Button onClick={() => setWordAbierto(true)} disabled={seleccion.size === 0}>
+              <Download className="h-4 w-4" /> Exportar a Word
             </Button>
           </div>
         </div>
@@ -511,6 +550,18 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
         porBloque={seleccionadosPorBloque}
         onCerrar={() => setWordAbierto(false)}
       />
+      <DialogoPrioridades abierto={prioridadesAbierto} onCerrar={() => setPrioridadesAbierto(false)} />
+      {versionesDe && (
+        <DialogoVersiones
+          abierto={!!versionesDe}
+          evaluacionId={id}
+          hallazgoId={versionesDe.id}
+          titulo={versionesDe.titulo}
+          edicion={ediciones[versionesDe.id]}
+          onCerrar={() => setVersionesDe(null)}
+          onRestaurada={(e) => setEdiciones((prev) => ({ ...prev, [versionesDe.id]: e }))}
+        />
+      )}
     </>
   );
 }

@@ -49,7 +49,7 @@ interface UploadedFile {
  * título»); después se eligen objeto y régimen, y se evalúa. Antes había
  * que escribir un nombre antes de subir nada.
  */
-export function TdrAuditWizard() {
+export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = {}) {
   const router = useRouter();
   const [procesando, setProcesando] = useState(false);
   const [title, setTitle] = useState('');
@@ -153,9 +153,9 @@ export function TdrAuditWizard() {
         </motion.div>
       ) : (
         <motion.div key="form" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }}>
-          <Card className="p-8">
-            <div className="mb-6">
-              <h2 className="mb-1 text-2xl font-semibold tracking-tight">Evaluar requerimiento</h2>
+          <Card className={enDialogo ? 'border-0 p-0 shadow-none' : 'p-8'}>
+            <div className={enDialogo ? 'mb-4' : 'mb-6'}>
+              {!enDialogo && <h2 className="mb-1 text-2xl font-semibold tracking-tight">Evaluar requerimiento</h2>}
               <p className="text-sm text-muted-foreground">
                 Sube los términos de referencia o especificaciones técnicas, en Word o PDF (hasta 50 MB). Súbelo en{' '}
                 <strong className="text-foreground">Word</strong> si quieres recibir la versión mejorada con control

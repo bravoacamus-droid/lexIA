@@ -8,35 +8,35 @@
  * Entidad, qué corregir antes de publicar. El perfil elige la lectura
  * por defecto y se puede cambiar.
  *
- * Rediseño del 27/11/2026 sobre el prototipo de César (el mismo de la
- * revisión del requerimiento): todo a lo ancho, las secciones y capítulos
- * en una fila con su contador, tarjetas de prioridad y de tipo que
- * filtran, buscador, selección de lo visible y una barra fija para llevar
- * lo seleccionado al pliego.
+ * Sigue el prototipo de César (alexia-evaluacion-bases, 27/11/2026):
+ * «Mis evaluaciones», la bases estándar de referencia con «Revisar
+ * referencia», «Revisar para la entidad» o «Formular consultas u
+ * observaciones», la prioridad en botones con la guía «¿En qué orden
+ * revisar?», «¿Qué parte quieres revisar?» con lo que abarca cada sección,
+ * y tarjetas con la fuente de comparación y por qué importa. Las secciones
+ * van en la cabecera, como pidió César en la reunión del 27/11/2026.
+ * Rediseñado el 05/12/2026.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
+  ArrowLeft,
   BookOpen,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   FileDown,
   Layers,
   Loader2,
   MapPin,
   MessagesSquare,
-  Quote,
   RefreshCw,
-  Scale,
   Search,
-  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { cn } from '@/lib/utils';
@@ -59,20 +59,25 @@ interface Props {
   estandares: Array<{ id: string; titulo: string }>;
 }
 
-function Cita({ rotulo, texto, icono: Icono = Quote }: { rotulo: string; texto: string; icono?: typeof Quote }) {
-  return (
-    <div>
-      <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        <Icono className="h-3 w-3" />
-        {rotulo}
-      </p>
-      <blockquote className="whitespace-pre-line border-l-2 border-border pl-3 text-[13px] leading-relaxed text-foreground/85">{texto}</blockquote>
-    </div>
-  );
-}
-
 /** La sección donde cae el hallazgo: la General, o el capítulo de la Específica. */
 const seccionDe = (h: HallazgoBases) => (h.seccion === 'General' ? 'Sección General' : h.capitulo || 'Sección Específica');
+
+/** Lo que abarca cada sección, como las ayudas del prototipo. */
+function ayudaDe(seccion: string): string {
+  const s = seccion.toUpperCase();
+  if (s === 'SECCIÓN GENERAL') return 'Cotejo del texto que no puede modificarse';
+  if (/GENERALIDADES/.test(s)) return 'Convocatoria, objeto, cuantía y datos del procedimiento';
+  if (/PROCEDIMIENTO/.test(s)) return 'Admisión, documentos de la oferta y perfeccionamiento';
+  if (/REQUERIMIENTO/.test(s)) return 'Qué se contrata, cómo se ejecuta y requisitos de calificación';
+  if (/EVALUACI/.test(s)) return 'Factores, puntajes y forma de acreditarlos';
+  if (/PROFORMA|CONTRATO/.test(s)) return 'Cláusulas y coherencia con el requerimiento';
+  return 'Sección Específica';
+}
+
+const ubicacionEnLasBases = (h: HallazgoBases) =>
+  [h.pagina ? `Pág. ${h.pagina}` : null, h.seccion === 'General' ? 'Sección General' : h.capitulo, h.numeral ? `Numeral ${h.numeral}` : null, h.literal ? `Literal ${h.literal}` : null]
+    .filter(Boolean)
+    .join(' · ');
 
 export function BasesResultView({ id, titulo, documento, resultado: inicial, completada, lecturaInicial, puedeFormular, estandares }: Props) {
   const router = useRouter();
@@ -88,6 +93,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   const [clase, setClase] = useState<'consulta' | 'observacion' | null>(null);
   const [seccion, setSeccion] = useState<string>('todas');
   const [buscar, setBuscar] = useState('');
+  const [cambiarReferencia, setCambiarReferencia] = useState(false);
 
   const numero = useMemo(() => new Map(resultado.hallazgos.map((h, i) => [h.id, i + 1])), [resultado]);
   const conSeleccion = puedeFormular && lectura === 'proveedor';
@@ -118,10 +124,6 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
 
   const visiblesSeleccionados = visibles.filter((h) => seleccion.has(h.id)).length;
   const todasVisibles = visibles.length > 0 && visiblesSeleccionados === visibles.length;
-  const casilla = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (casilla.current) casilla.current.indeterminate = visiblesSeleccionados > 0 && !todasVisibles;
-  }, [visiblesSeleccionados, todasVisibles]);
   const seleccionar = (ids: string[], v: boolean) =>
     setSeleccion((prev) => {
       const s = new Set(prev);
@@ -193,15 +195,17 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
     }
   }
 
-  const tarjetaDeFiltro = (activa: boolean, onClick: () => void, n: number, etiqueta: string, claseBase: string, claseActiva: string) => (
+  const filtro = (activa: boolean, onClick: () => void, etiqueta: string, n: number) => (
     <button
       type="button"
       aria-pressed={activa}
       onClick={onClick}
-      className={cn('rounded-xl px-3 py-2.5 text-left transition-shadow hover:shadow-sm', claseBase, activa && claseActiva)}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors',
+        activa ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900' : 'border-border bg-card hover:border-brand-400',
+      )}
     >
-      <span className="block font-mono text-2xl font-semibold tabular-nums">{n}</span>
-      <span className="block text-[10.5px] font-semibold uppercase tracking-wider opacity-80">{etiqueta}</span>
+      {etiqueta} <span className="tabular-nums opacity-80">{n}</span>
     </button>
   );
 
@@ -209,101 +213,108 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
     const s = SEVERIDAD[h.severidad];
     const abierto = abiertos[h.id] ?? false;
     const precedentes = (h.fuentes ?? []).filter((f) => f.tipo !== 'ley' && f.tipo !== 'reglamento');
+    const tipo = lectura === 'proveedor' ? (h.paraElProveedor.tipo === 'consulta' ? 'Consulta' : 'Observación') : TEXTO_TIPO[h.tipo];
     return (
-      <Card key={h.id} className={cn('overflow-hidden border-l-4', s.borde, seleccion.has(h.id) && 'ring-1 ring-brand-400/60')}>
+      <article key={h.id} className={cn('overflow-hidden rounded-xl border border-border bg-card', seleccion.has(h.id) && 'ring-2 ring-brand-400/60')}>
         <div className="flex items-start gap-3 p-4 sm:p-5">
+          <div className="min-w-0 flex-1">
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+              <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-semibold', s.pastilla)}>{s.nombre}</span>
+              <span className="text-[12px] text-muted-foreground">
+                {tipo} · {seccionDe(h)}
+              </span>
+              {(h.id.startsWith('tema-') || precedentes.length > 0) && (
+                <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[10.5px] font-medium text-brand-800 dark:bg-brand-950/40 dark:text-brand-200">
+                  Contrastado con la biblioteca
+                </span>
+              )}
+            </div>
+            <h3 className="text-[16px] font-semibold leading-snug">{h.titulo}</h3>
+            <p className="mt-1 flex items-start gap-1 text-[12.5px] text-muted-foreground">
+              <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
+              Ubicación en las bases: {ubicacionEnLasBases(h)} · N.º {numero.get(h.id)}
+            </p>
+          </div>
           {conSeleccion && (
-            <label className="mt-0.5 flex shrink-0 cursor-pointer flex-col items-center gap-1 text-[10px] text-muted-foreground">
+            <label
+              className={cn(
+                'flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[12px]',
+                seleccion.has(h.id) ? 'border-brand-400 bg-brand-50 text-brand-800 dark:bg-brand-950/40 dark:text-brand-200' : 'border-border text-muted-foreground',
+              )}
+            >
               <input
                 type="checkbox"
                 className="h-4 w-4 accent-brand-600"
                 checked={seleccion.has(h.id)}
                 onChange={(e) => seleccionar([h.id], e.target.checked)}
-                aria-label={`Llevar el hallazgo N.° ${numero.get(h.id)} al pliego`}
+                aria-label={`Seleccionar el hallazgo N.° ${numero.get(h.id)}`}
               />
-              Pliego
+              Seleccionar
             </label>
           )}
-          <button
-            type="button"
-            onClick={() => setAbiertos((a) => ({ ...a, [h.id]: !abierto }))}
-            className="flex min-w-0 flex-1 items-start justify-between gap-3 text-left"
-            aria-expanded={abierto}
-          >
-            <div className="min-w-0">
-              <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider', s.pastilla)}>{s.nombre}</span>
-                <Badge variant="outline" className="text-[10px]">
-                  {lectura === 'proveedor' ? (h.paraElProveedor.tipo === 'consulta' ? 'Consulta' : 'Observación') : TEXTO_TIPO[h.tipo]}
-                </Badge>
-                <span className="text-[11px] text-muted-foreground">N.° {numero.get(h.id)}</span>
-                {h.id.startsWith('tema-') && <Badge className="text-[10px]">Contrastado con la biblioteca</Badge>}
-                {precedentes.length > 0 && !h.id.startsWith('tema-') && (
-                  <Badge variant="secondary" className="text-[10px]">
-                    {precedentes.length} precedente{precedentes.length === 1 ? '' : 's'}
-                  </Badge>
-                )}
-              </div>
-              <h3 className="text-[15px] font-semibold leading-snug">{h.titulo}</h3>
-              <p className="mt-1 flex items-start gap-1 text-[11.5px] text-muted-foreground">
-                <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
-                {[
-                  h.seccion === 'General' ? 'Sección General' : h.capitulo,
-                  `Numeral ${h.numeral || 'No corresponde'}`,
-                  `Literal ${h.literal || 'No corresponde'}`,
-                  h.pagina ? `Pág. ${h.pagina}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            </div>
-            {abierto ? <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />}
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={() => setAbiertos((a) => ({ ...a, [h.id]: !abierto }))}
+          aria-expanded={abierto}
+          className="flex w-full items-center gap-1.5 border-t border-border px-4 py-2.5 text-left text-[13px] font-semibold text-brand-700 hover:bg-secondary/40 dark:text-brand-400 sm:px-5"
+        >
+          <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', abierto && 'rotate-90')} />
+          Ver detalle
+        </button>
         {abierto && (
           <div className="space-y-4 border-t border-border bg-secondary/20 px-4 py-4 sm:px-5">
-            <div className="grid gap-4 lg:grid-cols-2">
-              <Cita rotulo="Dicen las bases" texto={h.enLasBases || '(no figura en las bases)'} />
-              {h.enElEstandar ? (
-                <Cita rotulo="Dice la bases estándar" texto={h.enElEstandar} icono={Scale} />
-              ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              <section>
+                <h4 className="mb-1.5 text-[12px] font-semibold">Texto de las bases</h4>
+                <blockquote className="whitespace-pre-line rounded-lg border border-border border-l-2 border-l-slate-400 bg-background px-3 py-2.5 text-[13px] leading-relaxed text-foreground/85">
+                  {h.enLasBases || 'No figura en las bases.'}
+                </blockquote>
+              </section>
+              <section>
+                <h4 className="mb-1.5 text-[12px] font-semibold">Fuente de comparación</h4>
+                <div className="rounded-lg border border-border bg-background px-3 py-2.5">
+                  <p className="text-[11.5px] text-muted-foreground">{h.enElEstandar ? `Bases estándar · ${resultado.estandar.titulo}` : 'Las mismas bases y la normativa'}</p>
+                  <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-foreground/85">{h.enElEstandar || 'Sin texto del estándar para este punto: se revisa su coherencia y su sustento.'}</p>
+                </div>
+              </section>
+            </div>
+            <div className="rounded-lg border-l-4 border-amber-500 bg-amber-50/80 px-3 py-2.5 dark:bg-amber-950/20">
+              <h4 className="text-[12px] font-semibold text-amber-900 dark:text-amber-200">Por qué importa</h4>
+              <p className="mt-1 text-[13px] leading-relaxed text-foreground/90">{h.analisis}</p>
+            </div>
+            <dl className="space-y-2.5 rounded-lg bg-background px-3 py-3">
+              <div>
+                <dt className="text-[12px] font-semibold">
+                  {lectura === 'proveedor' ? (h.paraElProveedor.tipo === 'consulta' ? 'Pregunta' : 'Solicitud') : 'Qué corregir antes de publicar'}
+                </dt>
+                <dd className="mt-0.5 text-[13px] leading-relaxed text-foreground/90">{lectura === 'proveedor' ? h.paraElProveedor.solicitud : h.paraLaEntidad}</dd>
+              </div>
+              {h.norma && (
                 <div>
-                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Por qué importa</p>
-                  <p className="text-[13px] leading-relaxed text-foreground/90">{h.analisis}</p>
+                  <dt className="flex items-center gap-1 text-[12px] font-semibold">
+                    <BookOpen className="h-3 w-3" /> Norma y artículo
+                  </dt>
+                  <dd className="mt-0.5 text-[13px] leading-relaxed text-foreground/85">{h.norma}</dd>
                 </div>
               )}
-            </div>
-            {h.enElEstandar && (
-              <div>
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Por qué importa</p>
-                <p className="text-[13px] leading-relaxed text-foreground/90">{h.analisis}</p>
-              </div>
-            )}
-            {h.norma && (
-              <p className="flex items-start gap-1 text-[12px] text-muted-foreground">
-                <BookOpen className="mt-0.5 h-3 w-3 shrink-0" />
-                <span>
-                  <span className="font-medium text-foreground/80">Norma y artículo: </span>
-                  {h.norma}
-                </span>
-              </p>
-            )}
+            </dl>
             {precedentes.length > 0 && (
               <div>
-                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Sustento en la biblioteca</p>
+                <p className="mb-1.5 text-[12px] font-semibold">Sustento en la biblioteca</p>
                 <ul className="space-y-1.5">
-                  {precedentes.map((f) => (
-                    <li key={f.documentId + f.numero} className="text-[12.5px] leading-relaxed text-foreground/85">
+                  {precedentes.map((fu) => (
+                    <li key={fu.documentId + fu.numero} className="text-[12.5px] leading-relaxed text-foreground/85">
                       <a
-                        href={`/biblioteca/documento/${f.documentId}`}
+                        href={`/biblioteca/documento/${fu.documentId}`}
                         target="_blank"
                         rel="noreferrer"
                         className="font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-400"
                       >
-                        {f.numero}
+                        {fu.numero}
                       </a>{' '}
-                      <span className="text-muted-foreground">· {NOMBRE_DE_FUENTE[f.tipo]}</span>
-                      <span className="block">{f.criterio}</span>
+                      <span className="text-muted-foreground">· {NOMBRE_DE_FUENTE[fu.tipo]}</span>
+                      <span className="block">{fu.criterio}</span>
                     </li>
                   ))}
                 </ul>
@@ -315,24 +326,30 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
                 Cita por verificar: {h.avisos.map((a) => a.cita).join('; ')}. No venía en el sustento consultado.
               </p>
             )}
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 dark:border-emerald-900 dark:bg-emerald-950/20">
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                {lectura === 'proveedor' ? (h.paraElProveedor.tipo === 'consulta' ? 'Para consultar' : 'Para observar · solicitud') : 'Qué corregir antes de publicar'}
-              </p>
-              <p className="text-[13px] leading-relaxed">{lectura === 'proveedor' ? h.paraElProveedor.solicitud : h.paraLaEntidad}</p>
-            </div>
           </div>
         )}
-      </Card>
+      </article>
     );
   };
 
   const filtros = prioridad || clase || seccion !== 'todas' || q;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <Button asChild variant="outline" size="sm">
+          <Link href="/evaluar/bases">
+            <ArrowLeft className="h-4 w-4" /> Mis evaluaciones
+          </Link>
+        </Button>
+        <Button variant="outline" size="sm" onClick={descargar} disabled={bajando}>
+          {bajando ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+          {lectura === 'proveedor' ? 'Informe en Word' : 'Matriz de revisión en Word'}
+        </Button>
+      </div>
+
       <header>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-violet-600 dark:text-violet-400">Evaluación de bases</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-700 dark:text-brand-400">Evaluación de bases</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{titulo}</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           {documento}
@@ -345,83 +362,90 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
         </p>
       </header>
 
-      {/* Referencia + prioridades. */}
-      <div className="grid gap-4 xl:grid-cols-[minmax(320px,1fr)_2fr]">
-        <Card className="space-y-3 p-5">
+      {/* La referencia, que se puede corregir. */}
+      <div className="rounded-xl border border-brand-200 bg-brand-50/60 px-5 py-4 dark:border-brand-900 dark:bg-brand-950/20">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Bases estándar de referencia</p>
-            <p className="mt-1 text-[15px] font-semibold leading-snug">{resultado.estandar.titulo}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-800 dark:text-brand-300">Bases estándar de referencia</p>
+            <p className="mt-0.5 text-[16px] font-semibold">{resultado.estandar.titulo}</p>
+            <p className="text-[12.5px] text-muted-foreground">Detectada de las bases. Si no es la que corresponde, elige otra y se vuelve a cotejar todo.</p>
           </div>
-          <div>
-            <label className="text-[11px] font-medium text-muted-foreground" htmlFor="otro-estandar">
-              ¿No es esta? Elige la que corresponde (se vuelve a cotejar todo):
-            </label>
-            <div className="mt-1 flex gap-2">
-              <select
-                id="otro-estandar"
-                value={otroEstandar}
-                onChange={(e) => setOtroEstandar(e.target.value)}
-                className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12px]"
-              >
-                {estandares.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.titulo}
-                  </option>
-                ))}
-              </select>
-              <Button variant="outline" size="sm" onClick={reevaluar} disabled={reevaluando || otroEstandar === resultado.estandar.id} aria-label="Evaluar otra vez con esta bases estándar">
-                {reevaluando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              </Button>
-            </div>
-          </div>
-        </Card>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" role="group" aria-label="Filtrar por prioridad y tipo">
-          {tarjetaDeFiltro(
-            prioridad === 'alta',
-            () => setPrioridad((p) => (p === 'alta' ? null : 'alta')),
-            stats.critico + stats.alto,
-            'Crítica y alta',
-            prioridad === 'alta' ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border border-border bg-card',
-            'ring-2 ring-brand-500',
-          )}
-          {SEVERIDADES.map((s) =>
-            tarjetaDeFiltro(prioridad === s, () => setPrioridad((p) => (p === s ? null : s)), stats[s], SEVERIDAD[s].nombre, SEVERIDAD[s].pastilla, SEVERIDAD[s].activa),
-          )}
-          {tarjetaDeFiltro(clase === 'consulta', () => setClase((c) => (c === 'consulta' ? null : 'consulta')), consultas, 'Consultas', 'bg-brand-50 text-brand-800 dark:bg-brand-950/40 dark:text-brand-200', 'ring-2 ring-brand-500')}
-          {tarjetaDeFiltro(clase === 'observacion', () => setClase((c) => (c === 'observacion' ? null : 'observacion')), observaciones, 'Observaciones', 'bg-violet-50 text-violet-800 dark:bg-violet-950/40 dark:text-violet-200', 'ring-2 ring-violet-500')}
-        </div>
-      </div>
-
-      <Card className="p-5">
-        <p className="text-[14px] leading-relaxed text-foreground/90">{resultado.resumen}</p>
-        <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex rounded-lg border border-border p-0.5 text-[12px]" role="group" aria-label="Leer como">
-            {(['proveedor', 'entidad'] as Lectura[]).map((l) => (
-              <button
-                key={l}
-                type="button"
-                aria-pressed={lectura === l}
-                onClick={() => setLectura(l)}
-                className={cn(
-                  'rounded-md px-3 py-1.5 font-medium transition-colors',
-                  lectura === l ? 'bg-brand-600 text-white dark:bg-brand-500' : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {l === 'proveedor' ? 'Qué consultar u observar' : 'Qué corregir antes de publicar'}
-              </button>
-            ))}
-          </div>
-          <Button variant="outline" onClick={descargar} disabled={bajando}>
-            {bajando ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-            Informe en Word
+          <Button variant="outline" className="bg-card" onClick={() => setCambiarReferencia((v) => !v)} aria-expanded={cambiarReferencia}>
+            Revisar referencia
           </Button>
         </div>
-      </Card>
+        {cambiarReferencia && (
+          <div className="mt-3 flex gap-2 border-t border-brand-200 pt-3 dark:border-brand-900">
+            <label className="sr-only" htmlFor="otro-estandar">
+              Bases estándar
+            </label>
+            <select
+              id="otro-estandar"
+              value={otroEstandar}
+              onChange={(e) => setOtroEstandar(e.target.value)}
+              className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-[13px]"
+            >
+              {estandares.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.titulo}
+                </option>
+              ))}
+            </select>
+            <Button onClick={reevaluar} disabled={reevaluando || otroEstandar === resultado.estandar.id}>
+              {reevaluando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              Cotejar otra vez
+            </Button>
+          </div>
+        )}
+      </div>
 
-      {/* Secciones y capítulos en fila (César: nunca una columna lateral). */}
-      <nav aria-label="Secciones de las bases" className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
-        {[{ id: 'todas', nombre: 'Todos', n: resultado.hallazgos.filter((h) => pasaPrioridad(h) && pasaClase(h)).length }, ...secciones.map((s) => ({ id: s, nombre: s, n: enSeccion(s) }))].map(
-          (s) => {
+      {/* Para quién: la entidad que corrige o el proveedor que consulta. */}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Revisar como">
+          {(['entidad', 'proveedor'] as Lectura[]).map((l) => (
+            <button
+              key={l}
+              type="button"
+              aria-pressed={lectura === l}
+              onClick={() => setLectura(l)}
+              className={cn(
+                'rounded-lg border px-3.5 py-2 text-[13.5px] font-semibold transition-colors',
+                lectura === l ? 'border-brand-600 bg-brand-600 text-white' : 'border-brand-300 bg-card text-brand-800 hover:border-brand-500 dark:text-brand-200',
+              )}
+            >
+              {l === 'entidad' ? 'Revisar para la entidad' : 'Formular consultas u observaciones'}
+            </button>
+          ))}
+        </div>
+        <p className="text-[12.5px] text-muted-foreground">
+          Entidad: qué corregir antes de publicar, en una matriz de revisión. Proveedor: qué consultar u observar, para llevarlo a tu pliego. La descarga no
+          modifica las bases originales.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por prioridad y tipo">
+        {filtro(prioridad === 'alta', () => setPrioridad((p) => (p === 'alta' ? null : 'alta')), 'Prioridad alta y crítica', stats.critico + stats.alto)}
+        {SEVERIDADES.map((sv) => filtro(prioridad === sv, () => setPrioridad((p) => (p === sv ? null : sv)), SEVERIDAD[sv].nombre, stats[sv]))}
+        {filtro(clase === 'consulta', () => setClase((c) => (c === 'consulta' ? null : 'consulta')), 'Consultas', consultas)}
+        {filtro(clase === 'observacion', () => setClase((c) => (c === 'observacion' ? null : 'observacion')), 'Observaciones', observaciones)}
+      </div>
+      <p className="rounded-lg border-l-4 border-brand-500 bg-brand-50/50 px-4 py-2.5 text-[13px] dark:bg-brand-950/20">
+        <span className="font-semibold">¿En qué orden revisar?</span> Empieza por los críticos y sigue con los altos. La prioridad orienta la revisión y no
+        determina una infracción.
+      </p>
+
+      <p className="text-[13.5px] leading-relaxed text-foreground/85">{resultado.resumen}</p>
+
+      {/* ¿Qué parte quieres revisar? En la cabecera, a pedido de César. */}
+      <section aria-labelledby="partes-bases" className="rounded-xl border border-border bg-card p-4">
+        <h2 id="partes-bases" className="mb-3 text-[14px] font-semibold">
+          ¿Qué parte quieres revisar?
+        </h2>
+        <nav aria-label="Secciones de las bases" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {[
+            { id: 'todas', nombre: 'Todos los hallazgos', ayuda: 'Todas las secciones', n: resultado.hallazgos.filter((h) => pasaPrioridad(h) && pasaClase(h)).length },
+            ...secciones.map((s) => ({ id: s, nombre: s, ayuda: ayudaDe(s), n: enSeccion(s) })),
+          ].map((s) => {
             const activo = seccion === s.id;
             return (
               <button
@@ -430,50 +454,39 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
                 aria-pressed={activo}
                 onClick={() => setSeccion(s.id)}
                 className={cn(
-                  'flex min-h-[56px] items-start gap-2.5 rounded-xl border bg-card p-3 text-left transition-all hover:border-brand-400',
-                  activo ? 'border-brand-500 bg-brand-50 shadow-[inset_0_0_0_1px] shadow-brand-500 dark:bg-brand-950/30' : 'border-border',
+                  'flex min-h-[60px] items-start gap-2.5 rounded-lg border p-3 text-left transition-all hover:border-brand-400',
+                  activo ? 'border-brand-500 bg-brand-50 shadow-[inset_0_0_0_1px] shadow-brand-500 dark:bg-brand-950/30' : 'border-border bg-background',
                 )}
               >
-                <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', activo ? 'bg-brand-600 text-white' : 'bg-secondary text-muted-foreground')}>
+                <span className={cn('inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md', activo ? 'bg-brand-600 text-white' : 'bg-secondary text-muted-foreground')}>
                   {s.id === 'todas' ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}
                 </span>
-                <span className="min-w-0 text-[12.5px] font-semibold leading-tight">
-                  <span className="line-clamp-2">{s.nombre}</span>
-                  <span className="font-normal text-muted-foreground"> · {s.n}</span>
+                <span className="min-w-0">
+                  <span className="block text-[12.5px] font-semibold leading-tight">
+                    {s.nombre} · {s.n}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{s.ayuda}</span>
                 </span>
               </button>
             );
-          },
-        )}
-      </nav>
+          })}
+        </nav>
+      </section>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar en los hallazgos" className="pl-9" aria-label="Buscar en los hallazgos" />
+          <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por título, página o numeral" className="h-10 pl-9" aria-label="Buscar en los hallazgos" />
         </div>
         {conSeleccion && (
-          <label className="flex items-center gap-2 whitespace-nowrap text-[13px]">
-            <input
-              ref={casilla}
-              type="checkbox"
-              className="h-4 w-4 accent-brand-600"
-              checked={todasVisibles}
-              disabled={visibles.length === 0}
-              onChange={(e) => seleccionar(visibles.map((h) => h.id), e.target.checked)}
-            />
-            Seleccionar visibles ({visibles.length})
-          </label>
-        )}
-        {seleccion.size > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => setSeleccion(new Set())}>
-            <X className="h-3.5 w-3.5" /> Limpiar selección
+          <Button variant="outline" onClick={() => seleccionar(visibles.map((h) => h.id), !todasVisibles)} disabled={visibles.length === 0}>
+            {todasVisibles ? 'Quitar selección visible' : 'Seleccionar resultados visibles'} ({visibles.length})
           </Button>
         )}
       </div>
 
-      <p className="text-[12px] text-muted-foreground" aria-live="polite">
-        {visibles.length} de {resultado.hallazgos.length} hallazgos visibles
+      <p className="text-[12.5px] text-muted-foreground" aria-live="polite">
+        {visibles.length} {visibles.length === 1 ? 'hallazgo visible' : 'hallazgos visibles'}
         {filtros && (
           <button
             type="button"
@@ -493,16 +506,16 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
       <section className="space-y-3">
         {visibles.map(tarjeta)}
         {visibles.length === 0 && (
-          <Card className="flex items-start gap-3 p-5">
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-card p-5">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <p className="text-[13px] leading-relaxed text-foreground/85">
               {seccion === 'Sección General' && !prioridad && !clase && !q
                 ? `Los ${resultado.seccionGeneral.textos} textos de la Sección General coinciden con la bases estándar. Esta sección no puede modificarse en ningún extremo, bajo sanción de nulidad.`
                 : resultado.hallazgos.length === 0
                   ? 'No se encontraron hallazgos en los capítulos revisados.'
-                  : 'Nada con estos filtros. Prueba otra sección o quita los filtros; la selección se conserva.'}
+                  : 'No hay hallazgos para estos filtros. Prueba otra sección; la selección se conserva.'}
             </p>
-          </Card>
+          </div>
         )}
       </section>
 
@@ -514,11 +527,13 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
       {conSeleccion && (
         <div className="sticky bottom-3 z-20 rounded-xl border border-slate-800 bg-slate-900/95 text-white shadow-lg backdrop-blur-sm">
           <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm" aria-live="polite">
-              <span className="font-semibold">{seleccion.size}</span> seleccionado{seleccion.size === 1 ? '' : 's'}
-              <span className="ml-2 text-[12px] text-slate-400">Se llevan al pliego con su escrito en borrador; ahí puedes añadir los tuyos.</span>
-            </p>
-            <Button onClick={formular} disabled={seleccion.size === 0 || formulando} variant="secondary">
+            <div aria-live="polite">
+              <p className="text-sm font-semibold">
+                {seleccion.size} {seleccion.size === 1 ? 'seleccionado' : 'seleccionados'}
+              </p>
+              <p className="text-[12px] text-slate-400">La selección se conserva al cambiar de sección. Se lleva al pliego con su escrito en borrador.</p>
+            </div>
+            <Button onClick={formular} disabled={seleccion.size === 0 || formulando}>
               {formulando ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessagesSquare className="h-4 w-4" />}
               Llevar a Consultas y observaciones
             </Button>

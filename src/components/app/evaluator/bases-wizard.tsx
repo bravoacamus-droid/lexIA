@@ -33,7 +33,7 @@ const ETAPAS = [
   { label: 'Armando el informe', duration: 4 },
 ];
 
-export function BasesWizard() {
+export function BasesWizard({ enDialogo = false }: { enDialogo?: boolean } = {}) {
   const router = useRouter();
   const [titulo, setTitulo] = useState('');
   const [archivo, setArchivo] = useState<Subido | null>(null);
@@ -120,9 +120,9 @@ export function BasesWizard() {
         </motion.div>
       ) : (
         <motion.div key="formulario" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-          <Card className="p-6 sm:p-8 space-y-6">
+          <Card className={enDialogo ? 'space-y-6 border-0 p-0 shadow-none' : 'p-6 sm:p-8 space-y-6'}>
             <div>
-              <h2 className="font-semibold text-2xl tracking-tight mb-1">Evaluar unas bases</h2>
+              {!enDialogo && <h2 className="font-semibold text-2xl tracking-tight mb-1">Evaluar unas bases</h2>}
               <p className="text-sm text-muted-foreground">
                 Las bases administrativas o integradas del procedimiento, en PDF —como se descargan
                 del SEACE— o en Word.
