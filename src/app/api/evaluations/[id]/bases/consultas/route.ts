@@ -18,6 +18,7 @@ import { basesDeLaEvaluacion } from '@/lib/archivos/bases-leidas';
 import { ubicarHallazgosGuardados } from '@/lib/evaluacion/bases/evaluar';
 import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/biblioteca';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
+import { conLoDelUsuario } from '@/lib/evaluacion/bases/del-usuario';
 import type { Tramo } from '@/lib/consultas/tipos';
 
 export const runtime = 'nodejs';
@@ -89,7 +90,8 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     }
   }
 
-  const elegidos = hallazgos.filter((h) => pedido.data.hallazgos.includes(h.id));
+  // Con lo que el usuario editó o añadió («Editar propuesta», «Añadir consulta»).
+  const elegidos = conLoDelUsuario({ ...c.ev.result, hallazgos }).filter((h) => pedido.data.hallazgos.includes(h.id));
   if (elegidos.length === 0) return NextResponse.json({ error: 'sin_hallazgos' }, { status: 400 });
 
   const { data: pliego, error } = await c.supabase

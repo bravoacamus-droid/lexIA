@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 import { nombreDeArchivo, cabeceraDescarga } from '@/lib/descargas/nombre-archivo';
 import { informeADocx } from '@/lib/evaluacion/bases/informe';
 import { cargarEvaluacionDeBases, nombreDeLasBases } from '@/lib/evaluacion/bases/cargar';
+import { resultadoConLoDelUsuario } from '@/lib/evaluacion/bases/del-usuario';
 
 export const runtime = 'nodejs';
 
@@ -19,7 +20,8 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
   const buffer = await informeADocx({
     titulo: c.ev.title,
     documento: nombreDeLasBases(c.ev.bases_file_path),
-    resultado: c.ev.result,
+    // Con lo que el usuario editó o añadió en la pantalla.
+    resultado: resultadoConLoDelUsuario(c.ev.result),
     para,
   });
   const nombre = `${nombreDeArchivo(`Evaluación de bases — ${c.ev.title}`, 'Evaluación de bases')}.docx`;
