@@ -26,6 +26,8 @@ import type { BuscarSustento } from '@/lib/evaluacion/mejora/sustento';
 import type { CapituloDeLasBases } from './capitulos';
 import { ubicarEnCapitulo, type PaginasDeLasBases } from './ubicacion';
 import type { HallazgoBases, Severidad, TipoHallazgoBases } from './tipos';
+import { comprobacionesDelDoc19 } from './doc19';
+import type { FactorDelCuadro } from './reglas-fijas';
 
 const TIPOS: TipoHallazgoBases[] = [
   'modificacion_indebida',
@@ -104,7 +106,7 @@ function listaDeComprobacion(titulo: string): string {
   return `· Que los datos del procedimiento (objeto, cuantía, sistema de contratación, plazo, financiamiento) sean coherentes entre sí.`;
 }
 
-function prompt(c: CapituloDeLasBases, procedimiento: string, sustento: string, desdePdf: boolean, sinLeer?: string): string {
+function prompt(c: CapituloDeLasBases, procedimiento: string, sustento: string, desdePdf: boolean, sinLeer?: string, doc19?: string): string {
   return `Eres especialista en contratación pública del Perú —Ley N° 32069, Ley
 General de Contrataciones Públicas, y su Reglamento aprobado por Decreto
 Supremo N° 009-2025-EF—. Revisas el ${c.rotulo} — ${c.titulo} de unas
@@ -139,22 +141,29 @@ REGLAS QUE NO SE NEGOCIAN
    carácter. Si no puedes copiarlo literal, no reportes el hallazgo. En
    una omisión, "enLasBases" puede ir vacío y "enElEstandar" dice lo que
    falta.
-3. Cita normas solo si están en el SUSTENTO o en el propio ESTÁNDAR, con
+3. Cita normas solo si están en el SUSTENTO, en el ESTÁNDAR o en los
+   CONTROLES DEL DOCUMENTO DE REVISIÓN, con
    su forma completa («numeral 44.6 del Reglamento aprobado por Decreto
    Supremo N° 009-2025-EF»). El régimen de la Ley N° 30225 está derogado.
 4. Menos y ciertos: si no hay problemas, "hallazgos": []. No rellenes.
 5. "paraElProveedor": "observacion" si se vulnera la norma o el estándar;
    "consulta" si es algo ambiguo que conviene aclarar. "solicitud" dice
    en una o dos oraciones qué se pide al comité.
-6. Severidad: critico si es causal de nulidad o deja fuera a postores que
-   cumplen; alto, medio o bajo según su efecto en la competencia.
+6. Severidad (documento de revisión de bases de César, punto 4): critico
+   si el defecto puede impedir la participación, invalidar la metodología
+   o alterar materialmente la prelación; alto si afecta de forma
+   sustantiva la acreditación, la comparabilidad o la ejecución; medio si
+   su efecto es limitado; bajo si es un error formal sin impacto material.
 7. Solo si el capítulo de las bases tiene menos de 1.500 caracteres, o
    remite expresamente a un documento aparte, trátalo como posiblemente
    incompleto: repórtalo como "consulta" de severidad "medio", pidiendo
    confirmar que el contenido completo forma parte de las bases. Nunca
    como omisión crítica.
 8. No afirmes que algo es un derecho, una obligación o una causal de
-   nulidad si no lo dicen el ESTÁNDAR o el SUSTENTO.
+   nulidad si no lo dicen el ESTÁNDAR, el SUSTENTO o los CONTROLES DEL
+   DOCUMENTO DE REVISIÓN. Ante un posible vicio de nulidad, di la regla
+   vulnerada y su incidencia, y deja la decisión a la autoridad
+   competente: nunca declares nulo el procedimiento.
 ${
     desdePdf
       ? `9. El texto de las BASES se extrajo de un PDF: las tablas pierden su
@@ -178,7 +187,10 @@ incompleto: puede estar ahí. Observa solo lo que se lee.
       : ''
   }COMPRUEBA EN ESTE CAPÍTULO, UNO POR UNO
 ${listaDeComprobacion(c.titulo)}
-
+${doc19 ? `
+Y LOS CONTROLES DEL DOCUMENTO DE REVISIÓN DE BASES
+${doc19}
+` : ''}
 ESTÁNDAR — ${c.rotulo} ${c.titulo}
 ${c.estandar.slice(0, TOPE_ESTANDAR)}
 
@@ -207,6 +219,10 @@ export interface PeticionDeRevision {
   sinLeer?: string;
   /** Cuánto puede tardar. Si no llega, el capítulo sale como no revisado. */
   limiteMs?: number;
+  /** El estándar (be-N): activa los controles propios del formato (documento 19). */
+  estandarId?: string;
+  /** Los factores del cuadro resumen, leídos sin modelo: el Capítulo IV recibe solo sus reglas. */
+  factores?: Pick<FactorDelCuadro, 'nombre' | 'puntos'>[];
 }
 
 /** El modelo no pudo revisar el capítulo (las dos pasadas fallaron). */
@@ -265,7 +281,7 @@ export async function revisarCapitulo(p: PeticionDeRevision): Promise<HallazgoBa
       try {
         const { text, usage } = await generateText({
           model: generatorModel,
-          prompt: prompt(c, p.procedimiento, sustento, p.desdePdf ?? true, p.sinLeer),
+          prompt: prompt(c, p.procedimiento, sustento, p.desdePdf ?? true, p.sinLeer, comprobacionesDelDoc19(c.titulo, p.estandarId, p.factores)),
           temperature: temperatura,
           ...(fin === undefined ? {} : { abortSignal: AbortSignal.timeout(Math.max(1, fin - Date.now())) }),
         });

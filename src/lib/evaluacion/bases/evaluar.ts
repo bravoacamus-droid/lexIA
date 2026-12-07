@@ -395,6 +395,11 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   // El Capítulo I son los datos del procedimiento: se revisa, pero no
   // hace falta un modelo para cada uno si viene vacío.
   const aRevisar = capitulos.filter((c) => c.bases.length > 400);
+  // Las reglas fijas del documento 19 de César (07/12/2026): topes y
+  // mínimos del cuadro resumen, evaluador, notas y corchetes sin eliminar.
+  // Van antes de la revisión: su lectura del cuadro le dice al Capítulo IV
+  // qué factores eligieron las bases (`doc19.ts`).
+  const fijas = aplicarReglasFijas({ texto: b.texto, capitulos, estandarId: estandar.id, paginas });
   // En paralelo con la revisión: el Capítulo III (el requerimiento) contra
   // la biblioteca, tema por tema (Fase 1, reunión con César del 27/11/2026).
   const capReq = capituloDelRequerimiento(capitulos);
@@ -430,6 +435,8 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
         paginas,
         sinLeer: sinLeerEnElCapitulo(c, p.ilegibles, paginas),
         limiteMs: quedan(PARA_LA_BIBLIOTECA),
+        estandarId: estandar.id,
+        factores: fijas.cuadro?.factores,
       }),
     ),
   );
@@ -452,9 +459,6 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   const deDisponibilidad = contrataUnBien(estandar.id, b.texto)
     ? await controlDeDisponibilidadDelBien(b, capitulos, paginas, p.cliente, estandar.titulo)
     : [];
-  // Las reglas fijas del documento 19 de César (07/12/2026): topes y
-  // mínimos del cuadro resumen, evaluador, notas y corchetes sin eliminar.
-  const fijas = aplicarReglasFijas({ texto: b.texto, capitulos, estandarId: estandar.id, paginas });
   const controles: Array<{ tramo: [number, number]; tema: RegExp }> = [
     ...fijas.tramos,
     ...deObras

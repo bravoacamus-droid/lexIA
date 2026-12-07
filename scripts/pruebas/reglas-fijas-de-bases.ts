@@ -19,6 +19,7 @@ import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
 import { paginasDeLasBases } from '@/lib/evaluacion/bases/ubicacion';
 import { aplicarReglasFijas, leerCuadroResumen } from '@/lib/evaluacion/bases/reglas-fijas';
 import { juntarParejas, parejasPorPreguntar } from '@/lib/evaluacion/bases/repetidos';
+import { comprobacionesDelDoc19, parteDelCapitulo, reglasDeLosFactores } from '@/lib/evaluacion/bases/doc19';
 import estandaresJson from '@/lib/evaluacion/bases/estandar.generado.json';
 
 const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
@@ -144,6 +145,18 @@ async function reales() {
     ok(res.cuadro?.completo && res.cuadro.total === 100, `${r.nombre}: cuadro leído completo con total 100`);
     const obtenidas = res.hallazgos.map((h) => h.id).sort();
     ok(JSON.stringify(obtenidas) === JSON.stringify([...r.esperadas].sort()), `${r.nombre}: solo ${r.esperadas.join(', ')} (salió: ${obtenidas.join(', ') || 'nada'})`);
+
+    // El documento 19 en la revisión de cada capítulo (doc19.ts).
+    const elegidos = (res.cuadro?.factores ?? []).filter((f) => f.puntos !== null);
+    for (const f of elegidos) console.log(`    factor «${f.nombre}» → ${reglasDeLosFactores([f])[0]?.slice(0, 45) ?? "SIN REGLA"}`);
+    const sinRegla = elegidos.filter((f) => reglasDeLosFactores([f]).length === 0).map((f) => f.nombre);
+    ok(sinRegla.length === 0, `${r.nombre}: cada factor elegido tiene sus reglas${sinRegla.length ? ` (faltan: ${sinRegla.join(' | ')})` : ''}`);
+    for (const c of capitulos.filter((c) => c.bases.length > 400)) {
+      const extra = comprobacionesDelDoc19(c.titulo, estandar.id, res.cuadro?.factores);
+      console.log(`    ${c.rotulo} (${parteDelCapitulo(c.titulo)}): +${extra.length} caracteres`);
+    }
+    const capIV = capitulos.find((c) => parteDelCapitulo(c.titulo) === 'evaluacion');
+    ok(!!capIV && comprobacionesDelDoc19(capIV.titulo, estandar.id, res.cuadro?.factores).includes('Reglas de los factores'), `${r.nombre}: el Capítulo IV recibe las reglas de sus factores`);
   }
 }
 
