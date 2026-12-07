@@ -1,7 +1,7 @@
 /**
- * El contraste por tema con la biblioteca (Fase 1) sobre el Capítulo III
- * de unas bases reales (CPA 008-2026, servicios), y cómo se suma a la
- * revisión por capítulos. Lee el PDF como la app, con las páginas
+ * El Capítulo III de unas bases reales (CPA 008-2026, servicios) con los
+ * 60 controles del índice maestro (documento 18; desde el 07/12/2026, antes
+ * el contraste por tema), y cómo se suma a la revisión por capítulos. Lee el PDF como la app, con las páginas
  * escaneadas: sin ellas (28 a 46) salía como omitido lo que sí está, y con
  * menos precedentes (01/12/2026). Llama a Gemini, también para
  * transcribir, y solo lee la base.
@@ -62,9 +62,20 @@ void (async () => {
     !r.hallazgos.some((h) => h.tipo === 'omision' && /conformidad|subsana|forma de pago/i.test(h.titulo)),
     'no observa como omisión lo que está en el numeral 2.5 o en la proforma',
   );
-  console.log(`\nContraste: ${((Date.now() - t0) / 1000).toFixed(0)} s · ${r.temas} temas · ${r.hallazgos.length} hallazgos`);
+  console.log(`\nÍndice: ${((Date.now() - t0) / 1000).toFixed(0)} s · ${r.temas} grupos · ${r.hallazgos.length} hallazgos`);
+  const porEstado = r.controles.reduce<Record<string, number>>((a, c) => ({ ...a, [c.estado]: (a[c.estado] ?? 0) + 1 }), {});
+  console.log(`Controles: ${JSON.stringify(porEstado)}`);
+  ok(r.controles.length === 60, `los 60 controles tienen estado (${r.controles.length})`);
+  ok((porEstado.conforme ?? 0) > 0, 'algunos controles salen conformes');
+  ok(
+    r.hallazgos.every((h) => !h.control || ['con_observacion', 'omitido'].includes(r.controles.find((c) => c.id === h.control)?.estado ?? '')),
+    'el control de cada observación queda observado u omitido',
+  );
   ok(r.hallazgos.length > 0, 'el contraste observa algo en el Capítulo III');
-  ok(r.hallazgos.filter((h) => h.fuentes?.length).length >= r.hallazgos.length * 0.4, `con precedentes (${r.hallazgos.filter((h) => h.fuentes?.length).length}/${r.hallazgos.length})`);
+  // Con el índice, el juez cita solo los precedentes que aplican; a los
+  // demás la evaluación completa les busca biblioteca al final
+  // (`conLaBiblioteca` en evaluar.ts). Aquí solo se informa.
+  console.log(`Con precedentes desde el índice: ${r.hallazgos.filter((h) => h.fuentes?.length).length}/${r.hallazgos.length}`);
   ok(r.hallazgos.every((h) => h.fuentes?.every((f) => f.documentId && f.numero && f.criterio)), 'cada precedente trae su documento para abrirlo');
   ok(r.hallazgos.filter((h) => h.enLasBases).some((h) => h.numeral), 'las citas se ubican en un numeral de las bases');
 

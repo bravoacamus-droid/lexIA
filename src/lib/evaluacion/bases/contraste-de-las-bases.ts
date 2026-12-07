@@ -16,7 +16,9 @@
  * revisión (`ubicarEnCapitulo`).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { contrastarPorTema } from '@/lib/evaluacion/requerimiento/contrastar';
+import { evaluarIndice } from '@/lib/evaluacion/requerimiento/evaluar-indice';
+import { cerrarEstados, type ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
+import { juntarRepetidos } from '@/lib/evaluacion/requerimiento/depurar';
 import type { ObjetoDeContratacion } from '@/lib/evaluacion/requerimiento/comprobaciones';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import type { CapituloDeLasBases } from './capitulos';
@@ -42,13 +44,20 @@ const TIPO_POR_TEMA: Record<string, TipoHallazgoBases> = {
   experiencia_restrictiva: 'restriccion_injustificada',
   personal_desproporcionado: 'restriccion_injustificada',
   equipamiento_restrictivo: 'restriccion_injustificada',
+  requisito_no_previsto: 'exigencia_no_prevista',
 };
 
 function comoHallazgoDeBases(h: HallazgoDeAuditoria, c: CapituloDeLasBases, paginas?: PaginasDeLasBases): HallazgoBases {
-  const omision = h.extracto_literal.startsWith('(omisión)');
+  const omision = !!h.omision || h.extracto_literal.startsWith('(omisión)');
   const enLasBases = omision ? '' : h.extracto_literal.replace(/…$/, '').trim();
+  // El posible vicio de nulidad del documento 18 va en el análisis: se
+  // advierte, no se declara (la decisión es de la autoridad competente).
+  const nulidad = h.posible_nulidad
+    ? ` Posible vicio de nulidad: ${h.posible_nulidad.disposicion} — acto afectado: ${h.posible_nulidad.acto}; ${h.posible_nulidad.incidencia}`
+    : '';
   const base: HallazgoBases = {
-    id: `tema-${h.id.replace(/^tema_/, '').replace(/_/g, '-')}`,
+    id: `tema-${h.id.replace(/^(?:tema|indice)_/, '').replace(/_/g, '-')}`,
+    ...(h.control ? { control: h.control } : {}),
     terminosClave: h.terminos_clave,
     tipo: omision ? 'omision' : TIPO_POR_TEMA[h.categoria] ?? (h.categoria === 'otro' ? 'exigencia_no_prevista' : 'inconsistencia'),
     severidad: h.severidad,
@@ -57,13 +66,13 @@ function comoHallazgoDeBases(h: HallazgoDeAuditoria, c: CapituloDeLasBases, pagi
     capitulo: `${c.rotulo} — ${c.titulo}`,
     numeral: '',
     enLasBases,
-    analisis: h.descripcion,
+    analisis: h.descripcion + (h.competencia ? ` ${h.competencia}` : '') + nulidad,
     norma: (h.fundamento_normativo ?? [])
       .filter((f) => !f.articulo)
       .map((f) => f.norma)
       .join('; '),
     fuentes: h.fuentes ?? [],
-    paraElProveedor: { tipo: 'observacion', solicitud: h.recomendacion },
+    paraElProveedor: { tipo: omision && h.severidad !== 'critico' ? 'consulta' : 'observacion', solicitud: h.recomendacion },
     paraLaEntidad: h.recomendacion,
     origen: 'revision',
     avisos: [],
@@ -83,6 +92,13 @@ export function capituloDelRequerimiento(capitulos: CapituloDeLasBases[]): Capit
   return capitulos.find((c) => /requerimiento/i.test(c.titulo)) ?? capitulos.find((c) => c.numero === 3);
 }
 
+/**
+ * El Capítulo III con los 60 controles del índice maestro (documento 18 de
+ * César), como la evaluación de requerimientos. César, 07/12/2026: el
+ * documento 18 «es para la funcionalidad de evaluación de bases». Antes
+ * corrían aquí los 11 temas del contraste (`contrastar.ts`), que no decían
+ * qué estaba conforme ni qué no se pudo comprobar.
+ */
 export async function contrastarLasBases(args: {
   cliente: SupabaseClient;
   capitulo: CapituloDeLasBases;
@@ -92,18 +108,30 @@ export async function contrastarLasBases(args: {
   /** Los demás capítulos: lo que regulan no es una omisión del requerimiento. */
   resto?: string;
   /** Las páginas de este capítulo que no se pudieron leer. */
-  sinLeer?: string;
+  ilegibles?: number[];
+  transcritas?: number[];
   limiteMs?: number;
-}): Promise<{ hallazgos: HallazgoBases[]; temas: number }> {
-  const r = await contrastarPorTema(
+}): Promise<{ hallazgos: HallazgoBases[]; temas: number; controles: ResultadoDelControl[] }> {
+  const r = await evaluarIndice(
     args.cliente,
     args.capitulo.bases,
-    { regimen: 'seleccion', objeto: args.objeto, conPaginas: false },
-    { alUsar: args.alUsar, resto: args.resto, sinLeer: args.sinLeer, limiteMs: args.limiteMs },
+    { regimen: 'seleccion', objeto: args.objeto, conPaginas: false, ilegibles: args.ilegibles, transcritas: args.transcritas },
+    { alUsar: args.alUsar, resto: args.resto, limiteMs: args.limiteMs },
   );
+  // Grupos distintos ven a veces el mismo defecto: en el CPA 008-2026, la
+  // ubicación del taller salía tres veces (07/12/2026). Se juntan como en
+  // la evaluación de requerimientos; el que queda recuerda los otros
+  // controles en `tambien`.
+  const hallazgos = await juntarRepetidos(r.hallazgos, { alUsar: args.alUsar, limiteMs: 15_000 }).catch((e) => {
+    console.error('[bases] no se juntaron los repetidos del índice:', (e as Error).message);
+    return r.hallazgos;
+  });
   return {
-    hallazgos: r.hallazgos.map((h) => comoHallazgoDeBases(h, args.capitulo, args.paginas)),
+    hallazgos: hallazgos.map((h) => comoHallazgoDeBases(h, args.capitulo, args.paginas)),
     temas: r.cobertura.filter((c) => !c.error).length,
+    // Cada control con su estado final: observado u omitido si tiene una
+    // observación, aunque luego se junte con la de la revisión.
+    controles: cerrarEstados(r.controles, hallazgos),
   };
 }
 

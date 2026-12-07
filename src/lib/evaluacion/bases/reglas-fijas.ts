@@ -186,6 +186,8 @@ interface Incumplimiento {
   solicitud: string;
   paraLaEntidad: string;
   tipoDeSolicitud?: 'consulta' | 'observacion';
+  /** Otros lugares donde está lo mismo (las demás notas sin eliminar). */
+  otras?: number[];
 }
 
 const BIENES_SIMULTANEA = new Set(['be-1', 'be-3', 'be-4']);
@@ -484,6 +486,7 @@ function notasSinEliminar(texto: string, paginas?: PaginasDeLasBases): Incumplim
       solicitud: 'Se solicita retirar de las bases las notas dirigidas a la entidad contratante, que no forman parte de las reglas del procedimiento.',
       paraLaEntidad: 'Eliminar las notas «Importante para la entidad contratante» y las que indican que deben eliminarse, y aplicar lo que cada una ordena.',
       tipoDeSolicitud: 'consulta',
+      otras: todas.slice(1),
     },
   ];
 }
@@ -547,7 +550,7 @@ const TEMA_DE_LA_REGLA: Array<[RegExp, RegExp]> = [
   [/^regla-minimo/, /m[íi]nimo|puntos/i],
   [/^regla-monitoreo/, /monitoreo/i],
   [/^regla-subasta/, /factor/i],
-  [/^regla-notas/, /nota|importante\s+para\s+la\s+entidad/i],
+  [/^regla-notas/, /nota|importante\s+para\s+la\s+entidad|instrucci[óo]n(?:es)?\s+(?:para|dirigidas?\s+a)\s+la\s+entidad/i],
   [/^regla-corchetes/, /corchete|consignar|sin\s+llenar|campo/i],
 ];
 
@@ -597,9 +600,15 @@ export function aplicarReglasFijas(args: {
       avisos: [],
     };
   });
-  const tramos = incumplimientos.map((i) => ({
-    tramo: [i.posicion, i.posicion + Math.max(400, i.enLasBases.length)] as [number, number],
-    tema: TEMA_DE_LA_REGLA.find(([id]) => id.test(i.id))?.[1] ?? /$^/,
-  }));
+  // Cada regla cubre su tramo y, si las tiene, las otras apariciones: en
+  // las bases de obras, la revisión del modelo volvía a observar una de las
+  // 22 notas de la proforma (07/12/2026).
+  const tramos = incumplimientos.flatMap((i) => {
+    const tema = TEMA_DE_LA_REGLA.find(([id]) => id.test(i.id))?.[1] ?? /$^/;
+    return [
+      { tramo: [i.posicion, i.posicion + Math.max(400, i.enLasBases.length)] as [number, number], tema },
+      ...(i.otras ?? []).map((p) => ({ tramo: [p, p + 400] as [number, number], tema })),
+    ];
+  });
   return { hallazgos, tramos, cuadro };
 }

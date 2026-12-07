@@ -727,6 +727,14 @@ export async function evaluarIndice(
     concurrencia?: number;
     /** Lo que no termine en este tiempo queda «No evaluado». */
     limiteMs?: number;
+    /**
+     * En la evaluación de bases, el requerimiento es el Capítulo III y lo
+     * demás son el resto de las bases: lo que parece faltar en el capítulo
+     * se busca también ahí antes de decir «Omitido» (la conformidad y el
+     * pago suelen estar en la proforma). César, 07/12/2026: el documento 18
+     * también es para la evaluación de bases.
+     */
+    resto?: string;
   } = {},
 ): Promise<ResultadoDelIndice> {
   const fin = Date.now() + (opciones.limiteMs ?? 170_000);
@@ -790,7 +798,7 @@ export async function evaluarIndice(
 
   // Lo que parece faltar se busca en todo el documento antes de decirlo.
   const confirmado = await confirmarOmisiones(
-    textoDelDocumento,
+    opciones.resto ? `${textoDelDocumento}\n\n${opciones.resto}` : textoDelDocumento,
     { hallazgos: resultados.flatMap((r) => r.hallazgos), controles: resultados.flatMap((r) => r.controles) },
     { limiteMs: quedan(), alUsar: opciones.alUsar },
   );

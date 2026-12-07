@@ -43,6 +43,7 @@ import { cn } from '@/lib/utils';
 import { TEXTO_TIPO, type HallazgoBases, type ResultadoBases } from '@/lib/evaluacion/bases/tipos';
 import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
 import { SEVERIDAD, SEVERIDADES, plegar, type Severidad } from './revision/bloques';
+import { PanelDeControles } from './revision/panel-de-controles';
 
 type Lectura = 'proveedor' | 'entidad';
 type FiltroDePrioridad = Severidad | 'alta' | null;
@@ -92,6 +93,8 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   const [prioridad, setPrioridad] = useState<FiltroDePrioridad>(null);
   const [clase, setClase] = useState<'consulta' | 'observacion' | null>(null);
   const [seccion, setSeccion] = useState<string>('todas');
+  /** El control del índice maestro por el que se filtra el Capítulo III. */
+  const [control, setControl] = useState<string | null>(null);
   const [buscar, setBuscar] = useState('');
   const [cambiarReferencia, setCambiarReferencia] = useState(false);
 
@@ -117,8 +120,13 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   const q = plegar(buscar.trim());
   const pasaBusqueda = (h: HallazgoBases) =>
     !q || plegar(`${h.titulo} ${h.analisis} ${h.enLasBases} ${h.norma} ${h.capitulo} ${h.numeral}`).includes(q);
+  // El Capítulo III se revisa con los 60 controles del documento 18
+  // (César, 07/12/2026): al elegirlo, se ve el estado de cada control.
+  const delRequerimiento = seccion !== 'todas' && /REQUERIMIENTO/i.test(seccion) && !!resultado.controlesDelRequerimiento?.length;
+  const controlElegido = delRequerimiento ? control : null;
+  const deEseControl = (h: HallazgoBases) => !controlElegido || h.control === controlElegido;
   const visibles = resultado.hallazgos
-    .filter((h) => (seccion === 'todas' || seccionDe(h) === seccion) && pasaPrioridad(h) && pasaClase(h) && pasaBusqueda(h))
+    .filter((h) => (seccion === 'todas' || seccionDe(h) === seccion) && pasaPrioridad(h) && pasaClase(h) && pasaBusqueda(h) && deEseControl(h))
     .sort((a, b) => SEVERIDADES.indexOf(a.severidad) - SEVERIDADES.indexOf(b.severidad) || (numero.get(a.id) ?? 0) - (numero.get(b.id) ?? 0));
   const enSeccion = (s: string) => resultado.hallazgos.filter((h) => seccionDe(h) === s && pasaPrioridad(h) && pasaClase(h)).length;
 
@@ -452,7 +460,10 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
                 key={s.id}
                 type="button"
                 aria-pressed={activo}
-                onClick={() => setSeccion(s.id)}
+                onClick={() => {
+                  setSeccion(s.id);
+                  setControl(null);
+                }}
                 className={cn(
                   'flex min-h-[60px] items-start gap-2.5 rounded-lg border p-3 text-left transition-all hover:border-brand-400',
                   activo ? 'border-brand-500 bg-brand-50 shadow-[inset_0_0_0_1px] shadow-brand-500 dark:bg-brand-950/30' : 'border-border bg-background',
@@ -472,6 +483,21 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
           })}
         </nav>
       </section>
+
+      {delRequerimiento && (
+        <div className="space-y-2">
+          <p className="text-[12.5px] text-muted-foreground">
+            El requerimiento se revisó con los 60 controles del índice maestro: aquí ves qué cumple, qué está observado u omitido y qué no se pudo verificar.
+          </p>
+          <PanelDeControles
+            controles={resultado.controlesDelRequerimiento!}
+            capitulo={null}
+            observacionesDe={(id) => resultado.hallazgos.filter((h) => h.control === id).length}
+            control={controlElegido}
+            onVerControl={setControl}
+          />
+        </div>
+      )}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -495,6 +521,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
               setPrioridad(null);
               setClase(null);
               setSeccion('todas');
+              setControl(null);
               setBuscar('');
             }}
           >

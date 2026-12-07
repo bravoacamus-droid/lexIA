@@ -3,6 +3,7 @@
  */
 import type { Aviso } from '@/lib/normativa/citas';
 import type { FuenteCitada } from './fuentes';
+import type { ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 
 export type { FuenteCitada };
 
@@ -30,6 +31,8 @@ export type Severidad = 'critico' | 'alto' | 'medio' | 'bajo';
 
 export interface HallazgoBases {
   id: string;
+  /** El control del índice maestro (documento 18) si sale del Capítulo III: «3.7.2». */
+  control?: string;
   /** Expresiones literales del tema, para buscar en la biblioteca (27/11/2026). */
   terminosClave?: string[];
   tipo: TipoHallazgoBases;
@@ -113,4 +116,10 @@ export interface ResultadoBases {
   transcritas?: number[];
   /** Páginas escaneadas que no se pudieron leer: lo que digan no se revisó. */
   ilegibles?: number[];
+  /**
+   * El estado de los 60 controles del índice maestro (documento 18) sobre
+   * el Capítulo III. Desde el 07/12/2026; las evaluaciones anteriores no lo
+   * traen.
+   */
+  controlesDelRequerimiento?: ResultadoDelControl[];
 }

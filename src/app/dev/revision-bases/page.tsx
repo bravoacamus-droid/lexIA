@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 import { BasesResultView } from '@/components/app/evaluator/bases-result-view';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
+import { planificarRevision } from '@/lib/evaluacion/requerimiento/evaluar-indice';
+import { CONTROLES, cerrarEstados, type ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 
 /** Vista previa de la pantalla de resultados de bases (solo en desarrollo). */
 export const metadata = { title: 'Vista previa · Evaluación de bases', robots: { index: false, follow: false } };
@@ -23,6 +25,7 @@ const base = (h: Partial<HallazgoBases> & Pick<HallazgoBases, 'id' | 'titulo' | 
 const HALLAZGOS: HallazgoBases[] = [
   base({
     id: 'tema-penalidades-1',
+    control: '3.7.2',
     titulo: 'Omisión de supuestos objetivos, cálculo y verificación en otras penalidades',
     severidad: 'critico',
     tipo: 'omision',
@@ -81,6 +84,17 @@ const HALLAZGOS: HallazgoBases[] = [
   }),
 ];
 
+/** Estados de ejemplo de los 60 controles del Capítulo III (documento 18). */
+function controlesDeEjemplo(): ResultadoDelControl[] {
+  const { resueltos } = planificarRevision([], { regimen: 'seleccion', objeto: 'servicios' });
+  const ya = new Map(resueltos.map((r) => [r.id, r]));
+  const lista = CONTROLES.map((c): ResultadoDelControl => {
+    if (c.id === '6.1.2') return { id: c.id, estado: 'no_verificable', motivo: 'El monto exigido no se puede comparar con el tope.', falta: 'la cuantía de la contratación', clausulas: 2 };
+    return ya.get(c.id) ?? { id: c.id, estado: 'conforme', motivo: 'Está tratado y cumple lo que se revisa.', clausulas: 1 };
+  });
+  return cerrarEstados(lista, HALLAZGOS);
+}
+
 export default function VistaPreviaBases() {
   if (process.env.NODE_ENV === 'production') notFound();
   return (
@@ -101,6 +115,7 @@ export default function VistaPreviaBases() {
           seccionGeneral: { textos: 120, modificados: 1, faltan: 0 },
           capitulosRevisados: ['CAPÍTULO III — REQUERIMIENTO', 'CAPÍTULO IV — FACTORES DE EVALUACIÓN'],
           hallazgos: HALLAZGOS,
+          controlesDelRequerimiento: controlesDeEjemplo(),
           resumen:
             'Se cotejaron 120 textos de la Sección General con las bases estándar: 1 tramo difiere del estándar. En la sección específica se revisaron 2 capítulos, con 4 hallazgos en total (1 crítico).',
         }}
