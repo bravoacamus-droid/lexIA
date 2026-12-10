@@ -117,9 +117,8 @@ primer orden el puntaje técnico». Se queda así.
 - **Doc 22:** se excluye «incluso si la diferencia es de S/ 0,01», y el
   límite inferior se calcula «a dos decimales sin redondeo».
 
-> **Hoy:** A-LexIA tolera S/ 0,50 en la oferta fija y medio céntimo en
-> los límites. Lo corregiremos como dice el doc 22, salvo que nos digas
-> otra cosa.
+> **Aplicado el 10/12/2026:** al céntimo, sin tolerancia (antes S/ 0,50 en
+> la oferta fija y medio céntimo en los límites). Solo para que lo sepas.
 
 ## 12 · Sostenibilidad social con una sola práctica
 
