@@ -64,6 +64,12 @@ export interface ContextoDelIndice {
   ilegibles?: number[];
   /** Páginas leídas de una imagen: sus tablas pueden traer celdas vacías que no lo son. */
   transcritas?: number[];
+  /**
+   * Es el Capítulo III de unas bases. César, 10/12/2026 (respuesta 5): «Al
+   * evaluar las bases, no se van [a] subir la estrategia de contratación,
+   * evidencias de mercado ni el pliego absolutorio».
+   */
+  enBases?: boolean;
 }
 
 export interface ResultadoDelIndice {
@@ -235,7 +241,7 @@ export function avisoDeTranscritas(transcritas: number[] | undefined): string {
     : '';
 }
 
-function sistemaDelJuez(nombre: string, ctx: Pick<ContextoDelIndice, 'regimen' | 'objeto' | 'ilegibles' | 'transcritas'>): string {
+function sistemaDelJuez(nombre: string, ctx: Pick<ContextoDelIndice, 'regimen' | 'objeto' | 'ilegibles' | 'transcritas' | 'enBases'>): string {
   const menor = ctx.regimen === 'menor_8uit';
   return `Eres especialista en Contrataciones del Estado peruano (Ley N° 32069 y su Reglamento). Revisas una parte de un requerimiento: ${nombre.toUpperCase()}.
 Objeto: ${ctx.objeto ?? 'no indicado'}.
@@ -260,7 +266,11 @@ ${
   ctx.ilegibles?.length
     ? `NO SE PUDIERON LEER ${nombrarPaginas(ctx.ilegibles)} (están escaneadas). No digas que algo falta, está en blanco o está incompleto: puede estar ahí. Usa "no_verificable" y observa solo lo que se lee.\n`
     : ''
-}${ctx.transcritas?.length ? `${avisoDeTranscritas(ctx.transcritas)}\n` : ''}Que no tengas un documento externo (estrategia, expediente técnico, bases, anexos) NO es un vicio: es "no_verificable". Que no esté algo que no es un contenido exigible tampoco es un vicio. Si una cláusula regula algo de forma incompleta o confusa, se observa la cláusula.
+}${ctx.transcritas?.length ? `${avisoDeTranscritas(ctx.transcritas)}\n` : ''}${
+    ctx.enBases
+      ? `Esto es el Capítulo III de unas BASES. La estrategia de contratación, la evidencia o indagación de mercado y el pliego absolutorio NO forman parte de esta evaluación ni se van a recibir: no los pidas ni los des como faltantes. Juzga con lo que dicen las bases. Si un control solo se puede comprobar con uno de esos documentos y las bases no dicen nada en contra, es "no_corresponde" y en "motivo" di qué documento lo comprueba. `
+      : ''
+  }Que no tengas un documento externo (estrategia, expediente técnico, bases, anexos) NO es un vicio: es "no_verificable". Que no esté algo que no es un contenido exigible tampoco es un vicio. Si una cláusula regula algo de forma incompleta o confusa, se observa la cláusula.
 
 HALLAZGOS
 - No menciones los códigos [C1] ni [F1] en los textos: son solo para el JSON.

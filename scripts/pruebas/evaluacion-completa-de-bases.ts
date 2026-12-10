@@ -63,6 +63,16 @@ void (async () => {
   const conPrecedentes = r.hallazgos.filter((h) => h.fuentes?.length).length;
   console.log(`Con precedentes: ${conPrecedentes}/${r.hallazgos.length}`);
 
+  // Los 60 controles del Capítulo III. César, 10/12/2026 (respuesta 5):
+  // la estrategia, la evidencia de mercado y el pliego no se suben, así
+  // que ningún «No verificable» debe esperar uno de ellos.
+  const controles = r.controlesDelRequerimiento ?? [];
+  const porEstado = controles.reduce<Record<string, number>>((a, c) => ({ ...a, [c.estado]: (a[c.estado] ?? 0) + 1 }), {});
+  console.log(`Controles del Capítulo III: ${JSON.stringify(porEstado)}`);
+  for (const c of controles.filter((c) => c.estado === 'no_verificable')) console.log(`  no verificable ${c.id}: ${c.falta ?? c.motivo}`);
+  const ajenos = controles.filter((c) => c.estado === 'no_verificable' && /estrategia|mercado|pliego|absoluci/i.test(`${c.falta ?? ''} ${c.motivo}`));
+  ok(ajenos.length === 0, `ningún «No verificable» espera la estrategia, la evidencia de mercado o el pliego (${ajenos.map((c) => c.id).join(', ') || 'ninguno'})`);
+
   console.log('\nHallazgos:');
   for (const h of r.hallazgos) {
     console.log(`· [${h.severidad}] ${h.tipo === 'omision' ? 'OMISIÓN ' : ''}${h.titulo} (${h.capitulo.slice(0, 40)} · num. ${h.numeral || '—'} · pág. ${h.pagina || '—'} · ${h.fuentes?.length ?? 0} prec. · ${h.origen})`);

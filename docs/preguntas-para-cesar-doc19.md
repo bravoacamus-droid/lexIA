@@ -14,6 +14,9 @@ Antes de programar el 19 y las Instrucciones, hay puntos donde los textos
 se contradicen entre sí o con la bases estándar. Para cada punto decimos
 qué haremos si no nos respondes antes.
 
+> **Respuestas de César (10/12/2026)** — cada punto lleva la suya debajo.
+> Pendiente: la serie 8666162 (punto 4) no nos llegó.
+
 ---
 
 ## 1 · ¿A-LexIA declara la nulidad o solo la advierte?
@@ -29,6 +32,8 @@ acordamos en tus criterios del 01/12/2026: «posible vicio de nulidad».
 > **Mientras tanto:** el dictamen será *Aprobado / Con observaciones /
 > Con posible vicio de nulidad*. Nunca dirá «Nulo».
 
+**César:** «A-LexIA solo debe advertir una posible nulidad». Ya es así.
+
 ## 2 · ¿Tres o cuatro niveles de gravedad?
 
 El **doc 19, parte III**, usa tres niveles: **Alto** (causales de
@@ -40,6 +45,8 @@ uno con su definición. Son los que ya muestra la pantalla.
 > **Mientras tanto:** usamos los cuatro niveles del punto 4. Las causales
 > de nulidad de la parte III salen como *Crítico* y lo formal (notas o
 > corchetes sin eliminar) como *Bajo*.
+
+**César:** cuatro niveles (Crítico, Alto, Medio y Bajo). Ya es así.
 
 ## 3 · Experiencia del postor: la bases estándar no dice lo mismo
 
@@ -64,6 +71,10 @@ Las **3 veces** de consultoría y de obras son el tope del **factor**
 > **Mientras tanto:** manda la bases estándar, como en el evaluador de
 > requerimientos. ¿Lo confirmas?
 
+**César:** manda la bases estándar: «la forma de acreditar y las
+condiciones de acreditar no deben ser modificadas y estos ya fueron
+establecidos por la DGA». Ya es así.
+
 ## 4 · Los «proyectos» de bases estándar (serie 8666162)
 
 El 19 y las Instrucciones citan dos series:
@@ -86,6 +97,9 @@ números **20 a 28**:
 > **¿Ya está aprobada la serie 8666162? ¿Nos pasas sus textos?** Sin
 > ellos, esos nueve formatos salen como *No verificable*.
 
+**César:** «Se te pasó todo». **No nos llegaron:** no están entre los
+documentos recibidos. Hay que pedírselos de nuevo.
+
 ## 5 · Documentos que no vienen con las bases
 
 Muchos controles del 19 dependen de documentos que no forman parte de las
@@ -101,6 +115,12 @@ bases:
 > **Mientras tanto:** esos controles salen *No verificable*, con el nombre
 > del documento que falta. ¿Te sirve que, además, se puedan subir esos
 > documentos junto con las bases?
+
+**César:** al evaluar las bases no se van a subir la estrategia de
+contratación, la evidencia de mercado ni el pliego absolutorio.
+**Hecho:** los controles que solo se comprueban con ellos pasan a
+*No aplica* y dicen con qué se comprueban; la revisión no los pide
+(`contraste-de-las-bases.ts`, `evaluar-indice.ts`, `revision.ts`).
 
 ## 6 · Puntos sueltos
 
@@ -123,6 +143,25 @@ bases:
    opciones de plantilla «2 profesionales» o «la mitad del personal
    clave». ¿Cuál se exige?
 
+**César:**
+
+- a) Verificar sanciones, inhabilitaciones, penalidades y posibles
+  impedimentos en el buscador de proveedores del OECE
+  (https://apps.osce.gob.pe/perfilprov-ui/). Es del evaluador de
+  ofertas, donde se conoce el RUC del postor: **pendiente**, ver si la
+  página se puede consultar sin captcha.
+- b) Las horas de capacitación, máximo en calificación y en factores,
+  contra la bases estándar. **Hecho por código** (`capacitacion.ts`):
+  servicios ≤ 120 horas en calificación; consultoría en general ≤ 360 en
+  el factor; expertos ≥ 80 por capacitación; en los demás formatos, la
+  capacitación del personal clave como requisito de calificación no está
+  prevista.
+- c) a f) Según la bases estándar y las resoluciones del Tribunal,
+  opiniones y pronunciamientos. **Hecho:** quitamos los criterios
+  propios (p. ej. «la cuantía igual queda fuera» en el umbral de 9 350
+  UIT); el Capítulo IV se juzga con los corchetes del estándar y las
+  fuentes de la biblioteca.
+
 ## 7 · Factores con «NO CORRESPONDE» en el cuadro resumen
 
 El doc 19 pide que todo factor facultativo no elegido se **elimine** del
@@ -137,3 +176,5 @@ Pasa en la práctica. En las bases integradas de obras que nos diste
 > **Mientras tanto:** sale un solo hallazgo de prioridad *Media* por
 > cuadro, con la lista de factores. ¿Lo dejamos así, lo bajamos a *Bajo*
 > o no lo marcamos?
+
+**César:** se deja así.

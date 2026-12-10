@@ -20,6 +20,9 @@ import { paginasDeLasBases } from '@/lib/evaluacion/bases/ubicacion';
 import { aplicarReglasFijas, leerCuadroResumen } from '@/lib/evaluacion/bases/reglas-fijas';
 import { juntarParejas, parejasPorPreguntar } from '@/lib/evaluacion/bases/repetidos';
 import { comprobacionesDelDoc19, parteDelCapitulo, reglasDeLosFactores } from '@/lib/evaluacion/bases/doc19';
+import { horasDeCapacitacion, topesDeHoras } from '@/lib/evaluacion/bases/capacitacion';
+import type { CapituloDeLasBases } from '@/lib/evaluacion/bases/capitulos';
+import { sinDocumentosAjenos } from '@/lib/evaluacion/bases/contraste-de-las-bases';
 import estandaresJson from '@/lib/evaluacion/bases/estandar.generado.json';
 
 const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
@@ -198,8 +201,73 @@ function repetidos() {
   ok(quedo.control === '4.3.1' && quedo.fuentes?.length === 1 && !!quedo.enElEstandar, 'el que queda conserva el control, el precedente y el texto del estándar');
 }
 
+/**
+ * Las horas de capacitación contra la bases estándar (respuesta 6b de
+ * César, 10/12/2026), con el texto real de cada estándar.
+ */
+async function capacitacion() {
+  console.log('\n— Horas de capacitación (respuesta 6b, 10/12/2026) —');
+  const estandarDe = async (id: string, numero: number) => (await capitulosDe(id))[numero - 1].texto;
+  const cap = (numero: number, titulo: string, estandar: string, bases: string): CapituloDeLasBases => ({
+    numero,
+    rotulo: `CAPÍTULO ${['', 'I', 'II', 'III', 'IV'][numero]}`,
+    titulo,
+    estandar,
+    bases,
+    desde: 0,
+  });
+  const ids = (c: CapituloDeLasBases, id: string) => horasDeCapacitacion([c], id).map((h) => `${h.id.replace(/-\d+$/, '')}:${h.severidad}`);
+
+  const s3 = await estandarDe('be-9', 3);
+  ok(JSON.stringify(topesDeHoras(s3).map((t) => [t.claveDelApartado, t.maximo])) === '[["DEL PERSONAL CLAVE",120]]', 'servicios, Cap. III: tope de 120 horas leído del estándar');
+  const servicios = (horas: string) =>
+    cap(3, 'REQUERIMIENTO', s3, `3.2 REQUISITOS DE CALIFICACIÓN\nC.2.2 CAPACITACIÓN DEL PERSONAL CLAVE\nRequisitos:\n${horas} en gestión de residuos sólidos del personal clave requerido como Supervisor.\nAcreditación:\nSe acredita con copia simple de certificados.\nC.3. EQUIPAMIENTO ESTRATÉGICO\nRequisitos:\nUn camión de 300 horas de uso.`);
+  ok(ids(servicios('Ciento cincuenta (150) horas'), 'be-9').join() === 'regla-capacitacion-tope-3:critico', 'servicios: 150 horas en la calificación → crítico');
+  ok(ids(servicios('120 horas'), 'be-9').length === 0, 'servicios: 120 horas, justo el tope → nada');
+  ok(ids(servicios('80 horas'), 'be-9').length === 0, 'servicios: 80 horas → nada (y las 300 horas del equipamiento no cuentan)');
+
+  const c4 = await estandarDe('be-10', 4);
+  ok(topesDeHoras(c4).some((t) => t.maximo === 360 && /PERSONAL CLAVE/.test(t.apartado)), 'consultoría, Cap. IV: tope de 360 horas del factor');
+  const consultoria = (alto: number) =>
+    cap(4, 'EVALUACIÓN DE OFERTAS', c4, `C.3\nCAPACITACIÓN DEL PERSONAL CLAVE\nEvaluación:\nSe evalúa en función del tiempo de capacitación del Jefe de proyecto.\n20 puntos\nMás de ${alto} horas:\n10 puntos\nMás de 100 hasta ${alto} horas\n5 puntos\nD.\nSOSTENIBILIDAD SOCIAL\nSe evalúa.`);
+  ok(ids(consultoria(400), 'be-10').join() === 'regla-capacitacion-tope-4:alto', 'consultoría: tramo de más de 400 horas → alto');
+  ok(ids(consultoria(360), 'be-10').length === 0, 'consultoría: tramo de más de 360 horas → nada');
+
+  const e4 = await estandarDe('be-16', 4);
+  ok(topesDeHoras(e4).some((t) => t.minimo === 80), 'expertos, Cap. IV: mínimo de 80 horas por capacitación');
+  const expertos = (n: string) =>
+    cap(4, 'EVALUACIÓN DE OFERTAS', e4, `F. CAPACITACIONES DEL POSTOR\nEvaluación:\nSe evalúa las capacitaciones.\nAdvertencia\nLas capacitaciones deben contar, como mínimo, con ${n} horas debidamente acreditadas.\n10 puntos`);
+  ok(ids(expertos('sesenta (60)'), 'be-16').join() === 'regla-capacitacion-minimo-4:alto', 'expertos: mínimo rebajado a 60 horas → alto');
+  ok(ids(expertos('ochenta (80)'), 'be-16').length === 0, 'expertos: 80 horas como el estándar → nada');
+
+  const o3 = await estandarDe('be-6', 3);
+  const obras = cap(3, 'REQUERIMIENTO', o3, `3.2 REQUISITOS DE CALIFICACIÓN\nB.2 CAPACITACIÓN DEL PERSONAL CLAVE\n100 horas en seguridad de obra del residente.\nB.3 EXPERIENCIA DEL PERSONAL CLAVE\nResidente: 2 años.`);
+  ok(ids(obras, 'be-6').join() === 'regla-capacitacion-no-prevista:critico', 'obras: capacitación del personal clave como requisito de calificación → no prevista, crítico');
+  const obrasTdr = cap(3, 'REQUERIMIENTO', o3, `3.1 TÉRMINOS DE REFERENCIA\nEl residente acreditará capacitación en seguridad.\n3.2 REQUISITOS DE CALIFICACIÓN\nB.3 EXPERIENCIA DEL PERSONAL CLAVE\nResidente: 2 años.`);
+  ok(ids(obrasTdr, 'be-6').length === 0, 'obras: la capacitación mencionada en el requerimiento, sin título en la calificación → nada');
+}
+
+/** Respuesta 5 de César (10/12/2026): la estrategia, la evidencia de mercado y el pliego no se suben. */
+function documentosAjenos() {
+  console.log('\n— Documentos que no vienen con las bases (respuesta 5, 10/12/2026) —');
+  const r = sinDocumentosAjenos([
+    { id: 'a', estado: 'no_verificable', motivo: '', falta: 'la estrategia de contratación', clausulas: 1 },
+    { id: 'b', estado: 'no_verificable', motivo: '', falta: 'la estrategia de contratación; la estructura de costos, en consultoría de obras', clausulas: 1 },
+    { id: 'c', estado: 'no_verificable', motivo: '', falta: 'el expediente técnico aprobado', clausulas: 1 },
+    { id: 'd', estado: 'no_verificable', motivo: '', falta: 'la indagación de mercado; el pliego de absolución de consultas', clausulas: 1 },
+    { id: 'e', estado: 'conforme', motivo: 'ok', clausulas: 1 },
+  ]);
+  ok(r[0].estado === 'no_corresponde' && /estrategia/.test(r[0].motivo) && !r[0].falta, 'solo la estrategia → No aplica, y dice con qué se comprueba');
+  ok(r[1].estado === 'no_verificable' && r[1].falta === 'la estructura de costos, en consultoría de obras', 'estrategia y estructura de costos → sigue No verificable, solo por la estructura');
+  ok(r[2].estado === 'no_verificable', 'el expediente técnico sigue siendo No verificable');
+  ok(r[3].estado === 'no_corresponde', 'indagación de mercado y pliego de absolución → No aplica');
+  ok(r[4].estado === 'conforme', 'lo demás no cambia');
+}
+
 void (async () => {
   casos();
+  documentosAjenos();
+  await capacitacion();
   repetidos();
   await reales();
   console.log(fallas ? `\n${fallas} fallas` : '\nTodo bien');

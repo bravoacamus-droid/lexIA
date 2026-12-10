@@ -106,6 +106,8 @@ function listaDeComprobacion(titulo: string): string {
   return `· Que los datos del procedimiento (objeto, cuantía, sistema de contratación, plazo, financiamiento) sean coherentes entre sí.`;
 }
 
+// La estrategia, la evidencia de mercado y el pliego absolutorio no se
+// suben con las bases (César, 10/12/2026, respuesta 5): la regla 8 lo dice.
 function prompt(c: CapituloDeLasBases, procedimiento: string, sustento: string, desdePdf: boolean, sinLeer?: string, doc19?: string): string {
   return `Eres especialista en contratación pública del Perú —Ley N° 32069, Ley
 General de Contrataciones Públicas, y su Reglamento aprobado por Decreto
@@ -164,6 +166,10 @@ REGLAS QUE NO SE NEGOCIAN
    DOCUMENTO DE REVISIÓN. Ante un posible vicio de nulidad, di la regla
    vulnerada y su incidencia, y deja la decisión a la autoridad
    competente: nunca declares nulo el procedimiento.
+   La estrategia de contratación, la evidencia de mercado y el pliego
+   absolutorio no forman parte de esta revisión: no los pidas ni digas
+   que faltan. Si una exigencia solo vale con sustento en la estrategia,
+   puedes formular una "consulta" pidiendo confirmar ese sustento.
 ${
     desdePdf
       ? `9. El texto de las BASES se extrajo de un PDF: las tablas pierden su
