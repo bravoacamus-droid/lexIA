@@ -19,6 +19,7 @@
  * Lo que César todavía no confirma (docs/preguntas-para-cesar-doc19.md)
  * se aplica con el criterio provisional que dice ese archivo.
  */
+import { horasDeCapacitacion } from './capacitacion';
 import type { CapituloDeLasBases } from './capitulos';
 import { ubicarEnCapitulo, paginaEn, type PaginasDeLasBases } from './ubicacion';
 import type { HallazgoBases, Severidad, TipoHallazgoBases } from './tipos';
@@ -551,6 +552,7 @@ const TEMA_DE_LA_REGLA: Array<[RegExp, RegExp]> = [
   [/^regla-monitoreo/, /monitoreo/i],
   [/^regla-subasta/, /factor/i],
   [/^regla-notas/, /nota|importante\s+para\s+la\s+entidad|instrucci[óo]n(?:es)?\s+(?:para|dirigidas?\s+a)\s+la\s+entidad/i],
+  [/^regla-capacitacion/, /capacitaci|horas/i],
   [/^regla-corchetes/, /corchete|consignar|sin\s+llenar|campo/i],
 ];
 
@@ -569,6 +571,13 @@ export function aplicarReglasFijas(args: {
     ...(cuadro ? reglasDelCuadro(cuadro, estandarId, texto) : []),
     ...corchetesPorLlenar(capitulos),
     ...notasSinEliminar(texto, paginas),
+    ...horasDeCapacitacion(capitulos, estandarId).map(
+      (h): Incumplimiento => ({
+        ...h,
+        norma: `Bases estándar aprobadas por la DGA, de uso obligatorio — ${h.enElEstandar}; respuesta 6b de César a las preguntas del documento 19 (10/12/2026)`,
+        tipoDeSolicitud: 'observacion',
+      }),
+    ),
   ];
   const hallazgos = incumplimientos.map((i): HallazgoBases => {
     const cap = capituloEn(capitulos, i.posicion);

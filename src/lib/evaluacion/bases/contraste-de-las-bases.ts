@@ -115,7 +115,7 @@ export async function contrastarLasBases(args: {
   const r = await evaluarIndice(
     args.cliente,
     args.capitulo.bases,
-    { regimen: 'seleccion', objeto: args.objeto, conPaginas: false, ilegibles: args.ilegibles, transcritas: args.transcritas },
+    { regimen: 'seleccion', objeto: args.objeto, conPaginas: false, ilegibles: args.ilegibles, transcritas: args.transcritas, enBases: true },
     { alUsar: args.alUsar, resto: args.resto, limiteMs: args.limiteMs },
   );
   // Grupos distintos ven a veces el mismo defecto: en el CPA 008-2026, la
@@ -131,8 +131,33 @@ export async function contrastarLasBases(args: {
     temas: r.cobertura.filter((c) => !c.error).length,
     // Cada control con su estado final: observado u omitido si tiene una
     // observación, aunque luego se junte con la de la revisión.
-    controles: cerrarEstados(r.controles, hallazgos),
+    controles: sinDocumentosAjenos(cerrarEstados(r.controles, hallazgos)),
   };
+}
+
+/**
+ * Documentos que no forman parte de la evaluación de bases. César,
+ * 10/12/2026 (respuesta 5): no se van a subir. Un control que solo se
+ * comprueba con ellos no queda «No verificable» esperando algo que no
+ * llegará: pasa a «No aplica» y dice con qué se comprueba.
+ */
+const AJENOS_A_LAS_BASES =
+  /estrategia\s+de\s+(?:la\s+)?contrataci[óo]n|(?:evidencias?|indagaci[óo]n|estudio)\s+de\s+mercado|pliego\s+(?:absolutorio|de\s+absoluci[óo]n)|absoluci[óo]n\s+de\s+consultas/i;
+
+export function sinDocumentosAjenos(controles: ResultadoDelControl[]): ResultadoDelControl[] {
+  return controles.map((c) => {
+    if (c.estado !== 'no_verificable' || !c.falta) return c;
+    const partes = c.falta.split(/\s*;\s*/).filter(Boolean);
+    const propias = partes.filter((p) => !AJENOS_A_LAS_BASES.test(p));
+    if (propias.length === partes.length) return c;
+    if (propias.length) return { ...c, falta: propias.join('; ') };
+    const { falta, ...resto } = c;
+    return {
+      ...resto,
+      estado: 'no_corresponde',
+      motivo: `Se comprueba con ${falta}, que no forma parte de la evaluación de bases.`,
+    };
+  });
 }
 
 /**

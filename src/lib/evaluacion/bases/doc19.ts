@@ -23,8 +23,13 @@
  * aquí: el modelo lo vería distinto cada vez.
  *
  * Los topes que el documento 19 da «si la plantilla lo establece» (5
- * puntos, 10 por mejora, 120 horas, 9 350 UIT…) van como condicionales:
- * el modelo los aplica solo si el estándar que tiene delante los fija.
+ * puntos, 10 por mejora, 9 350 UIT…) van como condicionales: el modelo
+ * los aplica solo si el estándar que tiene delante los fija. César,
+ * 10/12/2026 (respuestas 6c a 6f): los umbrales, puntajes y tramos de
+ * cada factor «debe[n] evaluarse según lo establecido en las bases
+ * estándar y resoluciones del tribunal…, opiniones, pronunciamientos y
+ * otros». No ponemos números propios donde el estándar no los da. Las
+ * horas de capacitación se comprueban por código (`capacitacion.ts`).
  */
 import type { FactorDelCuadro } from './reglas-fijas';
 
@@ -183,7 +188,7 @@ const FACTORES: Array<{ nombre: RegExp; regla: string }> = [
   },
   {
     nombre: /SOSTENIBILIDAD\s+SOCIAL/i,
-    regla: 'Sostenibilidad social: cada práctica debe tener relación con el objeto; tope de 5 puntos si el estándar lo fija. SA 8000 con certificador acreditado ante SAAS, vigente a la presentación de ofertas; si el estándar la condiciona a una cuantía mayor a 9 350 UIT, la cuantía igual queda fuera. No acreditar no excluye. En consorcio, no exigir la práctica a todos sin habilitación. Observar «otras certificaciones similares a criterio del evaluador».',
+    regla: 'Sostenibilidad social: cada práctica debe tener relación con el objeto; tope de 5 puntos si el estándar lo fija. SA 8000 con certificador acreditado ante SAAS, vigente a la presentación de ofertas; el umbral de 9 350 UIT, solo como lo fije el estándar. No acreditar no excluye. En consorcio, no exigir la práctica a todos sin habilitación. Observar «otras certificaciones similares a criterio del evaluador».',
   },
   {
     nombre: /SOSTENIBILIDAD\s+AMBIENTAL/i,
@@ -263,7 +268,7 @@ const FACTORES: Array<{ nombre: RegExp; regla: string }> = [
   },
   {
     nombre: /CAPACITACI[ÓO]N\s+DEL\s+PERSONAL\s+CLAVE/i,
-    regla: 'Capacitación del personal clave: no puntuar el mínimo exacto. Tope de 120 horas solo si el estándar lo fija para ese requisito; conversiones (16 horas por crédito, antigüedad de 10 años) solo si el estándar las prevé.',
+    regla: 'Capacitación del personal clave: no puntuar el mínimo exacto; las horas, dentro del tope que fija el corchete del estándar; conversiones (16 horas por crédito, antigüedad de 10 años) solo si el estándar las prevé.',
   },
   {
     nombre: /SEGURIDAD\s+Y\s+SALUD/i,
@@ -327,7 +332,11 @@ export function comprobacionesDelDoc19(titulo: string, estandarId?: string, fact
   if (delFormato.length) lineas.push(`Propio de este formato:\n${delFormato.map((l) => `· ${l}`).join('\n')}`);
   if (parte === 'evaluacion' && factores?.length) {
     const reglas = reglasDeLosFactores(factores);
-    if (reglas.length) lineas.push(`Reglas de los factores que eligieron las bases:\n${reglas.map((l) => `· ${l}`).join('\n')}`);
+    // César, 10/12/2026 (respuestas 6c a 6f).
+    if (reglas.length)
+      lineas.push(
+        `Reglas de los factores que eligieron las bases:\n${reglas.map((l) => `· ${l}`).join('\n')}\nPuntajes, tramos, umbrales y topes de cada factor: los del ESTÁNDAR (sus corchetes) y los criterios del Tribunal, las opiniones y los pronunciamientos del SUSTENTO. Donde ninguno fija un número, no lo pongas tú: observa solo lo que el estándar o esas fuentes respalden.`,
+      );
   }
   return lineas.join('\n\n');
 }
