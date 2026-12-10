@@ -181,3 +181,49 @@ export function prelacionCondicionada(
     .map((o) => `${o.postor} llegaría a ${o.posible} puntos`)
     .join(' y ')}, por encima de los ${total} del primer lugar. Verifíquelas antes de otorgar la buena pro.`;
 }
+
+// ───────────── Domicilio de la constancia del RNP ─────────────
+
+/**
+ * Los domicilios de las constancias del RNP que trae la oferta, leídos por
+ * código. La constancia tiene siempre la misma forma: «CONSTANCIA DE
+ * INSCRIPCIÓN PARA SER PARTICIPANTE, POSTOR Y CONTRATISTA [nombre]
+ * Domiciliado en: [dirección] DEPARTAMENTO - PROVINCIA - DISTRITO (Según
+ * información declarada en la SUNAT)».
+ *
+ * Por qué no con IA: en la evaluación de mantenimiento vial de Ayacucho
+ * (10/12/2026) el modelo leyó bien la provincia, pero en dos de cuatro
+ * consorcios no vio la constancia del segundo integrante y la dio por
+ * «otro documento»; con eso, la bonificación quedaba pendiente por falta
+ * del RNP cuando el RNP estaba en la oferta.
+ */
+export function domiciliosDelRnp(texto: string): Array<{ nombre: string; provincia: string }> {
+  const salida: Array<{ nombre: string; provincia: string }> = [];
+  const rx = /CONSTANCIA\s+DE\s+INSCRIPCI[ÓO]N\s+PARA\s+SER\s+PARTICIPANTE,?\s+POSTOR\s+Y\s+CONTRATISTA\s+([\s\S]{3,200}?)\s+Domiciliad[oa]\s+en\s*:\s*([\s\S]{3,320}?)\s*\(\s*Seg[uú]n/gi;
+  for (const m of texto.matchAll(rx)) {
+    const nombre = m[1].replace(/\s+/g, ' ').trim();
+    // «… AYACUCHO - HUAMANGA - SAN JUAN BAUTISTA»: la provincia es el
+    // penúltimo tramo.
+    const tramos = m[2]
+      .replace(/\s+/g, ' ')
+      .split(/\s*[-–]\s*/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (tramos.length < 3) continue;
+    const provincia = tramos[tramos.length - 2];
+    if (!/^[A-ZÁÉÍÓÚÑ .']{3,40}$/i.test(provincia)) continue;
+    if (!salida.some((x) => plano(x.nombre) === plano(nombre))) salida.push({ nombre, provincia });
+  }
+  return salida;
+}
+
+/** La constancia de ese integrante, por su nombre (sin forma societaria ni signos). */
+export function constanciaDe(nombre: string, constancias: Array<{ nombre: string; provincia: string }>) {
+  const clave = (t: string) =>
+    plano(t.replace(/\b(?:S\.?\s?A\.?\s?C\.?|S\.?\s?R\.?\s?L\.?|E\.?\s?I\.?\s?R\.?\s?L\.?|S\.?\s?A\.?)(?=\s|$)/gi, ''));
+  const k = clave(nombre);
+  return constancias.find((c) => {
+    const kc = clave(c.nombre);
+    return kc && k && (kc.startsWith(k.slice(0, 20)) || k.startsWith(kc.slice(0, 20)));
+  });
+}

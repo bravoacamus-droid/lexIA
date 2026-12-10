@@ -21,6 +21,7 @@ import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import type { SolicitudesDeBonificacion } from './etapas';
+import { constanciaDe, domiciliosDelRnp } from './limites-y-bonificaciones';
 
 const plano = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
 
@@ -82,10 +83,19 @@ async function provincias(textoOferta: string, textoBases: string, integrantes: 
   });
   const o = parseJsonLoose(text) as { domicilios?: Array<{ nombre?: string; provincia?: string; fuente?: string }>; provinciaEjecucion?: string } | null;
   const limpio = (v?: string) => (v ? v.replace(/^provincia\s+(?:constitucional\s+)?de(?:l)?\s+/i, '').trim() || undefined : undefined);
-  const domicilios = (Array.isArray(o?.domicilios) ? o!.domicilios : []).map((d, i) => ({
+  const leidos = (Array.isArray(o?.domicilios) ? o!.domicilios : []).map((d, i) => ({
     nombre: String(d?.nombre ?? '').trim() || integrantes[i] || 'Postor',
     provincia: limpio(d?.provincia),
     deRnp: d?.fuente === 'rnp',
   }));
+  // La constancia del RNP, leída por código, manda sobre lo que lea el
+  // modelo (`domiciliosDelRnp`). Sin consorcio, si hay una sola, es la
+  // del postor.
+  const constancias = domiciliosDelRnp(textoOferta);
+  const sujetosDeLaOferta = integrantes.length ? integrantes : [leidos[0]?.nombre ?? 'Postor'];
+  const domicilios = sujetosDeLaOferta.map((nombre, i) => {
+    const c = constanciaDe(nombre, constancias) ?? (!integrantes.length && constancias.length === 1 ? constancias[0] : undefined);
+    return c ? { nombre, provincia: c.provincia, deRnp: true } : (leidos[i] ?? { nombre, provincia: undefined, deRnp: false });
+  });
   return { provinciaDomicilio: domicilios[0]?.provincia, provinciaEjecucion: limpio(o?.provinciaEjecucion), domicilios };
 }

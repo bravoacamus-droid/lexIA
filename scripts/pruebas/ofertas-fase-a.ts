@@ -11,7 +11,9 @@
 import {
   decidirColindancia,
   decidirMype,
+  constanciaDe,
   distintaDeLaFija,
+  domiciliosDelRnp,
   fueraDelRango,
   limitesDeLaOferta,
   prelacionCondicionada,
@@ -107,6 +109,22 @@ console.log('\n— Bonificación por provincia (75.6) —');
   const aviso = prelacionCondicionada({ postor: 'Primero', puntajeTotal: 90 }, [{ postor: 'Segundo', base: 85, otorgado: 0, pendiente: 0.1 }]);
   ok(/Segundo llegaría a 93,5|Segundo llegaría a 93.5/.test(aviso), `avisa si una bonificación pendiente puede cambiar el primer lugar («${aviso.trim().slice(0, 90)}…»)`);
   ok(prelacionCondicionada({ postor: 'Primero', puntajeTotal: 99 }, [{ postor: 'Segundo', base: 85, otorgado: 0, pendiente: 0.1 }]) === '', 'no avisa si no alcanza');
+}
+
+console.log('\n— Domicilio de la constancia del RNP, por código —');
+{
+  // Textos de las constancias de la evaluación de mantenimiento vial de Ayacucho.
+  const texto = [
+    'CONSTANCIA DE INSCRIPCIÓN PARA SER PARTICIPANTE, POSTOR Y CONTRATISTA KAMETSA CONSULTORES Y CONSTRUCTORES GENERALES S.A.C. Domiciliado en: Ca. JOSE OLAYA BALANDRA N°973 OTR. CALLE JOSE OLAYA BALANDRA -ICA- ICA- LA TINGUIÑA (Según información declarada en la SUNAT) Se encuentra con inscripción vigente',
+    'CONSTANCIA DE INSCRIPCIÓN PARA SER PARTICIPANTE, POSTOR Y CONTRATISTA CORPORACION CAFAT S.A.C. Domiciliado en: AV.JAVIER PRADO ESTE NRO. 560 INT. 2302 URB. JAVIER PRADO ESTE LIMA - LIMA - SAN ISIDRO (Según información declarada en la SUNAT)',
+    'CONSTANCIA DE INSCRIPCIÓN PARA SER PARTICIPANTE, POSTOR Y CONTRATISTA CONSTRUCTORA NEPAL S.A.C. CONSULTORES Y CONTRATISTAS GENERALES Domiciliado en: MZA. K LOTE. 13 URB. MARISCAL CACERES AYACUCHO - HUAMANGA - AYACUCHO (Según información declarada en la SUNAT)',
+  ].join('\n');
+  const c = domiciliosDelRnp(texto);
+  ok(c.length === 3, `lee las tres constancias (${c.length})`);
+  ok(constanciaDe('KAMETSA CONSULTORES Y CONSTRUCTORES GENERALES S.A.C.', c)?.provincia === 'ICA', 'KAMETSA: Ica');
+  ok(constanciaDe('CORPORACION CAFAT S.A.C.', c)?.provincia === 'LIMA', 'CAFAT: Lima (el penúltimo tramo, no el distrito)');
+  ok(constanciaDe('CONSTRUCTORA NEPAL S.A.C. CONSULTORES Y CONTRATISTAS GENERALES', c)?.provincia === 'HUAMANGA', 'NEPAL: Huamanga, aunque el departamento también aparezca');
+  ok(!constanciaDe('GRUPO CONSTRUCTOR ORE E.I.R.L.', c), 'un integrante sin constancia no toma la de otro');
 }
 
 // ── 3. Etapas finales completas ──
