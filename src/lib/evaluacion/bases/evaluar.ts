@@ -58,11 +58,21 @@ import type { ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-
 import { capituloDelRequerimiento, contrastarLasBases, objetoDelEstandar, sumarAlaRevision } from './contraste-de-las-bases';
 import { aplicarReglasFijas } from './reglas-fijas';
 import { juntarRepetidosDeLasBases } from './repetidos';
+import {
+  FORMATOS_DEL_PROYECTO,
+  PROYECTO_2027,
+  esDelProyecto,
+  formatoDelProyectoEnLaPortada,
+  idParaLasReglas,
+  novedadesDelProyecto,
+} from './proyecto-2027';
 
 const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
+/** La serie vigente y los formatos 20 a 28 del proyecto 2027 (`proyecto-2027.ts`). */
+const TODOS = [...ESTANDARES, ...FORMATOS_DEL_PROYECTO];
 
 export function listaDeEstandares(): Array<{ id: string; titulo: string }> {
-  return ESTANDARES.map((e) => ({ id: e.id, titulo: e.titulo }));
+  return TODOS.map((e) => ({ id: e.id, titulo: esDelProyecto(e.id) ? `${e.titulo} (proyecto 2027)` : e.titulo }));
 }
 
 export async function capitulosDe(id: string): Promise<CapituloEstandar[]> {
@@ -378,8 +388,16 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   const quedan = (reserva = 0) => (fin === undefined ? undefined : Math.max(1_000, fin - reserva - Date.now()));
   const b = prepararBases(p.texto);
   const ranking = identificarEstandar(b, ESTANDARES);
-  const elegida = (p.estandarId && ranking.find((r) => r.estandar.id === p.estandarId)) || ranking[0];
+  // Los formatos 20 a 28 solo existen en el proyecto 2027: se eligen si la
+  // portada los nombra o si el usuario lo corrige. Se miden aparte para
+  // no cambiar cómo se identifican las bases de la serie vigente.
+  const idDelProyecto = p.estandarId && esDelProyecto(p.estandarId) ? p.estandarId : !p.estandarId ? formatoDelProyectoEnLaPortada(b.texto) : null;
+  const delProyecto = idDelProyecto ? identificarEstandar(b, FORMATOS_DEL_PROYECTO).find((r) => r.estandar.id === idDelProyecto) : undefined;
+  const elegida = delProyecto || (p.estandarId && ranking.find((r) => r.estandar.id === p.estandarId)) || ranking[0];
   const estandar = elegida.estandar;
+  // Las reglas que dependen del formato (objeto, topes del cuadro, doc 19):
+  // las del formato vigente equivalente si es del proyecto.
+  const reglas = idParaLasReglas(estandar.id);
   // Las páginas solo valen si el texto es exactamente su unión: así lo
   // arma `leer.ts`, y así una posición del texto dice su página.
   const paginas =
@@ -399,7 +417,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   // mínimos del cuadro resumen, evaluador, notas y corchetes sin eliminar.
   // Van antes de la revisión: su lectura del cuadro le dice al Capítulo IV
   // qué factores eligieron las bases (`doc19.ts`).
-  const fijas = aplicarReglasFijas({ texto: b.texto, capitulos, estandarId: estandar.id, paginas });
+  const fijas = aplicarReglasFijas({ texto: b.texto, capitulos, estandarId: reglas, paginas });
   // En paralelo con la revisión: el Capítulo III (el requerimiento) contra
   // la biblioteca, tema por tema (Fase 1, reunión con César del 27/11/2026).
   const capReq = capituloDelRequerimiento(capitulos);
@@ -408,7 +426,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
       ? contrastarLasBases({
           cliente: p.cliente,
           capitulo: capReq,
-          objeto: objetoDelEstandar(estandar.id, contrataUnBien(estandar.id, b.texto)),
+          objeto: objetoDelEstandar(reglas, contrataUnBien(reglas, b.texto)),
           paginas,
           alUsar: p.alUsar,
           resto: capitulos
@@ -435,7 +453,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
         paginas,
         sinLeer: sinLeerEnElCapitulo(c, p.ilegibles, paginas),
         limiteMs: quedan(PARA_LA_BIBLIOTECA),
-        estandarId: estandar.id,
+        estandarId: reglas,
         factores: fijas.cuadro?.factores,
       }),
     ),
@@ -450,13 +468,13 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   // Obras como servicios similares: un control propio, no el criterio del
   // modelo. Lo que la revisión haya dicho sobre esa misma frase se
   // reemplaza por el control, que trae los precedentes.
-  const deObras = ESTANDARES_DE_SERVICIOS.has(estandar.id)
+  const deObras = ESTANDARES_DE_SERVICIOS.has(reglas)
     ? await controlDeObrasComoSimilares(b, capitulos, paginas, p.cliente)
     : [];
   // La disponibilidad o el stock del bien exigido para calificar o admitir
   // (documento 15 de César): mismo trato. La revisión del modelo lo veía a
   // veces, mezclado con la habilitación, que sí puede pedirse.
-  const deDisponibilidad = contrataUnBien(estandar.id, b.texto)
+  const deDisponibilidad = contrataUnBien(reglas, b.texto)
     ? await controlDeDisponibilidadDelBien(b, capitulos, paginas, p.cliente, estandar.titulo)
     : [];
   const controles: Array<{ tramo: [number, number]; tema: RegExp }> = [
@@ -517,6 +535,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     capitulosRevisados: aRevisar.filter((c) => !sinRevisar.includes(c.rotulo)).map((c) => `${c.rotulo} — ${c.titulo}`),
     hallazgos,
     resumen:
+      (esDelProyecto(estandar.id) ? `${PROYECTO_2027.aviso} ` : '') +
       resumen +
       (p.transcritas?.length
         ? ` ${p.transcritas.length} ${p.transcritas.length === 1 ? 'página venía escaneada y se leyó' : 'páginas venían escaneadas y se leyeron'} transcribiendo la imagen.`
@@ -528,6 +547,11 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     ...(p.transcritas?.length ? { transcritas: p.transcritas } : {}),
     ...(p.ilegibles?.length ? { ilegibles: p.ilegibles } : {}),
     ...(delContraste.controles.length ? { controlesDelRequerimiento: delContraste.controles } : {}),
+    proyecto2027: esDelProyecto(estandar.id)
+      ? { formatoDelProyecto: true, aviso: PROYECTO_2027.aviso }
+      : novedadesDelProyecto(estandar.id)
+        ? { formatoDelProyecto: false, novedades: novedadesDelProyecto(estandar.id) }
+        : undefined,
   };
 }
 
@@ -545,7 +569,7 @@ export async function ubicarHallazgosGuardados(
   resultado: ResultadoBases,
   lectura: Pick<PeticionDeEvaluacion, 'texto' | 'textoPaginas' | 'folios'>,
 ): Promise<HallazgoBases[]> {
-  const estandar = ESTANDARES.find((e) => e.id === resultado.estandar.id);
+  const estandar = TODOS.find((e) => e.id === resultado.estandar.id);
   if (!estandar) return resultado.hallazgos;
   const b = prepararBases(lectura.texto);
   const paginas =

@@ -133,7 +133,7 @@ function lineaEn(texto: string, en: number): string {
 
 const DONDE = (c: CapituloDeLasBases) => (/EVALUACI/i.test(c.titulo) ? 'factor' : 'calificacion');
 
-export function horasDeCapacitacion(capitulos: CapituloDeLasBases[], estandarId: string): IncumplimientoDeHoras[] {
+export function horasDeCapacitacion(capitulos: CapituloDeLasBases[], _estandarId: string): IncumplimientoDeHoras[] {
   const fuera: IncumplimientoDeHoras[] = [];
   for (const c of capitulos) {
     if (!c.estandar || !c.bases) continue;
@@ -203,7 +203,7 @@ export function horasDeCapacitacion(capitulos: CapituloDeLasBases[], estandarId:
       titulo: 'Capacitación del personal clave exigida como requisito de calificación, que la bases estándar no prevé',
       posicion: c.desde + inicio + a.desde,
       enLasBases: lineaEn(a.texto, 0),
-      enElEstandar: `La bases estándar de este procedimiento (${estandarId}) no incluye la capacitación del personal clave entre los requisitos de calificación.`,
+      enElEstandar: 'La bases estándar de este procedimiento no incluye la capacitación del personal clave entre los requisitos de calificación.',
       analisis:
         'Los requisitos de calificación son los que prevé la bases estándar, de uso obligatorio. Esta no contempla la capacitación del personal clave como requisito: exigirla agrega una condición para calificar que puede dejar fuera a postores con personal idóneo.',
       solicitud: 'Se solicita suprimir la capacitación del personal clave de los requisitos de calificación, por no estar prevista en la bases estándar.',

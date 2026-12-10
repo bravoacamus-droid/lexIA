@@ -458,6 +458,30 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
             </Button>
           </div>
         )}
+        {/* El proyecto de bases estándar 2027 (`proyecto-2027.ts`, César 10/12/2026). */}
+        {resultado.proyecto2027?.aviso && (
+          <p className="mt-3 border-t border-brand-200 pt-3 text-[12.5px] text-amber-900 dark:border-brand-900 dark:text-amber-200">{resultado.proyecto2027.aviso}</p>
+        )}
+        {resultado.proyecto2027?.novedades && resultado.proyecto2027.novedades.nuevos.length > 0 && (
+          <details className="mt-3 border-t border-brand-200 pt-3 text-[12.5px] dark:border-brand-900">
+            <summary className="cursor-pointer font-medium text-brand-800 dark:text-brand-200">
+              Qué cambia el proyecto de bases estándar 2027 en este formato ({resultado.proyecto2027.novedades.nuevos.length} textos nuevos,{' '}
+              {resultado.proyecto2027.novedades.cambiados} retocados)
+            </summary>
+            <p className="mt-2 text-muted-foreground">
+              Solo como información: el proyecto (serie 8666162) aún no está aprobado y estas bases se cotejan con la serie vigente. Nada de esto se cuenta
+              como observación.
+            </p>
+            <ul className="mt-2 space-y-1.5">
+              {resultado.proyecto2027.novedades.nuevos.map((n, i) => (
+                <li key={i} className="border-l-2 border-brand-200 pl-3 dark:border-brand-900">
+                  {n.apartado && <span className="font-medium">{n.apartado}: </span>}
+                  {n.texto}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
 
       {/* Para quién: la entidad que corrige o el proveedor que consulta. */}

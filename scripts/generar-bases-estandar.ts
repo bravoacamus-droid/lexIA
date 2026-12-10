@@ -34,7 +34,13 @@
  * sin tocar la serie vigente (César, 10/12/2026: «las bases que te
  * enviaré a la fecha se encuentran en proyecto… seguramente para el 2027
  * serán aprobadas con unos pequeños cambios»):
- *   npx tsx scripts/generar-bases-estandar.ts --carpeta "<carpeta>" --id pe --destino <carpeta de salida>
+ *   npx tsx scripts/generar-bases-estandar.ts --carpeta "<carpeta>" --id pe [--destino <carpeta de salida>]
+ * Sin --destino escribe en el repositorio solo lo que la evaluación usa
+ * (`bases/proyecto-2027.ts`):
+ *   · los formatos 20 a 28, que la serie vigente no tiene: textos fijos en
+ *     `proyecto.generado.json` y capítulos en `capitulos/pe-N.json`;
+ *   · de los formatos 1 a 19, los párrafos nuevos del proyecto frente a la
+ *     vigente, en `novedades-proyecto.generado.json`.
  */
 import JSZip from 'jszip';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -51,7 +57,10 @@ const CARPETA =
 /** `be` la vigente (7614342); `pe` el proyecto 2027 (8666162). */
 const PREFIJO = argumento('id') ?? 'be';
 const SALIDA = argumento('destino');
-const DESTINO = SALIDA ? `${SALIDA}/${PREFIJO === 'be' ? 'estandar' : 'proyecto'}.generado.json` : 'src/lib/evaluacion/bases/estandar.generado.json';
+const DESTINO = SALIDA
+  ? `${SALIDA}/${PREFIJO === 'be' ? 'estandar' : 'proyecto'}.generado.json`
+  : `src/lib/evaluacion/bases/${PREFIJO === 'be' ? 'estandar' : 'proyecto'}.generado.json`;
+const NOVEDADES = 'src/lib/evaluacion/bases/novedades-proyecto.generado.json';
 const CAPITULOS = SALIDA ? `${SALIDA}/capitulos` : 'src/lib/evaluacion/bases/capitulos';
 
 /** El título de cada una, como está en la biblioteca. */
@@ -253,6 +262,12 @@ void (async () => {
     console.log(`${b.id.padEnd(6)} ${b.titulo.slice(0, 60).padEnd(60)} ${String(b.fijos.length).padStart(4)} textos fijos (general/específica/anexos ${porSeccion}) · ${condicionados} con condición · ${b.capitulos.length} capítulos`);
     todas.push(b);
   }
+  // El proyecto en el repositorio: solo los formatos que la vigente no
+  // tiene, y las novedades de los demás.
+  if (PREFIJO !== 'be' && !SALIDA) {
+    escribirNovedades(todas);
+    todas.splice(0, todas.length, ...todas.filter((b) => Number(b.id.split('-')[1]) > 19));
+  }
   // Dos salidas: los textos fijos de las diecinueve —hacen falta todos
   // para saber cuál corresponde— y los capítulos de cada una por
   // separado, que solo se cargan para la que toca.
@@ -269,3 +284,42 @@ void (async () => {
     `\n${todas.length} bases estándar → ${DESTINO} (${(json.length / 1024).toFixed(0)} KB) y ${CAPITULOS}/ (${(pesoCapitulos / 1024).toFixed(0)} KB)`,
   );
 })();
+
+/**
+ * De cada formato 1 a 19, los párrafos de la Sección General y de la
+ * Específica del proyecto que no están en la vigente ni como retoque de
+ * redacción (menos del 60 % de palabras en común con alguno que cambió).
+ * Medido el 10/12/2026: coinciden entre el 68 y el 89 % de los párrafos;
+ * entre lo nuevo, que el postor que reduce su oferta en la negociación
+ * presente de nuevo el Anexo N° 6.
+ */
+function escribirNovedades(proyecto: BasesEstandar[]) {
+  const vigente = JSON.parse(readFileSync('src/lib/evaluacion/bases/estandar.generado.json', 'utf8')) as Omit<BasesEstandar, 'capitulos'>[];
+  const norma = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const palabrasDe = (t: string) => new Set(norma(t).split(' ').filter((w) => w.length > 2));
+  const parecido = (a: Set<string>, b: Set<string>) => {
+    let c = 0;
+    for (const w of a) if (b.has(w)) c++;
+    return c / Math.max(a.size, b.size, 1);
+  };
+  const salida: Record<string, { cambiados: number; nuevos: Array<{ apartado: string; texto: string }> }> = {};
+  for (const p of proyecto) {
+    const n = p.id.split('-')[1];
+    const v = vigente.find((x) => x.id === `be-${n}`);
+    if (!v) continue;
+    const secciones = (f: TextoFijo) => f.s === 'general' || f.s === 'especifica';
+    const enLaVigente = new Set(v.fijos.filter(secciones).map((f) => norma(f.t)));
+    const enElProyecto = new Set(p.fijos.filter(secciones).map((f) => norma(f.t)));
+    const soloVigente = v.fijos.filter((f) => secciones(f) && !enElProyecto.has(norma(f.t))).map((f) => palabrasDe(f.t));
+    let cambiados = 0;
+    const nuevos: Array<{ apartado: string; texto: string }> = [];
+    for (const f of p.fijos.filter((x) => secciones(x) && !enLaVigente.has(norma(x.t)))) {
+      const w = palabrasDe(f.t);
+      if (soloVigente.some((x) => parecido(w, x) >= 0.6)) cambiados++;
+      else if (w.size >= 8 && !nuevos.some((x) => x.texto === f.t)) nuevos.push({ apartado: f.a.slice(0, 120), texto: f.t.slice(0, 600) });
+    }
+    salida[`be-${n}`] = { cambiados, nuevos };
+  }
+  writeFileSync(NOVEDADES, JSON.stringify(salida));
+  console.log(`Novedades del proyecto → ${NOVEDADES}: ${Object.entries(salida).map(([k, x]) => `${k} ${x.nuevos.length}/${x.cambiados}`).join(' · ')}`);
+}

@@ -125,6 +125,16 @@ export interface ResultadoBases {
    * traen.
    */
   controlesDelRequerimiento?: ResultadoDelControl[];
+  /**
+   * El proyecto de bases estándar 2027 (`proyecto-2027.ts`, desde el
+   * 10/12/2026): si se cotejó con un formato del proyecto, el aviso; si
+   * no, lo que el proyecto cambia en el formato vigente, como información.
+   */
+  proyecto2027?: {
+    formatoDelProyecto: boolean;
+    aviso?: string;
+    novedades?: { cambiados: number; nuevos: Array<{ apartado: string; texto: string }> };
+  };
   /** Lo que el usuario cambió de cada hallazgo, por id (`del-usuario.ts`). */
   ediciones?: Record<string, EdicionDeBases>;
   /** Las consultas u observaciones que añadió el usuario. */
