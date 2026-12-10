@@ -250,12 +250,10 @@ export function aplicarRevision(postor: ResultadoPostor, rev: RevisionPostor): R
     prelacion: undefined,
   };
   if (rev.rechazo) nuevo.rechazo = rev.rechazo;
-  if (rev.negociacion?.acepta && rev.negociacion.monto && nuevo.ofertaEconomica) {
-    nuevo.ofertaEconomica = {
-      ...nuevo.ofertaEconomica,
-      monto: rev.negociacion.monto,
-      cita: `Monto negociado. ${rev.negociacion.fundamento}`,
-    };
+  // El precio negociado se anota aparte: los puntajes y la prelación se
+  // conservan (doc 22 de César, 10/12/2026).
+  if (rev.negociacion?.acepta && rev.negociacion.monto) {
+    nuevo.montoNegociado = { monto: rev.negociacion.monto, fundamento: rev.negociacion.fundamento };
   }
   return nuevo;
 }

@@ -28,16 +28,31 @@
  * cambiar algo se cambian los Word y se vuelve a generar.
  *
  * Uso: npx tsx scripts/generar-bases-estandar.ts
+ *
+ * El proyecto de bases estándar para 2027 (serie 8666162, 28 formatos,
+ * vinculada a la RM N° 443-2026-EF/54) se genera aparte, con ids `pe-N`,
+ * sin tocar la serie vigente (César, 10/12/2026: «las bases que te
+ * enviaré a la fecha se encuentran en proyecto… seguramente para el 2027
+ * serán aprobadas con unos pequeños cambios»):
+ *   npx tsx scripts/generar-bases-estandar.ts --carpeta "<carpeta>" --id pe --destino <carpeta de salida>
  */
 import JSZip from 'jszip';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import * as cheerio from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 
+const argumento = (nombre: string) => {
+  const i = process.argv.indexOf(`--${nombre}`);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
 const CARPETA =
+  argumento('carpeta') ??
   '2. DOCUMENTOS PARA PROCEDIMIENTOS DE SELECCIÓN/1. BASES ESTÁNDAR - Bases sin llenar (bienes, servicios, consultoría y obras)';
-const DESTINO = 'src/lib/evaluacion/bases/estandar.generado.json';
-const CAPITULOS = 'src/lib/evaluacion/bases/capitulos';
+/** `be` la vigente (7614342); `pe` el proyecto 2027 (8666162). */
+const PREFIJO = argumento('id') ?? 'be';
+const SALIDA = argumento('destino');
+const DESTINO = SALIDA ? `${SALIDA}/${PREFIJO === 'be' ? 'estandar' : 'proyecto'}.generado.json` : 'src/lib/evaluacion/bases/estandar.generado.json';
+const CAPITULOS = SALIDA ? `${SALIDA}/capitulos` : 'src/lib/evaluacion/bases/capitulos';
 
 /** El título de cada una, como está en la biblioteca. */
 const TITULOS: Record<string, string> = {
@@ -60,6 +75,16 @@ const TITULOS: Record<string, string> = {
   '17': 'Subasta Inversa Electrónica',
   '18': 'Comparación de Precios',
   '19': 'Procedimiento de Selección No Competitivo',
+  // Solo en el proyecto 2027 (serie 8666162).
+  '20': 'Licitación Pública para Bienes Especializados',
+  '21': 'Licitación Pública de Obras con Precalificación',
+  '22': 'Concurso Público con Precalificación para Consultoría de Obra',
+  '23': 'Concurso Público con Precalificación para Servicios de Mantenimiento Vial',
+  '24': 'Concurso Público con Precalificación para Servicio Especializado de Gestión de Instalaciones',
+  '25': 'Licitación Pública de Obras con Precalificación — Contrato Estandarizado',
+  '26': 'Concurso Público con Precalificación para Consultoría de Obra — Contrato Estandarizado',
+  '27': 'Concurso Público con Precalificación para Servicio de Mantenimiento Vial — Contrato Estandarizado',
+  '28': 'Concurso Público con Precalificación para Servicio Especializado de Gestión de Instalaciones — Contrato Estandarizado',
 };
 
 const AZULES = new Set(['0070C0', '0070BF', '2E74B5', '0066CC', '0000FF']);
@@ -141,7 +166,7 @@ function runsDe(p: Element): Element[] {
 const APARTADO = /^(?:CAP[IÍ]TULO\s+[IVX]+|SECCI[OÓ]N\s+\w+|ANEXO\s+N|\d{1,2}(?:\.\d{1,2}){0,4}\.?\s+[A-ZÁÉÍÓÚÑ])/;
 
 async function leer(archivo: string): Promise<BasesEstandar> {
-  const n = archivo.match(/^7614342-(\d+)-/)?.[1] ?? '?';
+  const n = archivo.match(/^\d+-(\d+)-/)?.[1] ?? '?';
   const zip = await JSZip.loadAsync(readFileSync(`${CARPETA}/${archivo}`));
   const $ = cheerio.load(await zip.file('word/document.xml')!.async('string'), { xml: true });
   const parrafos = $('*')
@@ -213,7 +238,7 @@ async function leer(archivo: string): Promise<BasesEstandar> {
     });
   });
 
-  return { id: `be-${n}`, titulo: TITULOS[n] ?? archivo, archivo, fijos, capitulos };
+  return { id: `${PREFIJO}-${n}`, titulo: TITULOS[n] ?? archivo, archivo, fijos, capitulos };
 }
 
 void (async () => {

@@ -29,7 +29,12 @@ const PIDE_PROVINCIA = /solicit\w*\s+(?:la\s+)?(?:asignacion\s+de\s+la\s+)?bonif
 // No «condición de micro y pequeña empresa»: la dice la propia solicitud.
 const REMYPE = /remype|registro nacional de la micro y pequena empresa|acreditad\w+ (?:en el registro|como micro)/;
 
-export async function solicitudesDeBonificacion(textoOferta: string, textoBases: string): Promise<SolicitudesDeBonificacion> {
+export async function solicitudesDeBonificacion(
+  textoOferta: string,
+  textoBases: string,
+  /** Los integrantes, si es consorcio: la colindancia se mira para cada uno. */
+  integrantes: string[] = [],
+): Promise<SolicitudesDeBonificacion> {
   const t = plano(textoOferta);
   const s: SolicitudesDeBonificacion = {
     mype: PIDE_MYPE.test(t),
@@ -37,7 +42,7 @@ export async function solicitudesDeBonificacion(textoOferta: string, textoBases:
     provincia: PIDE_PROVINCIA.test(t),
   };
   if (s.provincia) {
-    const lugar = await provincias(textoOferta, textoBases).catch(() => null);
+    const lugar = await provincias(textoOferta, textoBases, integrantes).catch(() => null);
     if (lugar) Object.assign(s, lugar);
   }
   return s;
@@ -54,21 +59,33 @@ function trozos(texto: string, rx: RegExp, ancho: number, maximo: number): strin
 }
 
 /**
- * La provincia del domicilio del postor (constancia del RNP o Anexo N° 1) y
- * la de ejecución (Bases). Solo se pregunta si pidió el 10 %. La
- * colindancia no la decide el sistema: si son distintas, va al comité.
+ * La provincia del domicilio de cada sujeto y la de ejecución (Bases).
+ * Solo se pregunta si pidió el 10 %. La colindancia no la decide el
+ * sistema: si son distintas, va al comité.
+ *
+ * Doc 22 de César (10/12/2026): vale el domicilio de la constancia del
+ * RNP; la ficha RUC, el DNI o la declaración jurada no lo sustituyen. En
+ * consorcio, el de cada integrante: «si uno se encuentra fuera de la
+ * provincia de prestación y de sus colindantes, no otorgues la
+ * bonificación» (Res. N° 01163-2026-TCP-S3).
  */
-async function provincias(textoOferta: string, textoBases: string) {
+async function provincias(textoOferta: string, textoBases: string, integrantes: string[]) {
+  const sujetos = integrantes.length ? `El postor es un CONSORCIO de: ${integrantes.join('; ')}. Da un domicilio por cada integrante, en ese orden.` : 'El postor es uno solo: da un domicilio.';
   const { text } = await generateText({
     model: fastModel,
     system:
-      'Lees fragmentos de una oferta y de las bases de un procedimiento de selección del Perú. Devuelve SOLO JSON: {"provinciaDomicilio": "", "provinciaEjecucion": ""}. "provinciaDomicilio" es la PROVINCIA del domicilio del postor según su constancia del RNP (o, si no está, su declaración jurada de datos). "provinciaEjecucion" es la provincia donde se presta el servicio o se ejecuta la obra según las bases. Solo el nombre de la provincia; vacío si no consta.',
-    prompt: `OFERTA:\n${trozos(textoOferta, /domicilio|constancia de inscripci|RNP/, 600, 6).slice(0, 12_000)}\n\nBASES:\n${trozos(textoBases, /lugar de (?:ejecuci|prestaci|entrega)|provincia de|distrito de/, 500, 6).slice(0, 10_000)}`,
+      'Lees fragmentos de una oferta y de las bases de un procedimiento de selección del Perú. Devuelve SOLO JSON: {"domicilios": [{"nombre": "", "provincia": "", "fuente": "rnp" | "otro"}], "provinciaEjecucion": ""}. "provincia" es la PROVINCIA del domicilio de ese sujeto. "fuente" es "rnp" solo si sale de su constancia de inscripción en el Registro Nacional de Proveedores (RNP); "otro" si sale de la declaración jurada de datos, la ficha RUC, el DNI u otro documento. "provinciaEjecucion" es la provincia donde se presta el servicio o se ejecuta la obra según las bases; vacía si son varias o no consta. Solo el nombre de la provincia; vacío si no consta.',
+    prompt: `${sujetos}\n\nOFERTA:\n${trozos(textoOferta, /domicilio|constancia de inscripci|RNP/, 600, integrantes.length ? 12 : 6).slice(0, 18_000)}\n\nBASES:\n${trozos(textoBases, /lugar de (?:ejecuci|prestaci|entrega)|provincia de|distrito de/, 500, 6).slice(0, 10_000)}`,
     temperature: 0,
-    maxTokens: 200,
+    maxTokens: 400,
     abortSignal: AbortSignal.timeout(45_000),
   });
-  const o = parseJsonLoose(text) as { provinciaDomicilio?: string; provinciaEjecucion?: string } | null;
-  const limpio = (v?: string) => (v ? v.replace(/^provincia\s+de\s+/i, '').trim() || undefined : undefined);
-  return { provinciaDomicilio: limpio(o?.provinciaDomicilio), provinciaEjecucion: limpio(o?.provinciaEjecucion) };
+  const o = parseJsonLoose(text) as { domicilios?: Array<{ nombre?: string; provincia?: string; fuente?: string }>; provinciaEjecucion?: string } | null;
+  const limpio = (v?: string) => (v ? v.replace(/^provincia\s+(?:constitucional\s+)?de(?:l)?\s+/i, '').trim() || undefined : undefined);
+  const domicilios = (Array.isArray(o?.domicilios) ? o!.domicilios : []).map((d, i) => ({
+    nombre: String(d?.nombre ?? '').trim() || integrantes[i] || 'Postor',
+    provincia: limpio(d?.provincia),
+    deRnp: d?.fuente === 'rnp',
+  }));
+  return { provinciaDomicilio: domicilios[0]?.provincia, provinciaEjecucion: limpio(o?.provinciaEjecucion), domicilios };
 }

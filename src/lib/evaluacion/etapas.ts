@@ -184,18 +184,37 @@ export interface ResultadoPostor {
   bonificacionesAplicadas?: string[];
   /** Descalificación en la evaluación económica: fuera del rango, monto distinto de la oferta fija. */
   descalificadoEconomica?: string;
+  /**
+   * El precio acordado en la negociación (arts. 132 y 167). No reemplaza a
+   * la oferta: «las calificaciones de admisión y evaluación conservan el
+   * fundamento emitido en sus etapas» (doc 22 de César, 10/12/2026). Antes
+   * se ponía en lugar de la oferta y el puntaje económico de todos se
+   * volvía a calcular con él.
+   */
+  montoNegociado?: { monto: number; fundamento: string };
 }
 
 export interface SolicitudesDeBonificacion {
   /** Presentó la solicitud del 5 % por ser micro o pequeña empresa. */
   mype: boolean;
-  /** La oferta trae la constancia del REMYPE o declara la condición en el Anexo N° 1. */
+  /**
+   * La oferta nombra el REMYPE. No prueba la condición: la advertencia del
+   * propio anexo de solicitud de las bases estándar dice «REMYPE», y la
+   * verificación la hacen los evaluadores en el portal del MTPE (doc 22 de
+   * César, 10/12/2026). Se conserva por las evaluaciones guardadas.
+   */
   remype: boolean;
   /** Presentó la solicitud del 10 % por domicilio en la provincia o colindante. */
   provincia: boolean;
   /** Provincia de su domicilio según la constancia del RNP y la de ejecución, si se leyeron. */
   provinciaDomicilio?: string;
   provinciaEjecucion?: string;
+  /**
+   * El domicilio de cada sujeto: el postor o cada integrante del consorcio.
+   * `deRnp`: la provincia sale de la constancia del RNP. La ficha RUC, el
+   * DNI o la declaración jurada no la sustituyen (doc 22, 10/12/2026).
+   */
+  domicilios?: Array<{ nombre: string; provincia?: string; deRnp: boolean }>;
 }
 
 /**
