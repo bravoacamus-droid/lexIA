@@ -49,6 +49,7 @@ import {
 } from '@/lib/evaluacion/etapas';
 import type { LecturaBases } from '@/lib/evaluacion/motor';
 import type { EtapasFinales } from '@/lib/evaluacion/economica';
+import type { EtapaFinal } from '@/lib/evaluacion/antecedentes';
 import { SegundaEvaluacion, type RondaGuardada } from '@/components/app/evaluator/segunda-evaluacion';
 import { tieneQueSubsanar } from '@/lib/evaluacion/observados';
 
@@ -563,7 +564,7 @@ function Integrantes({ postor }: { postor: ResultadoPostor }) {
  */
 function EtapasSiguientes({ finales }: { finales: EtapasFinales }) {
   const perfil = finales.perfil;
-  const filas: Array<{ etapa: string; texto: string; aviso?: boolean }> = [
+  const filas: Array<{ etapa: string; texto: string; aviso?: boolean; casos?: EtapaFinal }> = [
     ...(perfil
       ? [
           {
@@ -587,6 +588,7 @@ function EtapasSiguientes({ finales }: { finales: EtapasFinales }) {
             ? 'No corresponde: ninguna oferta quedó sustancialmente por debajo de la cuantía.'
             : finales.rechazo.map((r) => `${r.postor}: ${r.fundamento}`).join(' '),
       aviso: finales.rechazo.length > 0,
+      casos: 'rechazo',
     },
     {
       etapa: '6. Negociación',
@@ -594,6 +596,7 @@ function EtapasSiguientes({ finales }: { finales: EtapasFinales }) {
         ? `${finales.negociacion.postor}: ${finales.negociacion.fundamento}`
         : 'No corresponde: la oferta del mejor puntaje total no supera la cuantía.',
       aviso: !!finales.negociacion,
+      casos: 'negociacion',
     },
     ...((finales.bonificaciones ?? []).length
       ? [
@@ -601,12 +604,14 @@ function EtapasSiguientes({ finales }: { finales: EtapasFinales }) {
             etapa: 'Bonificaciones',
             texto: (finales.bonificaciones ?? []).map((b) => `${b.postor}: ${b.detalle}`).join(' '),
             aviso: (finales.bonificaciones ?? []).some((b) => !b.aplicada),
+            casos: 'bonificaciones' as const,
           },
         ]
       : []),
     {
       etapa: '7. Otorgamiento de la buena pro',
       texto: `${finales.buenaPro.postor ? `${finales.buenaPro.postor}. ` : ''}${finales.buenaPro.fundamento}${finales.consentimiento ? ` ${finales.consentimiento}` : ''}`,
+      casos: 'buenaPro',
     },
   ];
   return (
@@ -618,7 +623,23 @@ function EtapasSiguientes({ finales }: { finales: EtapasFinales }) {
         {filas.map((f) => (
           <div key={f.etapa} className="grid gap-1 px-4 py-3 sm:grid-cols-[220px_1fr]">
             <dt className="font-medium text-slate-800">{f.etapa}</dt>
-            <dd className={cn('text-slate-700', f.aviso && 'text-amber-900')}>{f.texto}</dd>
+            <dd className={cn('text-slate-700', f.aviso && 'text-amber-900')}>
+              {f.texto}
+              {/* Elegidos por parecido, sin IA: el comité confirma si son comparables. */}
+              {(() => {
+                const casos = (finales.antecedentes ?? []).filter((a) => a.etapa === f.casos);
+                return casos.length ? (
+                  <ul className="mt-2 space-y-1 border-l-2 border-slate-200 pl-3 text-xs text-slate-600">
+                    <li className="font-medium text-slate-700">Casos de la guía sobre este tema (confirme si son comparables):</li>
+                    {casos.map((a) => (
+                      <li key={a.resolucion}>
+                        <span className="font-medium">{a.resolucion}</span>: {a.recordar}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null;
+              })()}
+            </dd>
           </div>
         ))}
       </dl>

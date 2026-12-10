@@ -100,6 +100,18 @@ números **20 a 28**:
 **César:** «Se te pasó todo». **No nos llegaron:** no están entre los
 documentos recibidos. Hay que pedírselos de nuevo.
 
+**César (10/12/2026):** los mandó (28 formatos). Son un **proyecto**: «seguramente
+para el 2027 serán aprobadas con unos pequeños cambios», y con él trabajó el
+doc 19. Medido: en los formatos 1 a 19 coinciden entre el 68 y el 89 % de los
+párrafos con la serie vigente.
+
+**Cómo queda** (`src/lib/evaluacion/bases/proyecto-2027.ts`):
+
+- formatos 1 a 19: manda la serie vigente. Lo nuevo del proyecto se muestra
+  aparte, solo como información;
+- formatos 20 a 28: se cotejan con el proyecto cuando la portada los nombra,
+  con el aviso de que no está aprobado.
+
 ## 5 · Documentos que no vienen con las bases
 
 Muchos controles del 19 dependen de documentos que no forman parte de las

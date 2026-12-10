@@ -21,7 +21,8 @@ import { cargarEvaluacionDeBases } from '@/lib/evaluacion/bases/cargar';
 export const runtime = 'nodejs';
 export const maxDuration = 300;
 
-const Pedido = z.object({ estandarId: z.string().regex(/^be-\d{1,2}$/) });
+// be-N: serie vigente; pe-20 a pe-28: formatos del proyecto 2027 (`proyecto-2027.ts`).
+const Pedido = z.object({ estandarId: z.string().regex(/^(?:be|pe)-\d{1,2}$/) });
 
 export async function POST(req: Request, ctx: { params: { id: string } }) {
   const c = await cargarEvaluacionDeBases(ctx.params.id);

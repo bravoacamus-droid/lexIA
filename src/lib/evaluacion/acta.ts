@@ -53,6 +53,7 @@ import type { CeldaCuadro, Pieza } from '../documentos/piezas';
 import { aRomano } from '../documentos/numeracion';
 import { piezasAMarkdown } from '../documentos/markdown';
 import { FORMATO_ACTA, piezasADocx } from '../documentos/word';
+import { NOMBRE_ESTADO_BONIFICACION } from './limites-y-bonificaciones';
 
 const HUECO = '[●]';
 /** Quién evalúa, como lo escribe el modelo. */
@@ -698,7 +699,7 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
           return [
             b.postor,
             b.detalle,
-            b.aplicada ? 'Sí' : 'No',
+            b.estado ? NOMBRE_ESTADO_BONIFICACION[b.estado] : b.aplicada ? 'Sí' : 'No',
             String(x?.puntajeSinBonificacion ?? x?.puntajeTotal ?? HUECO),
             String(x?.puntajeTotal ?? HUECO),
           ];
@@ -779,7 +780,13 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
     const f = finales?.buenaPro.fundamento ?? '';
     const extra = [
       /art\. 81/.test(f) ? 'El empate en puntaje total se resolvió por el mejor puntaje técnico o la condición de MYPE (art. 81 del Reglamento).' : '',
-      finales?.negociacion ? 'La buena pro queda sujeta a la ampliación de la certificación o previsión presupuestal o a la negociación (art. 132 del Reglamento).' : '',
+      // El fundamento ya dice si hubo acuerdo y con qué artículo (132 o 167).
+      finales?.negociacion && /sujeto a la ampliación/.test(f)
+        ? `La buena pro queda sujeta a la ampliación de la certificación o previsión presupuestal o a la negociación (art. ${/art\. 167/.test(f) ? '167' : '132'} del Reglamento).`
+        : finales?.negociacion && /precio negociado/.test(f)
+          ? (f.match(/con el precio negociado de [^(]+\(art\. \d+\)/)?.[0] ?? '').replace(/^con(.+)$/, 'La buena pro se otorga con$1.')
+          : '',
+      /prelación depende de las bonificaciones pendientes/.test(f) ? f.slice(f.indexOf('La prelación depende')) : '',
       /subsanar/.test(f) ? 'Antes de otorgarla, el postor debe subsanar lo observado.' : '',
     ].filter(Boolean);
     if (extra.length) parrafo(extra.join(' '));
@@ -832,6 +839,29 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
       columnas: ['Postor', 'Etapa', 'Requisito', 'Motivo'],
       filas: dudas,
       conContenido: dudas.length,
+    });
+  }
+
+  // Documento 13 de César: «en caso de encontrar dos posiciones distintas
+  // debe advertir ambas posiciones». Hasta el 10/12/2026 se veían en la
+  // pantalla, pero no llegaban al acta.
+  const posiciones = postores.flatMap((x) =>
+    x.etapas.flatMap((e) =>
+      e.fichas
+        .filter((f) => f.conflicto?.trim())
+        .map((f) => [x.postor, NOMBRE_ETAPA[e.etapa], f.requisito, f.conflicto!.trim()] as string[]),
+    ),
+  );
+  if (posiciones.length > 0) {
+    apartado('CRITERIOS DIVERGENTES DEL TRIBUNAL');
+    parrafo(
+      'En los siguientes extremos la jurisprudencia del Tribunal presenta posiciones distintas. Se deja constancia de ambas y de la que se aplicó, o del criterio unificado de Sala Plena cuando existe:',
+    );
+    piezas.push({
+      clase: 'tabla',
+      columnas: ['Postor', 'Etapa', 'Requisito', 'Posiciones'],
+      filas: posiciones,
+      conContenido: posiciones.length,
     });
   }
 

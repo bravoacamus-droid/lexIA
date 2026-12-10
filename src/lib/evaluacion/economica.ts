@@ -37,6 +37,16 @@ import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import type { LecturaBases } from './motor';
 import type { ResultadoPostor } from './etapas';
 import type { PerfilProcedimiento } from './procedimiento';
+import { antecedentesDe, SECCIONES_FINALES, type Antecedente } from './antecedentes';
+import {
+  decidirColindancia,
+  decidirMype,
+  distintaDeLaFija,
+  fueraDelRango,
+  prelacionCondicionada,
+  type DecisionDeBonificacion,
+  type EstadoDeBonificacion,
+} from './limites-y-bonificaciones';
 
 export interface OfertaEconomica {
   monto: number;
@@ -142,64 +152,38 @@ export interface EtapasFinales {
   perfil?: PerfilProcedimiento;
   /** Ofertas descalificadas en la evaluación económica: fuera del rango, monto distinto del fijo. */
   descalificados?: Array<{ postor: string; motivo: string }>;
-  /** Bonificaciones: a quién se aplicaron y lo que queda para el comité. */
-  bonificaciones?: Array<{ postor: string; detalle: string; aplicada: boolean }>;
+  /** Bonificaciones: a quién se aplicaron y lo que queda para el comité. `estado` falta en las evaluaciones anteriores al 10/12/2026. */
+  bonificaciones?: Array<{ postor: string; detalle: string; aplicada: boolean; estado?: EstadoDeBonificacion }>;
   /** Si no hay oferta válida, o en comparación de precios menos de dos calificadas (art. 84.1; numeral 98.1). */
   desierto?: string;
   /** Cuándo queda consentida la buena pro (art. 82). */
   consentimiento?: string;
+  /** Casos de la guía de César sobre lo decidido en las etapas 4 a 7, para el comité (`antecedentes.ts`). */
+  antecedentes?: Antecedente[];
 }
-
-const normalizar = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
 
 /**
  * Las bonificaciones del postor sobre su puntaje total (art. 75.5 y 75.6).
  * Se suman sobre el total sin bonificar: «5 % sobre el puntaje total
- * obtenido», «10 % sobre el puntaje total».
+ * obtenido», «10 % sobre el puntaje total». Solo las otorgadas: las
+ * pendientes de verificación no se suman (`limites-y-bonificaciones.ts`,
+ * doc 22 de César, 10/12/2026).
  */
-function bonificar(p: ResultadoPostor, perfil: PerfilProcedimiento): Array<{ detalle: string; aplicada: boolean }> {
+function bonificar(p: ResultadoPostor, perfil: PerfilProcedimiento, cuantia: number | null | undefined): DecisionDeBonificacion[] {
   const s = p.bonificacion;
-  const out: Array<{ detalle: string; aplicada: boolean }> = [];
-  if (!s || typeof p.puntajeTotal !== 'number') return out;
+  if (!s || typeof p.puntajeTotal !== 'number') return [];
   const base = p.puntajeTotal;
-  let extra = 0;
-  const aplicadas: string[] = [];
-  if (s.mype) {
-    if (perfil.bonificaciones.mype) {
-      extra += base * 0.05;
-      aplicadas.push('MYPE 5 %');
-      out.push({
-        aplicada: true,
-        detalle:
-          `Solicitó la bonificación del 5 % por ser micro o pequeña empresa: ${redondear(base)} + ${redondear(base * 0.05)} puntos (art. 75.5 del Reglamento). ` +
-          (s.remype ? 'La oferta adjunta la acreditación en el REMYPE; ' : 'La oferta no adjunta la constancia del REMYPE; ') +
-          `el comité verifica la condición en el portal del REMYPE${p.consorcio?.length ? ', y en consorcio la de cada integrante' : ''}, como dicen las Bases.`,
-      });
-    } else {
-      out.push({ aplicada: false, detalle: 'Solicitó la bonificación MYPE, pero las Bases no la prevén para este procedimiento (art. 75.5: solo en la modalidad abreviada): no se aplica.' });
-    }
-  }
-  if (s.provincia) {
-    const misma = s.provinciaDomicilio && s.provinciaEjecucion && normalizar(s.provinciaDomicilio) === normalizar(s.provinciaEjecucion);
-    if (perfil.bonificaciones.provincia && misma) {
-      extra += base * 0.1;
-      aplicadas.push('Provincia 10 %');
-      out.push({ aplicada: true, detalle: `Solicitó la bonificación del 10 %: su domicilio en el RNP está en la provincia de ${s.provinciaDomicilio}, donde se ejecuta la prestación (art. 75.6 del Reglamento).` });
-    } else if (perfil.bonificaciones.provincia) {
-      out.push({
-        aplicada: false,
-        detalle: `Solicitó la bonificación del 10 %${s.provinciaDomicilio ? ` con domicilio en la provincia de ${s.provinciaDomicilio}` : ''}${s.provinciaEjecucion ? `; la prestación se ejecuta en ${s.provinciaEjecucion}` : ''}. El comité verifica en la constancia del RNP si el domicilio está en esa provincia o en una colindante (art. 75.6): no se aplicó automáticamente.`,
-      });
-    } else {
-      out.push({ aplicada: false, detalle: 'Solicitó la bonificación del 10 %, pero las Bases no la prevén (art. 75.6: servicios, consultorías y obras fuera de Lima y Callao, bajo los topes de cuantía): no se aplica.' });
-    }
-  }
-  if (extra > 0) {
+  const integrantes = (p.consorcio ?? []).map((c) => c.nombre);
+  const decisiones = [decidirMype(s, perfil, cuantia, base, integrantes.length > 0), decidirColindancia(s, perfil, base, integrantes)].filter(
+    (x): x is DecisionDeBonificacion => !!x,
+  );
+  const otorgadas = decisiones.filter((x) => x.estado === 'otorgada');
+  if (otorgadas.length) {
     p.puntajeSinBonificacion = redondear(base);
-    p.puntajeTotal = redondear(base + extra);
-    p.bonificacionesAplicadas = aplicadas;
+    p.puntajeTotal = redondear(base * (1 + otorgadas.reduce((a, x) => a + x.porcentaje, 0)));
+    p.bonificacionesAplicadas = otorgadas.map((x) => (x.tipo === 'mype' ? 'MYPE 5 %' : 'Provincia 10 %'));
   }
-  return out;
+  return decisiones;
 }
 
 /**
@@ -250,11 +234,11 @@ export function etapasFinales(
       if (!m) continue;
       if (!cuantia) continue;
       let motivo = '';
+      // Al céntimo, sin tolerancia (doc 22 de César, 10/12/2026):
+      // `limites-y-bonificaciones.ts`.
       if (tipo === 'limitada' && perfil.economica.rango) {
-        const { minimo, maximo } = perfil.economica.rango;
-        if (m < cuantia * minimo - 0.005) motivo = `su oferta (${soles(m)}) es menor al ${Math.round(minimo * 100)} % de la cuantía (${soles(cuantia * minimo)})`;
-        else if (maximo && m > cuantia * maximo + 0.005) motivo = `su oferta (${soles(m)}) supera el ${Math.round(maximo * 100)} % de la cuantía (${soles(cuantia * maximo)})`;
-      } else if (tipo === 'fija' && Math.abs(m - cuantia) > 0.5) {
+        motivo = fueraDelRango(m, cuantia, perfil.economica.rango);
+      } else if (tipo === 'fija' && distintaDeLaFija(m, cuantia)) {
         motivo = `su oferta (${soles(m)}) no corresponde al 100 % de la cuantía (${soles(cuantia)}), como exige la oferta económica fija`;
       }
       if (motivo) {
@@ -300,7 +284,7 @@ export function etapasFinales(
       }
       // Comparación de precios y no competitivo: no puede superar la cuantía.
       const monto = p.ofertaEconomica?.monto;
-      if (!motivo && perfil.topeEnLaCuantia && cuantia && monto && monto > cuantia + 0.005) {
+      if (!motivo && perfil.topeEnLaCuantia && cuantia && monto && Math.round(monto * 100) > Math.round(cuantia * 100)) {
         motivo = `su oferta (${soles(monto)}) supera la cuantía de la contratación (${soles(cuantia)})`;
       }
       if (motivo) {
@@ -353,8 +337,16 @@ export function etapasFinales(
 
   // Bonificaciones, sobre el puntaje total (art. 75.5 y 75.6).
   const bonificaciones: NonNullable<EtapasFinales['bonificaciones']> = [];
+  const porConfirmar: Array<{ postor: string; base: number; otorgado: number; pendiente: number }> = [];
   if (perfil && !soloPrecio && !desiertoPorMinimo) {
-    for (const p of enCompetencia) for (const b of bonificar(p, perfil)) bonificaciones.push({ postor: p.postor, ...b });
+    for (const p of enCompetencia) {
+      const decisiones = bonificar(p, perfil, cuantia);
+      for (const b of decisiones) bonificaciones.push({ postor: p.postor, detalle: b.detalle, aplicada: b.estado === 'otorgada', estado: b.estado });
+      const suma = (e: EstadoDeBonificacion) => decisiones.filter((d) => d.estado === e).reduce((a, d) => a + d.porcentaje, 0);
+      if (suma('pendiente') > 0) {
+        porConfirmar.push({ postor: p.postor, base: p.puntajeSinBonificacion ?? p.puntajeTotal ?? 0, otorgado: suma('otorgada'), pendiente: suma('pendiente') });
+      }
+    }
   }
 
   // Orden de prelación. Con puntaje: total; empate, técnico (art. 81 a) y
@@ -417,15 +409,18 @@ export function etapasFinales(
       : [];
 
   const primero = ordenados[0];
+  // Obras y consultoría de obras: art. 167; bienes y servicios: art. 132.
+  const art = perfil && (perfil.clase === 'obra' || perfil.clase === 'consultoria_obra') ? '167' : '132';
+  const negociado = primero?.montoNegociado;
   const negociacion =
     primero && cuantia && !precioFijo && tipo !== 'lances' && primero.ofertaEconomica && primero.ofertaEconomica.monto > cuantia
       ? {
           postor: primero.postor,
-          fundamento: `La oferta del mejor puntaje total (${primero.ofertaEconomica.monto.toLocaleString(
-            'es-PE',
-          )}) supera la cuantía (${cuantia.toLocaleString(
-            'es-PE',
-          )}). La DEC gestiona la ampliación de la certificación o previsión presupuestal; si no hay recursos, antes de adjudicar se negocia con este postor la reducción de su oferta y, en su caso, de prestaciones, y si no acepta o no se llega al límite presupuestal, se rechaza su buena pro y se negocia con el siguiente en el orden de prelación (art. 132.1 a 132.3 del Reglamento).`,
+          fundamento: negociado
+            ? negociado.monto <= cuantia
+              ? `El postor del mejor puntaje total aceptó reducir su oferta de ${soles(primero.ofertaEconomica.monto)} a ${soles(negociado.monto)}, dentro de la cuantía (${soles(cuantia)}). ${negociado.fundamento} El precio negociado se formaliza en el acta de negociación; los puntajes y el orden de prelación se conservan (art. ${art} del Reglamento).`
+              : `El postor del mejor puntaje total redujo su oferta a ${soles(negociado.monto)}, que aún supera la cuantía (${soles(cuantia)}): pendiente de nueva cobertura presupuestal sobre el monto reducido. Si sigue siendo insuficiente, se continúa con el siguiente postor en el orden de prelación o se evalúa declarar desierto (art. ${art}.3 del Reglamento).`
+            : `La oferta del mejor puntaje total (${soles(primero.ofertaEconomica.monto)}) supera la cuantía (${soles(cuantia)}). La DEC gestiona la cobertura del importe completo; si no hay recursos, antes de adjudicar se negocia con este postor primero la reducción del precio y luego, con la no objeción del área usuaria, la de prestaciones, sin afectar las condiciones que dieron puntaje. Si no acepta o no se llega a la cobertura, se negocia con el siguiente en el orden de prelación (art. ${art}.1 a ${art}.3 del Reglamento).`,
         }
       : null;
 
@@ -461,8 +456,13 @@ export function etapasFinales(
               (ordenados[1] && comparar(primero, ordenados[1]) !== 0 && ordenados[1].puntajeTotal === primero.puntajeTotal
                 ? '; el empate en puntaje total se resolvió por el mejor puntaje técnico o la condición de MYPE (art. 81 del Reglamento)'
                 : '') +
-              (negociacion ? ', sujeto a la ampliación de la certificación o a la negociación (art. 132).' : '.') +
-              (pendientesDe(primero) ? ' Antes de otorgarla, el postor debe subsanar lo observado.' : ''),
+              (negociacion
+                ? negociado && negociado.monto <= (cuantia ?? 0)
+                  ? `, con el precio negociado de ${soles(negociado.monto)} (art. ${art}).`
+                  : `, sujeto a la ampliación de la certificación o a la negociación (art. ${art}).`
+                : '.') +
+              (pendientesDe(primero) ? ' Antes de otorgarla, el postor debe subsanar lo observado.' : '') +
+              prelacionCondicionada(primero, porConfirmar),
           };
 
   const presentadas = postores.length;
@@ -472,7 +472,25 @@ export function etapasFinales(
       ? 'Se presentaron dos o más ofertas: el consentimiento de la buena pro se produce y registra en la Pladicop al día siguiente de vencido el plazo para interponer recurso de apelación sin que los postores lo hayan ejercido (art. 82.1 del Reglamento).'
       : 'Se presentó una sola oferta: el consentimiento de la buena pro se produce el mismo día de la notificación de su otorgamiento y se registra en la Pladicop al día siguiente (art. 82.2 del Reglamento).';
 
-  return { metodo, rechazo, negociacion, buenaPro, perfil, descalificados, bonificaciones, desierto, consentimiento };
+  const antecedentes: Antecedente[] = [
+    ...(rechazo.length ? antecedentesDe('rechazo', SECCIONES_FINALES.rechazo, rechazo.map((r) => r.fundamento).join(' ')) : []),
+    ...(bonificaciones.length
+      ? antecedentesDe(
+          'bonificaciones',
+          [
+            ...(bonificaciones.some((b) => /10 %/.test(b.detalle)) ? ['5.1'] : []),
+            ...(bonificaciones.some((b) => /MYPE|5 %/.test(b.detalle)) ? ['5.2'] : []),
+          ],
+          bonificaciones.map((b) => b.detalle).join(' '),
+        )
+      : []),
+    ...(negociacion ? antecedentesDe('negociacion', SECCIONES_FINALES.negociacion, negociacion.fundamento) : []),
+    ...(buenaPro.postor || buenaPro.empate
+      ? antecedentesDe('buenaPro', buenaPro.empate ? ['7.2'] : SECCIONES_FINALES.buenaPro, `${buenaPro.fundamento} ${consentimiento ?? ''}`, 1)
+      : []),
+  ];
+
+  return { metodo, rechazo, negociacion, buenaPro, perfil, descalificados, bonificaciones, desierto, consentimiento, ...(antecedentes.length ? { antecedentes } : {}) };
 }
 
 function pendientesDe(p: ResultadoPostor): boolean {

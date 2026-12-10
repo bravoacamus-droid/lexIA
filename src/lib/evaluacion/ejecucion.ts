@@ -1406,7 +1406,7 @@ export async function avanzarEvaluacion(
     ofertas.map(async (d) => {
       const x = postores.find((y) => y.postor === d.postor);
       if (!x || d.estado !== 'listo' || !d.texto) return;
-      x.bonificacion = await solicitudesDeBonificacion(d.texto, textoBases).catch(() => undefined);
+      x.bonificacion = await solicitudesDeBonificacion(d.texto, textoBases, (x.consorcio ?? []).map((c) => c.nombre)).catch(() => undefined);
     }),
   );
   const finales = etapasFinales(postores, montos, lectura, perfil);

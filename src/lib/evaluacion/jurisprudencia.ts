@@ -61,6 +61,9 @@ export function seccionesDe(etapa: Etapa, requisito: string): string[] {
   const propias = SECCIONES.filter((s) => s.etapa === etapa && s.rx.test(requisito)).map((s) => s.id);
   const base = propias.length > 0 ? [propias[0]] : [];
   if (etapa === 'admision') base.push('1.7');
+  // El factor precio y la oferta económica tienen su sección (3.2): sus 33
+  // casos no se consultaban (doc 22 de César, 10/12/2026).
+  if (etapa === 'evaluacion' && /precio|econ[óo]mic|monto ofertado/i.test(requisito)) base.unshift('3.2');
   if (etapa === 'evaluacion') base.push('3.1');
   if (etapa === 'calificacion' && base.length === 0) base.push('2.1');
   return [...new Set(base)];
@@ -113,8 +116,11 @@ interface Fragmento {
 const CAPAS: Array<{ tipo: string; nombre: string; cupo: number }> = [
   { tipo: 'ley', nombre: 'LEY N° 32069 Y SU REGLAMENTO', cupo: 3 },
   { tipo: 'bases_estandar', nombre: 'BASES ESTÁNDAR', cupo: 2 },
+  // Antes de las resoluciones: el Acuerdo de Sala Plena es el criterio
+  // unificado del Tribunal y se aplica cuando las Salas discrepan (doc 22
+  // de César, 10/12/2026). Antes venía después de ellas.
+  { tipo: 'acuerdo_sala_plena', nombre: 'ACUERDOS DE SALA PLENA (criterio unificado del Tribunal)', cupo: 1 },
   { tipo: 'resolucion_tce', nombre: 'RESOLUCIONES DEL TRIBUNAL', cupo: 7 },
-  { tipo: 'acuerdo_sala_plena', nombre: 'ACUERDOS DE SALA PLENA', cupo: 1 },
   { tipo: 'opinion', nombre: 'OPINIONES DEL OECE', cupo: 3 },
   // Nulidades declaradas por la DSAT (migración 0093): a veces por cómo
   // se admitió, calificó o evaluó.
@@ -216,13 +222,13 @@ export async function resolucionesCitadas(
 
 const SISTEMA = `Eres el revisor jurídico del comité de selección. Recibes UNA ficha ya evaluada de una oferta —un requisito, lo que exigen las Bases, lo que presentó el postor y la conclusión provisional— y la contrastas con la normativa y la jurisprudencia antes de que pase al acta.
 
-ORDEN DE LAS FUENTES (así las pesas): 1) Ley N° 32069; 2) su Reglamento (DS N° 009-2025-EF); 3) bases estándar; 4) bases definitivas del procedimiento (la exigencia de la ficha); 5) resoluciones del Tribunal de Contrataciones; 6) opiniones del OECE; 7) lo demás. Una fuente inferior no deja sin efecto a una superior.
+ORDEN DE LAS FUENTES (así las pesas): 1) Ley N° 32069; 2) su Reglamento (DS N° 009-2025-EF); 3) bases estándar; 4) bases definitivas del procedimiento (la exigencia de la ficha); 5) Acuerdos de Sala Plena del Tribunal; 6) resoluciones del Tribunal de Contrataciones; 7) opiniones del OECE; 8) lo demás. Una fuente inferior no deja sin efecto a una superior.
 
 QUÉ HACES
 1. Identifica el problema jurídico concreto de la ficha (no el tema general).
 2. Busca entre los CASOS DE LA GUÍA y los FRAGMENTOS DE LA BIBLIOTECA los que resuelven ese MISMO problema con hechos comparables. Una resolución que trata el mismo requisito pero otro problema NO es comparable.
 3. Si los comparables apuntan en UN solo sentido: aplica ese criterio a la ficha, nombrando la resolución con su número completo, y corrige la conclusión si hace falta.
-4. Si apuntan en sentidos DISTINTOS: descríbelo en "conflicto" con las dos posiciones y sus resoluciones; propone el resultado de la posición que mejor se ajusta a los hechos y explica por qué, con confianza "media". Si ninguna se ajusta con seguridad, "revision_humana".
+4. Si apuntan en sentidos DISTINTOS: descríbelo en "conflicto" con las dos posiciones y sus resoluciones (posición A: …; posición B: …). Si un Acuerdo de Sala Plena de los fragmentos resuelve ese mismo problema, aplica su criterio unificado y dilo en "conflicto"; si no, propone el resultado de la posición que mejor se ajusta a los hechos y explica por qué, con confianza "media". Si ninguna se ajusta con seguridad, "revision_humana".
 5. Si ningún caso es comparable: conserva la conclusión y dilo en "cambio".
 6. Coherencia: si "resultado" es "no_cumple", "subsanable" es false y el "hallazgo" no puede decir que el defecto se subsana; si es "subsanable", el "hallazgo" dice qué se subsana y por qué cabe hacerlo.
 7. No cambies una conclusión por un caso que no comparte los hechos determinantes. No conviertas el alegato de una parte en criterio: cuenta lo que el Tribunal resolvió.
