@@ -5,10 +5,18 @@
  * La evaluación ya lo consulta al hacerse; esto es para las anteriores y
  * para repetirlo antes de la buena pro: una sanción puede empezar a regir
  * entre medio. No llama a la IA y no cobra créditos.
+ *
+ * Una inhabilitación vigente deja al postor no admitido y rehace puntajes,
+ * prelación y buena pro; si deja de figurar, recupera su evaluación
+ * (`impedimento.ts`, César, 11/12/2026).
  */
 import { NextResponse } from 'next/server';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
-import { consultarProveedores, type ConsultaDeProveedor } from '@/lib/evaluacion/proveedores-oece';
+import { construirActa, type DatosActa } from '@/lib/evaluacion/acta';
+import type { EtapasFinales } from '@/lib/evaluacion/economica';
+import { aplicarImpedimento, excluidoPorImpedimento, recalcular } from '@/lib/evaluacion/impedimento';
+import type { LecturaBases } from '@/lib/evaluacion/motor';
+import { conservarLoComprobado, consultarProveedores, type ConsultaDeProveedor } from '@/lib/evaluacion/proveedores-oece';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
 
 export const runtime = 'nodejs';
@@ -36,19 +44,20 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
   if (!data) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   const ev = data as unknown as {
     status: string;
-    result: { version?: string; postores?: ResultadoPostor[] } | null;
+    result: { version?: string; bases?: LecturaBases; postores?: ResultadoPostor[]; finales?: EtapasFinales; rondas?: DatosActa['rondas'] } | null;
     textos: { ofertas?: Array<{ postor: string | null; texto: string }> } | null;
   };
-  if (ev.status !== 'done' || ev.result?.version !== 'etapas-1' || !ev.result.postores?.length) {
+  if (ev.status !== 'done' || ev.result?.version !== 'etapas-1' || !ev.result.postores?.length || !ev.result.bases) {
     return NextResponse.json({ error: 'sin_resultado', detail: 'La evaluación todavía no tiene resultado.' }, { status: 409 });
   }
 
   const reciente = (c: ConsultaDeProveedor) => c.estado === 'consultado' && !c.incompleto && Date.now() - Date.parse(c.consultado) < VIGENTE_MS;
-  const postores: ResultadoPostor[] = [];
+  const consultados: ResultadoPostor[] = [];
+  let sinRespuesta = false;
   // De a un postor: el buscador es un servicio público.
   for (const p of ev.result.postores) {
     if (p.proveedores?.length && p.proveedores.every(reciente)) {
-      postores.push(p);
+      consultados.push(p);
       continue;
     }
     const sujetos = p.consorcio?.length ? p.consorcio.map((c) => ({ nombre: c.nombre })) : [{ nombre: p.postor }];
@@ -57,19 +66,37 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       ruc: p.proveedores?.find((x) => x.nombre === s.nombre && x.estado !== 'otro_proveedor')?.ruc,
     }));
     const texto = ev.textos?.ofertas?.find((o) => o.postor === p.postor)?.texto ?? '';
-    postores.push({ ...p, proveedores: await consultarProveedores(conRuc, texto) });
+    const nuevas = await consultarProveedores(conRuc, texto);
+    if (nuevas.some((c) => c.estado === 'sin_respuesta' || c.incompleto)) sinRespuesta = true;
+    consultados.push({ ...p, proveedores: conservarLoComprobado(p.proveedores, nuevas) });
   }
+
+  const postores = consultados.map((p) => aplicarImpedimento(p));
+  const { bases, rondas } = ev.result;
+  // Los puntajes solo se rehacen si alguien entra o sale: repetir la
+  // consulta no debe mover una evaluación en la que nada cambió.
+  const cambios = postores.filter((p, i) => excluidoPorImpedimento(p) !== excluidoPorImpedimento(ev.result!.postores![i]));
+  // El domicilio de la ficha decide el 10 % de quien lo solicitó.
+  const domicilios = (p: ResultadoPostor) => (p.bonificacion?.provincia ? JSON.stringify((p.proveedores ?? []).map((c) => c.domicilio ?? null)) : '');
+  const cambioDomicilio = postores.some((p, i) => domicilios(p) !== domicilios(ev.result!.postores![i]));
+  const finales = cambios.length || cambioDomicilio ? recalcular(postores, bases, ev.result.finales) : ev.result.finales;
+  const acta = construirActa({ bases, postores, finales, rondas });
 
   // Solo si sigue terminada: una segunda evaluación que empezó entre medio
   // guarda su propio resultado.
   const { data: guardada, error } = await admin
     .from('evaluations')
-    .update({ result: { ...ev.result, postores } } as never)
+    .update({ result: { ...ev.result, postores, finales, acta } } as never)
     .eq('id', ctx.params.id)
     .eq('user_id', user.id)
     .eq('status', 'done')
     .select('id');
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!guardada?.length) return NextResponse.json({ error: 'en_curso', detail: 'La evaluación se está actualizando. Inténtalo al terminar.' }, { status: 409 });
-  return NextResponse.json({ postores: postores.map((p) => ({ postor: p.postor, proveedores: p.proveedores ?? [] })) });
+  return NextResponse.json({
+    postores: postores.map((p) => ({ postor: p.postor, proveedores: p.proveedores ?? [] })),
+    sinRespuesta,
+    excluidos: cambios.filter(excluidoPorImpedimento).map((p) => p.postor),
+    readmitidos: cambios.filter((p) => !excluidoPorImpedimento(p)).map((p) => p.postor),
+  });
 }

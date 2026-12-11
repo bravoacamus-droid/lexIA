@@ -422,8 +422,9 @@ export function cerrarEtapa(e: ResultadoEtapa): ResultadoEtapa {
   const primeraFrase = (t: string) => {
     const limpio = t.replace(/\s+/g, ' ').trim();
     const oraciones = limpio.split(/(?<=[a-záéíóúñ0-9)\]»"]{2}[.;])\s+(?=[A-ZÁÉÍÓÚÑ«(¿])/);
+    // `\bomit`: sin el borde, «comité» contaba como una omisión.
     const defecto = oraciones.find((o) =>
-      /no (?:cumple|acredita|present|se (?:acredita|advierte|encuentra|consigna|verifica|precisa|identifica)|consta|permite|garantiza|coincide)|omit|falta|carece|incumpl|contradic|incongruen|condicionad|sin (?:precisar|acreditar|indicar)/i.test(o),
+      /no (?:cumple|acredita|present|se (?:acredita|advierte|encuentra|consigna|verifica|precisa|identifica)|consta|permite|garantiza|coincide)|\bomit|falta|carece|incumpl|contradic|incongruen|condicionad|sin (?:precisar|acreditar|indicar)/i.test(o),
     );
     const elegida = defecto ?? oraciones[0] ?? limpio;
     return elegida.length > 400 ? `${elegida.slice(0, 400).replace(/\s\S*$/, '')}…` : elegida;

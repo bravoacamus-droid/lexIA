@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { TdrAuditWizard } from './tdr-audit-wizard';
 import { EliminarEvaluacion } from './eliminar-evaluacion';
 import { AccionesDePapelera } from './acciones-de-papelera';
+import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 
 export interface FilaDeRequerimiento {
   id: string;
@@ -182,7 +183,7 @@ export function ListaDeRequerimientos({ filas, papelera = [] }: { filas: FilaDeR
                 <div>
                   <Estado fila={f} />
                 </div>
-                <p className="text-[12.5px] text-muted-foreground">{enPapelera && f.eliminada_en ? `Eliminada ${fechaCorta(f.eliminada_en)}` : fechaCorta(f.completed_at ?? f.created_at)}</p>
+                <p className="text-[12.5px] text-muted-foreground">{enPapelera && f.eliminada_en ? `Eliminada ${fechaCorta(f.eliminada_en)}. ${quedaEnPapelera(f.eliminada_en)}` : fechaCorta(f.completed_at ?? f.created_at)}</p>
                 <div className="flex items-center gap-1 md:justify-end">
                   {enPapelera ? (
                     <AccionesDePapelera id={f.id} titulo={f.title} />

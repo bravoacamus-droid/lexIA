@@ -10,11 +10,13 @@
  * hacía el comité a mano. Aquí se hace por cada postor y, si es consorcio,
  * por cada integrante.
  *
- * QUÉ NO HACE
+ * QUÉ SE HACE CON ELLO (César, 11/12/2026, pregunta 15)
  *
- * No cambia ningún resultado: si una sanción vigente deja fuera a un postor
- * depende de la fecha y de su alcance, y lo decide el comité. Tampoco da por
- * limpio a nadie cuando el OECE no contesta o contesta a medias.
+ * La inhabilitación vigente del Tribunal deja fuera al postor
+ * (`impedimento.ts`), la consulta consta en el acta (`constanciaDe`) y la
+ * multa impaga con el periodo cumplido es solo un antecedente: no afecta la
+ * evaluación, pero obliga a una cláusula en el contrato (`avisoDeMulta`).
+ * Nadie se da por limpio cuando el OECE no contesta o contesta a medias.
  *
  * Del buscador solo se guarda lo del proveedor. Los socios, representantes y
  * familiares que devuelve son datos de personas: de los impedimentos se dice
@@ -32,6 +34,13 @@ export interface HallazgoDelProveedor {
   /** null: el buscador no lo dice y hay que comprobarlo. */
   vigente: boolean | null;
   texto: string;
+  /** Qué sanción del Tribunal es. Falta si el buscador no lo deja claro y en las consultas anteriores al 11/12/2026. */
+  sancion?: 'inhabilitacion_temporal' | 'inhabilitacion_definitiva' | 'multa';
+  resolucion?: string;
+  /** Fecha de término, «dd/mm/aaaa». */
+  hasta?: string;
+  /** Multa que el buscador muestra como no pagada. */
+  impaga?: boolean;
 }
 
 export interface ConsultaDeProveedor {
@@ -50,6 +59,8 @@ export interface ConsultaDeProveedor {
   incompleto?: boolean;
   hallazgos: HallazgoDelProveedor[];
   consultado: string;
+  /** Su domicilio fiscal registrado, que es el que consigna la constancia del RNP («según información declarada en la SUNAT»). */
+  domicilio?: { departamento: string; provincia: string };
 }
 
 // ── RUC ─────────────────────────────────────────────────────────────
@@ -161,6 +172,24 @@ function describir(o: Objeto, clase: string): string {
     .slice(0, 900);
 }
 
+/** Los datos con los que se decide, aparte del texto que se muestra. */
+function datosDeLaSancion(o: Objeto): Partial<HallazgoDelProveedor> {
+  const tipo = plano(texto(o.descripcion));
+  const sancion = /MULTA/.test(tipo)
+    ? ('multa' as const)
+    : /DEFINITIV/.test(tipo)
+      ? ('inhabilitacion_definitiva' as const)
+      : /INHABILIT|TEMPORAL/.test(tipo)
+        ? ('inhabilitacion_temporal' as const)
+        : undefined;
+  return {
+    ...(sancion ? { sancion } : {}),
+    ...(texto(o.nroRes) ? { resolucion: texto(o.nroRes) } : {}),
+    ...(texto(o.fechaFin) ? { hasta: texto(o.fechaFin) } : {}),
+    ...(sancion === 'multa' && /^NO\b/.test(plano(texto(o.indPago))) ? { impaga: true } : {}),
+  };
+}
+
 /** Cada registro que el buscador cruza para los impedimentos, y dónde viene su lista. */
 const IMPEDIMENTOS: Array<[clave: string, lista: string, nombre: string]> = [
   ['autoridadesVigentes', 'autoridades', 'Autoridades en ejercicio'],
@@ -175,7 +204,7 @@ const IMPEDIMENTOS: Array<[clave: string, lista: string, nombre: string]> = [
 ];
 
 /** La respuesta del servicio, sin los datos de personas. null si no trae al proveedor. */
-export function leerFichaDelOece(json: unknown): Pick<ConsultaDeProveedor, 'razonSocial' | 'incompleto' | 'hallazgos'> | null {
+export function leerFichaDelOece(json: unknown): Pick<ConsultaDeProveedor, 'razonSocial' | 'incompleto' | 'hallazgos' | 'domicilio'> | null {
   const raiz = objeto(json);
   const sunat = objeto(raiz?.datosSunat);
   const razonSocial = texto(sunat?.razon).replace(/^"|"$/g, '').trim();
@@ -184,7 +213,7 @@ export function leerFichaDelOece(json: unknown): Pick<ConsultaDeProveedor, 'razo
   const hallazgos: HallazgoDelProveedor[] = [];
   const ant = objeto(raiz.antecedentes);
   const vigencia = (o: Objeto) => (typeof o.vigente === 'boolean' ? o.vigente : null);
-  for (const o of lista(ant?.sanciones)) hallazgos.push({ clase: 'sancion', vigente: vigencia(o), texto: describir(o, 'Sanción del Tribunal') });
+  for (const o of lista(ant?.sanciones)) hallazgos.push({ clase: 'sancion', vigente: vigencia(o), texto: describir(o, 'Sanción del Tribunal'), ...datosDeLaSancion(o) });
   for (const o of lista(ant?.inhsJudicial)) hallazgos.push({ clase: 'inhabilitacion', vigente: vigencia(o), texto: describir(o, 'Inhabilitación por mandato judicial') });
   for (const o of lista(ant?.inhsAdministrativa)) hallazgos.push({ clase: 'inhabilitacion', vigente: vigencia(o), texto: describir(o, 'Inhabilitación administrativa') });
   for (const o of lista(ant?.medidasCautelares)) hallazgos.push({ clase: 'medida_cautelar', vigente: vigencia(o), texto: describir(o, 'Medida cautelar') });
@@ -214,7 +243,8 @@ export function leerFichaDelOece(json: unknown): Pick<ConsultaDeProveedor, 'razo
   if ((estado && estado !== 'ACTIVO') || (condicion && condicion !== 'HABIDO')) {
     hallazgos.push({ clase: 'sunat', vigente: true, texto: `Ante la SUNAT figura como ${[estado, condicion].filter(Boolean).join(' y ').toLowerCase()}.` });
   }
-  return { razonSocial, hallazgos, ...(incompleto ? { incompleto } : {}) };
+  const provincia = texto(sunat?.provincia);
+  return { razonSocial, hallazgos, ...(incompleto ? { incompleto } : {}), ...(provincia ? { domicilio: { departamento: texto(sunat?.departamento), provincia } } : {}) };
 }
 
 /**
@@ -226,6 +256,51 @@ export function nivelDe(c: ConsultaDeProveedor): 'alerta' | 'pendiente' | 'antec
   if (c.hallazgos.some((h) => h.vigente !== false && h.clase !== 'penalidad')) return 'alerta';
   if (c.estado !== 'consultado' || c.incompleto) return 'pendiente';
   return c.hallazgos.length ? 'antecedentes' : 'sin_registros';
+}
+
+/**
+ * Lo que el acta deja constar de cada consulta (César, 11/12/2026): fecha,
+ * RUC y «resultado individualizado». Los antecedentes no van como
+ * impedimento, y lo que no se pudo consultar no va como limpio.
+ */
+export function constanciaDe(c: ConsultaDeProveedor): string {
+  if (c.estado === 'ruc_no_leido') return 'No consultado: el RUC no se pudo leer en la oferta. Verificación pendiente a cargo del comité.';
+  if (c.estado === 'sin_respuesta') return 'El buscador no respondió. Verificación pendiente a cargo del comité.';
+  if (c.estado === 'otro_proveedor') return `El RUC leído en la oferta corresponde a otro proveedor (${c.razonSocial ?? 'sin razón social'}). Verificación pendiente a cargo del comité.`;
+  const enCurso = c.hallazgos.filter((h) => h.vigente !== false);
+  const graves = enCurso.filter((h) => h.clase === 'inhabilitacion' || (h.clase === 'sancion' && h.sancion !== 'multa'));
+  const partes = graves.length
+    ? graves.map((h) => `${h.vigente ? 'Inhabilitación o sanción vigente' : 'Sanción con vigencia por comprobar'}: ${h.texto}.`)
+    : [c.incompleto ? 'El buscador devolvió la ficha incompleta: verificación pendiente a cargo del comité.' : 'Sin inhabilitaciones vigentes.'];
+  for (const h of enCurso) {
+    if (h.clase === 'medida_cautelar') partes.push(`Medida cautelar por verificar: ${h.texto}.`);
+    if (h.clase === 'sancion' && h.sancion === 'multa') partes.push(`Multa con periodo de suspensión en curso, por verificar: ${h.texto}.`);
+    if (h.clase === 'impedimento' || h.clase === 'sunat') partes.push(h.texto);
+  }
+  for (const h of c.hallazgos) if (h.impaga && h.vigente === false) partes.push(`Antecedente: multa impaga con el periodo de suspensión cumplido${h.resolucion ? ` (Resolución N.º ${h.resolucion})` : ''}. No afecta la admisión ni la evaluación.`);
+  return partes.join(' ');
+}
+
+/**
+ * Para el contrato, si gana (César, 11/12/2026). La cláusula la mandan el
+ * art. 58.3 de la Ley y el 365.1 del Reglamento, que exceptúa la multa ya
+ * en cobranza coactiva; el buscador no dice si lo está.
+ */
+export function avisoDeMulta(consultas: ConsultaDeProveedor[] | undefined): string | null {
+  const con = (consultas ?? []).filter((c) => c.estado === 'consultado' && c.hallazgos.some((h) => h.impaga));
+  if (!con.length) return null;
+  return (
+    `Atención: ${con.map((c) => c.nombre).join(' y ')} registra multa impaga en el OECE. De resultar adjudicatario, se debe incorporar en el contrato la Cláusula de Compromiso de Pago de Multa (retención de hasta el 10 % del monto del contrato), ` +
+    'salvo que la multa ya esté en procedimiento coactivo (art. 58.3 de la Ley y 365.1 del Reglamento).'
+  );
+}
+
+/** Lo nuevo, salvo donde el OECE no contestó y ya había una consulta buena: un corte del servicio no borra lo comprobado. */
+export function conservarLoComprobado(antes: ConsultaDeProveedor[] | undefined, ahora: ConsultaDeProveedor[]): ConsultaDeProveedor[] {
+  return ahora.map((n) => {
+    const previa = antes?.find((a) => a.nombre === n.nombre && a.estado === 'consultado');
+    return previa && (n.estado === 'sin_respuesta' || (n.incompleto && !previa.incompleto)) ? previa : n;
+  });
 }
 
 // ── Consulta ────────────────────────────────────────────────────────

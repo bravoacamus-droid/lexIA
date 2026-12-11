@@ -26,10 +26,14 @@
  *     no el 10 %: el 10 % es el de la colindancia (75.6).
  *   · Domicilio en la provincia o colindante, 10 % (numeral 75.6): no
  *     aplica si se ejecuta en Lima o Callao; vale el domicilio de la
- *     constancia del RNP; en consorcio, el de cada integrante. Misma
- *     provincia para todos → otorgada. Otra provincia → la colindancia la
- *     verifica el comité con cartografía oficial: pendiente.
+ *     constancia del RNP; en consorcio, el de cada integrante.
+ *
+ * César, «Consideraciones para bonificaciones» (11/12/2026): el 10 % se
+ * decide cruzando la provincia del RNP con la matriz de colindantes
+ * (`colindancia.ts`): otorgada si todos cumplen, denegada si uno no. Y el
+ * 5 % se confirma o se retira con lo que figure en el REMYPE.
  */
+import { claveDeProvincia, colindan } from './colindancia';
 import type { ResultadoPostor, SolicitudesDeBonificacion } from './etapas';
 import type { ClaseDeProcedimiento, PerfilProcedimiento } from './procedimiento';
 
@@ -90,7 +94,8 @@ const MARGEN_ABREVIADA: Partial<Record<ClaseDeProcedimiento, [number, number]>> 
 };
 
 const plano = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
-const EN_LIMA_O_CALLAO = new Set(['lima', 'callao', 'provinciaconstitucionaldelcallao']);
+const EN_LIMA_O_CALLAO = new Set(['lima', 'callao']);
+const enLimaOCallao = (p?: string) => EN_LIMA_O_CALLAO.has(claveDeProvincia(p));
 
 export function decidirMype(
   s: SolicitudesDeBonificacion,
@@ -98,6 +103,8 @@ export function decidirMype(
   cuantia: number | null | undefined,
   base: number,
   consorcio: boolean,
+  /** Lo que el comité registró del portal del REMYPE. */
+  remype?: ResultadoPostor['remype'],
 ): DecisionDeBonificacion | null {
   if (!s.mype) return null;
   const d = (estado: EstadoDeBonificacion, detalle: string): DecisionDeBonificacion => ({ tipo: 'mype', estado, porcentaje: 0.05, detalle });
@@ -111,10 +118,56 @@ export function decidirMype(
       `Solicitó la bonificación MYPE, pero la cuantía (${soles(cuantia)}) está fuera del margen de la modalidad abreviada (más de ${soles(margen[0])} y menos de ${soles(margen[1])}): el 5 % no aplica aunque las Bases traigan el anexo (art. 75.5; Opinión N° D000082-2026-OECE-DTN).`,
     );
   }
+  if (remype) {
+    const fecha = new Date(remype.fecha).toLocaleDateString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const sin = remype.sujetos.filter((x) => !x.acreditado);
+    if (sin.length) {
+      return d(
+        'no_otorgada',
+        `El postor solicitó la bonificación MYPE, pero en la consulta al portal del REMYPE del ${fecha} ${consorcio ? `${sin.map((x) => x.nombre).join(' y ')} figura` : 'figura'} como NO ACREDITADO / INACTIVO${consorcio ? ' y el consorcio debe estar conformado en su totalidad por micro y pequeñas empresas' : ''} (art. 75.5 del Reglamento). Se retira la bonificación del 5 % y el puntaje queda en ${redondear(base)}.`,
+      );
+    }
+    return d(
+      'otorgada',
+      `El postor solicitó la bonificación MYPE. Se constató la condición de Micro/Pequeña Empresa «Acreditada» activa ${consorcio ? 'de cada integrante ' : ''}en el portal del REMYPE el ${fecha}. Bonificación del 5 % confirmada (art. 75.5 del Reglamento): ${redondear(base)} + ${redondear(base * 0.05)} = ${redondear(base * 1.05)} puntos.`,
+    );
+  }
   return d(
     'otorgada',
     `Solicitó la bonificación del 5 % por ser micro o pequeña empresa con el anexo de solicitud (art. 75.5 del Reglamento): ${redondear(base)} + ${redondear(base * 0.05)} = ${redondear(base * 1.05)} puntos. La DEC constata en el portal del REMYPE del Ministerio de Trabajo la condición ${consorcio ? 'de cada integrante del consorcio (si uno no la tiene, no corresponde al consorcio)' : 'del postor'} antes de oficializar el cuadro de evaluación y el acta; si no la tiene, se quita la bonificación.`,
   );
+}
+
+export interface DomicilioDelSujeto {
+  nombre: string;
+  provincia?: string;
+  deRnp: boolean;
+  fuente?: 'oferta' | 'oece';
+  /** La constancia de la oferta dice una provincia y la ficha del OECE otra. */
+  enLaFicha?: string;
+}
+
+/**
+ * El domicilio en el RNP del postor o de cada integrante: el de la
+ * constancia que trae la oferta o, si no la trae, el de la ficha del
+ * proveedor del OECE. César pidió tomarlo del portal de constancias, que
+ * exige un código de seguridad en cada consulta; la constancia consigna el
+ * mismo domicilio, «según información declarada en la SUNAT».
+ */
+export function domiciliosParaColindancia(p: Pick<ResultadoPostor, 'postor' | 'consorcio' | 'bonificacion' | 'proveedores'>): DomicilioDelSujeto[] {
+  const s = p.bonificacion;
+  if (!s) return [];
+  const deLaOferta = s.domicilios?.length ? s.domicilios : s.provinciaDomicilio ? [{ nombre: p.postor, provincia: s.provinciaDomicilio, deRnp: true }] : [];
+  const nombres = p.consorcio?.length ? p.consorcio.map((c) => c.nombre) : [p.postor];
+  return nombres.map((nombre, i): DomicilioDelSujeto => {
+    const o = deLaOferta[i];
+    const ficha = p.proveedores?.find((c) => c.nombre === nombre && c.estado === 'consultado')?.domicilio?.provincia;
+    if (o?.deRnp && o.provincia) {
+      return { nombre, provincia: o.provincia, deRnp: true, fuente: 'oferta', ...(ficha && claveDeProvincia(ficha) !== claveDeProvincia(o.provincia) ? { enLaFicha: ficha } : {}) };
+    }
+    if (ficha) return { nombre, provincia: ficha, deRnp: true, fuente: 'oece' };
+    return { nombre, provincia: o?.provincia, deRnp: false };
+  });
 }
 
 export function decidirColindancia(
@@ -122,6 +175,8 @@ export function decidirColindancia(
   perfil: Pick<PerfilProcedimiento, 'bonificaciones'>,
   base: number,
   integrantes: string[],
+  /** Los de `domiciliosParaColindancia`. Sin ellos, los que se leyeron en la oferta. */
+  conocidos?: DomicilioDelSujeto[],
 ): DecisionDeBonificacion | null {
   if (!s.provincia) return null;
   const d = (estado: EstadoDeBonificacion, detalle: string): DecisionDeBonificacion => ({ tipo: 'provincia', estado, porcentaje: 0.1, detalle });
@@ -129,7 +184,7 @@ export function decidirColindancia(
     return d('no_aplica', 'Solicitó la bonificación del 10 %, pero las Bases no la prevén (art. 75.6: servicios, consultorías y obras fuera de Lima y Callao, bajo los topes de cuantía): no se aplica.');
   }
   const ejecucion = s.provinciaEjecucion;
-  if (ejecucion && EN_LIMA_O_CALLAO.has(plano(ejecucion))) {
+  if (enLimaOCallao(ejecucion)) {
     return d('no_aplica', `Solicitó la bonificación del 10 %, pero la prestación se ejecuta en la provincia de ${ejecucion}: el art. 75.6 la excluye para Lima y Callao, cualquiera sea el domicilio del postor.`);
   }
   const siSeConfirma = `Si corresponde: ${redondear(base)} + ${redondear(base * 0.1)} = ${redondear(base * 1.1)} puntos.`;
@@ -137,8 +192,16 @@ export function decidirColindancia(
     return d('pendiente', `Solicitó la bonificación del 10 %. Las Bases leídas no determinan una sola provincia de ejecución: el comité la precisa y verifica el domicilio en el RNP (art. 75.6). ${siSeConfirma}`);
   }
   // Las evaluaciones anteriores solo traían un domicilio.
-  const domicilios = s.domicilios?.length ? s.domicilios : s.provinciaDomicilio ? [{ nombre: 'Postor', provincia: s.provinciaDomicilio, deRnp: true }] : [];
+  const domicilios: Array<Omit<DomicilioDelSujeto, 'nombre'> & { nombre: string }> = conocidos?.length ? conocidos : s.domicilios?.length ? s.domicilios : s.provinciaDomicilio ? [{ nombre: 'Postor', provincia: s.provinciaDomicilio, deRnp: true }] : [];
   const sujetos = integrantes.length ? 'cada integrante del consorcio' : 'el postor';
+  // Primero lo que ya la descarta: si un integrante no cumple, no importa el dato que falte de otro.
+  const ajenas = domicilios.filter((x) => x.deRnp && !x.enLaFicha && colindan(x.provincia, ejecucion) === false);
+  if (ajenas.length) {
+    return d(
+      'no_otorgada',
+      `Bonificación del 10 % denegada (0 %): ${ajenas.map((x) => `${integrantes.length ? `${x.nombre}, ` : ''}domicilio en el RNP en ${x.provincia}`).join('; ')}, que no es la provincia de ejecución (${ejecucion}) ni colinda con ella según los límites provinciales del INEI (art. 75.6 del Reglamento)${integrantes.length ? '. En consorcio, todos los integrantes deben cumplir (Res. N° 01163-2026-TCP-S3)' : ''}.`,
+    );
+  }
   const faltan = integrantes.length
     ? integrantes.filter((n, i) => !domicilios[i]?.provincia || !domicilios[i]?.deRnp)
     : domicilios[0]?.provincia && domicilios[0]?.deRnp
@@ -150,11 +213,34 @@ export function decidirColindancia(
       `Solicitó la bonificación del 10 % (ejecución en la provincia de ${ejecucion}). Falta el domicilio de la constancia del RNP de ${faltan.join(', ')}: la ficha RUC, el DNI o la declaración jurada no lo sustituyen. El comité lo verifica en el RNP${integrantes.length ? '; en consorcio, el de cada integrante' : ''} (art. 75.6). ${siSeConfirma}`,
     );
   }
-  const otras = domicilios.filter((x) => plano(x.provincia) !== plano(ejecucion));
+  const distintos = domicilios.filter((x) => x.enLaFicha);
+  if (distintos.length) {
+    return d(
+      'pendiente',
+      `Solicitó la bonificación del 10 % (ejecución en la provincia de ${ejecucion}). ${distintos.map((x) => `${x.nombre}: la constancia del RNP de la oferta consigna ${x.provincia} y la ficha del proveedor del OECE, ${x.enLaFicha}`).join('; ')}. El comité verifica en el RNP el domicilio vigente (art. 75.6). ${siSeConfirma}`,
+    );
+  }
+  const otras = domicilios.filter((x) => claveDeProvincia(x.provincia) !== claveDeProvincia(ejecucion));
   if (otras.length === 0) {
     return d(
       'otorgada',
       `Solicitó la bonificación del 10 %: el domicilio en el RNP de ${sujetos} está en la provincia de ${ejecucion}, donde se ejecuta la prestación (art. 75.6 del Reglamento). ${redondear(base)} + ${redondear(base * 0.1)} = ${redondear(base * 1.1)} puntos.`,
+    );
+  }
+  // César deniega el domicilio en Lima o Callao sin más; el art. 75.6 excluye
+  // la EJECUCIÓN en Lima y Callao, y para una obra en Cañete o Huaral, Lima es
+  // provincia colindante. Solo ahí importa: lo ve el comité (pregunta 18).
+  const limenas = otras.filter((x) => enLimaOCallao(x.provincia));
+  if (limenas.length && otras.every((x) => colindan(x.provincia, ejecucion))) {
+    return d(
+      'pendiente',
+      `Solicitó la bonificación del 10 % (ejecución en la provincia de ${ejecucion}). ${limenas.map((x) => `${x.nombre}: domicilio en el RNP en ${x.provincia}`).join('; ')}, que colinda con la provincia de ejecución. El art. 75.6 excluye las prestaciones que se ejecutan en Lima y Callao; el comité determina si también alcanza a los postores domiciliados allí. ${siSeConfirma}`,
+    );
+  }
+  if (otras.every((x) => colindan(x.provincia, ejecucion))) {
+    return d(
+      'otorgada',
+      `Solicitó la bonificación del 10 %: ${otras.map((x) => `${integrantes.length ? `${x.nombre}, ` : ''}domicilio en el RNP en ${x.provincia}`).join('; ')}, provincia colindante con ${ejecucion}, donde se ejecuta la prestación, según los límites provinciales del INEI (art. 75.6 del Reglamento). ${redondear(base)} + ${redondear(base * 0.1)} = ${redondear(base * 1.1)} puntos.`,
     );
   }
   return d(

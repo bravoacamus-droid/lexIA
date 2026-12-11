@@ -14,7 +14,7 @@ import { config } from 'dotenv';
 config({ path: '.env.local', override: true });
 import { isDeepStrictEqual } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
-import { eliminarEvaluacion, restaurarEvaluacion, tieneResultado } from '../../src/lib/evaluacion/papelera';
+import { eliminarEvaluacion, restaurarEvaluacion, tieneResultado, vaciarPapelera } from '../../src/lib/evaluacion/papelera';
 
 let fallas = 0;
 const ok = (c: unknown, t: string) => {
@@ -86,6 +86,16 @@ async function conBase() {
     ok((await eliminarEvaluacion(admin, otro, id, { definitivo: true })).estado === 'no_encontrada', 'otro usuario no la puede borrar de la papelera');
     ok((await eliminarEvaluacion(admin, uid, id, { definitivo: true })).estado === 'borrada', 'desde la papelera se borra para siempre');
     ok(!(await leer(id)) && !(await hayArchivo()), 'y se van la fila y el archivo');
+
+    // Vaciado a los 30 días (César, 11/12/2026). Solo las de este usuario:
+    // la función, sin `dueno`, vacía las de todos.
+    const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
+    const vencida = await crear({ status: 'done', result: resultado, eliminada_en: hace(31) });
+    const reciente = await crear({ status: 'done', result: resultado, eliminada_en: hace(29) });
+    const activa = await crear({ status: 'done', result: resultado });
+    const vaciado = await vaciarPapelera(admin, { dueno: uid });
+    ok(vaciado.vencidas === 1 && vaciado.borradas === 1 && !(await leer(vencida)), 'a los 31 días se borra sola');
+    ok(!!(await leer(reciente)) && !!(await leer(activa)), 'la de 29 días y la activa siguen');
 
     const fallida = await crear({ status: 'failed', result: { error: 'no se pudo leer' } });
     ok((await eliminarEvaluacion(admin, uid, fallida)).estado === 'borrada' && !(await leer(fallida)), 'la que falló se borra de una vez');

@@ -42,6 +42,7 @@ import {
   decidirColindancia,
   decidirMype,
   distintaDeLaFija,
+  domiciliosParaColindancia,
   fueraDelRango,
   prelacionCondicionada,
   type DecisionDeBonificacion,
@@ -153,7 +154,7 @@ export interface EtapasFinales {
   /** Ofertas descalificadas en la evaluación económica: fuera del rango, monto distinto del fijo. */
   descalificados?: Array<{ postor: string; motivo: string }>;
   /** Bonificaciones: a quién se aplicaron y lo que queda para el comité. `estado` falta en las evaluaciones anteriores al 10/12/2026. */
-  bonificaciones?: Array<{ postor: string; detalle: string; aplicada: boolean; estado?: EstadoDeBonificacion }>;
+  bonificaciones?: Array<{ postor: string; detalle: string; aplicada: boolean; estado?: EstadoDeBonificacion; tipo?: 'mype' | 'provincia' }>;
   /** Si no hay oferta válida, o en comparación de precios menos de dos calificadas (art. 84.1; numeral 98.1). */
   desierto?: string;
   /** Cuándo queda consentida la buena pro (art. 82). */
@@ -174,7 +175,7 @@ function bonificar(p: ResultadoPostor, perfil: PerfilProcedimiento, cuantia: num
   if (!s || typeof p.puntajeTotal !== 'number') return [];
   const base = p.puntajeTotal;
   const integrantes = (p.consorcio ?? []).map((c) => c.nombre);
-  const decisiones = [decidirMype(s, perfil, cuantia, base, integrantes.length > 0), decidirColindancia(s, perfil, base, integrantes)].filter(
+  const decisiones = [decidirMype(s, perfil, cuantia, base, integrantes.length > 0, p.remype), decidirColindancia(s, perfil, base, integrantes, domiciliosParaColindancia(p))].filter(
     (x): x is DecisionDeBonificacion => !!x,
   );
   const otorgadas = decisiones.filter((x) => x.estado === 'otorgada');
@@ -333,7 +334,7 @@ export function etapasFinales(
   if (perfil && !soloPrecio && !desiertoPorMinimo) {
     for (const p of enCompetencia) {
       const decisiones = bonificar(p, perfil, cuantia);
-      for (const b of decisiones) bonificaciones.push({ postor: p.postor, detalle: b.detalle, aplicada: b.estado === 'otorgada', estado: b.estado });
+      for (const b of decisiones) bonificaciones.push({ postor: p.postor, detalle: b.detalle, aplicada: b.estado === 'otorgada', estado: b.estado, tipo: b.tipo });
       const suma = (e: EstadoDeBonificacion) => decisiones.filter((d) => d.estado === e).reduce((a, d) => a + d.porcentaje, 0);
       if (suma('pendiente') > 0) {
         porConfirmar.push({ postor: p.postor, base: p.puntajeSinBonificacion ?? p.puntajeTotal ?? 0, otorgado: suma('otorgada'), pendiente: suma('pendiente') });
@@ -343,7 +344,8 @@ export function etapasFinales(
 
   // Orden de prelación. Con puntaje: total; empate, técnico (art. 81 a) y
   // luego la condición MYPE (art. 81 c). Solo precio: menor monto.
-  const esMype = (p: ResultadoPostor) => !!(p.bonificacion?.remype || p.bonificacion?.mype);
+  // Lo que el comité vio en el REMYPE manda sobre lo que dice la oferta.
+  const esMype = (p: ResultadoPostor) => (p.remype ? p.remype.sujetos.every((s) => s.acreditado) : !!(p.bonificacion?.remype || p.bonificacion?.mype));
   const ordenables = desiertoPorMinimo
     ? []
     : soloPrecio

@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { BasesWizard } from './bases-wizard';
 import { EliminarEvaluacion } from './eliminar-evaluacion';
 import { AccionesDePapelera } from './acciones-de-papelera';
+import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 
 export interface FilaDeBases {
   id: string;
@@ -121,7 +122,7 @@ export function ListaDeBases({ filas: activas, papelera = [], esProveedor }: { f
                       <>
                         {f.hallazgos ?? 0} {f.hallazgos === 1 ? 'hallazgo' : 'hallazgos'}
                         {f.criticos > 0 && ` (${f.criticos} ${f.criticos === 1 ? 'crítico' : 'críticos'})`} ·{' '}
-                        {enPapelera && f.eliminada_en ? `Eliminada: ${fecha(f.eliminada_en)}` : `Evaluada: ${fecha(f.completed_at ?? f.created_at)}`}
+                        {enPapelera && f.eliminada_en ? `Eliminada: ${fecha(f.eliminada_en)} · ${quedaEnPapelera(f.eliminada_en)}` : `Evaluada: ${fecha(f.completed_at ?? f.created_at)}`}
                       </>
                     ) : f.status === 'failed' ? (
                       <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400">

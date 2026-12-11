@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { DIAS_EN_PAPELERA } from '@/lib/evaluacion/plazo-papelera';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -50,7 +51,7 @@ export function EliminarEvaluacion({
       const r = await fetch(`/api/evaluations/${id}`, { method: 'DELETE' });
       if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error ?? `HTTP ${r.status}`);
       const { papelera } = (await r.json().catch(() => ({}))) as { papelera?: boolean };
-      toast.success(papelera ? 'Evaluación movida a la papelera. Puedes restaurarla.' : 'Evaluación eliminada');
+      toast.success(papelera ? `Evaluación movida a la papelera. Puedes restaurarla durante ${DIAS_EN_PAPELERA} días.` : 'Evaluación eliminada');
       setAbierto(false);
       if (alEliminar) router.replace(alEliminar);
       router.refresh();
@@ -91,7 +92,7 @@ export function EliminarEvaluacion({
             <DialogTitle>¿Eliminar esta evaluación?</DialogTitle>
             <DialogDescription>
               {recuperable
-                ? `«${titulo}» se moverá a la papelera. Podrás restaurarla con sus selecciones y propuestas editadas.`
+                ? `«${titulo}» se moverá a la papelera. Podrás restaurarla con sus selecciones y propuestas editadas durante ${DIAS_EN_PAPELERA} días; después se borra para siempre.`
                 : `«${titulo}» no tiene resultado que guardar: se borrará con sus archivos. No se puede deshacer.`}
             </DialogDescription>
           </DialogHeader>

@@ -6,6 +6,7 @@ import { ChevronDown, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { AccionesDePapelera } from './acciones-de-papelera';
+import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 
 export function PapeleraDeOfertas({ filas }: { filas: Array<{ id: string; title: string; ofertas: number; eliminada_en: string }> }) {
   const [abierta, setAbierta] = useState(false);
@@ -23,7 +24,7 @@ export function PapeleraDeOfertas({ filas }: { filas: Array<{ id: string; title:
               <div className="min-w-0">
                 <p className="truncate text-[15px] font-semibold">{f.title}</p>
                 <p className="text-xs text-muted-foreground">
-                  {f.ofertas} {f.ofertas === 1 ? 'oferta' : 'ofertas'} · Eliminada: {new Date(f.eliminada_en).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  {f.ofertas} {f.ofertas === 1 ? 'oferta' : 'ofertas'} · Eliminada: {new Date(f.eliminada_en).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' })} · {quedaEnPapelera(f.eliminada_en)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">

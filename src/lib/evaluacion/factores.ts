@@ -165,6 +165,39 @@ export function sinPuntajePorDesempeno(f: FichaRequisito): FichaRequisito {
   };
 }
 
+/** «No presentó», «ninguno», «no obra en la oferta»: el documento no está. */
+const NO_ESTA = /^\W*(?:ningun[oa]?\b|sin (?:documento|certificad|acreditaci)|no\s+(?:se\s+)?(?:present|adjunt|acompan|obra|consta|aport|inclu|ubic|encontr)|omiti)/;
+/** Lo mismo en el análisis. «No presenta firma» o «fecha» es un defecto de un documento que sí está. */
+const OMITIO =
+  /(?:omiti\w*|omision\s+de)\s+(?:fisicamente\s+)?(?:adjuntar|presentar|incluir|acompanar|incorporar)|no\s+(?:se\s+)?(?:present|adjunt|acompan|aport|inclu)\w*\s+(?:fisicamente\s+)?(?:(?:el|la|los|las|una?|ningun[oa]?|dich[oa]|su|copia(?:\s+simple)?(?:\s+del?)?(?:\s+la)?)\s+)*(?:certificad|certificacion|constancia|documento|titulo|diploma|copia|declaracion|iso\b)/;
+
+/**
+ * El documento que acredita un factor y que no está en la oferta no se
+ * subsana: «no procede otorgarle plazo para incorporar un documento nuevo
+ * post-apertura, pues ello vulneraría el Principio de Igualdad de Trato y el
+ * carácter preclusivo de la presentación de ofertas» (César, 11/12/2026,
+ * pregunta 16). Su guía de agosto decía lo contrario. El defecto formal de un
+ * documento que sí obra en la oferta se sigue subsanando.
+ */
+export function sinSubsanarLoOmitido(f: FichaRequisito): FichaRequisito {
+  if (f.resultado !== 'subsanable') return f;
+  const plano = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!NO_ESTA.test(plano(f.documentoPresentado)) && !OMITIO.test(plano(f.hallazgo))) return f;
+  const puntaje = f.puntaje ?? 0;
+  return {
+    ...f,
+    puntaje,
+    resultado: puntaje > 0 ? 'cumple' : 'no_cumple',
+    naturalezaDefecto: 'sustancial',
+    subsanable: false,
+    verificada: true,
+    // La conclusión anterior pedía subsanar: no puede quedar junto a esta.
+    hallazgo:
+      `El postor no adjuntó en su oferta el documento que acredita ${puntaje > 0 ? 'todo el puntaje de este factor' : 'este factor'}. La omisión no se subsana, aunque el documento ya existiera: la subsanación del artículo 78 del Reglamento corrige defectos formales de lo que ya obra en la oferta, y dar plazo para incorporar un documento nuevo que otorga puntaje vulnera la igualdad de trato y el carácter preclusivo de la presentación de ofertas. ` +
+      `Puntaje del factor: ${puntaje} de ${f.puntajeMaximo ?? '—'}.`,
+  };
+}
+
 /**
  * La entrevista no está en la oferta: la rinde el postor ante el órgano
  * evaluador, que pone la nota con la escala de las Bases (art. 134 del

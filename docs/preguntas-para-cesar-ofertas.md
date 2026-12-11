@@ -235,6 +235,16 @@ Hoy **solo informa**: no descalifica a nadie y no sale en el acta.
 > 3. Una multa con el periodo de suspensión cumplido pero que figura «no
 >    pagada», ¿tiene algún efecto, o es solo un antecedente?
 
+**César (11/12/2026):** 1) no admitido directamente, por el impedimento
+Tipo 4.A (art. 30, numeral 30.1, inciso 4 de la Ley); el comité lo
+ratifica. 2) Sí, el acta lleva la constancia con fecha y hora, RUC, razón
+social y resultado de cada uno. 3) Solo es un antecedente; si gana, el
+contrato lleva la Cláusula de Compromiso de Pago de Multa (hasta 10 %).
+**Aplicado** (`impedimento.ts`, `constanciaDe` y `avisoDeMulta`).
+
+La **papelera** se vacía sola a los 30 días calendario. **Aplicado**
+(`vaciarPapelera`).
+
 ## 16 · ISO que el postor no puso en la oferta: ¿0 puntos o se subsana?
 
 - **Tu guía de agosto** (Integridad, ISO 37001): si el postor declaró
@@ -245,6 +255,47 @@ Hoy **solo informa**: no descalifica a nadie y no sale en el acta.
   acreditado y que el certificado privado ya existiera «son
   insuficientes» para aplicar el artículo 78.2.
 
-> **Mientras tanto:** manda el doc 22, que es posterior: 0 puntos, sin
-> pedir subsanación. Si vale la guía de agosto, se darían dos días hábiles
-> para presentarlo.
+**César (11/12/2026):** no procede subsanar. El artículo 78 permite
+corregir errores materiales, firmas, documentos de admisión o calificación
+obligatoria y defectos formales de lo que ya obra en la oferta; el
+certificado de un factor facultativo que no se adjuntó vale 0 puntos, por
+igualdad de trato y porque la presentación de ofertas es preclusiva.
+**Aplicado** a todo documento que da puntaje (`sinSubsanarLoOmitido`), y
+corregida la guía de agosto en Integridad, ISO 9001 y títulos del personal.
+
+## 17 · Dos casos del buscador que tu respuesta no cubre
+
+El Tipo 4.A de la Ley solo comprende la inhabilitación que impone el
+Tribunal. Quedan dos casos:
+
+> 1. Inhabilitación **judicial** o de otra autoridad, vigente: ¿también
+>    «no admitido»? ¿Con qué fundamento?
+> 2. Multa **con el periodo de suspensión todavía en curso** y sin pagar:
+>    ¿deja fuera al postor, o solo es un antecedente?
+
+> **Mientras tanto:** no descalificamos. La primera queda en revisión del
+> comité; la segunda sale en el acta como «por verificar».
+
+## 18 · Consideraciones para bonificaciones (tu documento del 11/12/2026)
+
+**Aplicado:** el 10 % se decide con el domicilio del RNP y la matriz de
+provincias colindantes; el 5 % se confirma o se retira con lo que figure en
+el REMYPE; el acta lleva el cuadro «Control de Plataformas Públicas
+Externas».
+
+Lo que cambia respecto de tu texto: los portales del RNP y del REMYPE piden
+un código de seguridad en cada consulta, para que no los use un programa.
+Por eso el domicilio se toma de la constancia de la oferta o de la ficha del
+proveedor del OECE, y el REMYPE lo consulta el comité y lo registra en
+A-LexIA, que recalcula. La matriz de colindantes sale de los límites
+provinciales del INEI (`scripts/generar-provincias-colindantes.ts`). Seis
+pares que solo se tocan en un punto (p. ej. Santa y Santiago de Chuco) los
+ve el comité.
+
+> Pides denegar el 10 % si el postor tiene domicilio en **Lima o Callao**.
+> El art. 75.6 excluye las prestaciones que se **ejecutan** allí, y Lima
+> colinda con Cañete, Huarochirí, Canta y Huaral. Si la obra es en Cañete y
+> el postor es de Lima, ¿se deniega o se otorga por ser colindante?
+
+> **Mientras tanto:** en ese caso queda pendiente del comité. Fuera de las
+> provincias vecinas, el domicilio en Lima se deniega.

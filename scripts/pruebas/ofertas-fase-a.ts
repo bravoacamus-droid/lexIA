@@ -83,8 +83,8 @@ console.log('\n— Bonificación por provincia (75.6) —');
     'domicilio que sale de la declaración jurada o la ficha RUC, no del RNP: pendiente',
   );
   ok(
-    decidirColindancia(pide({ provincia: true, provinciaEjecucion: 'Huamanga', domicilios: [rnp('A', 'Huanta')] }), servicioAbreviado, 80, [])!.estado === 'pendiente',
-    'otra provincia: la colindancia la verifica el comité, pendiente',
+    decidirColindancia(pide({ provincia: true, provinciaEjecucion: 'Huamanga', domicilios: [rnp('A', 'Huanta')] }), servicioAbreviado, 80, [])!.estado === 'otorgada',
+    'provincia colindante según el INEI: otorgada',
   );
   const consorcio = decidirColindancia(
     pide({ provincia: true, provinciaEjecucion: 'Huamanga', domicilios: [rnp('A', 'Huamanga'), rnp('B', 'Arequipa')] }),
@@ -92,7 +92,7 @@ console.log('\n— Bonificación por provincia (75.6) —');
     80,
     ['A', 'B'],
   )!;
-  ok(consorcio.estado === 'pendiente' && /B: domicilio en el RNP en Arequipa/.test(consorcio.detalle), 'consorcio con un integrante en otra provincia: no se otorga sin verificar y lo nombra');
+  ok(consorcio.estado === 'no_otorgada' && /B, domicilio en el RNP en Arequipa/.test(consorcio.detalle), 'consorcio con un integrante en una provincia que no colinda: denegada y lo nombra');
   ok(
     decidirColindancia(pide({ provincia: true, provinciaEjecucion: 'Huamanga', domicilios: [rnp('A', 'Huamanga')] }), servicioAbreviado, 80, ['A', 'B'])!.estado === 'pendiente',
     'consorcio al que le falta el domicilio de un integrante: pendiente',
