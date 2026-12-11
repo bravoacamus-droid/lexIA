@@ -26,6 +26,7 @@
  * prompt y sus propios criterios, y solo llega a ella quien pasó la
  * anterior.
  */
+import type { ConsultaDeProveedor } from './proveedores-oece';
 
 export type Etapa = 'admision' | 'calificacion' | 'evaluacion';
 
@@ -198,6 +199,11 @@ export interface ResultadoPostor {
    * volvía a calcular con él.
    */
   montoNegociado?: { monto: number; fundamento: string };
+  /**
+   * Lo que dice de él —o de cada integrante— el Buscador de Proveedores del
+   * OECE (`proveedores-oece.ts`). Informa; no cambia su resultado.
+   */
+  proveedores?: ConsultaDeProveedor[];
 }
 
 export interface SolicitudesDeBonificacion {

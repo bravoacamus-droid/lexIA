@@ -30,6 +30,7 @@ import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { casosParaFicha } from './jurisprudencia';
 import { criteriosDe } from './criterios.generado';
+import { textoVigente } from './criterios-corregidos';
 import { PROMPT_LEER_BASES, PROMPT_POR_ETAPA } from './prompts';
 import {
   ETAPAS,
@@ -240,7 +241,7 @@ export function criteriosParaEtapa(etapa: Etapa, exigencias: ExigenciaBases[]): 
 
     if (!bloque || vistos.has(bloque.id)) continue;
     vistos.add(bloque.id);
-    bloques.push(`### ${bloque.titulo}\n\n${bloque.texto}`);
+    bloques.push(`### ${bloque.titulo}\n\n${textoVigente(bloque.id, bloque.texto)}`);
   }
 
   if (bloques.length === 0) return '';
