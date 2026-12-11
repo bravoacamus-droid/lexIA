@@ -23,7 +23,7 @@ export default async function EvaluationPage({ params }: Props) {
   const { data } = await supabase
     .from('evaluations')
     .select(
-      'id, title, status, offer_files, result, created_at, completed_at, user_id, iniciada:progreso->>iniciada',
+      'id, title, status, offer_files, result, created_at, completed_at, eliminada_en, user_id, iniciada:progreso->>iniciada',
     )
     .eq('id', params.id)
     .maybeSingle();
@@ -40,8 +40,11 @@ export default async function EvaluationPage({ params }: Props) {
     iniciada?: string | null;
     completed_at: string | null;
     user_id: string;
+    eliminada_en: string | null;
   };
   if (ev.user_id !== user.id) notFound();
+  // En la papelera no se abre: primero se restaura.
+  if (ev.eliminada_en) redirect('/evaluador');
 
   if (ev.status !== 'done' || !ev.result) {
     return (

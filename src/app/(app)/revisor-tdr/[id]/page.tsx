@@ -19,7 +19,7 @@ export default async function RevisorTdrDetailPage({ params }: Props) {
 
   const { data } = await supabase
     .from('evaluations')
-    .select('id, title, status, result, mode, created_at, completed_at, user_id, bases_file_path')
+    .select('id, title, status, result, mode, created_at, completed_at, eliminada_en, user_id, bases_file_path')
     .eq('id', params.id)
     .maybeSingle();
 
@@ -33,9 +33,12 @@ export default async function RevisorTdrDetailPage({ params }: Props) {
     created_at: string;
     completed_at: string | null;
     user_id: string;
+    eliminada_en: string | null;
     bases_file_path: string;
   };
   if (au.user_id !== user.id) notFound();
+  // En la papelera no se abre: primero se restaura.
+  if (au.eliminada_en) redirect('/revisor-tdr');
 
   if (au.status !== 'done' || !au.result) {
     return (

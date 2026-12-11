@@ -267,7 +267,7 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
             <Button variant="outline" size="sm" onClick={() => setPrioridadesAbierto(true)}>
               <Info className="h-4 w-4" /> Cómo se prioriza
             </Button>
-            <EliminarEvaluacion id={id} titulo={title} alEliminar="/revisor-tdr" />
+            <EliminarEvaluacion id={id} titulo={title} alEliminar="/revisor-tdr" recuperable />
           </div>
         </div>
       </div>

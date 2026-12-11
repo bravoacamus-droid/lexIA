@@ -16,24 +16,28 @@ export default async function EvaluacionDeBasesPage() {
   const { data: profile } = await supabase.from('profiles').select('profile_role').eq('id', user.id).maybeSingle();
   const rol = (profile?.profile_role as ProfileRole | null) || null;
 
-  const { data } = await supabase
-    .from('evaluations')
-    .select('id, title, status, created_at, completed_at, result')
-    .eq('user_id', user.id)
-    .eq('mode', 'bases_audit')
-    .order('created_at', { ascending: false })
-    .limit(50);
+  const consulta = () =>
+    supabase
+      .from('evaluations')
+      .select('id, title, status, created_at, completed_at, eliminada_en, result')
+      .eq('user_id', user.id)
+      .eq('mode', 'bases_audit');
+  // Dos consultas: una papelera llena no debe quitarle sitio a las activas.
+  const [{ data: activas }, { data: eliminadas }] = await Promise.all([
+    consulta().is('eliminada_en', null).order('created_at', { ascending: false }).limit(50),
+    consulta().not('eliminada_en', 'is', null).order('eliminada_en', { ascending: false }).limit(50),
+  ]);
   type Fila = {
     id: string;
     title: string;
     status: 'pending' | 'processing' | 'done' | 'failed';
     created_at: string;
     completed_at: string | null;
+    eliminada_en: string | null;
     result: { hallazgos?: Array<{ severidad: string }>; estandar?: { titulo: string } } | null;
   };
-  const lista = (data ?? []) as Fila[];
 
-  const filas: FilaDeBases[] = lista.map((e) => {
+  const aFila = (e: Fila): FilaDeBases => {
     const h = e.result?.hallazgos ?? [];
     return {
       id: e.id,
@@ -41,16 +45,17 @@ export default async function EvaluacionDeBasesPage() {
       status: e.status,
       created_at: e.created_at,
       completed_at: e.completed_at,
+      eliminada_en: e.eliminada_en,
       estandar: e.result?.estandar?.titulo ?? null,
       hallazgos: e.status === 'done' ? h.length : null,
       criticos: h.filter((x) => x.severidad === 'critico').length,
     };
-  });
+  };
 
   return (
     <Pagina className="max-w-[1100px]">
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Evaluar', href: '/evaluar' }, { label: 'Bases' }]} />
-      <ListaDeBases filas={filas} esProveedor={rol === 'provider'} />
+      <ListaDeBases filas={((activas ?? []) as Fila[]).map(aFila)} papelera={((eliminadas ?? []) as Fila[]).map(aFila)} esProveedor={rol === 'provider'} />
     </Pagina>
   );
 }

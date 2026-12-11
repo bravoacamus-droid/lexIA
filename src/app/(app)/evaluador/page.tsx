@@ -14,6 +14,7 @@ import {
 import { RoleGateBlocked, isRoleAllowed } from '@/components/app/role-gate';
 import type { ProfileRole } from '@/lib/auth/session';
 import { EliminarEvaluacion } from '@/components/app/evaluator/eliminar-evaluacion';
+import { PapeleraDeOfertas } from '@/components/app/evaluator/papelera-de-ofertas';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Evaluación de ofertas' };
@@ -43,14 +44,17 @@ export default async function EvaluatorListPage() {
     );
   }
 
-  const { data: evaluations } = await supabase
-    .from('evaluations')
-    .select('id, title, status, offer_files, created_at, completed_at')
-    .eq('user_id', user.id)
-    // Solo las del comité: las demás evaluaciones tienen su propia lista.
-    .eq('mode', 'committee')
-    .order('created_at', { ascending: false })
-    .limit(50);
+  const consulta = () =>
+    supabase
+      .from('evaluations')
+      .select('id, title, status, offer_files, created_at, completed_at, eliminada_en')
+      .eq('user_id', user.id)
+      // Solo las del comité: las demás evaluaciones tienen su propia lista.
+      .eq('mode', 'committee');
+  const [{ data: evaluations }, { data: eliminadas }] = await Promise.all([
+    consulta().is('eliminada_en', null).order('created_at', { ascending: false }).limit(50),
+    consulta().not('eliminada_en', 'is', null).order('eliminada_en', { ascending: false }).limit(50),
+  ]);
 
   const list = (evaluations || []) as Array<{
     id: string;
@@ -60,6 +64,12 @@ export default async function EvaluatorListPage() {
     created_at: string;
     completed_at: string | null;
   }>;
+  const papelera = ((eliminadas ?? []) as Array<{ id: string; title: string; offer_files: unknown[] | null; eliminada_en: string }>).map((e) => ({
+    id: e.id,
+    title: e.title,
+    ofertas: e.offer_files?.length ?? 0,
+    eliminada_en: e.eliminada_en,
+  }));
 
   return (
     <Pagina className="max-w-[1100px]">
@@ -137,12 +147,14 @@ export default async function EvaluatorListPage() {
               </Card>
             </Link>
             <div className="absolute right-3 top-1/2 -translate-y-1/2">
-              <EliminarEvaluacion id={ev.id} titulo={ev.title} />
+              <EliminarEvaluacion id={ev.id} titulo={ev.title} recuperable={ev.status === 'done'} />
             </div>
             </div>
           ))}
         </div>
       )}
+
+      <PapeleraDeOfertas filas={papelera} />
     </Pagina>
   );
 }

@@ -20,18 +20,25 @@ import {
  * César no tenía cómo quitar de la lista las evaluaciones que se quedaron
  * en «Procesando» (30/09/2026). Si la evaluación está corriendo, la vuelta
  * en curso se encuentra la fila borrada y se detiene sola.
+ *
+ * Si ya tiene resultado va a la papelera (prototipo de César, 27/11/2026);
+ * lo decide el servidor (`lib/evaluacion/papelera.ts`), `recuperable` solo
+ * elige el aviso.
  */
 export function EliminarEvaluacion({
   id,
   titulo,
   alEliminar,
   variante = 'icono',
+  recuperable = false,
 }: {
   id: string;
   titulo: string;
   /** A dónde ir después; si no se da, se refresca la página. */
   alEliminar?: string;
   variante?: 'icono' | 'boton';
+  /** La evaluación terminó: se mueve a la papelera en vez de borrarse. */
+  recuperable?: boolean;
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
@@ -42,7 +49,8 @@ export function EliminarEvaluacion({
     try {
       const r = await fetch(`/api/evaluations/${id}`, { method: 'DELETE' });
       if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error ?? `HTTP ${r.status}`);
-      toast.success('Evaluación eliminada');
+      const { papelera } = (await r.json().catch(() => ({}))) as { papelera?: boolean };
+      toast.success(papelera ? 'Evaluación movida a la papelera. Puedes restaurarla.' : 'Evaluación eliminada');
       setAbierto(false);
       if (alEliminar) router.replace(alEliminar);
       router.refresh();
@@ -82,7 +90,9 @@ export function EliminarEvaluacion({
           <DialogHeader>
             <DialogTitle>¿Eliminar esta evaluación?</DialogTitle>
             <DialogDescription>
-              «{titulo}» se borrará con su resultado y su acta. No se puede deshacer.
+              {recuperable
+                ? `«${titulo}» se moverá a la papelera. Podrás restaurarla con sus selecciones y propuestas editadas.`
+                : `«${titulo}» no tiene resultado que guardar: se borrará con sus archivos. No se puede deshacer.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -91,7 +101,7 @@ export function EliminarEvaluacion({
             </Button>
             <Button variant="destructive" onClick={borrar} loading={borrando}>
               <Trash2 className="h-4 w-4" />
-              Eliminar
+              {recuperable ? 'Mover a la papelera' : 'Eliminar'}
             </Button>
           </DialogFooter>
         </DialogContent>
