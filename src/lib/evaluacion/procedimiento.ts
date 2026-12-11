@@ -271,6 +271,11 @@ export function perfilDelProcedimiento(lectura: LecturaBases, textoBases: string
           avisos.push(`Las Bases ponderan «${f.requisito}» con ${f.puntajeMaximo} puntos, por debajo del mínimo de ${m.minimo} que fijan las bases estándar para ese factor obligatorio. Es un defecto de las Bases: no descalifica a ningún postor.`);
         }
       }
+      // La entrevista no está en la oferta (`factores.ts`, documento 22).
+      const entrevista = lectura.factores.find((x) => /entrevista/.test(plano(x.requisito)));
+      if (entrevista) {
+        avisos.push(`El puntaje de «${entrevista.requisito}» lo asigna el órgano evaluador en la sesión y no está incluido${entrevista.puntajeMaximo ? ` (hasta ${entrevista.puntajeMaximo} puntos)` : ''}: los totales y el orden de prelación son provisionales hasta sumarlo.`);
+      }
       reglas.push({ etapa: 'Descalificación', regla: 'Se descalifica la oferta que no oferta exactamente el 100 % de la cuantía. No se descalifica por el puntaje obtenido en un factor.', fuente: 'Art. 134 del Reglamento; respuesta de César a la pregunta 4 (11/12/2026)' });
       break;
     case 'subasta_inversa':

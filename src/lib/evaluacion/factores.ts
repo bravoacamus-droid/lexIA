@@ -164,3 +164,26 @@ export function sinPuntajePorDesempeno(f: FichaRequisito): FichaRequisito {
       'No se asigna puntaje a ningún postor en este factor: el puntaje por desempeño se otorga solo con la clasificación trimestral que el OECE determina en la Ficha Única del Proveedor (art. 38 del Reglamento), y la Sexta Disposición Complementaria Transitoria lo aplica desde que el OECE comunique la culminación de su implementación. Las Bases no debieron incluirlo.',
   };
 }
+
+/**
+ * La entrevista no está en la oferta: la rinde el postor ante el órgano
+ * evaluador, que pone la nota con la escala de las Bases (art. 134 del
+ * Reglamento; documento 22 de César, 12/2026). El modelo, que solo ve la
+ * oferta, le ponía 0 o un puntaje inventado. Queda sin puntuar y para el
+ * comité, diciendo que el total está incompleto.
+ */
+export function entrevistaParaElComite(f: FichaRequisito): FichaRequisito {
+  if (!/entrevista/i.test(f.requisito)) return f;
+  return {
+    ...f,
+    puntaje: 0,
+    resultado: 'revision_humana',
+    naturalezaDefecto: 'ninguno',
+    subsanable: undefined,
+    confianza: 'alta',
+    verificada: true,
+    documentoPresentado: 'No corresponde: se acredita con la actuación del postor en la entrevista.',
+    evidencia: [],
+    hallazgo: `El puntaje de la entrevista lo asigna el órgano evaluador con la escala de las Bases, según lo que el postor demuestre en la sesión; no puede obtenerse de la oferta. Falta sumar ${f.puntajeMaximo ? `hasta ${f.puntajeMaximo} puntos` : 'ese puntaje'}: el puntaje técnico y el orden de prelación son provisionales hasta entonces. Si el postor no asistió pese a una citación regular, aplica la consecuencia que fijen las Bases.`,
+  };
+}

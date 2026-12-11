@@ -34,7 +34,7 @@ import {
   ultimaPaginaMarcada,
 } from '@/lib/ai/ocr-pdf';
 import { cerrarEtapa, cerrarPostor, evaluarEtapa, leerBases, type LecturaBases } from './motor';
-import { bloqueDeIdentificacion, identificarPostor, type IdentificacionPostor } from './identificacion';
+import { bloqueDeIdentificacion, identificarPostor, sinReglasDeConsorcio, type IdentificacionPostor } from './identificacion';
 import { contrastarFicha, fichasAContrastar } from './jurisprudencia';
 import { claseDeVerificacion, verificarFicha } from './verificacion';
 import { revisarCertificaciones } from './certificaciones';
@@ -66,7 +66,7 @@ import type { LectorDePaginas } from './lectura-visual';
 import { esFichaDePrecio, ofertaRectificada, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
-import { revisarFactor, sinPuntajePorDesempeno } from './factores';
+import { entrevistaParaElComite, revisarFactor, sinPuntajePorDesempeno } from './factores';
 import { perfilDelProcedimiento } from './procedimiento';
 import { solicitudesDeBonificacion } from './bonificaciones';
 import { consultarProveedores, sujetosDelPostor, type ConsultaDeProveedor } from './proveedores-oece';
@@ -462,7 +462,7 @@ export async function controlesFinales(
     const conPlazo = fichas.map((f) => revisarPlazo(f, textoOferta, textoBases));
     const revisadas = await Promise.all(conPlazo.map((f) => revisarFactor(f, textoOferta, textoBases).catch(() => f)));
     // «Desempeño del proveedor» no puntúa todavía (César, pregunta 13).
-    return revisadas.map(sinPuntajePorDesempeno);
+    return revisadas.map(sinPuntajePorDesempeno).map(entrevistaParaElComite);
   }
   return fichas;
 }
@@ -905,6 +905,7 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
             textoBases: bases.texto!,
             identificacion,
           });
+          provisional.fichas = provisional.fichas.map((f) => sinReglasDeConsorcio(f, d.identificacion));
           // Equipamiento, personal clave e infraestructura, ítem por ítem
           // (verificacion.ts): en una sola ficha el modelo daba un «cumple»
           // general sin mirar cada máquina ni cada certificado.
