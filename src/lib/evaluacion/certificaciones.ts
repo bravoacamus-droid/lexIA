@@ -18,12 +18,25 @@
  * vigencia) en una consulta corta, y si los de la norma del factor
  * existen, se vuelve a puntuar el factor con la regla de las Bases y solo
  * esos certificados a la vista.
+ *
+ * César, 11/12/2026:
+ *   · Pregunta 12, sostenibilidad social (y ambiental): una práctica da el
+ *     máximo solo si las Bases fijan un puntaje único; si fijan una escala
+ *     o puntajes por práctica, se suman solo las acreditadas (Resoluciones
+ *     N° 1675-2026-TCP-S3 y N° 8644-2026-TCP-S6). Antes una práctica daba
+ *     siempre el máximo.
+ *   · «Consideraciones de los ISOS en consorcio»: el integrante que aporta
+ *     la ISO 9001, 14001 o 45001 debe asumir en la promesa de consorcio la
+ *     ejecución de la prestación o la responsabilidad sobre ese componente
+ *     (calidad, ambiente, SST); si solo aporta documentación o gestiones
+ *     administrativas o financieras, cero puntos (`vincularAlConsorcio`).
  */
 import { generateText } from 'ai';
 import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import type { FichaRequisito } from './etapas';
 import { plano } from './equipos';
+import type { IntegranteConsorcio } from './identificacion';
 
 interface Certificado {
   norma: string;
@@ -213,6 +226,53 @@ export function formaSocial(
   return { forma: null, cumple: false, motivo: 'no es un certificado de sostenibilidad social' };
 }
 
+/**
+ * Sostenibilidad social con escala: el puntaje lo pone el modelo con la
+ * regla de las Bases, pero solo con las prácticas que el código ya dio por
+ * acreditadas. Puede bajar el puntaje: con una práctica no se da el máximo
+ * que las Bases reservan para más (Resolución N° 1675-2026-TCP-S3).
+ */
+async function puntuarEscalaSocial(
+  f: FichaRequisito,
+  regla: string,
+  juicios: Array<{ c: Certificado; j: ReturnType<typeof formaSocial> }>,
+): Promise<FichaRequisito> {
+  const validas = juicios.filter((x) => x.j.cumple);
+  const otras = juicios.filter((x) => !x.j.cumple);
+  try {
+    const { text } = await generateText({
+      model: chatModel,
+      system: `Asignas el puntaje del factor de SOSTENIBILIDAD SOCIAL con la escala de las Bases. Las prácticas ACREDITADAS ya se verificaron: no las vuelvas a juzgar. Las no acreditadas no suman. Si las Bases puntúan por número de prácticas, cuenta solo las acreditadas; si dan puntajes distintos por práctica o por forma de acreditación (por ejemplo, más para el reconocimiento del Ministerio de Trabajo que para una certificación privada), suma el puntaje de cada acreditada según su forma. Nunca des el puntaje que las Bases reservan para más prácticas o para otra forma.
+Devuelve SOLO JSON: {"puntaje": número, "hallazgo": "el tramo de las Bases que aplica y por qué, nombrando cada práctica acreditada"}`,
+      prompt: `FACTOR: ${f.requisito}
+PUNTAJE MÁXIMO: ${f.puntajeMaximo}
+TEXTO DE LAS BASES:
+${regla}
+
+PRÁCTICAS ACREDITADAS:
+${validas.map((x) => `· ${x.c.titular} — ${x.c.norma} (${x.c.pagina}): ${x.j.motivo}`).join('\n')}
+${otras.length ? `\nNO ACREDITADAS:\n${otras.map((x) => `· ${x.c.norma}: ${x.j.motivo}`).join('\n')}` : ''}`,
+      temperature: 0,
+      maxTokens: 1500,
+      abortSignal: AbortSignal.timeout(90_000),
+    });
+    const o = parseJsonLoose(text) as { puntaje?: unknown; hallazgo?: unknown } | null;
+    if (!o || !Number.isFinite(Number(o.puntaje))) return f;
+    const puntaje = Math.max(0, Math.min(f.puntajeMaximo ?? Infinity, Number(o.puntaje)));
+    return {
+      ...f,
+      puntaje,
+      resultado: puntaje > 0 ? 'cumple' : 'no_cumple',
+      naturalezaDefecto: puntaje > 0 ? 'ninguno' : f.naturalezaDefecto,
+      confianza: 'media',
+      verificada: true,
+      hallazgo: `${String(o.hallazgo ?? '').trim()} Las Bases fijan una escala: se suman solo las prácticas acreditadas (${validas.length}), y con menos prácticas no se da el puntaje reservado para más (Resoluciones N° 1675-2026-TCP-S3 y N° 8644-2026-TCP-S6).`,
+    } as FichaRequisito;
+  } catch {
+    return f;
+  }
+}
+
 /** El texto del factor en las Bases: evaluación, acreditación y puntajes. */
 function reglaDelFactor(textoBases: string, norma: string): string {
   const rx = ENCABEZADO_DEL_FACTOR[norma];
@@ -236,9 +296,93 @@ export async function revisarCertificaciones(
   texto: string,
   titulares: string[],
   textoBases = '',
+  integrantes: IntegranteConsorcio[] = [],
 ): Promise<FichaRequisito[]> {
+  const revisadas = await puntuarCertificaciones(fichas, texto, titulares, textoBases);
+  return integrantes.length > 1 ? vincularAlConsorcio(revisadas, texto, integrantes) : revisadas;
+}
+
+/**
+ * Si la regla del factor puntúa por número de prácticas o con puntajes
+ * distintos por práctica: más de un puntaje distinto de cero en su texto
+ * («1 práctica: 5 puntos; más de 1 práctica: 10 puntos»). Con uno solo
+ * («Acredita una práctica: 5 puntos»), una práctica da el máximo.
+ */
+export function escalaPorPracticas(regla: string): boolean {
+  const valores = new Set(
+    [...regla.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*\]?\s*puntos?\b/gi)].map((m) => Number(m[1].replace(',', '.'))).filter((n) => n > 0),
+  );
+  return valores.size > 1;
+}
+
+const COMPONENTE_DE_LA_NORMA: Record<string, { nombre: string; rx: RegExp }> = {
+  '9001': { nombre: 'la gestión de la calidad', rx: /calidad|9001/ },
+  '14001': { nombre: 'el cumplimiento de la normativa ambiental', rx: /ambient|14001/ },
+  '45001': { nombre: 'la seguridad y salud en el trabajo', rx: /seguridad y salud|salud ocupacional|\bsst\b|45001|prevencion de (?:accidentes|riesgos)/ },
+};
+
+/**
+ * ¿Las obligaciones del integrante en la promesa de consorcio lo vinculan
+ * al componente que certifica la ISO? Sí, si asume la ejecución de la
+ * prestación o la responsabilidad expresa sobre ese componente; no, si
+ * solo aporta documentación o gestiones administrativas o financieras;
+ * null si no se leyeron sus obligaciones.
+ */
+export function obligacionVinculada(obligaciones: string | undefined, norma: string): boolean | null {
+  const o = plano(obligaciones ?? '');
+  if (o.replace(/\s/g, '').length < 8) return null;
+  if (/ejecu(?:cion|tar)|prestacion del servicio|componentes? tecnicos?/.test(o)) return true;
+  return COMPONENTE_DE_LA_NORMA[norma]?.rx.test(o) ?? null;
+}
+
+/**
+ * Los factores de ISO 9001, 14001 y 45001 de un consorcio: si los
+ * integrantes que traen el certificado no asumen en la promesa la
+ * ejecución ni el componente, el factor queda en cero. Documento de César
+ * «Consideraciones de los ISOS en consorcio» (11/12/2026), con las
+ * Resoluciones N° 06370-2026-TCP-S6, N° 10073-2026-TCP-S4,
+ * N° 10135-2026-TCP-S6 y N° 10158-2026-TCP-S6. Si de alguno no se leyeron
+ * las obligaciones, no se quita nada.
+ */
+async function vincularAlConsorcio(fichas: FichaRequisito[], texto: string, integrantes: IntegranteConsorcio[]): Promise<FichaRequisito[]> {
+  const isos = fichas.filter((f) => (normaDe(f) ?? '') in COMPONENTE_DE_LA_NORMA && (f.puntaje ?? 0) > 0);
+  if (isos.length === 0 || !integrantes.some((i) => i.obligaciones?.trim())) return fichas;
+  const certificados = await certificadosDe(texto);
+  return fichas.map((f) => {
+    if (!isos.includes(f)) return f;
+    const norma = normaDe(f)!;
+    const conCertificado = integrantes.filter((i) => certificados.some((c) => esDeLaNorma(c, norma) && mismaEmpresa(i.nombre, c.titular)));
+    if (conCertificado.length === 0) return f;
+    if (conCertificado.some((i) => obligacionVinculada(i.obligaciones, norma) !== false)) return f;
+    const componente = COMPONENTE_DE_LA_NORMA[norma].nombre;
+    return {
+      ...f,
+      puntaje: 0,
+      resultado: 'no_cumple',
+      naturalezaDefecto: 'sustancial',
+      subsanable: false,
+      confianza: 'media',
+      verificada: true,
+      hallazgo:
+        `${conCertificado.map((i) => `${i.nombre} aporta la certificación ISO ${norma}, pero en la promesa de consorcio (Anexo N° 4) sus obligaciones son «${(i.obligaciones ?? '').trim().slice(0, 300)}»`).join('; ')}: no asume${conCertificado.length > 1 ? 'n' : ''} la ejecución de la prestación ni la responsabilidad sobre ${componente}. ` +
+        `En consorcio no basta adjuntar el certificado: el integrante que lo aporta debe asumir obligaciones vinculadas al objeto o a ese componente; si solo aporta documentación o gestiones administrativas o financieras, no se otorga puntaje (Resoluciones N° 06370-2026-TCP-S6, N° 10073-2026-TCP-S4, N° 10135-2026-TCP-S6 y N° 10158-2026-TCP-S6). ` +
+        `La conclusión anterior le daba ${f.puntaje} puntos.`,
+    } as FichaRequisito;
+  });
+}
+
+async function puntuarCertificaciones(
+  fichas: FichaRequisito[],
+  texto: string,
+  titulares: string[],
+  textoBases: string,
+): Promise<FichaRequisito[]> {
+  // La sostenibilidad social se revisa también con el máximo, por si las
+  // Bases lo reservan para más de una práctica (César, pregunta 12).
   const candidatas = fichas.filter(
-    (f) => normaDe(f) && (f.resultado === 'no_cumple' || (typeof f.puntajeMaximo === 'number' && (f.puntaje ?? 0) < f.puntajeMaximo)),
+    (f) =>
+      normaDe(f) &&
+      (normaDe(f) === 'social' || f.resultado === 'no_cumple' || (typeof f.puntajeMaximo === 'number' && (f.puntaje ?? 0) < f.puntajeMaximo)),
   );
   if (candidatas.length === 0 || titulares.length === 0) return fichas;
   const certificados = await certificadosDe(texto);
@@ -255,6 +399,9 @@ export async function revisarCertificaciones(
         const juicios = deLaNorma.map((c) => ({ c, j: formaSocial(paginaDelCertificado(texto, c.pagina) || `${c.norma} ${c.alcance}`, regla || f.reglaBases) }));
         const vale = juicios.find((x) => x.j.cumple);
         if (!vale || typeof f.puntajeMaximo !== 'number') return f;
+        const textoRegla = regla || f.reglaBases;
+        if (escalaPorPracticas(textoRegla)) return puntuarEscalaSocial(f, textoRegla, juicios);
+        if ((f.puntaje ?? 0) >= f.puntajeMaximo) return f;
         // La vigencia, de la página misma: la lista la confundía con el año
         // del número de registro.
         const vigencia =

@@ -140,3 +140,27 @@ export async function revisarFactor(ficha: FichaRequisito, textoOferta: string, 
       `${vistos.length ? `${vistos.join('. ')}. ` : ''}Puntaje del factor: ${puntaje} de ${ficha.puntajeMaximo ?? '—'}.`,
   };
 }
+
+/**
+ * «Desempeño del proveedor»: hoy no se evalúa ni se asigna puntaje. Solo
+ * vale la clasificación trimestral del OECE en la Ficha Única del
+ * Proveedor (art. 38 del Reglamento), y la Sexta Disposición
+ * Complementaria Transitoria la aplica desde que el OECE comunique que
+ * culminó su implementación. César, respuesta a la pregunta 13
+ * (11/12/2026): «NO SE PUEDE EVALUAR NI ASIGNAR PUNTAJE HOY». A nadie: el
+ * factor queda en cero para todos los postores.
+ */
+export function sinPuntajePorDesempeno(f: FichaRequisito): FichaRequisito {
+  if (!/desempe[ñn]o\s+del\s+proveedor/i.test(f.requisito)) return f;
+  return {
+    ...f,
+    puntaje: 0,
+    resultado: 'cumple',
+    naturalezaDefecto: 'ninguno',
+    subsanable: undefined,
+    confianza: 'alta',
+    verificada: true,
+    hallazgo:
+      'No se asigna puntaje a ningún postor en este factor: el puntaje por desempeño se otorga solo con la clasificación trimestral que el OECE determina en la Ficha Única del Proveedor (art. 38 del Reglamento), y la Sexta Disposición Complementaria Transitoria lo aplica desde que el OECE comunique la culminación de su implementación. Las Bases no debieron incluirlo.',
+  };
+}

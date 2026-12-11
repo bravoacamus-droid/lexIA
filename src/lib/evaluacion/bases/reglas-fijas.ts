@@ -447,6 +447,27 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
     }
   }
 
+  // 10. «Desempeño del proveedor»: no se puede considerar en las bases ni
+  //     puntuar hasta que el OECE comunique que culminó su implementación
+  //     (art. 38 y Sexta Disposición Complementaria Transitoria del
+  //     Reglamento). César, respuesta a la pregunta 13 (11/12/2026).
+  const desempeno = c.factores.find((f) => /DESEMPE[ÑN]O\s+DEL\s+PROVEEDOR/i.test(f.nombre) && (f.puntos ?? 0) > 0);
+  if (desempeno) {
+    fuera.push({
+      id: 'regla-desempeno-del-proveedor',
+      tipo: 'exigencia_no_prevista',
+      severidad: 'critico',
+      titulo: `Se puntúa «Desempeño del proveedor» (${puntos(desempeno.puntos!)}), que aún no puede aplicarse`,
+      posicion: desempeno.inicio,
+      enLasBases: desempeno.fila,
+      analisis:
+        'El puntaje por desempeño se otorga solo con la clasificación trimestral (categorías A a E) que el OECE determina en la Ficha Única del Proveedor (art. 38 del Reglamento). La Sexta Disposición Complementaria Transitoria hace progresiva su consideración en las bases y la asignación de puntaje: rige desde que el OECE comunique la culminación de su implementación. Mientras tanto no se puede evaluar ni asignar ese puntaje.',
+      norma: 'Reglamento de la Ley N° 32069, art. 38 y Sexta Disposición Complementaria Transitoria',
+      solicitud: 'Se solicita retirar el factor «Desempeño del proveedor» y redistribuir su puntaje, hasta que el OECE comunique la culminación de su implementación.',
+      paraLaEntidad: 'Retirar «Desempeño del proveedor» y redistribuir su puntaje entre los demás factores.',
+    });
+  }
+
   return fuera;
 }
 
@@ -551,6 +572,7 @@ const TEMA_DE_LA_REGLA: Array<[RegExp, RegExp]> = [
   [/^regla-minimo/, /m[íi]nimo|puntos/i],
   [/^regla-monitoreo/, /monitoreo/i],
   [/^regla-subasta/, /factor/i],
+  [/^regla-desempeno/, /desempe[ñn]o/i],
   [/^regla-notas/, /nota|importante\s+para\s+la\s+entidad|instrucci[óo]n(?:es)?\s+(?:para|dirigidas?\s+a)\s+la\s+entidad/i],
   [/^regla-capacitacion/, /capacitaci|horas/i],
   [/^regla-corchetes/, /corchete|consignar|sin\s+llenar|campo/i],

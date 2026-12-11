@@ -134,6 +134,12 @@ export interface FichaRequisito {
   /** Ya pasó por el contraste jurisprudencial (`jurisprudencia.ts`). */
   contrastada?: boolean;
   /**
+   * Anexo N° 6 a precios unitarios con el total mal sumado: el total que
+   * rectifican los evaluadores (art. 78.3), que pasa a ser la oferta
+   * (`precio.ts`, César, 11/12/2026).
+   */
+  montoRectificado?: number;
+  /**
    * Ya se revisó ítem por ítem (`verificacion.ts`). Lo que encontró son
    * hechos de la oferta con su folio: el contraste puede añadir
    * jurisprudencia, pero no borrarlos.

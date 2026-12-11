@@ -44,6 +44,12 @@ primer orden el puntaje técnico». Se queda así.
 
 > **Hoy:** tope de S/ 900 000 sobre el total. ¿Cuál aplicamos?
 
+**César (11/12/2026):** las dos condiciones a la vez, en la cuantía
+aprobada: diseño ≤ S/ 200 000 y obra ≤ S/ 900 000; si una se supera, se
+deniega. **Aplicado** (`topeDeColindancia`). Si las bases no separan los
+componentes, el comité lo verifica, salvo que el total pase de
+S/ 1 100 000, que ya se deniega.
+
 ## 4 · Concurso de expertos: los 20 y 25 puntos
 
 - **Tu cuadro del doc 16:** «Descalificación por no alcanzar los mínimos
@@ -54,6 +60,11 @@ primer orden el puntaje técnico». Se queda así.
 
 > **Hoy:** se descalifica a quien saca menos de 20 o 25 puntos. Si manda
 > el doc 22, esos números se revisan en las bases y no en la oferta.
+
+**César (11/12/2026):** no se descalifica; hacerlo «constituye un acto
+ilegal que vicia de nulidad el procedimiento». **Aplicado:** ya no se
+descalifica, y el acta avisa si las bases ponderan un factor por debajo
+de 20, 20 o 25.
 
 ## 5 · Anexo 6: el total no cuadra con cantidad × precio unitario
 
@@ -66,6 +77,11 @@ primer orden el puntaje técnico». Se queda así.
 > **Hoy:** no admitida en todos los casos. ¿Distinguimos por modalidad de
 > pago?
 
+**César (11/12/2026):** «SÍ, ES OBLIGATORIO DISTINGUIR SEGÚN LA MODALIDAD
+DE PAGO» (art. 78.3). **Aplicado:** a precios unitarios se rectifica y el
+total rectificado es la oferta que se evalúa; a suma alzada no se admite;
+mixta o sin leer, decide el comité.
+
 ## 6 · Copia ilegible de una conformidad o certificado
 
 - **Tu regla del 17/10/2026:** una copia de calidad deficiente no
@@ -74,6 +90,9 @@ primer orden el puntaje técnico». Se queda así.
   copia legible (equipamiento, infraestructura, formación).
 
 > **Hoy:** no se computa ni se subsana.
+
+**César (11/12/2026):** se queda así (Resolución N° 8070-2026-TCP-S3, que
+ahora se cita).
 
 ## 7 · Experiencia del postor: contrato con modificaciones
 
@@ -85,6 +104,10 @@ primer orden el puntaje técnico». Se queda así.
 
 > ¿Computamos lo que consta en el documento de conclusión?
 
+**César (11/12/2026):** sí, si la liquidación, la constancia de prestación
+o el acta de recepción dice con claridad el monto final ejecutado. Se
+excluye solo si hubo modificaciones y falta ese documento. **Aplicado.**
+
 ## 8 · Experiencia de un consorcio anterior sin porcentaje claro
 
 - **Hoy:** si no se encuentra el porcentaje, se computa al 100 % con
@@ -93,6 +116,10 @@ primer orden el puntaje técnico». Se queda así.
   recalcula».
 
 > ¿La excluimos?
+
+**César (11/12/2026):** sí, se excluye y se recalcula; hace falta la
+promesa o el contrato de aquel consorcio con el porcentaje explícito.
+**Aplicado.**
 
 ## 9 · La experiencia que sirvió para calificar, ¿puntúa en el factor?
 
@@ -103,6 +130,13 @@ primer orden el puntaje técnico». Se queda así.
 
 > **Hoy:** solo puntúa lo que supera el mínimo.
 
+**César (11/12/2026):** «VA EL CRITERIO DE NO RESTAR EL MÍNIMO Y PERMITIR
+QUE EL MISMO DOCUMENTO SIRVA PARA AMBOS EXTREMOS». **Aplicado:** la
+escala de las bases se aplica al monto total acreditado; si no alcanza el
+primer tramo, 0 puntos sin descalificar. Su respuesta también dice que
+«no genera puntaje por la parte que cubre el requisito mínimo»: lo
+confirmamos con él (ver abajo).
+
 ## 10 · Rechazo por precio bajo en obras
 
 - **Tu doc 16** y el art. 132.5: no hay rechazo en obras ni en
@@ -112,6 +146,9 @@ primer orden el puntaje técnico». Se queda así.
 
 > **Hoy:** no se aplica en obras.
 
+**César (11/12/2026):** correcto; en obras y consultoría de obras manda el
+piso del 95 % o 90 % (arts. 165 y 166.4). Se queda así.
+
 ## 11 · Oferta fija y límites: ¿cuánta tolerancia?
 
 - **Doc 22:** se excluye «incluso si la diferencia es de S/ 0,01», y el
@@ -119,6 +156,8 @@ primer orden el puntaje técnico». Se queda así.
 
 > **Aplicado el 10/12/2026:** al céntimo, sin tolerancia (antes S/ 0,50 en
 > la oferta fija y medio céntimo en los límites). Solo para que lo sepas.
+
+**César (11/12/2026):** «ES COMPLETAMENTE CORRECTO». Se queda así.
 
 ## 12 · Sostenibilidad social con una sola práctica
 
@@ -128,6 +167,16 @@ primer orden el puntaje técnico». Se queda así.
 
 > Lo corregiremos como dice el doc 22, salvo que nos digas otra cosa.
 
+**César (11/12/2026):** «SÍ, HAGAN EL CAMBIO DE INMEDIATO» (Resoluciones
+N° 1675-2026-TCP-S3 y N° 8644-2026-TCP-S6). **Aplicado:** con escala, se
+suman solo las prácticas acreditadas.
+
+**Además (11/12/2026), «Consideraciones de los ISOS en consorcio»:** el
+integrante que aporta la ISO 9001, 14001 o 45001 debe asumir en la
+promesa de consorcio la ejecución o la responsabilidad sobre ese
+componente; si solo aporta documentación o gestiones, 0 puntos.
+**Aplicado.**
+
 ## 13 · Consulta del perfil del proveedor en el OECE
 
 Nos pediste verificar sanciones, inhabilitaciones, penalidades e
@@ -136,6 +185,14 @@ el **nivel de desempeño** (FUP).
 
 > ¿Lo usamos también para el factor «Desempeño del proveedor» y para la
 > declaración de impedimentos del Anexo 3?
+
+**César (11/12/2026):** el Anexo 3 sigue siendo obligatorio y su veracidad
+se verifica en el Buscador de Proveedores. «Desempeño del proveedor»: «NO
+SE PUEDE EVALUAR NI ASIGNAR PUNTAJE HOY» (art. 38 y Sexta DCT).
+**Aplicado:** el factor queda en cero para todos, la evaluación de bases
+lo marca como hallazgo y el acta dice que el Anexo 3 se verifica en el
+buscador. **Pendiente:** consultar el buscador desde A-LexIA en cada
+evaluación (fase C).
 
 ## 14 · El 5 % MYPE mientras no se verifica el REMYPE
 
@@ -148,6 +205,22 @@ el **nivel de desempeño** (FUP).
 
 > ¿Te parece bien así, o prefieres que se sume con la solicitud y el acta
 > diga que el comité debe verificarlo antes de otorgar la buena pro?
+
+**César (11/12/2026):** «No, no se debe dejar pendiente de verificación»:
+se suma con la solicitud y la DEC constata el REMYPE antes de oficializar
+el cuadro. Es el 5 % (75.5); el 10 % es la colindancia (75.6).
+**Aplicado:** Kimbiri vuelve a AGUILAR 99,75.
+
+---
+
+## Por confirmar con César
+
+**Pregunta 9.** Tu respuesta dice «no restar el mínimo» y también «no
+genera puntaje por la parte que cubre el requisito mínimo». Aplicamos lo
+primero. Un ejemplo: el mínimo para calificar es S/ 500 000, el postor
+acredita S/ 1 200 000 y las bases dan 30 puntos desde S/ 1 000 000.
+¿Lleva los 30 puntos (sin restar), o se evalúa con S/ 700 000 y no
+llega?
 
 ---
 

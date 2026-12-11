@@ -63,6 +63,12 @@ export interface LecturaBases {
     cuantia?: string;
     /** La cuantía en número, para el rechazo y la negociación (art. 132). */
     cuantiaMonto?: number;
+    /**
+     * En diseño y construcción, la cuantía de cada componente: el 10 % por
+     * colindancia exige los dos topes a la vez (César, 11/12/2026).
+     */
+    cuantiaDiseno?: number;
+    cuantiaObra?: number;
   };
   admision: ExigenciaBases[];
   calificacion: ExigenciaBases[];
@@ -173,7 +179,10 @@ export async function leerBases(textoBases: string): Promise<LecturaBases> {
     economicoDeclarado.puntajeMaximo = numero(e.puntajeMaximo);
   }
   const procedimiento = { ...(crudo?.procedimiento ?? {}) };
-  procedimiento.cuantiaMonto = numero((crudo?.procedimiento as Record<string, unknown> | undefined)?.cuantiaMonto);
+  const crudoProc = crudo?.procedimiento as Record<string, unknown> | undefined;
+  procedimiento.cuantiaMonto = numero(crudoProc?.cuantiaMonto);
+  procedimiento.cuantiaDiseno = numero(crudoProc?.cuantiaDiseno);
+  procedimiento.cuantiaObra = numero(crudoProc?.cuantiaObra);
 
   return {
     procedimiento,
