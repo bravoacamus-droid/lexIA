@@ -15,14 +15,15 @@
  *
  * BONIFICACIONES
  *
- *   · MYPE, 5 % (numeral 75.5): se otorga cuando el REMYPE confirma la
- *     condición del postor o de cada integrante del consorcio. Lo verifican
- *     los evaluadores en el portal del MTPE (advertencia del anexo de
- *     solicitud de las bases estándar). A-LexIA no lo consulta: queda
- *     «verificación pendiente» y no se suma. Doc 22: «Un resultado
- *     inconcluso no equivale a una baja». Antes se sumaba con solo la
- *     solicitud, y el «la oferta adjunta el REMYPE» salía siempre, porque
- *     la advertencia del propio anexo nombra el REMYPE.
+ *   · MYPE, 5 % (numeral 75.5): se SUMA cuando el postor presentó la
+ *     solicitud (el anexo de las bases estándar), y el acta dice que la DEC
+ *     constata la condición en el REMYPE —la del postor o la de cada
+ *     integrante del consorcio— antes de oficializar el cuadro. César,
+ *     respuesta a la pregunta 14 (11/12/2026): «No, no se debe dejar
+ *     pendiente de verificación […] evitando dejar resultados condicionados
+ *     que generen apelaciones innecesarias». Entre el 10 y el 11/12/2026
+ *     quedaba «pendiente» y no se sumaba (lectura del doc 22). Es el 5 %,
+ *     no el 10 %: el 10 % es el de la colindancia (75.6).
  *   · Domicilio en la provincia o colindante, 10 % (numeral 75.6): no
  *     aplica si se ejecuta en Lima o Callao; vale el domicilio de la
  *     constancia del RNP; en consorcio, el de cada integrante. Misma
@@ -111,8 +112,8 @@ export function decidirMype(
     );
   }
   return d(
-    'pendiente',
-    `Solicitó la bonificación del 5 % por ser micro o pequeña empresa (art. 75.5 del Reglamento). Los evaluadores verifican en el portal del REMYPE del Ministerio de Trabajo la condición ${consorcio ? 'de cada integrante del consorcio (si uno no la tiene, no se otorga al consorcio)' : 'del postor'}, como dice la advertencia del anexo de solicitud. Si se confirma: ${redondear(base)} + ${redondear(base * 0.05)} = ${redondear(base * 1.05)} puntos. Hasta entonces no se suma.`,
+    'otorgada',
+    `Solicitó la bonificación del 5 % por ser micro o pequeña empresa con el anexo de solicitud (art. 75.5 del Reglamento): ${redondear(base)} + ${redondear(base * 0.05)} = ${redondear(base * 1.05)} puntos. La DEC constata en el portal del REMYPE del Ministerio de Trabajo la condición ${consorcio ? 'de cada integrante del consorcio (si uno no la tiene, no corresponde al consorcio)' : 'del postor'} antes de oficializar el cuadro de evaluación y el acta; si no la tiene, se quita la bonificación.`,
   );
 }
 
@@ -160,6 +161,58 @@ export function decidirColindancia(
     'pendiente',
     `Solicitó la bonificación del 10 % (ejecución en la provincia de ${ejecucion}). ${otras.map((x) => `${x.nombre}: domicilio en el RNP en ${x.provincia}`).join('; ')}. El comité verifica con cartografía oficial si esa provincia es colindante; la cercanía o el mismo departamento no bastan${integrantes.length ? ', y si un integrante no está en una provincia elegible, no se otorga al consorcio (Res. N° 01163-2026-TCP-S3)' : ''}. ${siSeConfirma}`,
   );
+}
+
+/**
+ * Los topes de cuantía del 10 % por colindancia (art. 75.6): servicios y
+ * consultorías hasta S/ 200 000, obras hasta S/ 900 000.
+ *
+ * En una obra por diseño y construcción se exigen LOS DOS a la vez: el
+ * componente de diseño hasta S/ 200 000 y el de obra hasta S/ 900 000; si
+ * uno supera su tope, se deniega. César, respuesta a la pregunta 3
+ * (11/12/2026): «los evaluadores deben verificar en la cuantía oficial
+ * aprobada que se cumplan ambas condiciones de forma simultánea […] Si
+ * cualquiera de los dos componentes supera su límite legal respectivo,
+ * corresponde denegar la bonificación del 10 % para evitar vicios de
+ * nulidad». Antes se aplicaba un solo tope de S/ 900 000 al total, y una
+ * obra de S/ 1 000 000 (100 000 de diseño y 900 000 de obra) perdía la
+ * bonificación que le corresponde.
+ */
+export function topeDeColindancia(
+  clase: ClaseDeProcedimiento,
+  cuantia: number | null | undefined,
+  disenoYConstruccion: boolean,
+  componentes: { diseno?: number; obra?: number } = {},
+): { aplica: boolean; aviso?: string } {
+  const OBRA = 900_000;
+  const DISENO = 200_000;
+  if (clase === 'bienes') return { aplica: false };
+  if (clase === 'obra' && disenoYConstruccion) {
+    const { diseno, obra } = componentes;
+    if (diseno && obra) {
+      const excesos = [
+        centimos(diseno) > centimos(DISENO) ? `el componente de diseño (${soles(diseno)}) supera los ${soles(DISENO)}` : '',
+        centimos(obra) > centimos(OBRA) ? `el componente de obra (${soles(obra)}) supera los ${soles(OBRA)}` : '',
+      ].filter(Boolean);
+      return excesos.length
+        ? { aplica: false, aviso: `Las Bases traen la solicitud de bonificación del 10 %, pero en diseño y construcción se exigen los dos topes del art. 75.6 a la vez y ${excesos.join(' y ')}: no se aplica.` }
+        : { aplica: true };
+    }
+    // Sin el desglose: si el total pasa de la suma de los dos topes, algún
+    // componente excede por fuerza.
+    if (cuantia && centimos(cuantia) > centimos(DISENO + OBRA)) {
+      return { aplica: false, aviso: `Las Bases traen la solicitud de bonificación del 10 %, pero la cuantía (${soles(cuantia)}) supera la suma de los topes del art. 75.6 para diseño y construcción (${soles(DISENO)} de diseño y ${soles(OBRA)} de obra): no se aplica.` };
+    }
+    return {
+      aplica: true,
+      aviso: `Diseño y construcción: las Bases leídas no separan la cuantía de cada componente. El 10 % por colindancia exige a la vez diseño hasta ${soles(DISENO)} y obra hasta ${soles(OBRA)} (art. 75.6); el comité lo verifica en la cuantía aprobada y, si un componente supera su tope, se deniega.`,
+    };
+  }
+  const tope = clase === 'obra' ? OBRA : DISENO;
+  if (cuantia && centimos(cuantia) > centimos(tope)) {
+    return { aplica: false, aviso: `Las Bases traen la solicitud de bonificación del 10 %, pero la cuantía (${soles(cuantia)}) supera el tope del art. 75.6 (${soles(tope)}): no se aplica.` };
+  }
+  return { aplica: true };
 }
 
 /**

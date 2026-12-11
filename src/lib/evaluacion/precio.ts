@@ -16,11 +16,24 @@
  *     transcripción del escaneo (ver `lectura-visual.ts`).
  * Las cuentas no las hace el modelo: él solo copia lo que se lee en el
  * anexo, de la imagen cuando la oferta es un escaneo.
+ *
+ * Desde el 11/12/2026 la incongruencia depende de la MODALIDAD DE PAGO.
+ * César, respuesta a la pregunta 5: «SÍ, ES OBLIGATORIO DISTINGUIR SEGÚN
+ * LA MODALIDAD DE PAGO. Continuar aplicando una regla rígida de "no
+ * admisión automática en todos los casos" vulnera directamente el
+ * artículo 78.3 del Reglamento». Con el doc 22:
+ *   · precios unitarios: los evaluadores rectifican la operación de oficio
+ *     (art. 78.3), conservan los precios unitarios, recalculan el total con
+ *     los datos originales y lo registran en el acta. El total rectificado
+ *     es la oferta (Resolución N° 04299-2026-TCP-S2);
+ *   · suma alzada: el 78.3 no habilita reemplazar el precio global por la
+ *     suma del desglose: no se admite (el caso de EDDU del doc 15);
+ *   · mixta, tarifas, porcentajes o sin leer: decide el comité.
  */
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
-import type { FichaRequisito } from './etapas';
+import type { FichaRequisito, ResultadoPostor } from './etapas';
 import { paginasDonde, preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
 
 // ───────────────────────── números en letras ─────────────────────────
@@ -175,6 +188,53 @@ export function juzgarPrecio(a: AnexoDePrecio): JuicioDelPrecio {
   };
 }
 
+// ───────────────────────── la modalidad de pago ─────────────────────────
+
+export type ModalidadDePago = 'suma_alzada' | 'precios_unitarios' | 'tarifas' | 'porcentajes' | 'mixta';
+
+const NOMBRE_MODALIDAD: Record<ModalidadDePago, string> = {
+  suma_alzada: 'suma alzada',
+  precios_unitarios: 'precios unitarios',
+  tarifas: 'tarifas',
+  porcentajes: 'porcentajes',
+  mixta: 'esquema mixto',
+};
+
+/**
+ * La modalidad de pago de las Bases: «El contrato se rige por la modalidad
+ * de pago de precios unitarios, de conformidad con el artículo 130»; en las
+ * del régimen anterior, «sistema de contratación a suma alzada». Si
+ * nombran más de una, es mixta; si ninguna, null. Las instrucciones del
+ * estándar («SI LA MODALIDAD DE PAGO ES A SUMA ALZADA») no cuentan.
+ */
+export function modalidadDePago(textoBases: string): ModalidadDePago | null {
+  const t = textoBases.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+  const halladas = new Set<ModalidadDePago>();
+  const rx = /(?:modalidad de pago|sistema de contratacion)\s*:?\s*(?:de |a |por |en )?(?:la |el )?(suma alzada|precios unitarios|tarifas?|porcentajes?|esquema mixto|mixt[oa])/g;
+  for (const m of t.matchAll(rx)) {
+    const v = m[1];
+    halladas.add(v === 'suma alzada' ? 'suma_alzada' : v === 'precios unitarios' ? 'precios_unitarios' : v.startsWith('tarifa') ? 'tarifas' : v.startsWith('porcentaje') ? 'porcentajes' : 'mixta');
+  }
+  if (halladas.size === 0) return null;
+  if (halladas.size > 1 || halladas.has('mixta')) return 'mixta';
+  return [...halladas][0];
+}
+
+/**
+ * El monto de la oferta con la rectificación del art. 78.3, si la hubo en
+ * la admisión: el total rectificado es la oferta que se evalúa.
+ */
+export function ofertaRectificada<T extends { monto: number; moneda: string; cita: string }>(postor: ResultadoPostor | undefined, oferta: T | null): T | { monto: number; moneda: string; cita: string } | null {
+  const f = postor?.etapas.find((e) => e.etapa === 'admision')?.fichas.find((x) => typeof x.montoRectificado === 'number');
+  // En una nueva ronda la oferta guardada ya es la rectificada.
+  if (!f?.montoRectificado || (oferta && Math.round(oferta.monto * 100) === Math.round(f.montoRectificado * 100))) return oferta;
+  return {
+    monto: f.montoRectificado,
+    moneda: oferta?.moneda ?? 'PEN',
+    cita: `Anexo N° 6, total rectificado por los evaluadores (art. 78.3 del Reglamento): ${fmt(f.montoRectificado)}${oferta ? `; el anexo decía ${fmt(oferta.monto)}` : ''}`,
+  };
+}
+
 // ───────────────────────── la lectura ─────────────────────────
 
 const LEER = `Lees el ANEXO N° 6 «PRECIO DE LA OFERTA» de una oferta en un procedimiento de selección del Estado peruano. Puede haber más de un Anexo N° 6 (por ejemplo, uno en la oferta técnica y otro en la económica): lista cada uno.
@@ -245,6 +305,60 @@ export async function leerAnexosDePrecio(texto: string, lector?: LectorDePaginas
   }
 }
 
+/**
+ * Qué se hace con un Anexo N° 6 cuyo total no cuadra con cantidad × precio
+ * unitario, según la modalidad de pago (César, pregunta 5, 11/12/2026).
+ */
+export function juzgarIncongruencia(
+  ficha: FichaRequisito,
+  a: AnexoDePrecio,
+  j: JuicioDelPrecio,
+  modalidad: ModalidadDePago | null,
+  deLaImagen = false,
+): FichaRequisito {
+  const verificado = `(Verificado por cálculo sobre el anexo${deLaImagen ? ', leído de la imagen de la página' : ''}.)`;
+  const evidencia = [
+    { documento: 'Anexo N° 6 — Precio de la oferta', ubicacion: a.pagina ? `Página ${a.pagina}` : undefined, cita: a.totalEnLetras },
+    ...(ficha.evidencia ?? []),
+  ];
+  const sinRectificar = j.detalle.replace(/ Hacer prevalecer las letras[\s\S]*$/, '');
+  if (modalidad === 'precios_unitarios' && j.suma !== null) {
+    return {
+      ...ficha,
+      resultado: 'cumple',
+      subsanable: undefined,
+      naturalezaDefecto: 'formal',
+      confianza: 'alta',
+      verificada: true,
+      montoRectificado: j.suma,
+      hallazgo: `${sinRectificar} La modalidad de pago es a precios unitarios: los evaluadores rectifican la operación de oficio conforme al numeral 78.3 del Reglamento, conservando los precios unitarios ofertados, y el total de la oferta es ${fmt(j.suma)}. La rectificación se registra en el acta; la oferta se admite y se evalúa con ese total (Resolución N° 04299-2026-TCP-S2). ${verificado}`,
+      evidencia,
+    };
+  }
+  if (modalidad === 'suma_alzada') {
+    return {
+      ...ficha,
+      resultado: 'no_cumple',
+      subsanable: false,
+      naturalezaDefecto: 'sustancial',
+      confianza: 'alta',
+      verificada: true,
+      hallazgo: `${j.detalle} La modalidad de pago es a suma alzada: el numeral 78.3 del Reglamento no habilita a reemplazar el precio global por la suma de su desglose, y no se sabe cuál es la oferta (Resolución N° 5954-2025-TCP-S3). La oferta no se admite. ${verificado}`,
+      evidencia,
+    };
+  }
+  return {
+    ...ficha,
+    resultado: 'revision_humana',
+    subsanable: false,
+    naturalezaDefecto: 'sustancial',
+    confianza: 'media',
+    verificada: true,
+    hallazgo: `${sinRectificar} ${modalidad ? `Las Bases fijan la modalidad de pago de ${NOMBRE_MODALIDAD[modalidad]}` : 'Las Bases leídas no precisan la modalidad de pago'}: el comité determina si la operación es de las que se rectifican de oficio (numeral 78.3 del Reglamento: a precios unitarios se conservan los precios unitarios y se recalcula el total${j.suma !== null ? `, que daría ${fmt(j.suma)}` : ''}) o si, como en la suma alzada, no se sabe cuál es la oferta y no se admite. ${verificado}`,
+    evidencia,
+  };
+}
+
 /** La ficha de admisión que trata la oferta económica. */
 export function esFichaDePrecio(f: FichaRequisito): boolean {
   return /oferta\s+econ[óo]mica|precio\s+de\s+la\s+oferta|anexo\s+n\S*\s*0?6\b/i.test(`${f.requisito} ${f.documentoPresentado ?? ''}`);
@@ -257,26 +371,12 @@ export function esFichaDePrecio(f: FichaRequisito): boolean {
  *   · Conforme o prevalecen las letras: si la ficha observaba las letras o
  *     el monto, la observación cae; si observaba otra cosa, se respeta.
  */
-export async function revisarPrecio(ficha: FichaRequisito, texto: string, lector?: LectorDePaginas, nombre?: string): Promise<FichaRequisito> {
+export async function revisarPrecio(ficha: FichaRequisito, texto: string, lector?: LectorDePaginas, nombre?: string, textoBases = ''): Promise<FichaRequisito> {
   const leidos = await leerAnexosDePrecio(texto, lector, nombre);
   if (leidos.length === 0) return ficha;
   const juicios = leidos.map((a) => ({ a, j: juzgarPrecio(a) }));
   const malo = juicios.find((x) => x.j.estado === 'incongruente');
-  if (malo) {
-    return {
-      ...ficha,
-      resultado: 'no_cumple',
-      subsanable: false,
-      naturalezaDefecto: 'sustancial',
-      confianza: 'alta',
-      verificada: true,
-      hallazgo: `${malo.j.detalle} La oferta no se admite. (Verificado por cálculo sobre el anexo${lector ? ', leído de la imagen de la página' : ''}.)`,
-      evidencia: [
-        { documento: 'Anexo N° 6 — Precio de la oferta', ubicacion: malo.a.pagina ? `Página ${malo.a.pagina}` : undefined, cita: malo.a.totalEnLetras },
-        ...(ficha.evidencia ?? []),
-      ],
-    };
-  }
+  if (malo) return juzgarIncongruencia(ficha, malo.a, malo.j, modalidadDePago(textoBases), !!lector);
   const observabaElMonto = /letra|literal|error material|transcrip|redacci|monto|precio|incongruen|discrepan/i.test(ficha.hallazgo ?? '');
   const todos = juicios.every((x) => x.j.estado === 'conforme' || x.j.estado === 'prevalecen_letras');
   if (ficha.resultado !== 'cumple' && observabaElMonto && todos) {

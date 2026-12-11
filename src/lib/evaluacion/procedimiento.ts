@@ -43,6 +43,7 @@
  *     servicios.
  */
 import type { LecturaBases } from './motor';
+import { topeDeColindancia } from './limites-y-bonificaciones';
 
 export type ClaseDeProcedimiento =
   | 'bienes'
@@ -85,12 +86,6 @@ export interface PerfilProcedimiento {
   minimoCalificadas?: number;
   /** La oferta que supera la cuantía se descalifica (comparación de precios, no competitivo). */
   topeEnLaCuantia?: boolean;
-  /**
-   * Mínimos por factor que, si no se alcanzan, descalifican (expertos y
-   * gerentes de proyectos). `patron` es una expresión regular, como texto,
-   * que reconoce el factor por su nombre.
-   */
-  minimosPorFactor?: Array<{ factor: string; patron: string; minimo: number }>;
   /** Cada regla con su fuente, para el acta. */
   reglas: Array<{ etapa: string; regla: string; fuente: string }>;
   /** Lo que no se pudo determinar de las Bases. */
@@ -98,6 +93,13 @@ export interface PerfilProcedimiento {
 }
 
 const plano = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+
+/** La ponderación mínima de los factores obligatorios en expertos y gerentes de proyectos (bases estándar). */
+const PONDERACION_MINIMA_EXPERTOS = [
+  { patron: /caso/, minimo: 20 },
+  { patron: /entrevista/, minimo: 20 },
+  { patron: /experiencia/, minimo: 25 },
+];
 
 /** El tipo de procedimiento, por el título que llevan las propias Bases. */
 export function claseDeLasBases(textoBases: string, lectura?: LecturaBases): ClaseDeProcedimiento {
@@ -247,7 +249,7 @@ export function perfilDelProcedimiento(lectura: LecturaBases, textoBases: string
       break;
     }
     case 'expertos':
-      reglas.push({ etapa: 'Evaluación técnica', regla: 'Sobre 100 puntos, con los factores obligatorios de las bases estándar: resolución de casos prácticos por escrito (mínimo 20 puntos), entrevista (mínimo 20 puntos) y experiencia del postor en la especialidad (mínimo 25 puntos).', fuente: 'Art. 134.2 del Reglamento; bases estándar, Capítulo IV y cuadro resumen' }, { etapa: 'Evaluación económica', regla: 'Oferta fija igual a la cuantía; la que no corresponda a la cuantía se descalifica. El puntaje total es el técnico.', fuente: 'Art. 134.1 del Reglamento' });
+      reglas.push({ etapa: 'Evaluación técnica', regla: 'Sobre 100 puntos, con los factores obligatorios de las bases estándar. Las Bases deben ponderar la resolución de casos prácticos con al menos 20 puntos, la entrevista con al menos 20 y la experiencia del postor en la especialidad con al menos 25: es un mínimo para las Bases, no un puntaje que el postor deba obtener.', fuente: 'Art. 134.2 del Reglamento; bases estándar, Capítulo IV y cuadro resumen' }, { etapa: 'Evaluación económica', regla: 'Oferta fija igual a la cuantía; la que no corresponda a la cuantía se descalifica. El puntaje total es el técnico.', fuente: 'Art. 134.1 del Reglamento' });
       perfil = base({
         nombre: 'Concurso Público Abreviado para la Contratación de Expertos y Gerentes de Proyectos',
         secuencia: ['Admisión', 'Calificación', 'Evaluación técnica (la económica es fija)'],
@@ -255,16 +257,21 @@ export function perfilDelProcedimiento(lectura: LecturaBases, textoBases: string
         economica: { tipo: 'fija', puntajeMaximo: 0 },
         puntajeTecnicoMinimo: lectura.puntajeTecnicoMinimo,
         rechazo: false,
-        // Cuadro de César (documento 16): «Descalificación por no alcanzar los
-        // mínimos técnicos obligatorios: Casos Prácticos (20 ptos), Entrevista
-        // (20 ptos) o Experiencia (25 ptos)».
-        minimosPorFactor: [
-          { factor: 'Resolución de casos prácticos', patron: 'caso', minimo: 20 },
-          { factor: 'Entrevista', patron: 'entrevista', minimo: 20 },
-          { factor: 'Experiencia del postor en la especialidad', patron: 'experiencia', minimo: 25 },
-        ],
       });
-      reglas.push({ etapa: 'Descalificación', regla: 'Se descalifica la oferta que no alcanza el mínimo en cualquiera de los factores obligatorios (casos prácticos 20, entrevista 20, experiencia 25) o que no oferta exactamente el 100 % de la cuantía.', fuente: 'Cuadro de rechazo y descalificación de César (19/10/2026); art. 134 del Reglamento' });
+      // Los 20, 20 y 25 puntos son la ponderación mínima de cada factor en
+      // las Bases, no un puntaje que el postor deba alcanzar. César,
+      // respuesta a la pregunta 4 (11/12/2026): descalificar por no
+      // llegar a ellos «constituye un acto ilegal que vicia de nulidad el
+      // procedimiento» (libertad de concurrencia, intangibilidad de las
+      // bases). Hasta entonces se descalificaba, por su cuadro del doc 16
+      // (19/10/2026). Ahora solo se revisa que las Bases cumplan el mínimo.
+      for (const m of PONDERACION_MINIMA_EXPERTOS) {
+        const f = lectura.factores.find((x) => m.patron.test(plano(x.requisito)));
+        if (f && typeof f.puntajeMaximo === 'number' && f.puntajeMaximo < m.minimo) {
+          avisos.push(`Las Bases ponderan «${f.requisito}» con ${f.puntajeMaximo} puntos, por debajo del mínimo de ${m.minimo} que fijan las bases estándar para ese factor obligatorio. Es un defecto de las Bases: no descalifica a ningún postor.`);
+        }
+      }
+      reglas.push({ etapa: 'Descalificación', regla: 'Se descalifica la oferta que no oferta exactamente el 100 % de la cuantía. No se descalifica por el puntaje obtenido en un factor.', fuente: 'Art. 134 del Reglamento; respuesta de César a la pregunta 4 (11/12/2026)' });
       break;
     case 'subasta_inversa':
       reglas.splice(0, reglas.length,
@@ -314,20 +321,27 @@ export function perfilDelProcedimiento(lectura: LecturaBases, textoBases: string
       break;
   }
 
-  // El 10 % por provincia tiene tope de cuantía (art. 75.6): servicios y
-  // consultorías hasta S/ 200 000, obras hasta S/ 900 000. El anexo de
+  // El 10 % por provincia tiene tope de cuantía (art. 75.6); en diseño y
+  // construcción, uno por componente (`topeDeColindancia`). El anexo de
   // solicitud puede quedar en las bases aunque no aplique (LP de Obras
   // 001-2026-MDP/J: cuantía de S/ 7 014 178,41).
-  const cuantia = lectura.procedimiento.cuantiaMonto;
-  const tope = clase === 'obra' ? 900_000 : clase === 'bienes' ? 0 : 200_000;
-  if (perfil.bonificaciones.provincia && (clase === 'bienes' || (cuantia && cuantia > tope))) {
-    perfil.bonificaciones.provincia = false;
-    avisos.push(
-      clase === 'bienes'
-        ? 'Las Bases traen la solicitud de bonificación del 10 %, pero el art. 75.6 la prevé solo para servicios, consultorías y obras: no se aplica.'
-        : `Las Bases traen la solicitud de bonificación del 10 %, pero la cuantía (S/ ${cuantia!.toLocaleString('es-PE')}) supera el tope del art. 75.6 (S/ ${tope.toLocaleString('es-PE')}): no se aplica.`,
-    );
+  if (perfil.bonificaciones.provincia) {
+    const { cuantiaMonto, cuantiaDiseno, cuantiaObra } = lectura.procedimiento;
+    const tope = topeDeColindancia(clase, cuantiaMonto, /dise[ñn]o y construcci[óo]n/.test(cabeza), { diseno: cuantiaDiseno, obra: cuantiaObra });
+    if (!tope.aplica) perfil.bonificaciones.provincia = false;
+    if (clase === 'bienes') avisos.push('Las Bases traen la solicitud de bonificación del 10 %, pero el art. 75.6 la prevé solo para servicios, consultorías y obras: no se aplica.');
+    else if (tope.aviso) avisos.push(tope.aviso);
   }
+
+  // «Desempeño del proveedor» no puntúa hasta el comunicado del OECE
+  // (Sexta DCT del Reglamento; César, pregunta 13): `factores.ts`.
+  const desempeno = lectura.factores.find((f) => /desempe[ñn]o del proveedor/.test(plano(f.requisito)));
+  if (desempeno) {
+    avisos.push(`Las Bases incluyen el factor «${desempeno.requisito}». Hasta que el OECE comunique la culminación de su implementación en la Ficha Única del Proveedor (art. 38 y Sexta Disposición Complementaria Transitoria del Reglamento) no se puede asignar ese puntaje: queda en cero para todos los postores.`);
+  }
+  // El Anexo N° 3 se presenta siempre, y la DEC o el comité verifican su
+  // veracidad en el Buscador de Proveedores del OECE (César, pregunta 13).
+  reglas.push({ etapa: 'Admisión', regla: 'La declaración jurada de no tener impedimento (Anexo N° 3) es de presentación obligatoria mientras culmina la validación automatizada en la Ficha Única del Proveedor; la DEC o el comité verifican su veracidad en el Buscador de Proveedores del OECE y en la relación de sancionados de la Pladicop.', fuente: 'Séptima DCT de la Ley N° 32069; Quinta DCT del Reglamento' });
 
   // Lo que dicen ESTAS bases prevalece sobre el patrón del estándar.
   if (lectura.puntajeTecnicoMinimo != null && perfil.economica.tipo !== 'simultanea') perfil.puntajeTecnicoMinimo = lectura.puntajeTecnicoMinimo;

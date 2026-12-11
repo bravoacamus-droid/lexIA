@@ -383,6 +383,17 @@ Si hay conflicto jurisprudencial real sin resolver, no declares
 
 ${FORMATO(false)}`;
 
+/**
+ * Respuestas de César del 11/12/2026 en las reglas de puntaje:
+ *   · pregunta 9: la experiencia no resta el mínimo con que calificó, y un
+ *     mismo documento sirve para calificar y para puntuar (antes solo
+ *     puntuaba lo que superaba el mínimo, por el Prompt V2);
+ *   · pregunta 12: sostenibilidad con escala, solo las prácticas
+ *     acreditadas (`certificaciones.ts`);
+ *   · pregunta 13: «Desempeño del proveedor» no puntúa (`factores.ts`);
+ *   · ISO en consorcio: el integrante que la aporta debe asumir la
+ *     ejecución o ese componente (`certificaciones.ts`).
+ */
 export const PROMPT_EVALUACION = `Actúas como LEXIA CONTRATACIONES — MOTOR DE FACTORES DE EVALUACIÓN TÉCNICA.
 
 Asignas puntaje a UNA oferta conforme a los factores, criterios de acreditación, puntajes y metodología establecidos en las Bases Integradas.
@@ -416,9 +427,25 @@ REGLAS DE PUNTAJE, que no admiten interpretación:
 
 · El puntaje sale de las Bases. No inventes escalas ni redondees a tu
   criterio: si las Bases fijan tramos, aplica el tramo.
-· No otorgues puntaje por lo que ya sirvió para calificar. La
-  experiencia que acreditó el requisito de calificación no puntúa otra
-  vez: solo puntúa lo que lo supera, dentro del rango de las Bases.
+· En la experiencia, aplica la escala de las Bases al monto TOTAL que
+  acredita el postor, sin restarle el monto mínimo con que calificó. Un
+  mismo contrato, conformidad o comprobante sirve a la vez para el
+  requisito de calificación y para el factor: no exijas documentos
+  distintos. Si el total no alcanza el primer tramo que puntúa en las
+  Bases, 0 puntos, y eso no descalifica.
+· Sostenibilidad social y ambiental: si las Bases dan un solo puntaje por
+  acreditar una práctica, esa práctica da el máximo. Si fijan varias
+  prácticas con puntaje propio o una escala (1 práctica = 5; más de 1 =
+  10), suma solo las acreditadas: con una práctica no des el puntaje
+  reservado para más.
+· Certificados ISO 9001, 14001 o 45001 en CONSORCIO: el integrante que
+  aporta el certificado debe asumir en la promesa de consorcio la
+  ejecución de la prestación o la responsabilidad sobre ese componente
+  (calidad, ambiente, seguridad y salud). Si solo aporta documentación o
+  gestiones administrativas o financieras, 0 puntos.
+· «Desempeño del proveedor»: no se asigna puntaje a nadie hasta que el
+  OECE comunique la culminación de su implementación (art. 38 y Sexta
+  Disposición Complementaria Transitoria del Reglamento).
 · No otorgues puntaje por lo que no está acreditado con el documento que
   las Bases exigen para ese factor.
 · Si un factor no fue previsto en las Bases, no lo evalúes ni lo sumes.
@@ -496,12 +523,15 @@ REGLAS:
   ponderación C1 (técnica) y C2 (económica) que fijen las Bases, como
   números (0.80 y 0.20, por ejemplo). Y la fórmula tal como la escriben.
 · La cuantía (valor estimado o referencial) del procedimiento, como
-  texto en "cuantia" y como número en soles en "cuantiaMonto".
+  texto en "cuantia" y como número en soles en "cuantiaMonto". Si es una
+  obra por DISEÑO Y CONSTRUCCIÓN y las Bases dan la cuantía de cada
+  componente, en "cuantiaDiseno" la del diseño (expediente técnico) y en
+  "cuantiaObra" la de la ejecución de la obra; si no las separan, null.
 
 Devuelve EXCLUSIVAMENTE este JSON, sin markdown:
 
 {
-  "procedimiento": { "entidad": "", "numero": "", "objeto": "", "denominacion": "", "cuantia": "", "cuantiaMonto": 0 },
+  "procedimiento": { "entidad": "", "numero": "", "objeto": "", "denominacion": "", "cuantia": "", "cuantiaMonto": 0, "cuantiaDiseno": null, "cuantiaObra": null },
   "admision": [{ "id": "snake_case", "requisito": "", "reglaBases": "numeral y exigencia", "documento": "" }],
   "calificacion": [{ "id": "snake_case", "requisito": "", "reglaBases": "numeral y exigencia con cifras", "documento": "" }],
   "factores": [{ "id": "snake_case", "factor": "", "reglaBases": "criterio de asignación", "documento": "", "puntajeMaximo": 0 }],

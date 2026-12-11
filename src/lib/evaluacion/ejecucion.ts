@@ -63,10 +63,10 @@ import { construirActa } from './acta';
 import { razonSocialDeLaOferta } from './postor';
 import { PDFDocument } from 'pdf-lib';
 import type { LectorDePaginas } from './lectura-visual';
-import { esFichaDePrecio, revisarPrecio } from './precio';
+import { esFichaDePrecio, ofertaRectificada, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
-import { revisarFactor } from './factores';
+import { revisarFactor, sinPuntajePorDesempeno } from './factores';
 import { perfilDelProcedimiento } from './procedimiento';
 import { solicitudesDeBonificacion } from './bonificaciones';
 
@@ -449,7 +449,7 @@ export async function controlesFinales(
 ): Promise<FichaRequisito[]> {
   if (etapa === 'admision') {
     const conPrecio = await Promise.all(
-      fichas.map((f) => (esFichaDePrecio(f) ? revisarPrecio(f, textoOferta, lector, nombre).catch(() => f) : f)),
+      fichas.map((f) => (esFichaDePrecio(f) ? revisarPrecio(f, textoOferta, lector, nombre, textoBases).catch(() => f) : f)),
     );
     return revisarErratas(conPrecio, textoOferta, lector, nombre).catch(() => conPrecio);
   }
@@ -457,7 +457,9 @@ export async function controlesFinales(
     // El plazo (inicio del cómputo) y los factores cuya acreditación pide
     // varios documentos (`factores.ts`: la Mejora 1 de AGUILAR HUAYLLA).
     const conPlazo = fichas.map((f) => revisarPlazo(f, textoOferta, textoBases));
-    return Promise.all(conPlazo.map((f) => revisarFactor(f, textoOferta, textoBases).catch(() => f)));
+    const revisadas = await Promise.all(conPlazo.map((f) => revisarFactor(f, textoOferta, textoBases).catch(() => f)));
+    // «Desempeño del proveedor» no puntúa todavía (César, pregunta 13).
+    return revisadas.map(sinPuntajePorDesempeno);
   }
   return fichas;
 }
@@ -949,6 +951,7 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
                     ? d.identificacion.integrantes.map((x) => x.nombre)
                     : [d.postor!],
                   bases.texto ?? '',
+                  d.identificacion?.esConsorcio ? d.identificacion.integrantes : [],
                 ).catch(() => contrastadas)
               : contrastadas;
           const fichas = await controlesFinales(etapa, certificadas, d.texto!, bases.texto ?? '', lector, d.postor!);
@@ -1179,7 +1182,7 @@ async function cerrarRonda(
     return rev ? aplicarRevision(x, rev) : x;
   });
   ordenarPorPuntaje(postores);
-  const montos = new Map(postores.map((x) => [x.postor, x.ofertaEconomica ?? null] as const));
+  const montos = new Map(postores.map((x) => [x.postor, ofertaRectificada(x, x.ofertaEconomica ?? null)] as const));
   // El procedimiento y las bonificaciones se leyeron en la primera
   // evaluación; las ofertas no se vuelven a leer.
   const finales = etapasFinales(postores, montos, previo.bases, previo.finales?.perfil);
@@ -1395,7 +1398,8 @@ export async function avanzarEvaluacion(
   // Etapas 4 a 7: económica, rechazo, negociación y buena pro.
   const montos = new Map<string, OfertaEconomica | null>();
   ofertas.forEach((d) => {
-    if (d.estado === 'listo' && d.postor) montos.set(d.postor, d.ofertaEconomica ?? null);
+    // Con el total rectificado del Anexo N° 6, si lo hubo (art. 78.3).
+    if (d.estado === 'listo' && d.postor) montos.set(d.postor, ofertaRectificada(postores.find((y) => y.postor === d.postor), d.ofertaEconomica ?? null));
   });
   // El procedimiento de ESTAS bases (documento «PROCEDIMIENTOS DE
   // EVALUACIÓN» de César, 17/10/2026) y lo que cada postor solicita como

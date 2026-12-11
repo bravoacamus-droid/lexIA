@@ -67,20 +67,20 @@ void (async () => {
   ];
   for (const [t, esperado] of titulos) ok(claseDeLasBases(`BASES INTEGRADAS ${t}`) === esperado, `${t.slice(0, 70)} → ${esperado}`);
 
-  // 2. Bienes: simultánea, MYPE 5 % sobre el total. Desde el doc 22 de
-  // César (10/12/2026) el 5 % queda pendiente hasta que los evaluadores
-  // verifican el REMYPE: no se suma con solo la solicitud.
+  // 2. Bienes: simultánea, MYPE 5 % sobre el total. Con la solicitud se
+  // suma y la DEC constata el REMYPE antes de oficializar el acta (César,
+  // pregunta 14, 11/12/2026; del 10 al 11/12 quedaba pendiente).
   const lpa = 'LICITACIÓN PÚBLICA ABREVIADA PARA BIENES … Solicitud de bonificación del cinco por ciento (5%) por tener la condición de micro y pequeña empresa';
   const pBienes = perfilDelProcedimiento(lectura({ eco: { tipo: 'simultanea', puntajeMaximo: 40 } }), lpa);
   const b = [postor('A', 55, { mype: true, remype: true }), postor('B', 55), postor('C', 30, { mype: true })];
   const fb = etapasFinales(b, montos({ A: 331052.7, B: 354750, C: 360000 }), lectura({ eco: { tipo: 'simultanea', puntajeMaximo: 40 } }), pBienes);
   ok(pBienes.economica.tipo === 'simultanea' && pBienes.puntajeTecnicoMinimo === null, 'bienes: simultánea y sin mínimo técnico');
-  ok(b[0].puntajeTotal === 95 && !b[0].bonificacionesAplicadas, `bienes: A queda en 95 sin el 5 % pendiente = ${b[0].puntajeTotal}`);
+  ok(b[0].puntajeTotal === 99.75 && b[0].bonificacionesAplicadas?.join() === 'MYPE 5 %', `bienes: A con el 5 % = ${b[0].puntajeTotal}`);
   ok(b[1].puntajeTotal === 92.33 && !b[1].bonificacionesAplicadas, `bienes: B sin solicitud = ${b[1].puntajeTotal}`);
   ok(b[0].prelacion === 1 && fb.buenaPro.postor === 'A', 'bienes: buena pro a A');
   ok(
-    ['A', 'C'].every((n) => (fb.bonificaciones ?? []).some((x) => x.postor === n && x.estado === 'pendiente' && /99\.75|portal del REMYPE/.test(x.detalle))),
-    'bienes: el 5 % de A y C queda pendiente de verificación en el REMYPE',
+    ['A', 'C'].every((n) => (fb.bonificaciones ?? []).some((x) => x.postor === n && x.estado === 'otorgada' && /portal del REMYPE/.test(x.detalle))),
+    'bienes: el 5 % de A y C se otorga y el detalle pide constatar el REMYPE',
   );
 
   // 3. Servicios: posterior, mínimo 70, C1 y C2.
@@ -126,7 +126,7 @@ void (async () => {
   ok(fs2.buenaPro.postor === 'B', 'subasta inversa: dos calificadas, buena pro al menor lance');
   ok(pSie.reglas.some((r) => /una hora/.test(r.regla)), 'subasta inversa: periodo de lances de una hora como mínimo');
   const pExp = perfilDelProcedimiento(lectura(), 'CONCURSO PÚBLICO ABREVIADO PARA LA CONTRATACIÓN DE EXPERTOS Y GERENTES DE PROYECTOS');
-  ok(pExp.reglas.some((r) => /mínimo 20 puntos\)[^]*mínimo 20 puntos\)[^]*mínimo 25 puntos/.test(r.regla)), 'expertos: mínimos 20, 20 y 25 de las bases estándar');
+  ok(pExp.reglas.some((r) => /al menos 20 puntos[^]*al menos 20[^]*al menos 25[^]*no un puntaje que el postor deba obtener/.test(r.regla)), 'expertos: 20, 20 y 25 son la ponderación mínima en las Bases');
 
   // 6 ter. Cuadro de rechazo y descalificación de César (documento 16, 19/10/2026).
   const pMv = perfilDelProcedimiento(lObra, 'CONCURSO PÚBLICO PARA SERVICIO DE MANTENIMIENTO VIAL … EVALUACIÓN ECONÓMICA (Puntaje Máximo: 100 Puntos) Oferta económica limitada: entre el 95% y 110%');
@@ -150,9 +150,11 @@ void (async () => {
     ];
     return p;
   };
-  const ex = [conFactores('A', 25, 20, 30), conFactores('B', 30, 15, 30)];
+  const ex = [conFactores('A', 25, 20, 30), conFactores('B', 25, 15, 30)];
   const fex = etapasFinales(ex, montos({ A: 30000, B: 30000 }), lectura({ cuantiaMonto: 30000 }), pEx);
-  ok(!!ex[1].descalificadoEconomica && /Entrevista/.test(ex[1].descalificadoEconomica) && fex.buenaPro.postor === 'A', 'expertos: menos de 20 en la entrevista = descalificada');
+  // César, pregunta 4 (11/12/2026): ya no se descalifica por el puntaje de un factor.
+  ok(!ex[1].descalificadoEconomica && fex.buenaPro.postor === 'A', 'expertos: menos de 20 en la entrevista ya no descalifica (B sigue, con 70)');
+  ok(ex[1].prelacion === 2, 'expertos: B queda segundo en la prelación');
 
   // 7. Empate (art. 81): técnico, luego MYPE, luego sorteo.
   const pE = perfilDelProcedimiento(lectura({ eco: { tipo: 'simultanea', puntajeMaximo: 40 } }), 'LICITACIÓN PÚBLICA PARA BIENES');
@@ -202,9 +204,8 @@ void (async () => {
   const fk = etapasFinales(postores, m, res.bases, perfil);
   const ag = postores.find((p) => /AGUILAR/.test(p.postor))!;
   const pz = postores.find((p) => /POZO/.test(p.postor))!;
-  // El resultado verificado del doc 15 sumaba el 5 % (95 + 5 % = 99,75):
-  // ahora queda pendiente hasta que el comité verifica el REMYPE.
-  ok(ag.puntajeTotal === 95 && pz.puntajeTotal === 72.33, `Kimbiri: AGUILAR ${ag.puntajeTotal}, POZO ${pz.puntajeTotal}, con el 5 % pendiente`);
+  // El resultado verificado del doc 15: 95 + 5 % = 99,75 (César, pregunta 14).
+  ok(ag.puntajeTotal === 99.75 && pz.puntajeTotal === 75.95, `Kimbiri: AGUILAR ${ag.puntajeTotal}, POZO ${pz.puntajeTotal}, con el 5 %`);
   ok(fk.buenaPro.postor === ag.postor, 'Kimbiri: buena pro a AGUILAR');
   const acta = construirActa({ bases: res.bases, postores, finales: fk });
   for (const [frase, que] of [
@@ -212,7 +213,7 @@ void (async () => {
     ['Licitación Pública Abreviada para Bienes', 'nombre del procedimiento'],
     ['SIMULTÁNEA A LA TÉCNICA', 'económica simultánea'],
     ['BONIFICACIONES', 'apartado de bonificaciones'],
-    ['Pendiente de verificación', 'bonificación pendiente de verificación'],
+    ['REMYPE', 'la constatación del REMYPE'],
     ['82.1', 'consentimiento'],
     ['Art. 81 del Reglamento', 'regla de empate'],
   ] as const) {

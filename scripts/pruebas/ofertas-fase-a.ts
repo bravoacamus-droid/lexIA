@@ -3,7 +3,9 @@
  * («Evaluación de ofertas», 10/12/2026). Sin IA y sin tocar la base:
  *   · límites de la oferta al céntimo, sin tolerancia;
  *   · bonificaciones MYPE y por provincia con su estado (otorgada,
- *     no otorgada, no aplica, pendiente);
+ *     no otorgada, no aplica, pendiente). El 5 % MYPE se suma con la
+ *     solicitud desde la respuesta de César a la pregunta 14 (11/12/2026);
+ *     las demás respuestas, en `respuestas-cesar-ofertas.ts`;
  *   · el precio negociado no cambia los puntajes ni la prelación;
  *   · los casos de la guía para las etapas 4 a 7 y para el precio.
  * Uso: npx tsx scripts/pruebas/ofertas-fase-a.ts
@@ -53,12 +55,13 @@ const servicioAbreviado: Pick<PerfilProcedimiento, 'clase' | 'bonificaciones'> =
 const pide = (s: Partial<SolicitudesDeBonificacion>): SolicitudesDeBonificacion => ({ mype: false, remype: false, provincia: false, ...s });
 {
   const d = decidirMype(pide({ mype: true, remype: true }), servicioAbreviado, 200_000, 80, false)!;
-  ok(d.estado === 'pendiente', 'con solicitud y la palabra REMYPE en la oferta: pendiente, no se suma (lo verifican en el portal del MTPE)');
-  ok(/80 \+ 4 = 84/.test(d.detalle), 'dice cuánto sería si se confirma');
+  ok(d.estado === 'otorgada', 'con la solicitud se suma (César, pregunta 14)');
+  ok(/80 \+ 4 = 84/.test(d.detalle), 'dice la cuenta: 80 + 4 = 84');
+  ok(/REMYPE/.test(d.detalle) && /antes de oficializar/.test(d.detalle), 'y que la DEC constata el REMYPE antes de oficializar el acta');
   ok(decidirMype(pide({}), servicioAbreviado, 200_000, 80, false) === null, 'sin solicitud no hay decisión');
   ok(decidirMype(pide({ mype: true }), { clase: 'servicios', bonificaciones: { mype: false, provincia: false } }, 200_000, 80, false)!.estado === 'no_aplica', 'las bases no la prevén: no aplica');
   ok(decidirMype(pide({ mype: true }), servicioAbreviado, 600_000, 80, false)!.estado === 'no_aplica', 'cuantía de servicios sobre S/ 485 000: no aplica aunque las bases traigan el anexo');
-  ok(decidirMype(pide({ mype: true }), { clase: 'obra', bonificaciones: { mype: true, provincia: true } }, 3_000_000, 80, false)!.estado === 'pendiente', 'obra de S/ 3 000 000: dentro del margen de la abreviada de obras');
+  ok(decidirMype(pide({ mype: true }), { clase: 'obra', bonificaciones: { mype: true, provincia: true } }, 3_000_000, 80, false)!.estado === 'otorgada', 'obra de S/ 3 000 000: dentro del margen de la abreviada de obras');
   ok(/cada integrante/.test(decidirMype(pide({ mype: true }), servicioAbreviado, 200_000, 80, true)!.detalle), 'en consorcio pide verificar a cada integrante');
 }
 
@@ -165,10 +168,10 @@ const postor = (nombre: string, tecnico: number, extra: Partial<ResultadoPostor>
   ]);
   const f = etapasFinales([a, b], montos, lectura, perfil);
   const bb = f.bonificaciones?.filter((x) => x.postor === 'Beta') ?? [];
-  ok(bb.find((x) => /MYPE|5 %/.test(x.detalle))?.estado === 'pendiente', 'Beta: MYPE pendiente');
+  ok(bb.find((x) => /MYPE|5 %/.test(x.detalle))?.estado === 'otorgada', 'Beta: MYPE otorgada');
   ok(bb.find((x) => /10 %/.test(x.detalle))?.estado === 'otorgada', 'Beta: provincia otorgada');
-  ok(b.bonificacionesAplicadas?.join() === 'Provincia 10 %', `solo se suma la otorgada (${b.bonificacionesAplicadas?.join(', ')})`);
-  ok(b.puntajeTotal === Math.round((60 + 30) * 1.1 * 100) / 100, `Beta: (60 + 30) × 1,10 = ${b.puntajeTotal}`);
+  ok(b.bonificacionesAplicadas?.join() === 'MYPE 5 %,Provincia 10 %', `se suman las dos (${b.bonificacionesAplicadas?.join(', ')})`);
+  ok(b.puntajeTotal === Math.round((60 + 30) * 1.15 * 100) / 100, `Beta: (60 + 30) × 1,15 = ${b.puntajeTotal}`);
   ok(f.buenaPro.postor === 'Beta', 'el primer lugar es Beta');
   ok((f.antecedentes ?? []).some((x) => x.etapa === 'bonificaciones'), 'trae casos de la guía de bonificaciones (secciones 5.1 y 5.2)');
 }

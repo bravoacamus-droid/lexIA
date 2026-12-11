@@ -20,6 +20,20 @@
  *     monto total (Acuerdo de Sala Plena N° 002-2023/TCE), y si el
  *     contrato tuvo adicionales, deductivos o ampliaciones, los documentos
  *     que los sustentan o una liquidación con el monto final.
+ *
+ * Respuestas de César del 11/12/2026:
+ *   · Pregunta 7, contrato modificado: si el documento de conclusión
+ *     (liquidación, constancia de prestación, acta de recepción) dice con
+ *     claridad el monto final ejecutado, se computa ese monto; solo se
+ *     excluye si hubo modificaciones y falta ese documento, «únicamente por
+ *     falta de certeza sobre la cifra final, no por el solo hecho de haberse
+ *     modificado el contrato».
+ *   · Pregunta 8, consorcio anterior: sin la promesa o el contrato de aquel
+ *     consorcio con el porcentaje de obligaciones explícito, la experiencia
+ *     se excluye y se recalcula. Antes se computaba al 100 %, con tope en
+ *     lo declarado.
+ *   · Pregunta 6, copia ilegible: no acredita ni se subsana (Resolución
+ *     N° 8070-2026-TCP-S3), como ya se hacía.
  * Dentro de la lectura general el modelo no hacía esta cuenta. Aquí una
  * consulta corta lista cada contratación con sus documentos y montos, y
  * las reglas las aplica el código.
@@ -62,8 +76,12 @@ interface Contratacion {
   montoQueConsta: number | null;
   documentoDeCierre: string;
   participacion: number;
+  /** Se ejecutó en un consorcio y no se acredita el porcentaje con su promesa o contrato. */
+  consorcioSinPorcentaje: boolean;
   tieneModificaciones: boolean;
   sustentoModificaciones: string;
+  /** Un documento de conclusión dice el monto final ejecutado; null si las lecturas no lo dicen. */
+  montoFinalCierto: boolean | null;
   /** Lo que se descartó al revisarla: un cierre ilegible, pagos del SIAF. */
   notas: string[];
 }
@@ -86,15 +104,17 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "pagos": CADA comprobante de pago (factura) con el documento que acredita su cancelación: [{"comprobante": "número de la factura", "monto": número, "pagina": número, "medio": ""}]. "medio" es el documento de la cancelación: "deposito" (constancia de depósito o voucher bancario), "transferencia" (constancia de transferencia emitida por el BANCO), "nota_abono", "estado_cuenta" (reporte o estado de cuenta del banco), "cancelado_en_comprobante" (la factura dice «cancelado» con sello y firma), "retencion" (comprobante de retención electrónico de la SUNAT), "siaf" (comprobante de pago, constancia o reporte del SIAF de la Entidad, aunque mencione un banco o una «transferencia a cuenta de terceros»), u "otro". No sumes: lista.
 · "documentoDeCierre": cuál documento de cierre hay y su página («acta de recepción de obra, página 45, no indica monto»).
 · "paginasCierre": las páginas de los documentos de cierre (conformidad, constancia, acta) de los que tomaste "montoQueConsta".
-· "participacion": si se ejecutó EN CONSORCIO, el porcentaje de las obligaciones que tuvo en aquel consorcio el postor o el integrante que la aporta; 100 si la ejecutó solo. "citaParticipacion": la frase LITERAL de la promesa o contrato de consorcio de entonces, o de la constancia, donde consta ese porcentaje (vacío si no la hay).
-· "tieneModificaciones": true si hay adicionales, deductivos, ampliaciones con mayores costos, adendas que cambian el monto, o un monto final distinto del contratado.
+· "enConsorcio": true si el contrato lo ejecutó un CONSORCIO del que el postor (o el integrante que aporta la experiencia) formó parte —el contrato, la orden o la conformidad nombran a un «CONSORCIO …» como contratista—; false si lo ejecutó solo.
+· "participacion": si se ejecutó EN CONSORCIO, el porcentaje de las obligaciones que tuvo en aquel consorcio el postor o el integrante que la aporta; 100 si la ejecutó solo. "citaParticipacion": la frase LITERAL de la PROMESA FORMAL o del CONTRATO DE CONSORCIO de entonces donde consta ese porcentaje (vacío si esos documentos no están en las páginas o no lo dicen; lo que declara el postor en su anexo de experiencia o una constancia no cuentan).
+· "tieneModificaciones": true si hay adicionales, deductivos, reajustes, ampliaciones con mayores costos, adendas que cambian el monto, o un monto final distinto del contratado.
 · "sustentoModificaciones": qué documentos sustentan esas modificaciones o el monto final, o vacío.
+· "montoFinalCierto": true si un documento de CONCLUSIÓN (resolución de liquidación, constancia de prestación, acta de recepción o conformidad) dice con claridad el monto FINAL total ejecutado o pagado, con las modificaciones incluidas; false si ningún documento de conclusión lo dice.
 · "modalidad", según el contrato u orden: "suministro" (bienes entregados de forma periódica, continuada o en entregas sucesivas a lo largo de un período), "periodica" (servicio de ejecución periódica o continuada), "unica" (entrega única de bienes o servicio de ejecución única). "citaModalidad": la frase del contrato que lo muestra.
 · "conformidadTotal": true si algún documento de cierre acredita la ejecución TOTAL del contrato u orden; false si solo hay conformidades de entregas o avances parciales.
 · "organoConformidad": quién debe otorgar la conformidad según el contrato (literal: «el área usuaria», «el residente, el supervisor y el jefe de infraestructura»…); vacío si no lo dice. "firmantesConformidad": quiénes firman las conformidades presentadas (nombre y cargo). "organoCompleto": true si las firman todos los que el contrato designa —si el contrato dice «área usuaria», basta quien pertenece a ella, por ejemplo el residente o el supervisor de obra—; false si falta alguno de los designados; null si el contrato no lo dice. Esto se evalúa SOLO sobre las CONFORMIDADES: la constancia de prestación o de cumplimiento la emite la entidad —su órgano de contrataciones o abastecimiento— una vez otorgada la conformidad (art. 124 del Reglamento) y vale por sí misma; si el cierre es una constancia, "organoCompleto" es null.
 · "esSimilar": true si lo contratado es igual o similar a lo que las Bases definen como similar (se te da la definición); false si claramente no lo es; null si no se puede saber. "motivoSimilar": por qué.
 Copia cifras sin separador de miles. No completes lo que no consta.
-Devuelve SOLO JSON: {"tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
+Devuelve SOLO JSON: {"tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "enConsorcio": false, "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
 
 /**
  * Cuándo vale una conformidad PARCIAL, quién debe emitirla y si la
@@ -473,7 +493,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             const notas2: string[] = [];
             if (deficientes.length) {
               notas2.push(
-                `${deficientes.length === 1 ? 'la conformidad de la página' : 'las conformidades de las páginas'} ${deficientes.map((q) => q.pagina).join(', ')} ${deficientes.length === 1 ? 'es una copia' : 'son copias'} de calidad deficiente (${deficientes.map((q) => q.motivo).filter(Boolean).join('; ').slice(0, 400)}): no permite${deficientes.length === 1 ? '' : 'n'} dar fe de quién la emite, su cargo, el contrato al que se refiere, si es parcial o total ni su monto, y no acredita${deficientes.length === 1 ? '' : 'n'} la prestación`,
+                `${deficientes.length === 1 ? 'la conformidad de la página' : 'las conformidades de las páginas'} ${deficientes.map((q) => q.pagina).join(', ')} ${deficientes.length === 1 ? 'es una copia' : 'son copias'} de calidad deficiente (${deficientes.map((q) => q.motivo).filter(Boolean).join('; ').slice(0, 400)}): no permite${deficientes.length === 1 ? '' : 'n'} dar fe de quién la emite, su cargo, el contrato al que se refiere, si es parcial o total ni su monto, y no acredita${deficientes.length === 1 ? '' : 'n'} la prestación; el postor responde por la legibilidad de su oferta y el comité no debe adivinar su contenido ni dar plazo de subsanación cuando afecta un requisito de calificación (Resolución N° 8070-2026-TCP-S3)`,
               );
             }
             // Solo baja, y solo si alguna página es deficiente: que la
@@ -504,13 +524,15 @@ ${suyas.join('\n').slice(0, 120_000)}`,
               : '',
           ].filter(Boolean);
           // El porcentaje de un consorcio anterior solo se aplica con su
-          // cita literal en la oferta; si no, manda lo que el postor declara.
+          // cita literal en la oferta. Sin ella, si las dos lecturas ven un
+          // consorcio, la contratación se excluye (César, pregunta 8).
           const cita = plano(String(r.citaParticipacion ?? ''));
           const pct = Number(r.participacion);
-          const participacion =
-            pct > 0 && pct < 100 && cita.length >= 8 && textoPlano.includes(cita.slice(0, 25)) && cita.includes(String(Math.round(pct)))
-              ? pct
-              : 100;
+          const conCita = pct > 0 && pct <= 100 && cita.length >= 8 && textoPlano.includes(cita.slice(0, 25)) && cita.includes(String(Math.round(pct)));
+          const participacion = conCita && pct < 100 ? pct : 100;
+          const consorcioSinPorcentaje = !conCita && lecturas.every((l) => l.enConsorcio === true);
+          const finales = lecturas.map((l) => l.montoFinalCierto);
+          const montoFinalCierto = finales.some((x) => x === true) ? true : finales.every((x) => x === false) ? false : null;
           return {
             n: String(c.n ?? ''),
             cliente: String(c.cliente ?? ''),
@@ -522,8 +544,10 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             montoQueConsta: consta > 0 ? consta : null,
             documentoDeCierre: String(r.documentoDeCierre ?? ''),
             participacion,
+            consorcioSinPorcentaje,
             tieneModificaciones: r.tieneModificaciones === true,
             sustentoModificaciones: String(r.sustentoModificaciones ?? '').trim(),
+            montoFinalCierto,
             notas,
           };
         } catch {
@@ -588,11 +612,27 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       );
       continue;
     }
-    if (c.tieneModificaciones && !c.sustentoModificaciones && Math.abs(c.montoQueConsta - c.montoDeclarado) > 1) {
+    // Contrato modificado (César, pregunta 7): se excluye solo si no hay
+    // certeza de la cifra final; las lecturas anteriores, sin el dato, con
+    // la regla de antes.
+    const sinCifraFinal =
+      c.montoFinalCierto === false || (c.montoFinalCierto === null && !c.sustentoModificaciones && Math.abs(c.montoQueConsta - c.montoDeclarado) > 1);
+    if (c.tieneModificaciones && sinCifraFinal) {
       observaciones.push(
-        `${nombre}: el contrato tuvo modificaciones y no se presentan los documentos que las sustentan ni un cierre que precise el monto final ejecutado (Acuerdo de Sala Plena N° 002-2023/TCE; Resoluciones N° 3299-2025-TCP-S5 y N° 1006-2025-TCE-S1).`,
+        `${nombre}: el contrato tuvo modificaciones (adicionales, deductivos, reajustes o adendas) y no se presenta la liquidación, la constancia de prestación o el acta de recepción con el monto final ejecutado; no se computa por falta de certeza sobre la cifra final, no por haberse modificado el contrato (Resoluciones N° 5897-2025-TCP-S2, N° 1111-2026-TCP-S1 y N° 6601-2026-TCP-S3).`,
       );
       continue;
+    }
+    if (c.consorcioSinPorcentaje) {
+      observaciones.push(
+        `${nombre}: se ejecutó en un consorcio y no se adjunta la promesa formal o el contrato de aquel consorcio con el porcentaje de obligaciones del integrante; lo que declara el postor no lo sustituye. Se excluye y se recalcula la experiencia.`,
+      );
+      continue;
+    }
+    if (c.tieneModificaciones) {
+      observaciones.push(
+        `${nombre}: el contrato tuvo modificaciones y el documento de conclusión precisa el monto final ejecutado: se computa ese monto (Resoluciones N° 893-2025-TCE-S5, N° 3597-2025-TCP-S5 y N° 9005-2026-TCP-S4).`,
+      );
     }
     // En un consorcio anterior se computa la parte del integrante (Consorcio
     // Mega: 49 % de S/ 3 498 236,72), nunca más de lo que el postor declara.

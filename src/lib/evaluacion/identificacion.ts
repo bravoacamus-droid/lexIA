@@ -51,7 +51,7 @@ Devuelve SOLO este JSON, sin markdown:
 {"esConsorcio": true|false, "nombre": "", "ruc": "", "integrantes": [{"nombre": "", "ruc": "", "participacion": "", "obligaciones": ""}], "representanteComun": ""}
 
 - Solo la PROMESA DE CONSORCIO para ESTE procedimiento (el Anexo N° 4, dirigido a los evaluadores o al comité) hace consorcio al postor. Un contrato de consorcio de una contratación ANTERIOR —el que el postor adjunta para acreditar su experiencia— NO lo hace consorcio: en ese caso el postor se presenta solo.
-- Si es un consorcio: "nombre" es el nombre del consorcio tal como lo escribe la promesa («CONSORCIO MANTENIMIENTO VIAL AYACUCHO»), "integrantes" son TODAS las empresas o personas que lo conforman, con su RUC, su porcentaje de participación («60%») y un resumen breve de sus obligaciones, y "representanteComun" el nombre del representante común.
+- Si es un consorcio: "nombre" es el nombre del consorcio tal como lo escribe la promesa («CONSORCIO MANTENIMIENTO VIAL AYACUCHO»), "integrantes" son TODAS las empresas o personas que lo conforman, con su RUC, su porcentaje de participación («60%») y sus obligaciones copiadas tal como las enumera la promesa (hasta 600 caracteres; de ellas depende si el certificado ISO que aporta cada integrante puntúa), y "representanteComun" el nombre del representante común.
 - Si no, "esConsorcio" es false, "nombre" es la razón social del postor y "integrantes" va vacío.
 - No confundas al postor con terceros que aparecen en la oferta: clientes de su experiencia, proveedores que le alquilan equipos, bancos, aseguradoras, profesionales.
 - Copia nombres, RUC y porcentajes tal como figuran. Si un dato no está, déjalo vacío; no lo inventes.`;

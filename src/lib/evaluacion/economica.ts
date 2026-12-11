@@ -272,16 +272,8 @@ export function etapasFinales(
     for (const p of habilitados) {
       if (p.descalificadoEconomica) continue;
       let motivo = '';
-      // Expertos y gerentes de proyectos: mínimo en cada factor obligatorio.
-      for (const m of perfil.minimosPorFactor ?? []) {
-        const f = p.etapas
-          .find((e) => e.etapa === 'evaluacion')
-          ?.fichas.find((x) => new RegExp(m.patron, 'i').test(x.requisito));
-        if (f && (f.puntaje ?? 0) < m.minimo) {
-          motivo = `no alcanza el mínimo de ${m.minimo} puntos en «${m.factor}» (obtuvo ${f.puntaje ?? 0})`;
-          break;
-        }
-      }
+      // En expertos ya no se descalifica por el puntaje de un factor
+      // (César, pregunta 4, 11/12/2026: `procedimiento.ts`).
       // Comparación de precios y no competitivo: no puede superar la cuantía.
       const monto = p.ofertaEconomica?.monto;
       if (!motivo && perfil.topeEnLaCuantia && cuantia && monto && Math.round(monto * 100) > Math.round(cuantia * 100)) {
