@@ -171,12 +171,12 @@ void (async () => {
   const fu = etapasFinales(uno, montos({ A: 100 }), lectura({ eco: { tipo: 'simultanea', puntajeMaximo: 40 } }), pE);
   ok(/82\.2/.test(fu.consentimiento ?? ''), 'consentimiento con una sola oferta: art. 82.2');
 
-  // 9. Provincia 10 %: misma provincia sí, otra va al comité.
+  // 9. Provincia 10 %: misma provincia o colindante sí; las demás no.
   const lCPA = lectura({ cuantiaMonto: 150_000, eco: { tipo: 'posterior', coeficienteTecnico: 0.7, coeficienteEconomico: 0.3 } });
   const pCPA = perfilDelProcedimiento(lCPA, 'CONCURSO PÚBLICO ABREVIADO DE SERVICIOS … bonificación del diez por ciento (10%)');
-  const pr = [postor('A', 80, { provincia: true, provinciaDomicilio: 'Huamanga', provinciaEjecucion: 'HUAMANGA' }), postor('B', 80, { provincia: true, provinciaDomicilio: 'Huanta', provinciaEjecucion: 'Huamanga' })];
+  const pr = [postor('A', 80, { provincia: true, provinciaDomicilio: 'Huamanga', provinciaEjecucion: 'HUAMANGA' }), postor('B', 80, { provincia: true, provinciaDomicilio: 'Huanta', provinciaEjecucion: 'Huamanga' }), postor('C', 80, { provincia: true, provinciaDomicilio: 'Arequipa', provinciaEjecucion: 'Huamanga' })];
   etapasFinales(pr, montos({ A: 100, B: 100 }), lCPA, pCPA);
-  ok(pr[0].bonificacionesAplicadas?.includes('Provincia 10 %') && !pr[1].bonificacionesAplicadas, 'provincia: misma provincia se aplica; otra provincia queda para el comité');
+  ok([pr[0], pr[1]].every((p) => p.bonificacionesAplicadas?.includes('Provincia 10 %')) && !pr[2].bonificacionesAplicadas, 'provincia: la misma y la colindante se aplican; la que no colinda, no');
 
   // 9 bis. El acta de otros procedimientos.
   const actaComp = construirActa({ bases: lectura(), postores: c2, finales: fc2 });

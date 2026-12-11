@@ -201,9 +201,18 @@ export interface ResultadoPostor {
   montoNegociado?: { monto: number; fundamento: string };
   /**
    * Lo que dice de él —o de cada integrante— el Buscador de Proveedores del
-   * OECE (`proveedores-oece.ts`). Informa; no cambia su resultado.
+   * OECE (`proveedores-oece.ts`). Una inhabilitación vigente del Tribunal
+   * lo deja fuera (`impedimento.ts`); lo demás informa.
    */
   proveedores?: ConsultaDeProveedor[];
+  /**
+   * Lo que el comité vio en el portal del REMYPE, del postor o de cada
+   * integrante. El portal pide un código de seguridad: lo consulta una
+   * persona y lo registra aquí (César, 11/12/2026).
+   */
+  remype?: { fecha: string; sujetos: Array<{ nombre: string; acreditado: boolean }> };
+  /** Cómo quedó evaluado antes de aplicarle el impedimento, para deshacerlo si deja de figurar (`impedimento.ts`). */
+  antesDelImpedimento?: Pick<ResultadoPostor, 'etapas' | 'puntajeTecnico' | 'resultadoFinal'>;
 }
 
 export interface SolicitudesDeBonificacion {

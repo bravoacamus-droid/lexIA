@@ -54,6 +54,9 @@ import { aRomano } from '../documentos/numeracion';
 import { piezasAMarkdown } from '../documentos/markdown';
 import { FORMATO_ACTA, piezasADocx } from '../documentos/word';
 import { NOMBRE_ESTADO_BONIFICACION } from './limites-y-bonificaciones';
+import { excluidoPorImpedimento, ID_IMPEDIMENTO } from './impedimento';
+import { controlDePlataformas } from './plataformas';
+import { avisoDeMulta, constanciaDe } from './proveedores-oece';
 
 const HUECO = '[●]';
 /** Quién evalúa, como lo escribe el modelo. */
@@ -93,6 +96,10 @@ export interface DatosActa {
   }>;
 }
 
+/** Hora de Lima y de 24 horas: el servidor está en UTC. */
+const enLima = (iso: string) =>
+  new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+
 const etapaDe = (p: ResultadoPostor, e: Etapa) => p.etapas.find((x) => x.etapa === e);
 
 /** Cómo quedó un postor en una etapa, dicho para el acta. */
@@ -100,6 +107,8 @@ function resultadoEnActa(p: ResultadoPostor, e: Etapa): string {
   const etapa = etapaDe(p, e);
   if (!etapa) return HUECO;
   if (etapa.omitida) return 'No evaluado';
+  // En los cuadros sus documentos salen «Cumple»: se dice por qué queda fuera.
+  if (e === 'admision' && excluidoPorImpedimento(p)) return `${ETIQUETA_RESULTADO[e].no_cumple} (impedimento Tipo 4.A)`;
   return ETIQUETA_RESULTADO[e][etapa.resultado];
 }
 
@@ -136,6 +145,8 @@ function fichaPara(fichas: FichaRequisito[], exigencia: ExigenciaBases): FichaRe
   let mejor: FichaRequisito | undefined;
   let puntos = 0;
   for (const f of fichas) {
+    // No sale de las Bases: no ocupa la casilla de ningún requisito.
+    if (f.id === ID_IMPEDIMENTO) continue;
     const p = [...significativas(f.requisito)].filter((w) => clave.has(w)).length;
     if (p > puntos) {
       puntos = p;
@@ -190,6 +201,8 @@ const llana = (texto: string, columnas?: number): CeldaCuadro => ({ texto, colum
 function observados(p: ResultadoPostor, e: Etapa): Array<{ requisito: string; motivo: string }> {
   const et = etapaDe(p, e);
   if (!et || et.omitida) return [];
+  // Al impedido no se le pide subsanar: el impedimento es insubsanable.
+  if (excluidoPorImpedimento(p)) return [];
   const conFicha = et.fichas
     .filter((f) => f.resultado === 'subsanable')
     .map((f) => ({ requisito: f.requisito, motivo: f.hallazgo }));
@@ -316,6 +329,32 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
       x.consorcio?.map((c) => c.participacion ?? HUECO).join('\n') ?? 'No aplica',
     ]),
   });
+
+  // ── Constancia del Buscador de Proveedores ── «El acta debe llevar la
+  // constancia detallada»: fecha y hora, RUC y razón social de cada
+  // integrante y resultado individualizado (César, 11/12/2026). Las
+  // evaluaciones que no se consultaron no llevan el apartado.
+  if (postores.some((x) => x.proveedores?.length)) {
+    apartado('CONSTANCIA DE VERIFICACIÓN DE IMPEDIMENTOS Y SANCIONES EN EL BUSCADOR OECE / PLADICOP');
+    parrafo(
+      'Se deja constancia de la consulta automatizada de cada postor, y de cada integrante en el caso de los consorcios, en el Buscador de Proveedores del OECE, con el siguiente resultado:',
+    );
+    const filas = postores.flatMap((x) =>
+      x.proveedores?.length
+        ? x.proveedores.map((c) => [
+            x.consorcio?.length ? `${c.razonSocial && c.estado === 'consultado' ? c.razonSocial : c.nombre}\n(${x.postor})` : c.razonSocial && c.estado === 'consultado' ? c.razonSocial : c.nombre,
+            c.ruc && c.estado !== 'otro_proveedor' ? c.ruc : HUECO,
+            enLima(c.consultado),
+            constanciaDe(c),
+          ])
+        : [[x.postor, HUECO, HUECO, 'No consultado. Verificación pendiente a cargo del comité.']],
+    );
+    piezas.push({ clase: 'tabla', columnas: ['Razón social', 'RUC', 'Fecha y hora de la consulta', 'Resultado'], conContenido: filas.length, filas });
+    for (const x of postores) {
+      const aviso = avisoDeMulta(x.proveedores);
+      if (aviso) piezas.push({ clase: 'nota', texto: aviso });
+    }
+  }
 
   // ── Por etapa: desarrollo, subsanación y resultado consolidado ──
   const etapasDelActa: Etapa[] = perfil && !perfil.conTecnica ? ['admision', 'calificacion'] : ['admision', 'calificacion', 'evaluacion'];
@@ -708,6 +747,19 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
     }
   }
 
+  // ── Control de plataformas ── El cuadro que pidió César
+  // («Consideraciones para bonificaciones», 11/12/2026).
+  const plataformas = controlDePlataformas(postores, finales);
+  if (plataformas.length) {
+    apartado('CONTROL DE PLATAFORMAS PÚBLICAS EXTERNAS');
+    piezas.push({
+      clase: 'tabla',
+      columnas: ['Postor', 'Plataforma de consulta', 'Elemento verificado', 'Resultado', 'Impacto en la oferta'],
+      conContenido: plataformas.length,
+      filas: plataformas.map((f) => [f.postor, f.plataforma, f.elemento, f.resultado, f.impacto]),
+    });
+  }
+
   // ── Resultado consolidado general ──
   apartado('RESULTADO CONSOLIDADO DE LA EVALUACIÓN DE OFERTAS');
   parrafo(
@@ -790,6 +842,9 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
       /subsanar/.test(f) ? 'Antes de otorgarla, el postor debe subsanar lo observado.' : '',
     ].filter(Boolean);
     if (extra.length) parrafo(extra.join(' '));
+    // La multa no le quita la buena pro, pero cambia su contrato.
+    const multa = avisoDeMulta(ganador.proveedores);
+    if (multa) piezas.push({ clase: 'nota', texto: multa });
     piezas.push({
       clase: 'tabla',
       columnas: [

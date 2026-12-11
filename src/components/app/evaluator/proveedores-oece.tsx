@@ -2,17 +2,19 @@
 
 /**
  * Lo que dice el Buscador de Proveedores del OECE de cada postor, para
- * comprobar la veracidad del Anexo N° 3 (César, 11/12/2026). Informa; no
- * cambia el resultado de nadie.
+ * comprobar la veracidad del Anexo N° 3 (César, 11/12/2026). La
+ * inhabilitación vigente del Tribunal lo deja no admitido
+ * (`lib/evaluacion/impedimento.ts`); lo demás informa.
  */
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, ExternalLink, History, HelpCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
-import { nivelDe, URL_DEL_BUSCADOR, type ConsultaDeProveedor } from '@/lib/evaluacion/proveedores-oece';
+import { avisoDeMulta, nivelDe, URL_DEL_BUSCADOR, type ConsultaDeProveedor } from '@/lib/evaluacion/proveedores-oece';
 
 const ASPECTO = {
   alerta: { icono: AlertTriangle, clase: 'text-red-700', rotulo: 'Por revisar' },
@@ -34,6 +36,7 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function ProveedoresOece({ id, postores }: { id: string; postores: ResultadoPostor[] }) {
+  const router = useRouter();
   const [consultas, setConsultas] = useState(() => Object.fromEntries(postores.map((p) => [p.postor, p.proveedores ?? []])));
   const [consultando, setConsultando] = useState(false);
   const todas = Object.values(consultas).flat();
@@ -43,10 +46,21 @@ export function ProveedoresOece({ id, postores }: { id: string; postores: Result
     setConsultando(true);
     try {
       const r = await fetch(`/api/evaluations/${id}/proveedores`, { method: 'POST' });
-      const j = (await r.json().catch(() => ({}))) as { detail?: string; error?: string; postores?: Array<{ postor: string; proveedores: ConsultaDeProveedor[] }> };
+      const j = (await r.json().catch(() => ({}))) as {
+        detail?: string;
+        error?: string;
+        postores?: Array<{ postor: string; proveedores: ConsultaDeProveedor[] }>;
+        sinRespuesta?: boolean;
+        excluidos?: string[];
+        readmitidos?: string[];
+      };
       if (!r.ok || !j.postores) throw new Error(j.detail ?? j.error ?? `HTTP ${r.status}`);
       setConsultas(Object.fromEntries(j.postores.map((p) => [p.postor, p.proveedores])));
-      toast.success('Consulta actualizada');
+      if (j.excluidos?.length) toast.warning(`No admitido por inhabilitación vigente: ${j.excluidos.join(', ')}. Se recalcularon los puntajes y la prelación.`);
+      if (j.readmitidos?.length) toast.info(`Ya no figura una inhabilitación vigente: ${j.readmitidos.join(', ')}. Recupera su evaluación.`);
+      if (j.sinRespuesta) toast.warning('El OECE no respondió del todo. Revisa la fecha de cada consulta y vuelve a intentarlo.');
+      else if (!j.excluidos?.length && !j.readmitidos?.length) toast.success('Consulta actualizada');
+      router.refresh();
     } catch (e) {
       toast.error(`No se pudo consultar: ${(e as Error).message}`);
     } finally {
@@ -72,10 +86,14 @@ export function ProveedoresOece({ id, postores }: { id: string; postores: Result
         <ul className="divide-y text-sm">
           {postores.map((p) => (
             <li key={p.postor} className="px-4 py-3">
+              {avisoDeMulta(consultas[p.postor]) && (
+                <p className="mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{avisoDeMulta(consultas[p.postor])}</p>
+              )}
               {p.consorcio?.length ? <p className="mb-2 font-medium text-slate-900">{p.postor}</p> : null}
               <ul className={cn('space-y-3', p.consorcio?.length && 'border-l-2 border-slate-200 pl-3')}>
                 {(consultas[p.postor] ?? []).map((c) => {
                   const { icono: Icono, clase, rotulo } = ASPECTO[nivelDe(c)];
+                  const inhabilitado = c.estado === 'consultado' && c.hallazgos.some((h) => h.vigente && h.sancion?.startsWith('inhabilitacion'));
                   const nota = explicacion(c);
                   return (
                     <li key={c.nombre}>
@@ -86,7 +104,7 @@ export function ProveedoresOece({ id, postores }: { id: string; postores: Result
                         </p>
                         <span className={cn('inline-flex items-center gap-1.5 font-medium', clase)}>
                           <Icono className="h-4 w-4 shrink-0" />
-                          {rotulo}
+                          {inhabilitado ? 'Inhabilitación vigente' : rotulo}
                         </span>
                       </div>
                       {nota && <p className="mt-1 text-slate-600">{nota}</p>}
@@ -113,7 +131,7 @@ export function ProveedoresOece({ id, postores }: { id: string; postores: Result
         </ul>
       )}
       <p className="border-t px-4 py-3 text-xs text-slate-500">
-        Esta consulta no cambia el resultado de ningún postor: si algo de aquí contradice su Anexo N° 3 o le impide contratar, lo decide el comité.{' '}
+        Una inhabilitación vigente del Tribunal deja al postor no admitido (Tipo 4.A, art. 30 de la Ley); el comité la ratifica en la Pladicop. Lo demás no cambia su resultado: lo valora el comité.{' '}
         <a href={URL_DEL_BUSCADOR} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-slate-700 underline">
           Abrir el buscador del OECE <ExternalLink className="h-3 w-3" />
         </a>

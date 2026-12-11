@@ -11,7 +11,7 @@ import { topeDeColindancia } from '../../src/lib/evaluacion/limites-y-bonificaci
 import { perfilDelProcedimiento } from '../../src/lib/evaluacion/procedimiento';
 import { juzgarIncongruencia, juzgarPrecio, modalidadDePago, ofertaRectificada, type AnexoDePrecio } from '../../src/lib/evaluacion/precio';
 import { escalaPorPracticas, obligacionVinculada } from '../../src/lib/evaluacion/certificaciones';
-import { sinPuntajePorDesempeno } from '../../src/lib/evaluacion/factores';
+import { sinPuntajePorDesempeno, sinSubsanarLoOmitido } from '../../src/lib/evaluacion/factores';
 import { aplicarReglasFijas } from '../../src/lib/evaluacion/bases/reglas-fijas';
 import type { FichaRequisito, ResultadoPostor } from '../../src/lib/evaluacion/etapas';
 import { criteriosParaEtapa, type LecturaBases } from '../../src/lib/evaluacion/motor';
@@ -142,5 +142,26 @@ console.log('\n— 13. Desempeño del proveedor —');
   ok(CORRECCIONES.every((c) => criteriosDe(c.id)?.texto.includes(c.dice)), 'cada corrección encuentra su frase en los criterios generados');
 }
 
-console.log(fallas ? `\n❌ ${fallas} fallas` : '\n✅ Respuestas de César (preguntas 3 a 14): todo bien.');
+console.log('\n— Pregunta 16: el documento de un factor que no está en la oferta no se subsana —');
+{
+  const f = (documentoPresentado: string, hallazgo: string, mas: Partial<FichaRequisito> = {}) =>
+    sinSubsanarLoOmitido({ id: 'x', requisito: 'Integridad en la contratación', reglaBases: '', documentoPresentado, evidencia: [], hallazgo, jurisprudencia: [], resultado: 'subsanable', subsanable: true, confianza: 'alta', puntaje: 0, puntajeMaximo: 5, ...mas });
+  const fuera = (x: FichaRequisito) => x.resultado === 'no_cumple' && x.puntaje === 0 && x.subsanable === false;
+  const iso = f('No presentó', 'Declaró contar con ISO 37001, emitido antes de la oferta: es subsanable.');
+  ok(fuera(iso) && !/es subsanable/.test(iso.hallazgo) && /igualdad de trato/.test(iso.hallazgo), 'ISO 37001 declarado pero no adjuntado: 0 puntos, sin plazo, con su porqué');
+  ok(fuera(f('Anexo N° 16', 'El postor omitió adjuntar la copia del título de maestría declarado.')), 'título declarado sin la copia: 0 puntos');
+  ok(fuera(f('Declaración jurada', 'No adjunta el certificado ISO 9001 que declara.')), 'solo declara el ISO 9001: 0 puntos');
+  ok(f('Certificado ISO 37001 (folio 20)', 'El certificado no presenta la firma del emisor.').resultado === 'subsanable', 'un defecto formal de un documento que sí está se sigue subsanando');
+  ok(f('Certificado ISO 37001 (folio 20)', 'La traducción del certificado no consigna la fecha.').resultado === 'subsanable', 'un dato que falta en el documento presentado también');
+  const parcial = f('Constancia de un especialista', 'No presentó la constancia del segundo especialista.', { puntaje: 3 });
+  ok(parcial.resultado === 'cumple' && parcial.puntaje === 3 && parcial.subsanable === false, 'conserva los puntos ya acreditados');
+  ok(sinSubsanarLoOmitido({ ...iso, resultado: 'cumple' }).resultado === 'cumple', 'lo que cumple no se toca');
+  const uno = (id: string, requisito: string) => criteriosParaEtapa('evaluacion', [{ id, requisito, reglaBases: '' }]);
+  for (const [id, n] of [['integridad', 'Integridad en la contratación pública'], ['sistema_gestion_calidad', 'Sistema de gestión de la calidad ISO 9001'], ['calificaciones_adicionales_personal', 'Calificaciones adicionales del personal clave']] as const) {
+    const t = uno(id, n);
+    ok(/no procede la subsanación, aunque el documento ya existiera/.test(t) && !/dicha omisión es (?:totalmente )?subsanable/.test(t), `«${n}»: el modelo recibe la regla nueva y no la de agosto`);
+  }
+}
+
+console.log(fallas ? `\n❌ ${fallas} fallas` : '\n✅ Respuestas de César (preguntas 3 a 16): todo bien.');
 process.exit(fallas ? 1 : 0);

@@ -144,7 +144,7 @@ const LO_POSTERIOR: Record<Etapa, string> = {
   calificacion:
     'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado no acredita lo exigido y no se subsana (Resolución N° 8070-2026-TCP-S3).',
   evaluacion:
-    'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3).',
+    'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3). Y el documento que acredita un factor y que el postor no adjuntó no se subsana, aunque lo haya declarado y ya existiera: 0 puntos por él. Solo se subsana un defecto formal de un documento que ya obra en la oferta (art. 78 del Reglamento).',
 };
 
 /** Los estados del 22 en los cuatro resultados de la ficha. */

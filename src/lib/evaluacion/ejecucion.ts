@@ -66,9 +66,10 @@ import type { LectorDePaginas } from './lectura-visual';
 import { esFichaDePrecio, ofertaRectificada, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
-import { entrevistaParaElComite, revisarFactor, sinPuntajePorDesempeno } from './factores';
+import { entrevistaParaElComite, revisarFactor, sinPuntajePorDesempeno, sinSubsanarLoOmitido } from './factores';
 import { perfilDelProcedimiento } from './procedimiento';
 import { solicitudesDeBonificacion } from './bonificaciones';
+import { aplicarImpedimento, recalcular, sinImpedimento } from './impedimento';
 import { consultarProveedores, sujetosDelPostor, type ConsultaDeProveedor } from './proveedores-oece';
 
 /** Cuántas unidades corren a la vez. */
@@ -462,7 +463,7 @@ export async function controlesFinales(
     const conPlazo = fichas.map((f) => revisarPlazo(f, textoOferta, textoBases));
     const revisadas = await Promise.all(conPlazo.map((f) => revisarFactor(f, textoOferta, textoBases).catch(() => f)));
     // «Desempeño del proveedor» no puntúa todavía (César, pregunta 13).
-    return revisadas.map(sinPuntajePorDesempeno).map(entrevistaParaElComite);
+    return revisadas.map(sinPuntajePorDesempeno).map(entrevistaParaElComite).map(sinSubsanarLoOmitido);
   }
   return fichas;
 }
@@ -1202,13 +1203,11 @@ async function cerrarRonda(
   const ronda = p.ronda!;
   const postores = previo.postores.map((x) => {
     const rev = ronda.revisados[x.postor];
-    return rev ? aplicarRevision(x, rev) : x;
+    return rev ? aplicarImpedimento(aplicarRevision(sinImpedimento(x), rev)) : x;
   });
-  ordenarPorPuntaje(postores);
-  const montos = new Map(postores.map((x) => [x.postor, ofertaRectificada(x, x.ofertaEconomica ?? null)] as const));
   // El procedimiento y las bonificaciones se leyeron en la primera
   // evaluación; las ofertas no se vuelven a leer.
-  const finales = etapasFinales(postores, montos, previo.bases, previo.finales?.perfil);
+  const finales = recalcular(postores, previo.bases, previo.finales);
   const rondas = [
     ...(previo.rondas ?? []),
     {
@@ -1415,7 +1414,8 @@ export async function avanzarEvaluacion(
         }));
       }
       if (d.proveedores?.length) postor.proveedores = d.proveedores;
-      return postor;
+      // Inhabilitación vigente: no admitido (César, 11/12/2026).
+      return aplicarImpedimento(postor);
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
   ordenarPorPuntaje(postores);
