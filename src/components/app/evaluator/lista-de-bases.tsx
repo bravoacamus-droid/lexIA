@@ -4,17 +4,18 @@
  * «Evaluación de bases»: la lista, con la forma del prototipo de César
  * (alexia-evaluacion-bases, 27/11/2026): los tres pasos de la revisión,
  * «Mis evaluaciones» con buscador, «Abrir revisión» y eliminar, y «Evaluar
- * bases» en una ventana. La papelera del prototipo queda pendiente: necesita
- * guardar las evaluaciones borradas en la base.
+ * bases» en una ventana. El botón «Papelera» cambia la lista por la de las
+ * eliminadas, que se pueden restaurar.
  */
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, Clock, Plus, Search } from 'lucide-react';
+import { AlertCircle, Clock, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { BasesWizard } from './bases-wizard';
 import { EliminarEvaluacion } from './eliminar-evaluacion';
+import { AccionesDePapelera } from './acciones-de-papelera';
 
 export interface FilaDeBases {
   id: string;
@@ -25,6 +26,8 @@ export interface FilaDeBases {
   estandar: string | null;
   hallazgos: number | null;
   criticos: number;
+  /** Cuándo se movió a la papelera. */
+  eliminada_en?: string | null;
 }
 
 const plegar = (t: string) =>
@@ -35,7 +38,9 @@ const plegar = (t: string) =>
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export function ListaDeBases({ filas, esProveedor }: { filas: FilaDeBases[]; esProveedor: boolean }) {
+export function ListaDeBases({ filas: activas, papelera = [], esProveedor }: { filas: FilaDeBases[]; papelera?: FilaDeBases[]; esProveedor: boolean }) {
+  const [enPapelera, setEnPapelera] = useState(false);
+  const filas = enPapelera ? papelera : activas;
   const [buscar, setBuscar] = useState('');
   const [nueva, setNueva] = useState(false);
   const visibles = useMemo(() => {
@@ -75,15 +80,26 @@ export function ListaDeBases({ filas, esProveedor }: { filas: FilaDeBases[]; esP
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 id="mis-evaluaciones-bases" className="text-lg font-semibold">
-              Mis evaluaciones
+              {enPapelera ? 'Papelera' : 'Mis evaluaciones'}
             </h2>
             <p className="text-[13px] text-muted-foreground">
               {filas.length} {filas.length === 1 ? 'evaluación' : 'evaluaciones'}
             </p>
           </div>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por nombre o procedimiento" className="h-10 w-full pl-9 sm:w-72" aria-label="Buscar evaluación de bases" />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Button variant="outline" className="h-10" aria-pressed={enPapelera} onClick={() => setEnPapelera((v) => !v)}>
+              {enPapelera ? (
+                'Ver activas'
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" /> Papelera ({papelera.length})
+                </>
+              )}
+            </Button>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por nombre o procedimiento" className="h-10 w-full pl-9 sm:w-72" aria-label="Buscar evaluación de bases" />
+            </div>
           </div>
         </div>
 
@@ -93,14 +109,19 @@ export function ListaDeBases({ filas, esProveedor }: { filas: FilaDeBases[]; esP
               <li key={f.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="truncate text-[12px] text-muted-foreground">{f.estandar ?? (f.status === 'done' ? 'Bases estándar por confirmar' : 'Evaluando las bases')}</p>
-                  <Link href={`/evaluar/bases/${f.id}`} className="block truncate text-[15px] font-semibold hover:underline">
-                    {f.title}
-                  </Link>
+                  {enPapelera ? (
+                    <p className="truncate text-[15px] font-semibold">{f.title}</p>
+                  ) : (
+                    <Link href={`/evaluar/bases/${f.id}`} className="block truncate text-[15px] font-semibold hover:underline">
+                      {f.title}
+                    </Link>
+                  )}
                   <p className="text-[12.5px] text-muted-foreground">
                     {f.status === 'done' ? (
                       <>
                         {f.hallazgos ?? 0} {f.hallazgos === 1 ? 'hallazgo' : 'hallazgos'}
-                        {f.criticos > 0 && ` (${f.criticos} ${f.criticos === 1 ? 'crítico' : 'críticos'})`} · Evaluada: {fecha(f.completed_at ?? f.created_at)}
+                        {f.criticos > 0 && ` (${f.criticos} ${f.criticos === 1 ? 'crítico' : 'críticos'})`} ·{' '}
+                        {enPapelera && f.eliminada_en ? `Eliminada: ${fecha(f.eliminada_en)}` : `Evaluada: ${fecha(f.completed_at ?? f.created_at)}`}
                       </>
                     ) : f.status === 'failed' ? (
                       <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400">
@@ -114,21 +135,31 @@ export function ListaDeBases({ filas, esProveedor }: { filas: FilaDeBases[]; esP
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={`/evaluar/bases/${f.id}`}>{f.status === 'done' ? 'Abrir revisión' : 'Ver avance'}</Link>
-                  </Button>
-                  <EliminarEvaluacion id={f.id} titulo={f.title} />
+                  {enPapelera ? (
+                    <AccionesDePapelera id={f.id} titulo={f.title} />
+                  ) : (
+                    <>
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={`/evaluar/bases/${f.id}`}>{f.status === 'done' ? 'Abrir revisión' : 'Ver avance'}</Link>
+                      </Button>
+                      <EliminarEvaluacion id={f.id} titulo={f.title} recuperable={f.status === 'done'} />
+                    </>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
         ) : (
           <div className="rounded-xl border border-border bg-card px-5 py-12 text-center">
-            <h3 className="text-[15px] font-semibold">{filas.length === 0 ? 'Aún no has evaluado ninguna base' : 'No encontramos evaluaciones con esa búsqueda'}</h3>
+            <h3 className="text-[15px] font-semibold">{filas.length === 0 ? (enPapelera ? 'La papelera está vacía' : 'Aún no has evaluado ninguna base') : 'No encontramos evaluaciones con esa búsqueda'}</h3>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              {filas.length === 0 ? 'Sube las bases en PDF o Word: sabrás qué difiere del estándar y qué conviene consultar, observar o corregir.' : 'Prueba otro nombre.'}
+              {filas.length > 0
+                ? 'Prueba otro nombre.'
+                : enPapelera
+                  ? 'Las evaluaciones eliminadas podrán recuperarse aquí.'
+                  : 'Sube las bases en PDF o Word: sabrás qué difiere del estándar y qué conviene consultar, observar o corregir.'}
             </p>
-            {filas.length === 0 && (
+            {filas.length === 0 && !enPapelera && (
               <Button className="mt-4" onClick={() => setNueva(true)}>
                 <Plus className="h-4 w-4" /> Evaluar bases
               </Button>

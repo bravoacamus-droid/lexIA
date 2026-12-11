@@ -117,6 +117,7 @@ export default async function EvaluarPage() {
     .from('evaluations')
     .select('id, title, mode, status, created_at')
     .eq('user_id', user.id)
+    .is('eliminada_en', null)
     .order('created_at', { ascending: false })
     .limit(3);
 

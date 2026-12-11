@@ -20,12 +20,16 @@ const FILAS: FilaDeRequerimiento[] = [
   { id: 'demo-6', title: 'Mantenimiento de infraestructura de oficinas', status: 'failed', created_at: hace(6), completed_at: null, regimen: 'menor_8uit', objeto_contratacion: 'servicios', observaciones: null },
 ];
 
+const PAPELERA: FilaDeRequerimiento[] = [
+  { id: 'demo-7', title: 'Adquisición de uniformes institucionales', status: 'done', created_at: hace(9), completed_at: hace(9), eliminada_en: hace(1), regimen: 'seleccion', objeto_contratacion: 'bienes', observaciones: 7 },
+];
+
 export default function Page() {
   if (process.env.NODE_ENV === 'production') notFound();
   return (
     <Pagina className="max-w-[1200px]">
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Evaluar', href: '/evaluar' }, { label: 'Requerimientos' }]} />
-      <ListaDeRequerimientos filas={FILAS} />
+      <ListaDeRequerimientos filas={FILAS} papelera={PAPELERA} />
     </Pagina>
   );
 }

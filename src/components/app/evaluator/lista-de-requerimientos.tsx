@@ -5,11 +5,8 @@
  * César (alexia-evaluacion-requerimientos, 27/11/2026). Una tabla con
  * pestañas, buscador y orden; cada fila con sus observaciones, su fecha,
  * «Revisar» y eliminar; y «Evaluar requerimiento» abre la nueva evaluación
- * en una ventana, sin salir de la lista.
- *
- * La papelera del prototipo necesita guardar las evaluaciones borradas, y
- * eso es un cambio en la base: queda pendiente. Hoy eliminar es definitivo,
- * con confirmación.
+ * en una ventana, sin salir de la lista. La pestaña «Papelera» guarda las
+ * eliminadas, que se pueden restaurar.
  */
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -20,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from '@/lib/utils';
 import { TdrAuditWizard } from './tdr-audit-wizard';
 import { EliminarEvaluacion } from './eliminar-evaluacion';
+import { AccionesDePapelera } from './acciones-de-papelera';
 
 export interface FilaDeRequerimiento {
   id: string;
@@ -31,10 +29,12 @@ export interface FilaDeRequerimiento {
   objeto_contratacion: 'bienes' | 'servicios' | 'consultoria_obras' | 'obras' | null;
   /** Observaciones de A-LexIA, si terminó. */
   observaciones: number | null;
+  /** Cuándo se movió a la papelera. */
+  eliminada_en?: string | null;
 }
 
 const OBJETO = { bienes: 'Bienes', servicios: 'Servicios', consultoria_obras: 'Consultoría de obras', obras: 'Ejecución de obras' } as const;
-type Pestana = 'todas' | 'con_hallazgos';
+type Pestana = 'todas' | 'con_hallazgos' | 'papelera';
 type Orden = 'recientes' | 'nombre' | 'observaciones';
 
 const plegar = (t: string) =>
@@ -47,7 +47,7 @@ function fechaCorta(iso: string) {
   return new Date(iso).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' });
 }
 
-export function ListaDeRequerimientos({ filas }: { filas: FilaDeRequerimiento[] }) {
+export function ListaDeRequerimientos({ filas, papelera = [] }: { filas: FilaDeRequerimiento[]; papelera?: FilaDeRequerimiento[] }) {
   const [pestana, setPestana] = useState<Pestana>('todas');
   const [buscar, setBuscar] = useState('');
   const [orden, setOrden] = useState<Orden>('recientes');
@@ -56,7 +56,7 @@ export function ListaDeRequerimientos({ filas }: { filas: FilaDeRequerimiento[] 
   const conHallazgos = filas.filter((f) => (f.observaciones ?? 0) > 0);
   const visibles = useMemo(() => {
     const q = plegar(buscar.trim());
-    const base = (pestana === 'todas' ? filas : conHallazgos).filter(
+    const base = (pestana === 'papelera' ? papelera : pestana === 'todas' ? filas : conHallazgos).filter(
       (f) => !q || plegar(`${f.title} ${f.objeto_contratacion ? OBJETO[f.objeto_contratacion] : ''}`).includes(q),
     );
     return [...base].sort((a, b) =>
@@ -66,7 +66,8 @@ export function ListaDeRequerimientos({ filas }: { filas: FilaDeRequerimiento[] 
           ? (b.observaciones ?? -1) - (a.observaciones ?? -1)
           : b.created_at.localeCompare(a.created_at),
     );
-  }, [filas, conHallazgos, pestana, buscar, orden]);
+  }, [filas, conHallazgos, papelera, pestana, buscar, orden]);
+  const enPapelera = pestana === 'papelera';
 
   const pestanaBoton = (id: Pestana, etiqueta: string, n: number) => (
     <button
@@ -121,6 +122,7 @@ export function ListaDeRequerimientos({ filas }: { filas: FilaDeRequerimiento[] 
             <div role="tablist" aria-label="Filtrar evaluaciones" className="inline-flex w-fit gap-1 rounded-lg bg-secondary/70 p-1">
               {pestanaBoton('todas', 'Todas', filas.length)}
               {pestanaBoton('con_hallazgos', 'Con hallazgos', conHallazgos.length)}
+              {pestanaBoton('papelera', 'Papelera', papelera.length)}
             </div>
             <div className="flex gap-2">
               <div className="relative">
@@ -163,9 +165,13 @@ export function ListaDeRequerimientos({ filas }: { filas: FilaDeRequerimiento[] 
                     <FileText className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <Link href={`/revisor-tdr/${f.id}`} className="block truncate text-[15px] font-semibold hover:underline">
-                      {f.title}
-                    </Link>
+                    {enPapelera ? (
+                      <p className="truncate text-[15px] font-semibold">{f.title}</p>
+                    ) : (
+                      <Link href={`/revisor-tdr/${f.id}`} className="block truncate text-[15px] font-semibold hover:underline">
+                        {f.title}
+                      </Link>
+                    )}
                     <p className="text-[12px] text-muted-foreground">
                       {[f.objeto_contratacion ? OBJETO[f.objeto_contratacion] : null, f.regimen === 'menor_8uit' ? 'Contrato menor' : f.regimen === 'seleccion' ? 'Procedimiento de selección' : null]
                         .filter(Boolean)
@@ -176,16 +182,29 @@ export function ListaDeRequerimientos({ filas }: { filas: FilaDeRequerimiento[] 
                 <div>
                   <Estado fila={f} />
                 </div>
-                <p className="text-[12.5px] text-muted-foreground">{fechaCorta(f.completed_at ?? f.created_at)}</p>
+                <p className="text-[12.5px] text-muted-foreground">{enPapelera && f.eliminada_en ? `Eliminada ${fechaCorta(f.eliminada_en)}` : fechaCorta(f.completed_at ?? f.created_at)}</p>
                 <div className="flex items-center gap-1 md:justify-end">
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={`/revisor-tdr/${f.id}`}>{f.status === 'done' ? 'Revisar' : f.status === 'failed' ? 'Ver detalle' : 'Ver avance'}</Link>
-                  </Button>
-                  <EliminarEvaluacion id={f.id} titulo={f.title} />
+                  {enPapelera ? (
+                    <AccionesDePapelera id={f.id} titulo={f.title} />
+                  ) : (
+                    <>
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={`/revisor-tdr/${f.id}`}>{f.status === 'done' ? 'Revisar' : f.status === 'failed' ? 'Ver detalle' : 'Ver avance'}</Link>
+                      </Button>
+                      <EliminarEvaluacion id={f.id} titulo={f.title} recuperable={f.status === 'done'} />
+                    </>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
+        ) : enPapelera ? (
+          <div className="px-5 py-12 text-center">
+            <h3 className="text-[15px] font-semibold">{papelera.length === 0 ? 'La papelera está vacía' : 'No hay evaluaciones con ese criterio'}</h3>
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              {papelera.length === 0 ? 'Las evaluaciones eliminadas podrán recuperarse aquí.' : 'Prueba otro nombre.'}
+            </p>
+          </div>
         ) : (
           <div className="px-5 py-12 text-center">
             <h3 className="text-[15px] font-semibold">{filas.length === 0 ? 'Aún no has evaluado ningún requerimiento' : 'No hay evaluaciones con ese criterio'}</h3>

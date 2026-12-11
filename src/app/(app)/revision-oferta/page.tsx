@@ -47,6 +47,7 @@ export default async function RevisionOfertaListPage() {
     .select('id, title, status, offer_files, created_at, completed_at')
     .eq('user_id', user.id)
     .eq('mode', 'self_review')
+    .is('eliminada_en', null)
     .order('created_at', { ascending: false })
     .limit(50);
 

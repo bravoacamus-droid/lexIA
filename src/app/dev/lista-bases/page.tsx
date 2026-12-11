@@ -16,12 +16,16 @@ const FILAS: FilaDeBases[] = [
   { id: 'demo-3', title: 'LP 001-2026 — Soluciones de infraestructura de red', status: 'processing', created_at: hace(0), completed_at: null, estandar: null, hallazgos: null, criticos: 0 },
 ];
 
+const PAPELERA: FilaDeBases[] = [
+  { id: 'demo-4', title: 'CP 003-2026 — Servicio de limpieza', status: 'done', created_at: hace(8), completed_at: hace(8), eliminada_en: hace(1), estandar: 'Concurso Público de Servicios', hallazgos: 6, criticos: 0 },
+];
+
 export default function Page() {
   if (process.env.NODE_ENV === 'production') notFound();
   return (
     <Pagina className="max-w-[1100px]">
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Evaluar', href: '/evaluar' }, { label: 'Bases' }]} />
-      <ListaDeBases filas={FILAS} esProveedor={false} />
+      <ListaDeBases filas={FILAS} papelera={PAPELERA} esProveedor={false} />
     </Pagina>
   );
 }

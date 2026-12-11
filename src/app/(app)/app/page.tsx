@@ -44,6 +44,7 @@ export default async function PortadaPage() {
       .from('evaluations')
       .select('id, title, status, created_at, mode')
       .eq('user_id', user.id)
+      .is('eliminada_en', null)
       .order('created_at', { ascending: false })
       .limit(3),
     supabase

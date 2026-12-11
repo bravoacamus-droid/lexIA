@@ -191,6 +191,8 @@ export interface Evaluation {
   result: EvaluationResult | null;
   created_at: string;
   completed_at: string | null;
+  /** En la papelera desde esta fecha; nula si está activa (0095). */
+  eliminada_en: string | null;
 }
 
 export interface GeneratedDocument {

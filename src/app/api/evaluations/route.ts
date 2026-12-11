@@ -88,6 +88,7 @@ export async function GET() {
     .from('evaluations')
     .select('id, title, status, offer_files, mode, created_at, completed_at')
     .eq('user_id', user.id)
+    .is('eliminada_en', null)
     .order('created_at', { ascending: false })
     .limit(50);
 

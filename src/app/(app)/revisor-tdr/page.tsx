@@ -33,19 +33,24 @@ export default async function RevisorTdrListPage() {
   }
 
   // Solo los conteos del resultado, no el resultado entero.
-  const { data: audits } = await supabase
-    .from('evaluations')
-    .select('id, title, status, created_at, completed_at, regimen, objeto_contratacion, stats:result->stats')
-    .eq('user_id', user.id)
-    .eq('mode', 'tdr_audit')
-    .order('created_at', { ascending: false })
-    .limit(100);
+  const consulta = () =>
+    supabase
+      .from('evaluations')
+      .select('id, title, status, created_at, completed_at, eliminada_en, regimen, objeto_contratacion, stats:result->stats')
+      .eq('user_id', user.id)
+      .eq('mode', 'tdr_audit');
+  // Dos consultas: una papelera llena no debe quitarle sitio a las activas.
+  const [{ data: activas }, { data: eliminadas }] = await Promise.all([
+    consulta().is('eliminada_en', null).order('created_at', { ascending: false }).limit(100),
+    consulta().not('eliminada_en', 'is', null).order('eliminada_en', { ascending: false }).limit(100),
+  ]);
 
   type Stats = { criticos?: number; altos?: number; medios?: number; bajos?: number } | null;
-  const filas: FilaDeRequerimiento[] = ((audits ?? []) as Array<Omit<FilaDeRequerimiento, 'observaciones'> & { stats: Stats }>).map(({ stats, ...f }) => ({
-    ...f,
-    observaciones: stats ? (stats.criticos ?? 0) + (stats.altos ?? 0) + (stats.medios ?? 0) + (stats.bajos ?? 0) : null,
-  }));
+  const aFilas = (datos: unknown): FilaDeRequerimiento[] =>
+    ((datos ?? []) as Array<Omit<FilaDeRequerimiento, 'observaciones'> & { stats: Stats }>).map(({ stats, ...f }) => ({
+      ...f,
+      observaciones: stats ? (stats.criticos ?? 0) + (stats.altos ?? 0) + (stats.medios ?? 0) + (stats.bajos ?? 0) : null,
+    }));
 
   return (
     <Pagina className="max-w-[1200px]">
@@ -56,7 +61,7 @@ export default async function RevisorTdrListPage() {
           { label: 'Requerimientos' },
         ]}
       />
-      <ListaDeRequerimientos filas={filas} />
+      <ListaDeRequerimientos filas={aFilas(activas)} papelera={aFilas(eliminadas)} />
     </Pagina>
   );
 }
