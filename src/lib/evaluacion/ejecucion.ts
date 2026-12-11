@@ -69,6 +69,7 @@ import { revisarPlazo } from './plazo';
 import { revisarFactor, sinPuntajePorDesempeno } from './factores';
 import { perfilDelProcedimiento } from './procedimiento';
 import { solicitudesDeBonificacion } from './bonificaciones';
+import { consultarProveedores, sujetosDelPostor, type ConsultaDeProveedor } from './proveedores-oece';
 
 /** Cuántas unidades corren a la vez. */
 const PARALELO = 8;
@@ -120,6 +121,8 @@ interface Documento {
   identificacion?: IdentificacionPostor | null;
   /** El monto de su oferta económica (`economica.ts`); null si no se pudo leer. */
   ofertaEconomica?: OfertaEconomica | null;
+  /** Lo que dice el Buscador de Proveedores del OECE; null si no se pudo consultar. */
+  proveedores?: ConsultaDeProveedor[] | null;
 }
 
 export interface LineaResumen {
@@ -977,6 +980,25 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
     });
   }
 
+  // El Buscador de Proveedores del OECE: con él se comprueba la veracidad
+  // del Anexo N° 3 (César, 11/12/2026). De todos los postores, también de
+  // quien no pasa de etapa. Ya juntados los tomos: la promesa de consorcio
+  // puede venir en el otro archivo.
+  if (!p.ronda && p.tomosRevisados) p.documentos.slice(1).forEach((d, i) => {
+    if (d.estado !== 'listo' || d.identificacion === undefined || d.proveedores !== undefined) return;
+    const clave = `oece:${i}`;
+    if (agotada(clave)) {
+      d.proveedores = null;
+      return;
+    }
+    lista.push({
+      clave,
+      correr: async () => {
+        d.proveedores = await consultarProveedores(sujetosDelPostor(d.postor!, d.identificacion), d.texto!);
+      },
+    });
+  });
+
   // Etapa 4: el monto de la oferta económica de quien sigue en carrera,
   // en cuanto termina su evaluación técnica.
   if (!p.ronda) p.documentos.slice(1).forEach((d, i) => {
@@ -1018,7 +1040,7 @@ function terminado(p: Progreso): boolean {
     if (d.estado === 'ilegible' || d.estado === 'fusionado') return true;
     if (d.estado !== 'listo') return false;
     const hechas = p.etapas[i] ?? [];
-    if (hechas.length < ETAPAS.length) return false;
+    if (hechas.length < ETAPAS.length || d.proveedores === undefined) return false;
     const cortado = hechas.some((e) => !e.omitida && e.resultado === 'no_cumple' && e.etapa !== 'evaluacion');
     // Quien sigue en carrera necesita su monto leído (o el intento agotado).
     return cortado || d.ofertaEconomica !== undefined;
@@ -1391,6 +1413,7 @@ export async function avanzarEvaluacion(
           participacion: x.participacion,
         }));
       }
+      if (d.proveedores?.length) postor.proveedores = d.proveedores;
       return postor;
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);

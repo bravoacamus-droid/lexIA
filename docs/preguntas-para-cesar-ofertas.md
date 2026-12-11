@@ -133,9 +133,13 @@ promesa o el contrato de aquel consorcio con el porcentaje explícito.
 **César (11/12/2026):** «VA EL CRITERIO DE NO RESTAR EL MÍNIMO Y PERMITIR
 QUE EL MISMO DOCUMENTO SIRVA PARA AMBOS EXTREMOS». **Aplicado:** la
 escala de las bases se aplica al monto total acreditado; si no alcanza el
-primer tramo, 0 puntos sin descalificar. Su respuesta también dice que
-«no genera puntaje por la parte que cubre el requisito mínimo»: lo
-confirmamos con él (ver abajo).
+primer tramo, 0 puntos sin descalificar.
+
+**Confirmado por César (11/12/2026):** mínimo S/ 500 000, 30 puntos desde
+S/ 1 000 000 y S/ 1 200 000 acreditados: «se comparan los S/ 1 200 000
+completos (otorgándole los 30 puntos), sin restar los S/ 500 000 del
+requisito de calificación». El criterio de agosto que decía lo contrario ya
+no llega al modelo (`criterios-corregidos.ts`).
 
 ## 10 · Rechazo por precio bajo en obras
 
@@ -191,8 +195,9 @@ se verifica en el Buscador de Proveedores. «Desempeño del proveedor»: «NO
 SE PUEDE EVALUAR NI ASIGNAR PUNTAJE HOY» (art. 38 y Sexta DCT).
 **Aplicado:** el factor queda en cero para todos, la evaluación de bases
 lo marca como hallazgo y el acta dice que el Anexo 3 se verifica en el
-buscador. **Pendiente:** consultar el buscador desde A-LexIA en cada
-evaluación (fase C).
+buscador. Desde la fase C, A-LexIA consulta el buscador por cada postor (y
+cada integrante del consorcio) y lo muestra en la evaluación; no cambia el
+resultado de nadie (pregunta 15).
 
 ## 14 · El 5 % MYPE mientras no se verifica el REMYPE
 
@@ -213,17 +218,19 @@ el cuadro. Es el 5 % (75.5); el 10 % es la colindancia (75.6).
 
 ---
 
-## Por confirmar con César
-
-**Pregunta 9.** Tu respuesta dice «no restar el mínimo» y también «no
-genera puntaje por la parte que cubre el requisito mínimo». Aplicamos lo
-primero. Un ejemplo: el mínimo para calificar es S/ 500 000, el postor
-acredita S/ 1 200 000 y las bases dan 30 puntos desde S/ 1 000 000.
-¿Lleva los 30 puntos (sin restar), o se evalúa con S/ 700 000 y no
-llega?
-
----
-
 **Doc 19, serie 8666162:** César la mandó el 10/12/2026 (28 formatos). Es
 un **proyecto**: «seguramente para el 2027 serán aprobadas con unos
 pequeños cambios»; con él trabajó el doc 19.
+
+## 15 · Qué hacemos con lo que sale en el buscador del OECE
+
+A-LexIA ya muestra, por cada postor, sus sanciones del Tribunal,
+inhabilitaciones, medidas cautelares, penalidades y posibles impedimentos.
+Hoy **solo informa**: no descalifica a nadie y no sale en el acta.
+
+> 1. Si un postor tiene una inhabilitación **vigente**, ¿lo dejamos como «no
+>    admitido» con su fundamento, o solo avisamos y decide el comité?
+> 2. ¿El acta debe llevar la constancia de la consulta (fecha y resultado
+>    por postor)?
+> 3. Una multa con el periodo de suspensión cumplido pero que figura «no
+>    pagada», ¿tiene algún efecto, o es solo un antecedente?

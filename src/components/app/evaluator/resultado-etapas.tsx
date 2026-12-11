@@ -51,6 +51,7 @@ import type { LecturaBases } from '@/lib/evaluacion/motor';
 import type { EtapasFinales } from '@/lib/evaluacion/economica';
 import type { EtapaFinal } from '@/lib/evaluacion/antecedentes';
 import { SegundaEvaluacion, type RondaGuardada } from '@/components/app/evaluator/segunda-evaluacion';
+import { ProveedoresOece } from '@/components/app/evaluator/proveedores-oece';
 import { tieneQueSubsanar } from '@/lib/evaluacion/observados';
 
 export interface ResultadoEtapas {
@@ -516,6 +517,8 @@ export function ResultadoEtapasView({
       </Card>
 
       {resultado.finales && <EtapasSiguientes finales={resultado.finales} />}
+
+      <ProveedoresOece id={id} postores={postores} />
 
       <SegundaEvaluacion id={id} postores={postores} finales={resultado.finales} rondas={resultado.rondas} />
 
