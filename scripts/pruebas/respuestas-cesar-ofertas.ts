@@ -14,7 +14,10 @@ import { escalaPorPracticas, obligacionVinculada } from '../../src/lib/evaluacio
 import { sinPuntajePorDesempeno } from '../../src/lib/evaluacion/factores';
 import { aplicarReglasFijas } from '../../src/lib/evaluacion/bases/reglas-fijas';
 import type { FichaRequisito, ResultadoPostor } from '../../src/lib/evaluacion/etapas';
-import type { LecturaBases } from '../../src/lib/evaluacion/motor';
+import { criteriosParaEtapa, type LecturaBases } from '../../src/lib/evaluacion/motor';
+import { criteriosDe } from '../../src/lib/evaluacion/criterios.generado';
+import { CORRECCIONES } from '../../src/lib/evaluacion/criterios-corregidos';
+import { PROMPT_EVALUACION } from '../../src/lib/evaluacion/prompts';
 
 let fallas = 0;
 const ok = (c: unknown, t: string) => {
@@ -128,6 +131,15 @@ console.log('\n— 13. Desempeño del proveedor —');
   const hasta = texto.indexOf('CAPÍTULO V PROFORMA');
   const r = aplicarReglasFijas({ texto, capitulos: [{ numero: 4, rotulo: 'CAPÍTULO IV', titulo: 'EVALUACIÓN DE OFERTAS', estandar: '', bases: texto.slice(0, hasta), desde: 0 }], estandarId: 'be-5' });
   ok(r.hallazgos.some((h) => h.id === 'regla-desempeno-del-proveedor'), 'evaluación de bases: «Desempeño del proveedor» con puntaje es hallazgo crítico');
+}
+
+// ── Pregunta 9: la experiencia no resta el mínimo (confirmada el 11/12/2026) ──
+{
+  const alModelo = criteriosParaEtapa('evaluacion', [{ id: 'experiencia_adicional_postor', requisito: 'Experiencia del postor en la especialidad', reglaBases: '' }]);
+  ok(/sin restarle el monto mínimo/.test(PROMPT_EVALUACION) && /S\/ 1 200 000 completos y corresponden los 30 puntos/.test(alModelo), 'el modelo recibe la regla de no restar, con el ejemplo que confirmó César');
+  ok(!/No puedes otorgar puntaje a la experiencia que ya sirvió/.test(alModelo), 'y ya no recibe la regla contraria del criterio de agosto');
+  // Si se regeneran los criterios y la frase cambia, la corrección dejaría de aplicarse en silencio.
+  ok(CORRECCIONES.every((c) => criteriosDe(c.id)?.texto.includes(c.dice)), 'cada corrección encuentra su frase en los criterios generados');
 }
 
 console.log(fallas ? `\n❌ ${fallas} fallas` : '\n✅ Respuestas de César (preguntas 3 a 14): todo bien.');
