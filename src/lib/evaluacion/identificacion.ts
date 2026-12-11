@@ -146,7 +146,7 @@ export function hayPromesaDeConsorcio(texto: string): boolean {
 export function bloqueDeIdentificacion(id: IdentificacionPostor | null | undefined): string {
   if (!id) return '';
   if (!id.esConsorcio) {
-    return `IDENTIFICACIÓN DEL POSTOR: ${id.nombre}${id.ruc ? ` (RUC ${id.ruc})` : ''}, postor individual.`;
+    return `IDENTIFICACIÓN DEL POSTOR: ${id.nombre}${id.ruc ? ` (RUC ${id.ruc})` : ''}, postor individual. Los contratos y promesas de consorcio que haya en su oferta son de contrataciones anteriores: sirven para su experiencia, no para las condiciones de consorcio de este procedimiento.`;
   }
   const lista = id.integrantes
     .map((i) => `  - ${i.nombre}${i.ruc ? ` (RUC ${i.ruc})` : ''}${i.participacion ? ` — ${i.participacion}` : ''}${i.obligaciones ? ` — obligaciones: ${i.obligaciones}` : ''}`)
@@ -155,4 +155,37 @@ export function bloqueDeIdentificacion(id: IdentificacionPostor | null | undefin
 ${lista}${id.representanteComun ? `\nRepresentante común: ${id.representanteComun}` : ''}
 
 Por ser consorcio, los documentos que las Bases piden a CADA integrante —la representación de quien suscribe (vigencia de poder o documento equivalente de cada uno), las declaraciones juradas que cada integrante debe firmar, su inscripción en el RNP, su habilitación— se evalúan INTEGRANTE POR INTEGRANTE: en el hallazgo di, para cada uno, qué presentó y si cumple. Un requisito de este tipo solo se cumple si lo cumplen todos los que deben cumplirlo. Al escribir, llama al postor por el nombre del consorcio, no por el de un integrante.`;
+}
+
+/**
+ * A un postor individual no le aplican la promesa de consorcio ni las
+ * condiciones de participación (número de consorciados, porcentajes).
+ *
+ * ARLETTCONS (Socos, 04-2026-MDS) postula sola y aporta como experiencia un
+ * contrato de 2024 de CONSORCIO CUCULIPAMPA, 80 % y 20 %. En una corrida
+ * (11/12/2026) el modelo tomó ese 20 % como su participación actual y la
+ * daba por descalificada: «mínimo 40 % por consorciado». Se decide aquí,
+ * con la identificación del postor, y solo a su favor.
+ */
+export function sinReglasDeConsorcio<T extends { requisito: string; resultado: string; hallazgo: string }>(
+  f: T,
+  id: IdentificacionPostor | null | undefined,
+): T {
+  if (!id || id.esConsorcio || f.resultado === 'cumple') return f;
+  const r = f.requisito.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const esDeConsorcio =
+    /^\W*(?:[a-z0-9.]{1,6}[.)]\s+)?(?:promesa (?:formal )?de consorcio|(?:condiciones|requisitos)\b.{0,20}consorcio|participacion en consorcio|numero maximo de (?:consorciados|integrantes)|porcentaje minimo de participacion)/.test(r);
+  if (!esDeConsorcio) return f;
+  return {
+    ...f,
+    resultado: 'cumple',
+    naturalezaDefecto: 'ninguno',
+    subsanable: undefined,
+    confianza: 'alta',
+    verificada: true,
+    jurisprudencia: [],
+    evidencia: [],
+    documentoPresentado: 'No corresponde: el postor se presenta en forma individual.',
+    hallazgo: `No aplica: ${id.nombre} se presenta como postor individual, no en consorcio. Los contratos de consorcio que figuran en su oferta corresponden a contrataciones anteriores y se valoran en su experiencia.`,
+  } as T;
 }

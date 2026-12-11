@@ -234,3 +234,17 @@ Hoy **solo informa**: no descalifica a nadie y no sale en el acta.
 >    por postor)?
 > 3. Una multa con el periodo de suspensión cumplido pero que figura «no
 >    pagada», ¿tiene algún efecto, o es solo un antecedente?
+
+## 16 · ISO que el postor no puso en la oferta: ¿0 puntos o se subsana?
+
+- **Tu guía de agosto** (Integridad, ISO 37001): si el postor declaró
+  contar con el certificado pero omitió la copia, la omisión «es
+  totalmente subsanable», siempre que se haya emitido antes de presentar
+  ofertas.
+- **Doc 22:** 0 puntos si falta el certificado; que el certificador esté
+  acreditado y que el certificado privado ya existiera «son
+  insuficientes» para aplicar el artículo 78.2.
+
+> **Mientras tanto:** manda el doc 22, que es posterior: 0 puntos, sin
+> pedir subsanación. Si vale la guía de agosto, se darían dos días hábiles
+> para presentarlo.

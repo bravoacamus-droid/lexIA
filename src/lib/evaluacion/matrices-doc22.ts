@@ -1,0 +1,183 @@
+/**
+ * Las matrices del documento 22 de César dentro de cada etapa de la
+ * evaluación de ofertas.
+ *
+ * `matrices-doc22.generado.ts` trae los 55 capítulos (unos 10 000
+ * caracteres cada uno). Aquí se decide cuáles le tocan a un procedimiento:
+ * solo los de los requisitos que sus Bases piden. Hasta el 11/12/2026 el
+ * evaluador no tenía criterio alguno para los requisitos sanitarios, las
+ * muestras, los catálogos ni los factores del Vaso de Leche: el modelo los
+ * resolvía con su conocimiento general.
+ *
+ * El emparejamiento es por patrones y no por parecido de palabras: las
+ * Bases escriben «Experiencia mínima de 24 meses como Residente» por
+ * «experiencia del personal clave», y «Monto facturado acumulado» por
+ * «experiencia del postor». Los nombres reales están en
+ * `scripts/pruebas/matrices-doc22.ts`.
+ *
+ * Lo que César respondió DESPUÉS de escribir el 22 manda sobre él:
+ * `CORRECCIONES` y `LO_POSTERIOR`.
+ */
+import type { Etapa } from './etapas';
+import type { ExigenciaBases } from './motor';
+
+const plano = (t: string) =>
+  t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+type Regla = { id: string; si: RegExp; no?: RegExp };
+
+const DIGEMID = /digemid|medicament|farmaceut|dispositivos? medicos?|buenas practicas de (?:manufactura|almacenamiento|distribucion)|\bbp[ma]\b|\bbpdt\b|protocolo de analisis|certificado de analisis/;
+const PERSONAS = /personal|profesional|jefe|especialista|residente|supervisor|coordinador|responsable|agente|tecnico|operador|cargo/;
+
+/**
+ * En admisión un solo renglón puede pedir varias cosas («Registro
+ * Sanitario y resolución del Plan HACCP»): valen todas las que coincidan.
+ * En calificación y evaluación cada renglón es un requisito: la primera.
+ */
+const REGLAS: Record<Etapa, Regla[]> = {
+  admision: [
+    { id: 'dj_datos_postor', si: /datos (?:generales )?del postor|declaracion jurada datos/ },
+    { id: 'pacto_integridad', si: /pacto (?:de )?integridad/ },
+    { id: 'representacion', si: /representacion de quien|acredit\w+ (?:de )?la representacion|documento representacion|vigencia de poder/ },
+    { id: 'promesa_consorcio', si: /promesa (?:formal )?(?:de )?consorcio/ },
+    { id: 'desafectacion_impedimento', si: /desafectacion/ },
+    { id: 'registro_sanitario', si: /registros? sanitarios?/, no: DIGEMID },
+    { id: 'haccp', si: /haccp|analisis de peligros/ },
+    { id: 'certificado_planta', si: /tecnico productivo|451 2006/ },
+    { id: 'saneamiento_ambiental', si: /saneamiento ambiental|desinsectacion|desratizacion|fumigacion/ },
+    { id: 'leche_cruda', si: /leche cruda|centros? de acopio|brucel|\bhato\b/ },
+    { id: 'medicamentos_dispositivos', si: DIGEMID },
+    { id: 'muestras', si: /\bmuestras?\b/ },
+    { id: 'acreditacion_tecnica_bien', si: /folleto|catalogo|brochure|instructivo|fichas? tecnicas?|manual(?:es)? de|acreditacion tecnica|marca y modelo|caracteristicas tecnicas/ },
+    { id: 'exoneracion_igv', si: /exoneracion (?:del )?igv|27037|amazonia/ },
+    { id: 'anexo_6_bienes', si: /precio (?:de la )?oferta|oferta economica|detalle de precios|anexo n 0?6\b/ },
+  ],
+  calificacion: [
+    // El 22 no trae capítulo de las condiciones del consorcio: siguen los criterios de agosto.
+    { id: '', si: /consorci/, no: /experiencia del postor|capacidad legal|habilitacion/ },
+    { id: 'capacitacion_personal_clave', si: /capacitacion/ },
+    { id: 'formacion_academica', si: /formacion|titulo profesional|grado academico|colegiatura/ },
+    { id: 'experiencia_postor', si: /experiencia (?:\w+ ){0,3}postor|monto facturado|facturacion/ },
+    { id: 'experiencia_personal_clave', si: /experiencia/ },
+    { id: 'infraestructura', si: /infraestructura|\blocal(?:es)?\b|almacen/ },
+    { id: 'equipamiento', si: /equipamiento|maquinaria|equipos? |excavadora|volquete/ },
+    { id: 'habilitacion', si: /habilitacion|capacidad legal|autorizacion|licencia|registro|inscripcion/ },
+  ],
+  evaluacion: [
+    { id: 'mejoras', si: /mejoras?/ },
+    { id: 'costo_liquidacion', si: /costo de liquidacion/ },
+    { id: 'capacitacion_personal_clave_factor', si: /capacitacion(?:es)? (?:\w+ ){0,2}personal clave/ },
+    { id: 'capacitaciones_postor', si: /capacitacion(?:es)? (?:adicional(?:es)? )?del postor/ },
+    { id: 'capacitacion_entidad', si: /capacitacion/ },
+    { id: 'certificaciones_postor', si: /certificaciones? (?:adicional(?:es)? )?del postor/ },
+    { id: 'calificaciones_postor', si: /calificacion(?:es)? (?:adicional(?:es)? )?del postor/ },
+    { id: 'calificaciones_adicionales_personal', si: /calificacion(?:es)? .*personal|formacion .*personal/ },
+    { id: 'experiencia_adicional_personal', si: /experiencia .*(?:personal|profesional)/ },
+    { id: 'experiencia_adicional_postor', si: /experiencia/ },
+    { id: 'plazo_entrega', si: /plazo (?:de )?entrega/ },
+    { id: 'plazo_prestacion', si: /plazo (?:de |del )?(?:la )?(?:prestacion|ejecucion|servicio)/ },
+    { id: 'sostenibilidad_social', si: /sostenibilidad social/ },
+    { id: 'sostenibilidad_ambiental', si: /sostenibilidad ambiental/ },
+    { id: 'integridad', si: /integridad/ },
+    { id: 'garantia_comercial', si: /garantia comercial/ },
+    { id: 'servicios_repuestos', si: /repuestos/ },
+    { id: 'valores_nutricionales', si: /nutricional/ },
+    { id: 'condiciones_procesamiento', si: /condiciones de procesamiento/ },
+    { id: 'componentes_nacionales', si: /componentes? (?:nacional|de origen)|insumos? nacional|porcentajes? de componentes/ },
+    { id: 'preferencia_consumidores', si: /preferencia/ },
+    { id: 'gestion_riesgos', si: /gestion (?:de )?riesgos/ },
+    { id: 'planificacion_detallada', si: /planificacion/ },
+    { id: 'tecnologia_innovacion', si: /tecnologia|innovador/ },
+    { id: 'sistema_gestion_calidad', si: /gestion (?:de )?(?:la )?calidad/ },
+    { id: 'propuesta_arquitectonica', si: /arquitectonic/ },
+    { id: 'metodologia', si: /metodologia/ },
+    { id: 'seguridad_salud', si: /seguridad y salud/ },
+    { id: 'monitoreo_control', si: /monitoreo/ },
+    { id: 'bim_bep', si: /\bbim\b|\bbep\b/ },
+    { id: 'gestion_procura', si: /procura/ },
+    { id: 'casos_practicos', si: /casos? practicos?/ },
+    { id: 'entrevista', si: /entrevista/ },
+  ],
+};
+
+/** Los que en los criterios de agosto (`criterios.generado.ts`) tienen otro id. */
+export const ID_EN_AGOSTO: Record<string, string> = { anexo_6_bienes: 'oferta_economica', exoneracion_igv: 'bonificacion_amazonia' };
+
+/** Los capítulos del 22 que tocan a un requisito. */
+export function capitulosDe(etapa: Etapa, e: Pick<ExigenciaBases, 'id' | 'requisito'> & Partial<ExigenciaBases>): string[] {
+  const nombre = plano(`${e.id} · ${e.requisito}`);
+  const buscar = (texto: string) => {
+    const coinciden = REGLAS[etapa].filter((r) => r.si.test(texto) && !r.no?.test(texto));
+    return etapa === 'admision' ? coinciden : coinciden.slice(0, 1);
+  };
+  let reglas = buscar(nombre);
+  // En admisión, «Documentación técnica del producto» solo dice qué es en
+  // lo que se acredita con ella.
+  if (reglas.length === 0 && etapa === 'admision' && !/declaracion jurada/.test(nombre)) reglas = buscar(plano(`${nombre} ${e.documento ?? ''}`));
+  // El registro sanitario de un medicamento es del DIGEMID aunque el
+  // renglón no lo diga: lo dice el numeral de las Bases.
+  if (etapa === 'admision' && reglas.some((r) => r.id === 'registro_sanitario') && DIGEMID.test(plano(`${e.documento ?? ''} ${e.reglaBases ?? ''}`))) {
+    reglas = [...reglas.filter((r) => r.id !== 'registro_sanitario'), ...REGLAS.admision.filter((r) => r.id === 'medicamentos_dispositivos')];
+  }
+  // «Experiencia de tres Especialistas»: solo es del postor si lo dice.
+  if (etapa === 'evaluacion' && reglas[0]?.id === 'experiencia_adicional_postor' && PERSONAS.test(nombre) && !/postor/.test(nombre)) return ['experiencia_adicional_personal'];
+  return [...new Set(reglas.map((r) => r.id))].filter(Boolean);
+}
+
+/**
+ * Frases del 22 que César cambió el 11/12/2026, al responder la pregunta 6:
+ * la copia ilegible de una conformidad o certificado no acredita y no se
+ * subsana (Resolución N° 8070-2026-TCP-S3).
+ */
+export const CORRECCIONES: Array<{ id: string; dice: string; ahora: string }> = [
+  { id: 'equipamiento', dice: 'la identificación del modelo, una copia ilegible o una referencia técnica incompleta', ahora: 'la identificación del modelo o una referencia técnica incompleta' },
+  { id: 'infraestructura', dice: 'Puede subsanarse una copia ilegible, un dato de identificación', ahora: 'Puede subsanarse un dato de identificación' },
+  { id: 'formacion_academica', dice: 'Documento ilegible, incompleto, en otro idioma', ahora: 'Documento incompleto, en otro idioma' },
+  { id: 'formacion_academica', dice: 'completar una página, aportar una copia legible o presentar', ahora: 'completar una página o presentar' },
+];
+
+const textoVigente = (id: string, texto: string) => CORRECCIONES.filter((c) => c.id === id).reduce((t, c) => t.replace(c.dice, () => c.ahora), texto);
+
+/** Lo que rige por encima de las matrices, según la etapa. */
+const LO_POSTERIOR: Record<Etapa, string> = {
+  admision: '',
+  calificacion:
+    'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado no acredita lo exigido y no se subsana (Resolución N° 8070-2026-TCP-S3).',
+  evaluacion:
+    'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3).',
+};
+
+/** Los estados del 22 en los cuatro resultados de la ficha. */
+const ESTADOS: Record<Etapa, string> = {
+  admision: `  Admitido, Cumple → "cumple" · Subsanable → "subsanable" · No admitido → "no_cumple"
+  No aplica → "cumple", diciendo en el hallazgo que no es exigible y por qué`,
+  calificacion: `  Cumple → "cumple" · Pendiente de subsanación → "subsanable" · No cumple, corresponde descalificar → "no_cumple"
+  No aplica en calificación → "cumple", diciendo en el hallazgo en qué etapa se acredita y por qué`,
+  evaluacion: `  Puntaje otorgado o parcial → "cumple" con sus puntos · 0 puntos → "no_cumple" con puntaje 0 · Subsanable → "subsanable" con los puntos ya acreditados`,
+};
+
+/** El bloque de matrices para la consulta de una etapa. Vacío si nada coincide. */
+export function matricesParaEtapa(etapa: Etapa, exigencias: ExigenciaBases[]): string {
+  const ids = [...new Set(exigencias.flatMap((e) => capitulosDe(etapa, e)))];
+  if (ids.length === 0) return '';
+  // Import diferido: son 500 KB que no hacen falta al solo leer las Bases.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { MATRICES } = require('./matrices-doc22.generado') as typeof import('./matrices-doc22.generado');
+  const bloques = MATRICES.filter((m) => m.etapa === etapa && ids.includes(m.id)).map((m) => `### ${m.titulo}\n\n${textoVigente(m.id, m.texto)}`);
+  return `═══════════════════════════════════════════════════════
+MATRICES DE DECISIÓN DE ESTOS REQUISITOS (documento 22 de César)
+═══════════════════════════════════════════════════════
+Cada renglón es «supuesto → criterio y resultado». Ubica el supuesto que
+corresponde a lo que presentó el postor y aplica su criterio. Si no hay un
+supuesto igual, razona con el más cercano y dilo.
+
+· Son criterios para resolver, no requisitos nuevos: lo que se exige son
+  las Bases Integradas. No pidas un documento porque la matriz lo nombre.
+· Si una matriz difiere de un caso semilla, prevalece la matriz.
+· Sus estados van en "resultado" así:
+${ESTADOS[etapa]}
+  Verificación pendiente, Posible vicio o Revisión de bases, Criterio controvertido → "revision_humana"
+· No copies el rótulo «documento 22» ni «matriz» en la ficha: cita la norma, las Bases o la resolución.${LO_POSTERIOR[etapa] ? `\n· ${LO_POSTERIOR[etapa]}` : ''}
+
+${bloques.join('\n\n---\n\n')}`;
+}

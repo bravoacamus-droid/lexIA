@@ -30,6 +30,7 @@ import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { casosParaFicha } from './jurisprudencia';
 import { criteriosDe } from './criterios.generado';
+import { capitulosDe, ID_EN_AGOSTO, matricesParaEtapa } from './matrices-doc22';
 import { textoVigente } from './criterios-corregidos';
 import { PROMPT_LEER_BASES, PROMPT_POR_ETAPA } from './prompts';
 import {
@@ -207,6 +208,11 @@ export async function leerBases(textoBases: string): Promise<LecturaBases> {
  * parecido del nombre: las Bases llaman "Experiencia del postor en la
  * especialidad" a lo que el documento de César titula igual, pero no
  * siempre con las mismas palabras exactas.
+ *
+ * Desde el documento 22 manda su emparejamiento por patrones
+ * (`matrices-doc22.ts`): por parecido, «Certificaciones adicionales del
+ * postor» recibía los casos de «Experiencia adicional del postor». Si el
+ * requisito es uno de los del 22 sin casos de agosto, no se le dan otros.
  */
 export function criteriosParaEtapa(etapa: Etapa, exigencias: ExigenciaBases[]): string {
   const bloques: string[] = [];
@@ -221,6 +227,17 @@ export function criteriosParaEtapa(etapa: Etapa, exigencias: ExigenciaBases[]): 
       .trim();
 
   for (const e of exigencias) {
+    const capitulos = capitulosDe(etapa, e);
+    if (capitulos.length > 0) {
+      for (const id of capitulos) {
+        const c = criteriosDe(ID_EN_AGOSTO[id] ?? id);
+        if (!c || vistos.has(c.id)) continue;
+        vistos.add(c.id);
+        bloques.push(`### ${c.titulo}\n\n${textoVigente(c.id, c.texto)}`);
+      }
+      continue;
+    }
+
     const directo = criteriosDe(e.id);
     let bloque = directo;
 
@@ -285,6 +302,7 @@ export async function evaluarEtapa(args: {
     };
   }
 
+  const matrices = matricesParaEtapa(etapa, exigencias);
   const criterios = criteriosParaEtapa(etapa, exigencias);
   const casosGuia = casosDeLaGuiaParaEtapa(etapa, exigencias);
   const listaRequisitos = exigencias
@@ -300,7 +318,7 @@ export async function evaluarEtapa(args: {
 
 ${listaRequisitos}
 
-${criterios}
+${matrices ? `${matrices}\n\n` : ''}${criterios}
 ${casosGuia}
 ═══════════════════════════════════════════════════════
 OFERTA DEL POSTOR: ${nombrePostor}
