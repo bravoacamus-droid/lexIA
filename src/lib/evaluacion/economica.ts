@@ -147,7 +147,8 @@ export interface EtapasFinales {
   /** Cómo se calculó, para el acta. */
   metodo: string;
   rechazo: Array<{ postor: string; estado: 'por_revisar'; fundamento: string }>;
-  negociacion: { postor: string; fundamento: string } | null;
+  /** `estado` falta en las evaluaciones anteriores al 12/12/2026. */
+  negociacion: { postor: string; fundamento: string; estado?: 'por_cubrir' | 'por_negociar' | 'insuficiente' | 'sin_recursos' | 'cubierta' | 'acordada' } | null;
   buenaPro: { postor: string | null; fundamento: string; empate?: string[] };
   /** El procedimiento que se aplicó (`procedimiento.ts`). Las evaluaciones anteriores no lo tienen. */
   perfil?: PerfilProcedimiento;
@@ -161,6 +162,8 @@ export interface EtapasFinales {
   consentimiento?: string;
   /** Casos de la guía de César sobre lo decidido en las etapas 4 a 7, para el comité (`antecedentes.ts`). */
   antecedentes?: Antecedente[];
+  /** Subetapa inicial de precalificación: la lista, en lugar de puntajes y buena pro (`precalificacion.ts`). */
+  precalificacion?: { precalificados: string[]; noPrecalificados: string[]; porDefinir: string[] };
 }
 
 /**
@@ -351,12 +354,16 @@ export function etapasFinales(
     : soloPrecio
       ? enCompetencia.filter((p) => p.ofertaEconomica?.monto)
       : enCompetencia.filter((p) => typeof p.puntajeTotal === 'number');
+  // En comparación de precios el empate va directo a sorteo, sin mirar la
+  // condición MYPE (art. 98.3).
+  const directoASorteo = perfil?.clase === 'comparacion_precios';
+  const gano = (p: ResultadoPostor) => Number(!!p.desempate);
   const comparar = (a: ResultadoPostor, b: ResultadoPostor) =>
-    soloPrecio
-      ? a.ofertaEconomica!.monto - b.ofertaEconomica!.monto || Number(esMype(b)) - Number(esMype(a))
+    (soloPrecio
+      ? a.ofertaEconomica!.monto - b.ofertaEconomica!.monto || (directoASorteo ? 0 : Number(esMype(b)) - Number(esMype(a)))
       : (b.puntajeTotal ?? 0) - (a.puntajeTotal ?? 0) ||
         (b.puntajeTecnico ?? 0) - (a.puntajeTecnico ?? 0) ||
-        Number(esMype(b)) - Number(esMype(a));
+        Number(esMype(b)) - Number(esMype(a))) || gano(b) - gano(a);
   const ordenados = [...ordenables].sort(comparar);
   for (const p of postores) p.prelacion = undefined;
   let posicion = 0;
@@ -402,19 +409,47 @@ export function etapasFinales(
           }))
       : [];
 
-  const primero = ordenados[0];
+  // Con quien se cerró la negociación sin acuerdo conserva su puntaje y su
+  // lugar, pero se sigue con el siguiente en prelación (arts. 132.2 y 167.2).
+  const enCarrera = ordenados.filter((p) => !p.negociacionCerrada);
+  const primero = enCarrera[0];
   // Obras y consultoría de obras: art. 167; bienes y servicios: art. 132.
   const art = perfil && (perfil.clase === 'obra' || perfil.clase === 'consultoria_obra') ? '167' : '132';
   const negociado = primero?.montoNegociado;
+  // La respuesta de la oficina de presupuesto vale para el monto que se le consultó.
+  const vigente = negociado?.monto ?? primero?.ofertaEconomica?.monto;
+  const respuesta = primero?.presupuesto && primero.presupuesto.monto === vigente ? primero.presupuesto : undefined;
+  const documento = respuesta?.documento ? ` (${respuesta.documento})` : '';
+  const estadoDeNegociacion =
+    negociado && cuantia && negociado.monto <= cuantia
+      ? ('acordada' as const)
+      : respuesta?.confirmado
+        ? ('cubierta' as const)
+        : negociado
+          ? respuesta
+            ? ('sin_recursos' as const)
+            : ('insuficiente' as const)
+          : respuesta
+            ? ('por_negociar' as const)
+            : ('por_cubrir' as const);
+  const titular = primero?.prelacion === 1 ? 'del mejor puntaje total' : 'del siguiente postor en el orden de prelación';
   const negociacion =
     primero && cuantia && !precioFijo && tipo !== 'lances' && primero.ofertaEconomica && primero.ofertaEconomica.monto > cuantia
       ? {
           postor: primero.postor,
-          fundamento: negociado
+          estado: estadoDeNegociacion,
+          fundamento:
+            estadoDeNegociacion === 'cubierta'
+            ? `${negociado ? `El monto reducido (${soles(negociado.monto)})` : `La oferta ${titular} (${soles(primero.ofertaEconomica.monto)})`} supera la cuantía (${soles(cuantia)}) y la oficina de presupuesto confirmó la ampliación de la certificación o previsión${documento}: corresponde adjudicar por ese monto (art. ${art}.${negociado ? '3' : '1'} del Reglamento).`
+            : estadoDeNegociacion === 'por_negociar'
+              ? `La oferta ${titular} (${soles(primero.ofertaEconomica.monto)}) supera la cuantía (${soles(cuantia)}) y la oficina de presupuesto informó que no hay recursos${documento}: se negocia con este postor primero la reducción del precio y luego, con la no objeción del área usuaria, la de prestaciones, sin afectar las condiciones que dieron puntaje (art. ${art}.1 del Reglamento).`
+              : estadoDeNegociacion === 'sin_recursos' && negociado
+                ? `El postor ${titular === 'del mejor puntaje total' ? titular : 'siguiente en el orden de prelación'} redujo su oferta a ${soles(negociado.monto)}, que aún supera la cuantía (${soles(cuantia)}), y la oficina de presupuesto informó que tampoco hay recursos para ese monto${documento}: se puede negociar con el siguiente postor en el orden de prelación o declarar desierto (art. ${art}.3 del Reglamento).`
+          : negociado
             ? negociado.monto <= cuantia
-              ? `El postor del mejor puntaje total aceptó reducir su oferta de ${soles(primero.ofertaEconomica.monto)} a ${soles(negociado.monto)}, dentro de la cuantía (${soles(cuantia)}). ${negociado.fundamento} El precio negociado se formaliza en el acta de negociación; los puntajes y el orden de prelación se conservan (art. ${art} del Reglamento).`
-              : `El postor del mejor puntaje total redujo su oferta a ${soles(negociado.monto)}, que aún supera la cuantía (${soles(cuantia)}): pendiente de nueva cobertura presupuestal sobre el monto reducido. Si sigue siendo insuficiente, se continúa con el siguiente postor en el orden de prelación o se evalúa declarar desierto (art. ${art}.3 del Reglamento).`
-            : `La oferta del mejor puntaje total (${soles(primero.ofertaEconomica.monto)}) supera la cuantía (${soles(cuantia)}). La DEC gestiona la cobertura del importe completo; si no hay recursos, antes de adjudicar se negocia con este postor primero la reducción del precio y luego, con la no objeción del área usuaria, la de prestaciones, sin afectar las condiciones que dieron puntaje. Si no acepta o no se llega a la cobertura, se negocia con el siguiente en el orden de prelación (art. ${art}.1 a ${art}.3 del Reglamento).`,
+              ? `El postor ${titular === 'del mejor puntaje total' ? titular : 'siguiente en el orden de prelación'} aceptó reducir su oferta de ${soles(primero.ofertaEconomica.monto)} a ${soles(negociado.monto)}, dentro de la cuantía (${soles(cuantia)}). ${negociado.fundamento} El precio negociado se formaliza en el acta de negociación; los puntajes y el orden de prelación se conservan (art. ${art} del Reglamento).`
+              : `El postor ${titular === 'del mejor puntaje total' ? titular : 'siguiente en el orden de prelación'} redujo su oferta a ${soles(negociado.monto)}, que aún supera la cuantía (${soles(cuantia)}): pendiente de nueva cobertura presupuestal sobre el monto reducido. Si sigue siendo insuficiente, se continúa con el siguiente postor en el orden de prelación o se evalúa declarar desierto (art. ${art}.3 del Reglamento).`
+            : `La oferta ${titular} (${soles(primero.ofertaEconomica.monto)}) supera la cuantía (${soles(cuantia)}). La DEC gestiona la cobertura del importe completo; si no hay recursos, antes de adjudicar se negocia con este postor primero la reducción del precio y luego, con la no objeción del área usuaria, la de prestaciones, sin afectar las condiciones que dieron puntaje. Si no acepta o no se llega a la cobertura, se negocia con el siguiente en el orden de prelación (art. ${art}.1 a ${art}.3 del Reglamento).`,
         }
       : null;
 
@@ -422,9 +457,13 @@ export function etapasFinales(
     ? `Solo ${enCompetencia.length === 1 ? 'una oferta cumple' : `${enCompetencia.length} ofertas cumplen`} los requisitos de calificación y la evaluación económica requiere al menos ${minimo}: el procedimiento se declara desierto (bases estándar, numeral 98.1; art. 84.1 del Reglamento).`
     : enCompetencia.length === 0
       ? 'No hay ninguna oferta válida: el procedimiento se declara desierto (art. 84.1 del Reglamento). Los evaluadores informan las causas a la DEC (art. 84.3).'
-      : undefined;
+      : ordenados.length > 0 && !primero
+        ? `Se negoció con todos los postores del orden de prelación sin llegar a un monto con recursos: corresponde declarar desierto el procedimiento (art. ${art}.3 del Reglamento).`
+        : undefined;
 
-  const empatados = primero ? ordenados.filter((p) => p.prelacion === 1) : [];
+  const empatados = primero ? enCarrera.filter((p) => p.prelacion === primero.prelacion) : [];
+  const sinAcuerdo = primero ? ordenados.filter((p) => p.negociacionCerrada && (p.prelacion ?? 0) <= (primero.prelacion ?? 0)) : [];
+  const lugar = primero && sinAcuerdo.length ? `Lugar ${primero.prelacion} del orden de prelación` : 'Primer lugar del orden de prelación';
   const buenaPro = desierto
     ? { postor: null, fundamento: desierto }
     : !primero
@@ -439,19 +478,24 @@ export function etapasFinales(
         ? {
             postor: null,
             empate: empatados.map((p) => p.postor),
-            fundamento: `Empate entre ${empatados.map((p) => p.postor).join(' y ')}${soloPrecio ? ' en el monto ofertado' : ' en puntaje total y técnico'}, sin que el puntaje técnico ni la condición de MYPE los distingan: se resuelve con los criterios restantes del artículo 81 del Reglamento — MYPE integrada por personas con discapacidad y, en último término, sorteo.`,
+            fundamento: `Empate entre ${empatados.map((p) => p.postor).join(' y ')}${soloPrecio ? ' en el monto ofertado' : ' en puntaje total y técnico'}, ${directoASorteo ? 'se resuelve por sorteo (art. 98.3 del Reglamento).' : 'sin que el puntaje técnico ni la condición de MYPE los distingan: se resuelve con los criterios restantes del artículo 81 del Reglamento — MYPE integrada por personas con discapacidad y, en último término, sorteo.'}`,
           }
         : {
             postor: primero.postor,
             fundamento:
               (soloPrecio
-                ? `Primer lugar del orden de prelación con la oferta de menor monto (${soles(primero.ofertaEconomica!.monto)})`
-                : `Primer lugar del orden de prelación con ${primero.puntajeTotal} puntos totales${primero.bonificacionesAplicadas?.length ? ` (incluida la bonificación ${primero.bonificacionesAplicadas.join(' y ')})` : ''}`) +
-              (ordenados[1] && comparar(primero, ordenados[1]) !== 0 && ordenados[1].puntajeTotal === primero.puntajeTotal
+                ? `${lugar} con la oferta de menor monto (${soles(primero.ofertaEconomica!.monto)})`
+                : `${lugar} con ${primero.puntajeTotal} puntos totales${primero.bonificacionesAplicadas?.length ? ` (incluida la bonificación ${primero.bonificacionesAplicadas.join(' y ')})` : ''}`) +
+              (primero.desempate
+                ? `; el empate se resolvió ${primero.desempate.criterio === 'sorteo' ? 'por sorteo' : 'por ser MYPE integrada por personas con discapacidad'} (art. ${directoASorteo ? '98.3' : '81'} del Reglamento)`
+                : enCarrera[1] && comparar(primero, enCarrera[1]) !== 0 && enCarrera[1].puntajeTotal === primero.puntajeTotal
                 ? '; el empate en puntaje total se resolvió por el mejor puntaje técnico o la condición de MYPE (art. 81 del Reglamento)'
                 : '') +
+              (sinAcuerdo.length ? `; no se llegó a un acuerdo con ${sinAcuerdo.map((p) => p.postor).join(' ni con ')} (art. ${art}.2)` : '') +
               (negociacion
-                ? negociado && negociado.monto <= (cuantia ?? 0)
+                ? estadoDeNegociacion === 'cubierta'
+                  ? `, con la ampliación de la certificación confirmada por la oficina de presupuesto${documento} (art. ${art}).`
+                  : negociado && negociado.monto <= (cuantia ?? 0)
                   ? `, con el precio negociado de ${soles(negociado.monto)} (art. ${art}).`
                   : `, sujeto a la ampliación de la certificación o a la negociación (art. ${art}).`
                 : '.') +

@@ -2,18 +2,17 @@ import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { EvaluationResultView } from '@/components/app/evaluator/result-view';
 import { EvaluationPendingView } from '@/components/app/evaluator/pending-view';
-import {
-  ResultadoEtapasView,
-  type ResultadoEtapas,
-} from '@/components/app/evaluator/resultado-etapas';
+import { Expediente } from '@/components/app/evaluator/expediente';
+import type { ResultadoEtapas } from '@/components/app/evaluator/expediente/tipos';
 
 export const dynamic = 'force-dynamic';
 
 interface Props {
   params: { id: string };
+  searchParams: { t?: string };
 }
 
-export default async function EvaluationPage({ params }: Props) {
+export default async function EvaluationPage({ params, searchParams }: Props) {
   const supabase = createClient();
   const {
     data: { user },
@@ -64,7 +63,7 @@ export default async function EvaluationPage({ params }: Props) {
   // evaluado hasta hoy se sigue viendo como se veía.
   const guardado = ev.result as { version?: string } | null;
   if (guardado?.version === 'etapas-1') {
-    return <ResultadoEtapasView id={ev.id} resultado={ev.result as ResultadoEtapas} />;
+    return <Expediente id={ev.id} titulo={ev.title} resultado={ev.result as ResultadoEtapas} pestana={searchParams.t} />;
   }
 
   return (

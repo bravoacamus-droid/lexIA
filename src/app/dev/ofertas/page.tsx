@@ -1,0 +1,62 @@
+import { notFound } from 'next/navigation';
+import { Expediente } from '@/components/app/evaluator/expediente';
+import { AsistenteDeOfertas } from '@/components/app/evaluator/asistente-de-ofertas';
+import { ListaDeOfertas } from '@/components/app/evaluator/lista-de-ofertas';
+import { MapaDeRutas } from '@/components/app/evaluator/mapa-de-rutas';
+import { Pagina } from '@/components/app/seccion/piezas';
+import type { ResultadoEtapas } from '@/components/app/evaluator/expediente/tipos';
+import { aplicarActuacion, type Actuacion, type ResultadoDelExpediente } from '@/lib/evaluacion/actuaciones';
+import { expedienteDeEjemplo } from '@/lib/evaluacion/ejemplo-de-ofertas';
+import { esperaLasDefinitivas, finalesDePrecalificacion } from '@/lib/evaluacion/precalificacion';
+
+/**
+ * Vista previa del expediente de ofertas. Solo en desarrollo: en producción
+ * no existe. `?caso=` enseña estados que el ejemplo público no tiene.
+ */
+export const metadata = { title: 'Vista previa · Expediente de ofertas', robots: { index: false, follow: false } };
+
+export default function Page({ searchParams }: { searchParams: { t?: string; caso?: string; ver?: string } }) {
+  if (process.env.NODE_ENV === 'production') notFound();
+  if (searchParams.ver === 'lista') {
+    const base = { created_at: '2026-12-10T15:00:00Z', completed_at: '2026-12-10T15:20:00Z', procedimiento: 'Municipalidad de ejemplo · LP-ABR-1-2026', eliminada_en: null };
+    return (
+      <Pagina className="max-w-[1100px]">
+        <ListaDeOfertas
+          filas={[
+            { ...base, id: 'a', title: 'Adquisición de cinco equipos de ensayo para el laboratorio de suelos', status: 'done', ofertas: 3, resultado: 'Propuesta: Consorcio Andino Sur (ficticio)' },
+            { ...base, id: 'b', title: 'Servicio de mantenimiento de vehículos', status: 'processing', ofertas: 2, resultado: null, procedimiento: null },
+            { ...base, id: 'c', title: 'Servicio de limpieza', status: 'failed', ofertas: 1, resultado: null, procedimiento: null },
+          ]}
+          papelera={[{ ...base, id: 'd', title: 'Prueba anterior', status: 'done', ofertas: 1, resultado: null, eliminada_en: '2026-12-11T15:00:00Z' }]}
+        />
+      </Pagina>
+    );
+  }
+  if (searchParams.ver === 'rutas') return <Pagina className="max-w-[1180px]"><MapaDeRutas /></Pagina>;
+  if (searchParams.ver === 'nuevo') return <Pagina className="max-w-[860px]"><AsistenteDeOfertas ruta="subasta" /></Pagina>;
+  let r = expedienteDeEjemplo() as ResultadoDelExpediente;
+  if (searchParams.ver === 'definitivas') {
+    const postores = r.postores.map((p) => ({ postor: p.postor, integrantes: p.consorcio?.map((c) => c.nombre) }));
+    return <Pagina className="max-w-[860px]"><AsistenteDeOfertas precalificacion={{ evaluacion: 'demo', titulo: 'Adquisición de equipos de ensayo', expediente: r.expediente ?? null, postores }} /></Pagina>;
+  }
+  const [uno, dos] = r.postores.map((p) => p.postor);
+  const hacer = (...as: Actuacion[]) => (r = as.reduce((x, a) => aplicarActuacion(x, a), r));
+  const decidir: Actuacion = { accion: 'decision', postor: uno, ficha: 'iso', resultado: 'cumple', puntaje: 20, fundamento: 'El alcance «bienes industriales» comprende los equipos de ensayo.' };
+  if (searchParams.caso === 'notificada') hacer({ accion: 'subsanacion', postor: dos, notificada: '2026-12-10' }, { accion: 'presupuesto', postor: dos, confirmado: false });
+  if (searchParams.caso === 'decidida') hacer(decidir);
+  if (searchParams.caso === 'baja') hacer({ accion: 'datos', datos: { ...r.expediente, cuantia: 500_000 } });
+  if (searchParams.caso === 'muestras') hacer({ accion: 'datos', datos: { ...r.expediente, objeto: 'bienes', muestras: true } }, { accion: 'muestras', postor: uno, resultado: 'cumple', documento: 'Informe 031-2026-LAB', fundamento: 'La presión medida supera la exigida en las Bases.' });
+  if (searchParams.caso === 'precalificacion' || searchParams.caso === 'precalificados') {
+    for (const p of r.postores) p.etapas = p.etapas.map((e) => (e.etapa === 'evaluacion' ? esperaLasDefinitivas() : e));
+    // La lista cerrada: los que tenían algo por definir ya lo resolvieron.
+    if (searchParams.caso === 'precalificados') for (const p of r.postores) for (const e of p.etapas) if (!e.omitida && e.resultado !== 'no_cumple') e.resultado = 'cumple';
+    const finales = finalesDePrecalificacion(r.postores, r.finales?.perfil);
+    r = { ...r, finales, expediente: { ...r.expediente, ruta: 'precalificacion', subetapa: 'inicial' } };
+  }
+  // El hueco de la barra superior, que aquí no está.
+  return (
+    <div className="pt-14">
+      <Expediente id="demo" titulo="LP-ABR 000-2026 — Adquisición de equipos de ensayo" resultado={r as unknown as ResultadoEtapas} pestana={searchParams.t} />
+    </div>
+  );
+}

@@ -56,7 +56,9 @@ import { FORMATO_ACTA, piezasADocx } from '../documentos/word';
 import { NOMBRE_ESTADO_BONIFICACION } from './limites-y-bonificaciones';
 import { excluidoPorImpedimento, ID_IMPEDIMENTO } from './impedimento';
 import { controlDePlataformas } from './plataformas';
+import { mismoPostor } from './precalificacion';
 import { avisoDeMulta, constanciaDe } from './proveedores-oece';
+import { enSoles, fechaLarga, integrantesConNombre, ORGANO, type DatosDelExpediente } from './expediente';
 
 const HUECO = '[●]';
 /** Quién evalúa, como lo escribe el modelo. */
@@ -75,15 +77,11 @@ const NI = '☐ Sí   ☐ No';
 export interface DatosActa {
   bases: LecturaBases;
   postores: ResultadoPostor[];
-  /** Lo que sepa quien genera el acta; todo opcional. */
-  sesion?: {
-    numeroActa?: string;
-    ciudad?: string;
-    fecha?: string;
-    hora?: string;
-    modalidad?: string;
-    comite?: Array<{ nombre: string; cargo: string; condicion?: string }>;
-  };
+  /**
+   * Quién evalúa, su designación, la cuantía y la sesión (prototipo de
+   * César, 12/12/2026). Todo opcional: lo que falte va en rojo.
+   */
+  expediente?: DatosDelExpediente | null;
   /** Etapas 4 a 7: económica, rechazo, negociación y buena pro (`economica.ts`). */
   finales?: EtapasFinales;
   /** Las segundas evaluaciones: subsanación, rechazo, negociación (`ronda.ts`). */
@@ -94,6 +92,14 @@ export interface DatosActa {
     documentos?: Array<{ postor: string; tipo: string; archivo?: string }>;
     cambios: Array<{ postor: string; cambios: string[] }>;
   }>;
+}
+
+/** Qué decidió quien evalúa sobre una oferta por debajo de la cuantía. */
+function decisionSobreComposicion(p?: ResultadoPostor): string {
+  if (p?.rechazo) return ` **${p.rechazo.rechazada ? 'Se rechaza la oferta' : 'No se rechaza la oferta'}.** ${p.rechazo.fundamento}`;
+  if (p?.composicion?.decision === 'no_solicitar') return ' **No se solicitó el detalle de su composición**, por no configurarse ninguno de los supuestos del numeral 132.5.';
+  if (p?.composicion?.decision === 'solicitar') return ` **Se solicitó el detalle de su composición**${p.composicion.notificada ? ` el ${fechaLarga(p.composicion.notificada)}` : ''}.`;
+  return '';
 }
 
 /** Hora de Lima y de 24 horas: el servidor está en UTC. */
@@ -210,10 +216,26 @@ function observados(p: ResultadoPostor, e: Etapa): Array<{ requisito: string; mo
   return (et.subsanaciones ?? []).map((s) => ({ requisito: s, motivo: '' }));
 }
 
-export function piezasDelActa({ bases, postores, sesion, finales, rondas }: DatosActa): Pieza[] {
-  const proc = bases.procedimiento;
-  const s = sesion ?? {};
+/** El acta con el nombre de quien evalúa en lugar de «[Comité / OEC / DEC…]», si se registró. */
+export function piezasDelActa(datos: DatosActa): Pieza[] {
+  const piezas = armarActa(datos);
+  const organo = datos.expediente?.organo;
+  if (!organo) return piezas;
+  const quien = ORGANO[organo].conArticulo;
+  return JSON.parse(JSON.stringify(piezas).replaceAll(`El ${EVALUADOR}`, quien.charAt(0).toUpperCase() + quien.slice(1)));
+}
+
+function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa): Pieza[] {
+  const proc = expediente?.nomenclatura ? { ...bases.procedimiento, numero: expediente.nomenclatura } : bases.procedimiento;
+  const s = expediente?.sesion ?? {};
+  const organo = expediente?.organo ? ORGANO[expediente.organo] : undefined;
+  const miembros = integrantesConNombre(expediente);
+  const designacion = expediente?.designacion;
   const piezas: Pieza[] = [];
+  // Con precalificación el acta de la subetapa inicial termina en la lista de
+  // precalificados, y la de la final parte de ella (art. 70.3).
+  const lista = finales?.precalificacion;
+  const deLaLista = expediente?.precalificacion;
 
   let n = 0;
   /** Un apartado de primer nivel: «I.», «II.»… */
@@ -235,7 +257,7 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
       nivel: 0,
       texto: `ACTA N.° ${s.numeroActa ?? `${HUECO}-[AÑO]-[SIGLAS]`}`,
     },
-    { clase: 'titulo', rol: 'subtitulo', nivel: 0, texto: 'ACTA DE EVALUACIÓN DE OFERTAS' },
+    { clase: 'titulo', rol: 'subtitulo', nivel: 0, texto: lista ? 'ACTA DE PRECALIFICACIÓN DE OFERTAS INICIALES' : 'ACTA DE EVALUACIÓN DE OFERTAS' },
   );
 
   // ── I. Datos del procedimiento ──
@@ -254,8 +276,9 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
       // del Reglamento—, así que lo que el motor lee de ellas es esa
       // frase y no la cifra. Observación de César (setiembre de 2026):
       // «este campo debe dejarse en blanco para ser completado
-      // manualmente».
-      ['Cuantía', HUECO],
+      // manualmente». Desde el 12/12/2026 se completa en los datos del
+      // expediente: solo sale la que escribió quien evalúa.
+      ['Cuantía', expediente?.cuantia ? enSoles(expediente.cuantia) : HUECO],
     ],
   });
 
@@ -263,7 +286,12 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
   // de César (17/10/2026): el acta sigue la secuencia y las reglas de
   // ESTAS bases, no una plantilla única (`procedimiento.ts`).
   const perfil = finales?.perfil;
-  if (perfil) {
+  if (lista) {
+    apartado('PROCEDIMIENTO DE EVALUACIÓN APLICABLE');
+    parrafo(
+      'La evaluación se realiza con precalificación, en dos subetapas (art. 70.3 del Reglamento). La presente acta corresponde a la subetapa inicial: la admisión y la revisión de los requisitos de calificación de las ofertas iniciales, para determinar los postores precalificados. La evaluación técnica y la económica se realizan con las ofertas definitivas.',
+    );
+  } else if (perfil) {
     apartado('PROCEDIMIENTO DE EVALUACIÓN APLICABLE');
     parrafo(
       `De acuerdo con las Bases Integradas (${perfil.nombre}), la evaluación de las ofertas se realiza en la siguiente secuencia: ${perfil.secuencia
@@ -281,12 +309,22 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
 
   // ── II. Instalación ──
   apartado('INSTALACIÓN DE LA SESIÓN');
+  const uno = organo?.miembros === 1;
+  const modalidad = s.modalidad ? `de manera ${s.modalidad}` : '[de manera presencial / virtual / mixta]';
+  // La DEC no se designa para cada procedimiento: solo si se escribió un documento.
+  const mediante =
+    expediente?.organo === 'dec' && !designacion?.documento
+      ? ''
+      : `, ${expediente?.organo === 'dec' ? 'designada' : uno ? 'designado' : 'designados'} mediante ${
+          designacion?.documento
+            ? `${designacion.documento}${designacion.fecha ? `, de fecha ${fechaLarga(designacion.fecha)}` : ''}`
+            : '[documento de designación, número y fecha]'
+        }`;
+  const quienes = uno ? organo!.conArticulo : `los integrantes ${organo ? organo.conArticulo.replace(/^el /, 'del ') : 'del [Comité / Jurado / Oficial de Compra]'}`;
   parrafo(
-    `En ${s.ciudad ?? '[ciudad]'}, siendo las ${s.hora ?? '[hora]'} horas del ${
-      s.fecha ?? '[día] de [mes] de [año]'
-    }, se reunieron ${s.modalidad ?? '[de manera presencial / virtual / mixta]'} los integrantes del ` +
-      '[Comité / Jurado / Oficial de Compra], designados mediante [documento de designación, número y fecha], ' +
-      'encargados de la preparación, conducción y realización del procedimiento de selección indicado.',
+    `En ${s.ciudad ?? '[ciudad]'}, siendo las ${s.hora ?? '[hora]'} horas del ${fechaLarga(s.fecha) ?? '[día] de [mes] de [año]'}, ` +
+      `${uno ? 'se reunió' : 'se reunieron'} ${modalidad} ${quienes}${mediante}, ${uno ? 'a cargo' : 'encargados'} de la preparación, ` +
+      'conducción y realización del procedimiento de selección indicado.',
   );
 
   // ── III. Quorum ── El modelo lo trae siempre; sin datos, con sus huecos.
@@ -295,8 +333,8 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
     'El quorum necesario que exige la normativa de contrataciones del Estado, se logró con la presencia de los siguientes miembros:',
   );
   const comite =
-    s.comite && s.comite.length > 0
-      ? s.comite.map((m, i) => [String(i + 1), m.nombre, m.cargo, m.condicion ?? HUECO])
+    miembros.length > 0
+      ? miembros.map((m, i) => [String(i + 1), m.nombre ?? HUECO, m.cargo || HUECO, m.condicion || HUECO])
       : [1, 2, 3].map((i) => [
           String(i),
           HUECO,
@@ -356,8 +394,21 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
     }
   }
 
+  if (deLaLista) {
+    apartado('SUBETAPA INICIAL DE PRECALIFICACIÓN');
+    parrafo('La admisión y los requisitos de calificación se revisaron en la subetapa inicial, con las ofertas iniciales. Los postores precalificados, invitados a presentar sus ofertas definitivas (arts. 70.3 y 70.4 del Reglamento), son los siguientes:');
+    piezas.push({
+      clase: 'tabla',
+      columnas: ['N.°', 'Postor precalificado', 'Integrantes del consorcio', '¿Presentó oferta definitiva?'],
+      conContenido: deLaLista.postores.length,
+      filas: deLaLista.postores.map((x, i) => [String(i + 1), x.postor, x.integrantes?.join('\n') || 'No aplica', postores.some((y) => mismoPostor(y.postor, x.postor)) ? 'Sí' : HUECO]),
+    });
+  }
+
   // ── Por etapa: desarrollo, subsanación y resultado consolidado ──
-  const etapasDelActa: Etapa[] = perfil && !perfil.conTecnica ? ['admision', 'calificacion'] : ['admision', 'calificacion', 'evaluacion'];
+  const etapasDelActa = ((perfil && !perfil.conTecnica ? ['admision', 'calificacion'] : ['admision', 'calificacion', 'evaluacion']) as Etapa[]).filter(
+    (e) => !(lista && e === 'evaluacion') && !(deLaLista && e !== 'evaluacion'),
+  );
   for (const etapa of etapasDelActa) {
     apartado(TITULO_ETAPA[etapa]);
     for (const t of INTRODUCCION[etapa]) parrafo(t);
@@ -570,125 +621,129 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
     }
   }
 
-  // ── Económica ── Con los montos leídos de cada oferta y la fórmula de
-  // las Bases (`economica.ts`); sin ellos, para que el comité la complete.
-  const accedenEco = postores.filter((x) =>
-    typeof x.accedeEconomica === 'boolean'
-      ? x.accedeEconomica
-      : (() => {
-          const et = etapaDe(x, 'evaluacion');
-          return !!et && !et.omitida;
-        })(),
-  );
   const soles = (n?: number) =>
     typeof n === 'number' ? n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '[Indicar el monto]';
-  const tipoEco = perfil?.economica.tipo;
-  apartado(
-    tipoEco === 'simultanea'
-      ? 'EVALUACIÓN ECONÓMICA DE LAS OFERTAS (SIMULTÁNEA A LA TÉCNICA)'
-      : tipoEco === 'fija'
-        ? 'VERIFICACIÓN DE LA OFERTA ECONÓMICA FIJA'
-        : tipoEco === 'menor_precio'
-          ? 'EVALUACIÓN ECONÓMICA DE LAS OFERTAS (MENOR PRECIO)'
-          : tipoEco === 'lances'
-            ? 'EVALUACIÓN ECONÓMICA DE LAS OFERTAS (LANCES EN LÍNEA)'
-            : 'EVALUACIÓN ECONÓMICA DE LAS OFERTAS',
-  );
-  parrafo(
-    tipoEco === 'simultanea'
-      ? 'La oferta económica de cada postor admitido y calificado se evalúa como un factor más, simultáneamente con los factores técnicos. Previo a la asignación de puntaje económico, se realiza la verificación del cumplimiento de la oferta económica.'
-      : tipoEco === 'posterior' || tipoEco === 'limitada'
-        ? `Acto seguido, se procede con la evaluación económica de las ofertas que alcanzaron el puntaje técnico mínimo${perfil?.puntajeTecnicoMinimo != null ? ` de ${perfil.puntajeTecnicoMinimo} puntos` : ''} (art. 74.1 b) del Reglamento). Previo a la asignación de puntaje económico, se realiza la verificación del cumplimiento de la oferta económica${tipoEco === 'limitada' && perfil?.economica.rango ? `, incluido el rango de la oferta limitada (${perfil.economica.rango.maximo ? `entre el ${Math.round(perfil.economica.rango.minimo * 100)} % y el ${Math.round(perfil.economica.rango.maximo * 100)} %` : `no menor al ${Math.round(perfil.economica.rango.minimo * 100)} %`} de la cuantía)` : ''}.`
+  // Los apartados económicos, el consolidado y la buena pro son de las ofertas
+  // definitivas: el acta de la subetapa inicial no los lleva.
+  if (!lista) {
+    // ── Económica ── Con los montos leídos de cada oferta y la fórmula de
+    // las Bases (`economica.ts`); sin ellos, para que el comité la complete.
+    const accedenEco = postores.filter((x) =>
+      typeof x.accedeEconomica === 'boolean'
+        ? x.accedeEconomica
+        : (() => {
+            const et = etapaDe(x, 'evaluacion');
+            return !!et && !et.omitida;
+          })(),
+    );
+    const tipoEco = perfil?.economica.tipo;
+    apartado(
+      tipoEco === 'simultanea'
+        ? 'EVALUACIÓN ECONÓMICA DE LAS OFERTAS (SIMULTÁNEA A LA TÉCNICA)'
         : tipoEco === 'fija'
-          ? 'Se verifica que la oferta económica de cada postor corresponda al 100 % de la cuantía de la contratación; la que no corresponda se descalifica. No se asigna puntaje económico.'
+          ? 'VERIFICACIÓN DE LA OFERTA ECONÓMICA FIJA'
           : tipoEco === 'menor_precio'
-            ? 'El único factor de evaluación es el precio: se establece el orden de prelación considerando en el primer lugar a quien oferte el menor monto (art. 74.3 del Reglamento).'
+            ? 'EVALUACIÓN ECONÓMICA DE LAS OFERTAS (MENOR PRECIO)'
             : tipoEco === 'lances'
-              ? 'La evaluación económica se realizó mediante lances en línea en la Pladicop; el orden de prelación es el del menor al mayor último lance (art. 96.4 del Reglamento).'
-              : 'Acto seguido, se procede con la evaluación económica de las ofertas que cumplieron las condiciones establecidas para acceder a esta etapa. Previo a la asignación de puntaje económica, se realiza la verificación del cumplimiento de la oferta económica.',
-  );
-  if (finales?.descalificados?.length) {
-    piezas.push({ clase: 'lista', marca: 'vineta', elementos: finales.descalificados.map((d) => `**${d.postor}**: ${d.motivo}`) });
-  }
-  if (bases.evaluacionEconomica) {
-    piezas.push({
-      clase: 'nota',
-      texto:
-        `Según las Bases Integradas, la evaluación económica otorga hasta ${
-          bases.evaluacionEconomica.puntajeMaximo ?? HUECO
-        } puntos. ${bases.evaluacionEconomica.formula ?? ''} ${
-          finales ? finales.metodo : 'El comité consigna los montos ofertados y aplica la fórmula de las Bases.'
-        }`.trim(),
-    });
-  }
-  piezas.push({
-    clase: 'cuadro',
-    proporciones: [677, 3717, 1276, 1417, 1320],
-    filas: [
-      [gris('Ítem / Lote:', 2), crema('[Indicar el número de ítem/ítem único/lotes]', 3)],
-      [
-        gris('N.º'),
-        gris('Nombre o razón social del postor'),
-        gris('Monto ofertado (S/)'),
-        gris('Puntaje económico'),
-        gris('¿Documento observado?'),
-      ],
-      ...(accedenEco.length > 0 ? accedenEco : [{ postor: '[Razón social / Consorcio]' } as ResultadoPostor]).map(
-        (x, i) => [
-          llana(String(i + 1).padStart(2, '0')),
-          llana(x.postor),
-          llana(soles(x.ofertaEconomica?.monto)),
-          llana(typeof x.puntajeEconomico === 'number' ? String(x.puntajeEconomico) : HUECO),
-          llana(finales?.rechazo.some((r) => r.postor === x.postor) ? SI : finales ? NO : NI),
-        ],
-      ),
-    ],
-  });
-
-  // ── Verificación de montos por debajo de la cuantía ── Solo bienes y
-  // servicios (art. 132.5); no en obras ni subasta inversa (132.7).
-  const conRechazo = perfil ? perfil.rechazo : true;
-  if (conRechazo) {
-    const ver = apartado(
-      'VERIFICACIÓN DE LOS MONTOS QUE SE ENCUENTRAN SUSTANCIALMENTE POR DEBAJO LA CUANTÍA Y/O LA POSIBILIDAD DE SOLICITAR SUBSANACIÓN',
+              ? 'EVALUACIÓN ECONÓMICA DE LAS OFERTAS (LANCES EN LÍNEA)'
+              : 'EVALUACIÓN ECONÓMICA DE LAS OFERTAS',
     );
-    subapartado(
-      ver,
-      1,
-      'Declaración sobre la exigencia de un monto sustancialmente por debajo de la cuantía y/o subsanación',
+    parrafo(
+      tipoEco === 'simultanea'
+        ? 'La oferta económica de cada postor admitido y calificado se evalúa como un factor más, simultáneamente con los factores técnicos. Previo a la asignación de puntaje económico, se realiza la verificación del cumplimiento de la oferta económica.'
+        : tipoEco === 'posterior' || tipoEco === 'limitada'
+          ? `Acto seguido, se procede con la evaluación económica de las ofertas que alcanzaron el puntaje técnico mínimo${perfil?.puntajeTecnicoMinimo != null ? ` de ${perfil.puntajeTecnicoMinimo} puntos` : ''} (art. 74.1 b) del Reglamento). Previo a la asignación de puntaje económico, se realiza la verificación del cumplimiento de la oferta económica${tipoEco === 'limitada' && perfil?.economica.rango ? `, incluido el rango de la oferta limitada (${perfil.economica.rango.maximo ? `entre el ${Math.round(perfil.economica.rango.minimo * 100)} % y el ${Math.round(perfil.economica.rango.maximo * 100)} %` : `no menor al ${Math.round(perfil.economica.rango.minimo * 100)} %`} de la cuantía)` : ''}.`
+          : tipoEco === 'fija'
+            ? 'Se verifica que la oferta económica de cada postor corresponda al 100 % de la cuantía de la contratación; la que no corresponda se descalifica. No se asigna puntaje económico.'
+            : tipoEco === 'menor_precio'
+              ? 'El único factor de evaluación es el precio: se establece el orden de prelación considerando en el primer lugar a quien oferte el menor monto (art. 74.3 del Reglamento).'
+              : tipoEco === 'lances'
+                ? 'La evaluación económica se realizó mediante lances en línea en la Pladicop; el orden de prelación es el del menor al mayor último lance (art. 96.4 del Reglamento).'
+                : 'Acto seguido, se procede con la evaluación económica de las ofertas que cumplieron las condiciones establecidas para acceder a esta etapa. Previo a la asignación de puntaje económica, se realiza la verificación del cumplimiento de la oferta económica.',
     );
-    if (finales && finales.rechazo.length === 0) {
-      parrafo(
-        `El ${EVALUADOR} deja constancia de que no se identificaron ofertas sustancialmente por debajo de la cuantía de la contratación que justifiquen solicitar la descripción a detalle de su composición (art. 132.5 del Reglamento).`,
-      );
-    } else if (finales) {
-      parrafo(
-        'Las siguientes ofertas se encuentran por debajo de la cuantía de la contratación. Corresponde al comité decidir si solicita la descripción a detalle de su composición antes de resolver sobre su rechazo:',
-      );
-      piezas.push({ clase: 'lista', marca: 'vineta', elementos: finales.rechazo.map((r) => `**${r.postor}**: ${r.fundamento}`) });
-    } else {
-      piezas.push({ clase: 'nota', texto: '[Seleccione y consigne únicamente el supuesto que corresponda:]' });
-      parrafo('**No se requirió justificación y/o subsanación**');
-      parrafo(
-        `El ${EVALUADOR} deja constancia de que no se requirió [justificación / subsanación] durante la etapa de evaluación económica, al no haberse identificado documentación o información susceptible de justificación y/o subsanación conforme a las Bases y la normativa aplicable.`,
-      );
-      parrafo('**Se requirió y evaluó la subsanación**');
-      parrafo(
-        `El ${EVALUADOR} requirió la [justificación / subsanación] de la oferta económica presentada por el siguiente postor: ${HUECO}`,
-      );
+    if (finales?.descalificados?.length) {
+      piezas.push({ clase: 'lista', marca: 'vineta', elementos: finales.descalificados.map((d) => `**${d.postor}**: ${d.motivo}`) });
     }
-    subapartado(ver, 2, 'Resultado de la evaluación económica');
-    parrafo('Concluida la evaluación individual de la evaluación económica, se obtiene el siguiente resultado:');
+    if (bases.evaluacionEconomica) {
+      piezas.push({
+        clase: 'nota',
+        texto:
+          `Según las Bases Integradas, la evaluación económica otorga hasta ${
+            bases.evaluacionEconomica.puntajeMaximo ?? HUECO
+          } puntos. ${bases.evaluacionEconomica.formula ?? ''} ${
+            finales ? finales.metodo : 'El comité consigna los montos ofertados y aplica la fórmula de las Bases.'
+          }`.trim(),
+      });
+    }
     piezas.push({
-      clase: 'tabla',
-      columnas: ['N.º', 'Nombre o razón social del postor', 'Ítem(s) / Lote(s)', '¿Oferta económica rechazada?'],
-      conContenido: accedenEco.length,
-      filas: accedenEco.map((x, i) => [String(i + 1), x.postor, '[Ítem / Lote]', finales ? NO : NI]),
+      clase: 'cuadro',
+      proporciones: [677, 3717, 1276, 1417, 1320],
+      filas: [
+        [gris('Ítem / Lote:', 2), crema('[Indicar el número de ítem/ítem único/lotes]', 3)],
+        [
+          gris('N.º'),
+          gris('Nombre o razón social del postor'),
+          gris('Monto ofertado (S/)'),
+          gris('Puntaje económico'),
+          gris('¿Documento observado?'),
+        ],
+        ...(accedenEco.length > 0 ? accedenEco : [{ postor: '[Razón social / Consorcio]' } as ResultadoPostor]).map(
+          (x, i) => [
+            llana(String(i + 1).padStart(2, '0')),
+            llana(x.postor),
+            llana(soles(x.ofertaEconomica?.monto)),
+            llana(typeof x.puntajeEconomico === 'number' ? String(x.puntajeEconomico) : HUECO),
+            llana(finales?.rechazo.some((r) => r.postor === x.postor) ? SI : finales ? NO : NI),
+          ],
+        ),
+      ],
     });
-  }
-  if (finales?.negociacion) {
-    apartado('NEGOCIACIÓN');
-    parrafo(finales.negociacion.fundamento);
+
+    // ── Verificación de montos por debajo de la cuantía ── Solo bienes y
+    // servicios (art. 132.5); no en obras ni subasta inversa (132.7).
+    const conRechazo = perfil ? perfil.rechazo : true;
+    if (conRechazo) {
+      const ver = apartado(
+        'VERIFICACIÓN DE LOS MONTOS QUE SE ENCUENTRAN SUSTANCIALMENTE POR DEBAJO LA CUANTÍA Y/O LA POSIBILIDAD DE SOLICITAR SUBSANACIÓN',
+      );
+      subapartado(
+        ver,
+        1,
+        'Declaración sobre la exigencia de un monto sustancialmente por debajo de la cuantía y/o subsanación',
+      );
+      if (finales && finales.rechazo.length === 0) {
+        parrafo(
+          `El ${EVALUADOR} deja constancia de que no se identificaron ofertas sustancialmente por debajo de la cuantía de la contratación que justifiquen solicitar la descripción a detalle de su composición (art. 132.5 del Reglamento).`,
+        );
+      } else if (finales) {
+        parrafo(
+          'Las siguientes ofertas se encuentran por debajo de la cuantía de la contratación. Corresponde al comité decidir si solicita la descripción a detalle de su composición antes de resolver sobre su rechazo:',
+        );
+        piezas.push({ clase: 'lista', marca: 'vineta', elementos: finales.rechazo.map((r) => `**${r.postor}**: ${r.fundamento}${decisionSobreComposicion(postores.find((x) => x.postor === r.postor))}`) });
+      } else {
+        piezas.push({ clase: 'nota', texto: '[Seleccione y consigne únicamente el supuesto que corresponda:]' });
+        parrafo('**No se requirió justificación y/o subsanación**');
+        parrafo(
+          `El ${EVALUADOR} deja constancia de que no se requirió [justificación / subsanación] durante la etapa de evaluación económica, al no haberse identificado documentación o información susceptible de justificación y/o subsanación conforme a las Bases y la normativa aplicable.`,
+        );
+        parrafo('**Se requirió y evaluó la subsanación**');
+        parrafo(
+          `El ${EVALUADOR} requirió la [justificación / subsanación] de la oferta económica presentada por el siguiente postor: ${HUECO}`,
+        );
+      }
+      subapartado(ver, 2, 'Resultado de la evaluación económica');
+      parrafo('Concluida la evaluación individual de la evaluación económica, se obtiene el siguiente resultado:');
+      piezas.push({
+        clase: 'tabla',
+        columnas: ['N.º', 'Nombre o razón social del postor', 'Ítem(s) / Lote(s)', '¿Oferta económica rechazada?'],
+        conContenido: accedenEco.length,
+        filas: accedenEco.map((x, i) => [String(i + 1), x.postor, '[Ítem / Lote]', finales ? (x.rechazo?.rechazada ? SI : NO) : NI]),
+      });
+    }
+    if (finales?.negociacion) {
+      apartado('NEGOCIACIÓN');
+      parrafo(finales.negociacion.fundamento);
+    }
   }
 
   // ── Segunda evaluación ── Lo que llegó después de la primera acta
@@ -718,32 +773,34 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
     });
   }
 
-  // ── Bonificaciones ── Art. 75.5 (MYPE, modalidad abreviada) y 75.6
-  // (provincia o colindante): se aplican sobre el puntaje total.
-  if (perfil && (finales?.bonificaciones?.length || perfil.bonificaciones.mype || perfil.bonificaciones.provincia)) {
-    apartado('BONIFICACIONES');
-    const bon = finales?.bonificaciones ?? [];
-    if (bon.length === 0) {
-      parrafo(
-        `Las Bases prevén ${[perfil.bonificaciones.mype ? 'la bonificación del cinco por ciento (5 %) para la micro y pequeña empresa' : '', perfil.bonificaciones.provincia ? 'la bonificación del diez por ciento (10 %) por domicilio en la provincia o colindante' : ''].filter(Boolean).join(' y ')}. Ningún postor que accedió a la evaluación la solicitó.`,
-      );
-    } else {
-      parrafo('Los siguientes postores solicitaron bonificaciones sobre su puntaje total:');
-      piezas.push({
-        clase: 'tabla',
-        columnas: ['Postor', 'Bonificación', '¿Se aplica?', 'Puntaje total sin bonificación', 'Puntaje total con bonificación'],
-        conContenido: bon.length,
-        filas: bon.map((b) => {
-          const x = postores.find((y) => y.postor === b.postor);
-          return [
-            b.postor,
-            b.detalle,
-            b.estado ? NOMBRE_ESTADO_BONIFICACION[b.estado] : b.aplicada ? 'Sí' : 'No',
-            String(x?.puntajeSinBonificacion ?? x?.puntajeTotal ?? HUECO),
-            String(x?.puntajeTotal ?? HUECO),
-          ];
-        }),
-      });
+  if (!lista) {
+    // ── Bonificaciones ── Art. 75.5 (MYPE, modalidad abreviada) y 75.6
+    // (provincia o colindante): se aplican sobre el puntaje total.
+    if (perfil && (finales?.bonificaciones?.length || perfil.bonificaciones.mype || perfil.bonificaciones.provincia)) {
+      apartado('BONIFICACIONES');
+      const bon = finales?.bonificaciones ?? [];
+      if (bon.length === 0) {
+        parrafo(
+          `Las Bases prevén ${[perfil.bonificaciones.mype ? 'la bonificación del cinco por ciento (5 %) para la micro y pequeña empresa' : '', perfil.bonificaciones.provincia ? 'la bonificación del diez por ciento (10 %) por domicilio en la provincia o colindante' : ''].filter(Boolean).join(' y ')}. Ningún postor que accedió a la evaluación la solicitó.`,
+        );
+      } else {
+        parrafo('Los siguientes postores solicitaron bonificaciones sobre su puntaje total:');
+        piezas.push({
+          clase: 'tabla',
+          columnas: ['Postor', 'Bonificación', '¿Se aplica?', 'Puntaje total sin bonificación', 'Puntaje total con bonificación'],
+          conContenido: bon.length,
+          filas: bon.map((b) => {
+            const x = postores.find((y) => y.postor === b.postor);
+            return [
+              b.postor,
+              b.detalle,
+              b.estado ? NOMBRE_ESTADO_BONIFICACION[b.estado] : b.aplicada ? 'Sí' : 'No',
+              String(x?.puntajeSinBonificacion ?? x?.puntajeTotal ?? HUECO),
+              String(x?.puntajeTotal ?? HUECO),
+            ];
+          }),
+        });
+      }
     }
   }
 
@@ -760,119 +817,151 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
     });
   }
 
-  // ── Resultado consolidado general ──
-  apartado('RESULTADO CONSOLIDADO DE LA EVALUACIÓN DE OFERTAS');
-  parrafo(
-    'Concluida la evaluación individual de las ofertas en las etapas de admisión, calificadas, evaluación técnica y económica, se obtiene el siguiente resultado:',
-  );
-  piezas.push({
-    clase: 'tabla',
-    columnas: [
-      'N.°',
-      'Nombre o razón social del postor',
-      'Resultado de la Admisión',
-      'Resultado de la Calificación',
-      'Puntaje técnico',
-      'Puntaje económico',
-      'Puntaje total obtenido + bonificación',
-      'Orden de prelación',
-    ],
-    conContenido: postores.length,
-    filas: postores.map((x, i) => [
-      String(i + 1),
-      x.postor,
-      resultadoEnActa(x, 'admision'),
-      resultadoEnActa(x, 'calificacion'),
-      etapaDe(x, 'evaluacion')?.omitida ? 'No evaluado' : String(x.puntajeTecnico ?? 0),
-      typeof x.puntajeEconomico === 'number' ? String(x.puntajeEconomico) : '—',
-      typeof x.puntajeTotal === 'number'
-        ? x.bonificacionesAplicadas?.length
-          ? `${x.puntajeTotal} (${x.puntajeSinBonificacion} + ${x.bonificacionesAplicadas.join(' + ')})`
-          : String(x.puntajeTotal)
-        : perfil && (perfil.economica.tipo === 'menor_precio' || perfil.economica.tipo === 'lances') && x.ofertaEconomica
-          ? `S/ ${soles(x.ofertaEconomica.monto)}`
-          : x.descalificadoEconomica
-            ? 'Descalificada'
-            : '[Indicar puntaje obtenido]',
-      x.prelacion ? String(x.prelacion) : '—',
-    ]),
-  });
-
-  // ── Buena pro ──
-  apartado('OTORGAMIENTO DE LA BUENA PRO');
-  const ganador = postores.find((x) => x.prelacion === 1);
-  const empatados = postores.filter((x) => x.prelacion === 1);
-  if (finales?.desierto) {
-    parrafo(finales.desierto);
-  } else if (!ganador) {
+  if (!lista) {
+    // ── Resultado consolidado general ──
+    apartado('RESULTADO CONSOLIDADO DE LA EVALUACIÓN DE OFERTAS');
     parrafo(
-      'Ningún postor alcanzó la etapa de evaluación técnica con puntaje, por lo que no corresponde otorgar la buena pro en este acto.',
+      'Concluida la evaluación individual de las ofertas en las etapas de admisión, calificadas, evaluación técnica y económica, se obtiene el siguiente resultado:',
     );
-  } else if (empatados.length > 1) {
-    parrafo(
-      finales?.buenaPro.empate
-        ? finales.buenaPro.fundamento
-        : `Se ha producido un empate en el primer lugar entre ${empatados.map((x) => x.postor).join(' y ')}, ` +
-            `con ${ganador.puntajeTecnico} puntos. El desempate se resuelve conforme al artículo 81 del Reglamento: ` +
-            'mejor puntaje técnico, MYPE integrada por personas con discapacidad, MYPE y, en último término, sorteo.',
-    );
-  } else {
-    parrafo(
-      'De acuerdo con los resultados de la admisión, calificación y evaluación de ofertas se otorga la buena pro del presente procedimiento de selección, al siguiente postor:',
-    );
-    parrafo(
-      typeof ganador.puntajeTotal === 'number'
-        ? `El primer lugar del orden de prelación corresponde a **${ganador.postor}**, con ${ganador.puntajeTotal} puntos totales (${ganador.puntajeTecnico} técnicos${typeof ganador.puntajeEconomico === 'number' ? ` y ${ganador.puntajeEconomico} económicos` : ''}${ganador.bonificacionesAplicadas?.length ? `, más la bonificación ${ganador.bonificacionesAplicadas.join(' y ')}` : ''}).`
-        : ganador.ofertaEconomica && perfil && (perfil.economica.tipo === 'menor_precio' || perfil.economica.tipo === 'lances')
-          ? `El primer lugar del orden de prelación corresponde a **${ganador.postor}**, con la oferta de menor monto (S/ ${soles(ganador.ofertaEconomica.monto)}).`
-          : `El primer lugar del orden de prelación corresponde a **${ganador.postor}**, con ${ganador.puntajeTecnico} puntos técnicos.`,
-    );
-    // El fundamento solo si agrega algo a la frase anterior: la negociación,
-    // la subsanación pendiente o el desempate.
-    const f = finales?.buenaPro.fundamento ?? '';
-    const extra = [
-      /art\. 81/.test(f) ? 'El empate en puntaje total se resolvió por el mejor puntaje técnico o la condición de MYPE (art. 81 del Reglamento).' : '',
-      // El fundamento ya dice si hubo acuerdo y con qué artículo (132 o 167).
-      finales?.negociacion && /sujeto a la ampliación/.test(f)
-        ? `La buena pro queda sujeta a la ampliación de la certificación o previsión presupuestal o a la negociación (art. ${/art\. 167/.test(f) ? '167' : '132'} del Reglamento).`
-        : finales?.negociacion && /precio negociado/.test(f)
-          ? (f.match(/con el precio negociado de [^(]+\(art\. \d+\)/)?.[0] ?? '').replace(/^con(.+)$/, 'La buena pro se otorga con$1.')
-          : '',
-      /prelación depende de las bonificaciones pendientes/.test(f) ? f.slice(f.indexOf('La prelación depende')) : '',
-      /subsanar/.test(f) ? 'Antes de otorgarla, el postor debe subsanar lo observado.' : '',
-    ].filter(Boolean);
-    if (extra.length) parrafo(extra.join(' '));
-    // La multa no le quita la buena pro, pero cambia su contrato.
-    const multa = avisoDeMulta(ganador.proveedores);
-    if (multa) piezas.push({ clase: 'nota', texto: multa });
     piezas.push({
       clase: 'tabla',
       columnas: [
-        'N.º',
+        'N.°',
         'Nombre o razón social del postor',
-        'Ítem(s) / Lote(s)',
-        'Monto adjudicado (S/)',
-        'Oferta > al valor referencial',
+        'Resultado de la Admisión',
+        'Resultado de la Calificación',
+        'Puntaje técnico',
+        'Puntaje económico',
+        'Puntaje total obtenido + bonificación',
+        'Orden de prelación',
       ],
-      conContenido: 1,
-      filas: [
-        [
-          '1',
-          ganador.postor,
-          '[Ítem / Lote]',
-          soles(ganador.ofertaEconomica?.monto),
-          finales ? (finales.negociacion?.postor === ganador.postor ? SI : NO) : NI,
-        ],
-      ],
+      conContenido: postores.length,
+      filas: postores.map((x, i) => [
+        String(i + 1),
+        x.postor,
+        resultadoEnActa(x, 'admision'),
+        resultadoEnActa(x, 'calificacion'),
+        etapaDe(x, 'evaluacion')?.omitida ? 'No evaluado' : String(x.puntajeTecnico ?? 0),
+        typeof x.puntajeEconomico === 'number' ? String(x.puntajeEconomico) : '—',
+        typeof x.puntajeTotal === 'number'
+          ? x.bonificacionesAplicadas?.length
+            ? `${x.puntajeTotal} (${x.puntajeSinBonificacion} + ${x.bonificacionesAplicadas.join(' + ')})`
+            : String(x.puntajeTotal)
+          : perfil && (perfil.economica.tipo === 'menor_precio' || perfil.economica.tipo === 'lances') && x.ofertaEconomica
+            ? `S/ ${soles(x.ofertaEconomica.monto)}`
+            : x.descalificadoEconomica
+              ? 'Descalificada'
+              : '[Indicar puntaje obtenido]',
+        x.prelacion ? String(x.prelacion) : '—',
+      ]),
     });
+
+    // ── Buena pro ──
+    apartado('OTORGAMIENTO DE LA BUENA PRO');
+    // La buena pro puede ir a quien no es el primero, si con él no se llegó a
+    // un acuerdo sobre el monto (arts. 132.2 y 167.2).
+    const elegido = finales?.buenaPro.postor ? postores.find((x) => x.postor === finales.buenaPro.postor) : undefined;
+    const ganador = elegido ?? postores.find((x) => x.prelacion === 1);
+    const empatados = elegido ? [elegido] : postores.filter((x) => x.prelacion === 1);
+    const lugar = ganador?.prelacion && ganador.prelacion > 1 ? `El lugar ${ganador.prelacion}` : 'El primer lugar';
+    if (finales?.desierto) {
+      parrafo(finales.desierto);
+    } else if (!ganador) {
+      parrafo(
+        'Ningún postor alcanzó la etapa de evaluación técnica con puntaje, por lo que no corresponde otorgar la buena pro en este acto.',
+      );
+    } else if (empatados.length > 1) {
+      parrafo(
+        finales?.buenaPro.empate
+          ? finales.buenaPro.fundamento
+          : `Se ha producido un empate en el primer lugar entre ${empatados.map((x) => x.postor).join(' y ')}, ` +
+              `con ${ganador.puntajeTecnico} puntos. El desempate se resuelve conforme al artículo 81 del Reglamento: ` +
+              'mejor puntaje técnico, MYPE integrada por personas con discapacidad, MYPE y, en último término, sorteo.',
+      );
+    } else {
+      parrafo(
+        'De acuerdo con los resultados de la admisión, calificación y evaluación de ofertas se otorga la buena pro del presente procedimiento de selección, al siguiente postor:',
+      );
+      parrafo(
+        typeof ganador.puntajeTotal === 'number'
+          ? `${lugar} del orden de prelación corresponde a **${ganador.postor}**, con ${ganador.puntajeTotal} puntos totales (${ganador.puntajeTecnico} técnicos${typeof ganador.puntajeEconomico === 'number' ? ` y ${ganador.puntajeEconomico} económicos` : ''}${ganador.bonificacionesAplicadas?.length ? `, más la bonificación ${ganador.bonificacionesAplicadas.join(' y ')}` : ''}).`
+          : ganador.ofertaEconomica && perfil && (perfil.economica.tipo === 'menor_precio' || perfil.economica.tipo === 'lances')
+            ? `${lugar} del orden de prelación corresponde a **${ganador.postor}**, con la oferta de menor monto (S/ ${soles(ganador.ofertaEconomica.monto)}).`
+            : `El primer lugar del orden de prelación corresponde a **${ganador.postor}**, con ${ganador.puntajeTecnico} puntos técnicos.`,
+      );
+      // El fundamento solo si agrega algo a la frase anterior: la negociación,
+      // la subsanación pendiente o el desempate.
+      const f = finales?.buenaPro.fundamento ?? '';
+      const extra = [
+        f.match(/no se llegó a un acuerdo con .+? \(art\. \d+\.2\)/)?.[0].replace(/^no (.+)$/, 'No $1.') ?? '',
+        /confirmada por la oficina de presupuesto/.test(f) ? 'La oficina de presupuesto confirmó los recursos para ese monto.' : '',
+        ganador.desempate
+          ? `${f.match(/el empate se resolvió [^(]+\(art\. [\d.]+ del Reglamento\)/)?.[0].replace(/^e/, 'E') ?? ''}.`
+          : /art\. 81/.test(f) ? 'El empate en puntaje total se resolvió por el mejor puntaje técnico o la condición de MYPE (art. 81 del Reglamento).' : '',
+        // El fundamento ya dice si hubo acuerdo y con qué artículo (132 o 167).
+        finales?.negociacion && /sujeto a la ampliación/.test(f)
+          ? `La buena pro queda sujeta a la ampliación de la certificación o previsión presupuestal o a la negociación (art. ${/art\. 167/.test(f) ? '167' : '132'} del Reglamento).`
+          : finales?.negociacion && /precio negociado/.test(f)
+            ? (f.match(/con el precio negociado de [^(]+\(art\. \d+\)/)?.[0] ?? '').replace(/^con(.+)$/, 'La buena pro se otorga con$1.')
+            : '',
+        /prelación depende de las bonificaciones pendientes/.test(f) ? f.slice(f.indexOf('La prelación depende')) : '',
+        /subsanar/.test(f) ? 'Antes de otorgarla, el postor debe subsanar lo observado.' : '',
+      ].filter(Boolean);
+      if (extra.length) parrafo(extra.join(' '));
+      // La multa no le quita la buena pro, pero cambia su contrato.
+      const multa = avisoDeMulta(ganador.proveedores);
+      if (multa) piezas.push({ clase: 'nota', texto: multa });
+      piezas.push({
+        clase: 'tabla',
+        columnas: [
+          'N.º',
+          'Nombre o razón social del postor',
+          'Ítem(s) / Lote(s)',
+          'Monto adjudicado (S/)',
+          'Oferta > al valor referencial',
+        ],
+        conContenido: 1,
+        filas: [
+          [
+            '1',
+            ganador.postor,
+            '[Ítem / Lote]',
+            // El monto que se adjudica es el negociado, si lo hubo.
+            soles(ganador.montoNegociado?.monto ?? ganador.ofertaEconomica?.monto),
+            finales ? (finales.negociacion?.postor === ganador.postor ? SI : NO) : NI,
+          ],
+        ],
+      });
+    }
+    // Publicación (art. 80) y consentimiento (art. 82), según cuántas
+    // ofertas se presentaron.
+    if (finales?.consentimiento && ganador && empatados.length === 1) {
+      parrafo(
+        'El otorgamiento de la buena pro se publica en la Pladicop con los documentos que sustentan los resultados de la admisión, calificación y evaluación de las ofertas (art. 80 del Reglamento).',
+      );
+      parrafo(finales.consentimiento);
+    }
   }
-  // Publicación (art. 80) y consentimiento (art. 82), según cuántas
-  // ofertas se presentaron.
-  if (finales?.consentimiento && ganador && empatados.length === 1) {
+
+  if (lista) {
+    apartado('LISTA DE POSTORES PRECALIFICADOS');
+    parrafo('Concluida la revisión de las ofertas iniciales, se obtiene el siguiente resultado:');
+    piezas.push({
+      clase: 'tabla',
+      columnas: ['N.°', 'Postor / Consorcio', 'Resultado de la admisión', 'Resultado de calificación', '¿Precalificado?'],
+      conContenido: postores.length,
+      filas: postores.map((x, i) => [
+        String(i + 1),
+        x.postor,
+        resultadoEnActa(x, 'admision'),
+        resultadoEnActa(x, 'calificacion'),
+        lista.precalificados.includes(x.postor) ? 'Sí' : lista.noPrecalificados.includes(x.postor) ? 'No' : 'Por definir',
+      ]),
+    });
     parrafo(
-      'El otorgamiento de la buena pro se publica en la Pladicop con los documentos que sustentan los resultados de la admisión, calificación y evaluación de las ofertas (art. 80 del Reglamento).',
+      finales?.desierto ??
+        'La lista se publica en la Pladicop y los postores precalificados son invitados a presentar sus ofertas definitivas o, si las Bases prevén negociación o diálogo competitivo, a participar de esa fase (arts. 70.3 y 70.4 del Reglamento).',
     );
-    parrafo(finales.consentimiento);
   }
 
   // Lo que el comité tiene que mirar sí o sí. No está en el modelo: es
@@ -927,14 +1016,14 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
 
   apartado('ACUERDO ADOPTADO');
   parrafo(
-    'El comité da por aprobado los resultados de la admisión, calificación y evaluación de las ofertas y otorgamiento de la buena pro. El acuerdo adoptado fue por [Unanimidad o Mayoría, según corresponda.]',
+    `${organo ? organo.conArticulo.charAt(0).toUpperCase() + organo.conArticulo.slice(1) : 'El comité'} da por aprobado los resultados de ${lista ? 'la admisión y la calificación de las ofertas iniciales y la lista de postores precalificados' : 'la admisión, calificación y evaluación de las ofertas y otorgamiento de la buena pro'}. El acuerdo adoptado fue por [Unanimidad o Mayoría, según corresponda.]`,
   );
   parrafo(
     'No habiendo otro asunto que tratar, se da por finalizado el presente acto en la fecha enunciada al inicio, firmando los presentes en señal de conformidad.',
   );
   piezas.push({
     clase: 'firmas',
-    personas: (s.comite ?? []).map((m) => ({ nombre: m.nombre, cargo: m.cargo })),
+    personas: miembros.map((m) => ({ nombre: m.nombre, cargo: m.cargo })),
   });
 
   // ── Anexos, en hoja apaisada: la comparación entre postores ──
@@ -1002,9 +1091,11 @@ export function piezasDelActa({ bases, postores, sesion, finales, rondas }: Dato
       ],
     });
   };
-  anexo(1, 'Requisitos de Admisión', 'admision', bases.admision);
-  anexo(2, 'Requisitos de Calificación', 'calificacion', bases.calificacion);
-  anexo(3, 'Factores de Evaluación Técnica', 'evaluacion', bases.factores);
+  if (!deLaLista) {
+    anexo(1, 'Requisitos de Admisión', 'admision', bases.admision);
+    anexo(2, 'Requisitos de Calificación', 'calificacion', bases.calificacion);
+  }
+  if (!lista) anexo(3, 'Factores de Evaluación Técnica', 'evaluacion', bases.factores);
   parrafo(
     '*Cumple: se verifica la presentación y conformidad del documento o requisito. No cumple: no se presenta o no satisface la exigencia establecida. Observado: presenta una omisión o defecto susceptible de subsanación. Por revisar: el análisis no alcanzó una conclusión segura y lo decide el comité. —: el requisito no se identificó en el análisis de esa oferta.*',
   );

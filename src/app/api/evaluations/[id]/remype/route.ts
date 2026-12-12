@@ -13,6 +13,7 @@ import { construirActa, type DatosActa } from '@/lib/evaluacion/acta';
 import type { EtapasFinales } from '@/lib/evaluacion/economica';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
 import { recalcular } from '@/lib/evaluacion/impedimento';
+import { basesDelExpediente, type DatosDelExpediente } from '@/lib/evaluacion/expediente';
 import type { LecturaBases } from '@/lib/evaluacion/motor';
 
 export const runtime = 'nodejs';
@@ -39,7 +40,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   if (!data) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   const ev = data as unknown as {
     status: string;
-    result: { version?: string; bases?: LecturaBases; postores?: ResultadoPostor[]; finales?: EtapasFinales; rondas?: DatosActa['rondas'] } | null;
+    result: { version?: string; bases?: LecturaBases; postores?: ResultadoPostor[]; finales?: EtapasFinales; rondas?: DatosActa['rondas']; expediente?: DatosDelExpediente | null } | null;
   };
   const previo = ev.result;
   if (ev.status !== 'done' || previo?.version !== 'etapas-1' || !previo.postores || !previo.bases) {
@@ -56,8 +57,9 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   }
 
   const postores = previo.postores.map((x) => (x.postor === postor ? { ...x, remype: sujetos ? { fecha: new Date().toISOString(), sujetos } : undefined } : x));
-  const finales = recalcular(postores, previo.bases, previo.finales);
-  const acta = construirActa({ bases: previo.bases, postores, finales, rondas: previo.rondas });
+  const bases = basesDelExpediente(previo.bases, previo.expediente);
+  const finales = recalcular(postores, bases, previo.finales);
+  const acta = construirActa({ bases, postores, finales, rondas: previo.rondas, expediente: previo.expediente });
   const { data: guardada, error } = await admin
     .from('evaluations')
     .update({ result: { ...previo, postores, finales, acta } } as never)

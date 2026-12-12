@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { respuestaDeRechazo, usarHerramienta, type Herramienta } from '@/lib/billing/creditos';
 import { BUCKET_DE_SUBIDAS } from '@/lib/archivos/borrar-subidas';
+import { EsquemaExpediente, type DatosDelExpediente } from '@/lib/evaluacion/expediente';
+import { basesDeLaPrecalificacion } from '@/lib/evaluacion/ofertas-definitivas';
+import { rutaDe } from '@/lib/evaluacion/rutas-de-evaluacion';
 
 /**
  * Lo que pesa de verdad cada oferta: la suma de lo que hay en el
@@ -39,7 +42,7 @@ export const dynamic = 'force-dynamic';
 const createSchema = z
   .object({
     title: z.string().min(2).max(160),
-    bases_file_path: z.string().min(1),
+    bases_file_path: z.string().min(1).optional(),
     /** Las Bases partidas por el navegador para poder subirlas (Storage: 50 MB). */
     bases_partes: z.array(z.string().min(1)).max(20).optional(),
     offer_files: z
@@ -66,7 +69,14 @@ const createSchema = z
     // Qué se contrata: el auditor del requerimiento revisa según el objeto
     // (reunión con César, 27/11/2026; columna de la migración 0094).
     objeto_contratacion: z.enum(['bienes', 'servicios', 'consultoria_obras', 'obras']).optional(),
+    // Quién evalúa, su designación y la cuantía (prototipo de César,
+    // 12/12/2026). Solo en la evaluación de ofertas del comité.
+    expediente: EsquemaExpediente.optional(),
+    // Ofertas definitivas: la evaluación de la subetapa inicial de la que
+    // salen los precalificados (art. 70.3 del Reglamento).
+    precalificacion_de: z.string().uuid().optional(),
   })
+  .refine((v) => v.bases_file_path || (v.precalificacion_de && v.mode === 'committee'), { message: 'Faltan las Bases.', path: ['bases_file_path'] })
   .refine(
     (v) =>
       v.mode === 'tdr_audit' || v.mode === 'bases_audit' || (v.offer_files && v.offer_files.length >= 1),
@@ -131,12 +141,36 @@ export async function POST(req: Request) {
   // los lee (y al terminar los borra) con permisos de servicio.
   const propio = (r: string) => r.startsWith(`${user.id}/`);
   const rutas = [
-    parsed.data.bases_file_path,
+    ...(parsed.data.bases_file_path ? [parsed.data.bases_file_path] : []),
     ...(parsed.data.bases_partes ?? []),
     ...(parsed.data.offer_files ?? []).flatMap((o) => [o.path, ...(o.partes ?? [])]),
   ];
   if (!rutas.every(propio)) {
     return NextResponse.json({ error: 'forbidden', detail: 'Documento fuera de tu carpeta.' }, { status: 403 });
+  }
+
+  // La subetapa y la lista de precalificados las pone el servidor: del
+  // navegador solo se toma de qué evaluación vienen.
+  let basesFile = parsed.data.bases_file_path;
+  let progreso: Record<string, unknown> | undefined;
+  if (modo === 'committee') {
+    const datos: DatosDelExpediente = { ...parsed.data.expediente, subetapa: undefined, precalificacion: undefined };
+    let basesHeredadas: unknown;
+    if (parsed.data.precalificacion_de) {
+      const previa = await basesDeLaPrecalificacion(createAdminClient(), user.id, parsed.data.precalificacion_de);
+      if ('rechazo' in previa) return NextResponse.json({ error: 'precalificacion', detail: previa.rechazo }, { status: 409 });
+      datos.subetapa = 'final';
+      datos.precalificacion = { evaluacion: parsed.data.precalificacion_de, postores: previa.postores };
+      // Sin Bases nuevas, valen las que ya se leyeron.
+      if (!basesFile) {
+        if (!previa.bases) return NextResponse.json({ error: 'precalificacion', detail: 'No se conserva el texto de las Bases de la precalificación: súbelas otra vez.' }, { status: 409 });
+        basesFile = previa.archivo;
+        basesHeredadas = previa.bases;
+        datos.pliegoDesde = undefined;
+      }
+    } else if (rutaDe(datos.ruta)?.alcance === 'inicial') datos.subetapa = 'inicial';
+    // Viaja en el progreso hasta que hay resultado (`ejecucion.ts`).
+    if (Object.values(datos).some((v) => v !== undefined)) progreso = { version: 1, expediente: datos, ...(basesHeredadas ? { basesHeredadas } : {}) };
   }
 
   // Se cobra antes de crear la evaluación y se devuelve si no se pudo
@@ -159,13 +193,14 @@ export async function POST(req: Request) {
       user_id: user.id,
       title: parsed.data.title,
       status: 'pending',
-      bases_file_path: parsed.data.bases_file_path,
+      bases_file_path: basesFile,
       offer_files: parsed.data.offer_files as never,
       bases_partes: parsed.data.bases_partes?.length ? parsed.data.bases_partes : null,
       mode: parsed.data.mode,
       ...(parsed.data.mode === 'tdr_audit'
         ? { regimen: parsed.data.regimen ?? 'seleccion', objeto_contratacion: parsed.data.objeto_contratacion ?? null }
         : {}),
+      ...(progreso ? { progreso } : {}),
     } as never)
     .select('id, title, status, created_at, mode')
     .single();

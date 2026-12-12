@@ -1,23 +1,43 @@
-import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
-import { Card } from '@/components/ui/card';
-import { RelativeTime } from '@/components/ui/relative-time';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { FileSearch, Plus, FileCheck2, Clock, AlertCircle, HelpCircle } from 'lucide-react';
-import {
-  Pagina,
-  MigaDePan,
-  EncabezadoDeSeccion,
-  NotaDelCompanero,
-} from '@/components/app/seccion/piezas';
+import { MigaDePan, Pagina } from '@/components/app/seccion/piezas';
 import { RoleGateBlocked, isRoleAllowed } from '@/components/app/role-gate';
+import { ListaDeOfertas, type FilaDeOfertas } from '@/components/app/evaluator/lista-de-ofertas';
 import type { ProfileRole } from '@/lib/auth/session';
-import { EliminarEvaluacion } from '@/components/app/evaluator/eliminar-evaluacion';
-import { PapeleraDeOfertas } from '@/components/app/evaluator/papelera-de-ofertas';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Evaluación de ofertas' };
+
+interface Guardada {
+  id: string;
+  title: string;
+  status: FilaDeOfertas['status'];
+  offer_files: unknown[] | null;
+  created_at: string;
+  completed_at: string | null;
+  eliminada_en: string | null;
+  buenaPro: { postor: string | null; empate?: string[] } | null;
+  desierto: string | null;
+  lista: { precalificados: string[]; porDefinir: string[] } | null;
+  entidad: string | null;
+  numero: string | null;
+  nomenclatura: string | null;
+}
+
+const textoDeLaLista = ({ precalificados: p, porDefinir: d }: NonNullable<Guardada['lista']>) => `${p.length} ${p.length === 1 ? 'postor precalificado' : 'postores precalificados'}${d.length ? `, ${d.length} por definir` : ''}`;
+
+function aFila(e: Guardada): FilaDeOfertas {
+  return {
+    id: e.id,
+    title: e.title,
+    status: e.status,
+    created_at: e.created_at,
+    completed_at: e.completed_at,
+    eliminada_en: e.eliminada_en,
+    ofertas: e.offer_files?.length ?? 0,
+    procedimiento: [e.entidad, e.nomenclatura ?? e.numero].filter(Boolean).join(' · ') || null,
+    resultado: e.lista ? textoDeLaLista(e.lista) : e.desierto ? 'Procedimiento desierto' : e.buenaPro?.empate ? `Empate entre ${e.buenaPro.empate.length} postores` : e.buenaPro?.postor ? `Propuesta: ${e.buenaPro.postor}` : e.status === 'done' && e.entidad ? 'Sin propuesta de buena pro' : null,
+  };
+}
 
 export default async function EvaluatorListPage() {
   const supabase = createClient();
@@ -26,11 +46,7 @@ export default async function EvaluatorListPage() {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('profile_role')
-    .eq('id', user.id)
-    .maybeSingle();
+  const { data: profile } = await supabase.from('profiles').select('profile_role').eq('id', user.id).maybeSingle();
   const userRole = (profile?.profile_role as ProfileRole | null) || null;
 
   if (!isRoleAllowed(userRole, ['entity', 'consultant'])) {
@@ -47,147 +63,23 @@ export default async function EvaluatorListPage() {
   const consulta = () =>
     supabase
       .from('evaluations')
-      .select('id, title, status, offer_files, created_at, completed_at, eliminada_en')
+      // Del resultado solo lo que muestra la fila: completo pesa cientos de KB.
+      .select(
+        'id, title, status, offer_files, created_at, completed_at, eliminada_en, buenaPro:result->finales->buenaPro, desierto:result->finales->>desierto, lista:result->finales->precalificacion, entidad:result->bases->procedimiento->>entidad, numero:result->bases->procedimiento->>numero, nomenclatura:result->expediente->>nomenclatura',
+      )
       .eq('user_id', user.id)
       // Solo las del comité: las demás evaluaciones tienen su propia lista.
       .eq('mode', 'committee');
-  const [{ data: evaluations }, { data: eliminadas }] = await Promise.all([
+  const [activas, eliminadas] = await Promise.all([
     consulta().is('eliminada_en', null).order('created_at', { ascending: false }).limit(50),
     consulta().not('eliminada_en', 'is', null).order('eliminada_en', { ascending: false }).limit(50),
   ]);
-
-  const list = (evaluations || []) as Array<{
-    id: string;
-    title: string;
-    status: 'pending' | 'processing' | 'done' | 'failed';
-    offer_files: Array<{ name: string }> | null;
-    created_at: string;
-    completed_at: string | null;
-  }>;
-  const papelera = ((eliminadas ?? []) as Array<{ id: string; title: string; offer_files: unknown[] | null; eliminada_en: string }>).map((e) => ({
-    id: e.id,
-    title: e.title,
-    ofertas: e.offer_files?.length ?? 0,
-    eliminada_en: e.eliminada_en,
-  }));
+  if (activas.error) throw new Error(`No se pudieron leer las evaluaciones: ${activas.error.message}`);
 
   return (
     <Pagina className="max-w-[1100px]">
-      <MigaDePan
-        trozos={[
-          { label: 'Inicio', href: '/app' },
-          { label: 'Evaluar', href: '/evaluar' },
-          { label: 'Evaluación de ofertas' },
-        ]}
-      />
-
-      <EncabezadoDeSeccion
-        icono={FileSearch}
-        familia="evaluar"
-        titulo="Evaluación de ofertas"
-        bajada="Contrasta las ofertas con las bases definitivas y obtén una evaluación trazable en cada etapa: admisión, calificación y evaluación."
-        aside={
-          <NotaDelCompanero icono={HelpCircle} familia="evaluar" className="max-w-[300px]">
-            Cada decisión queda con su requisito y su sustento, lista para el acta.
-          </NotaDelCompanero>
-        }
-      />
-
-      <div className="flex justify-end">
-        <Button asChild size="lg" variant="default">
-          <Link href="/evaluador/nuevo">
-            <Plus className="h-4 w-4" />
-            Nueva evaluación
-          </Link>
-        </Button>
-      </div>
-
-      {list.length === 0 ? (
-        <Card className="p-12 text-center">
-          <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 mb-4">
-            <FileSearch className="h-5 w-5" />
-          </span>
-          <h2 className="font-semibold text-xl mb-1">Aún no tienes evaluaciones</h2>
-          <p className="text-sm text-muted-foreground max-w-md mx-auto">
-            Crea tu primera evaluación subiendo las Bases Integradas y hasta 5 ofertas. A-LexIA
-            analizará cada requisito y entregará una matriz comparativa con sustento normativo.
-          </p>
-          <Button asChild className="mt-5">
-            <Link href="/evaluador/nuevo">
-              <Plus className="h-4 w-4" />
-              Crear evaluación
-            </Link>
-          </Button>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {list.map((ev) => (
-            // El botón de eliminar va fuera del enlace: dentro, el clic en
-            // el diálogo burbujearía hasta él y abriría la evaluación.
-            <div key={ev.id} className="relative">
-            <Link href={`/evaluador/${ev.id}`}>
-              <Card className="p-5 pr-14 hover:border-brand-400 hover:shadow-md hover:-translate-y-0.5 transition-all">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <h3 className="font-semibold text-base truncate">{ev.title}</h3>
-                      <StatusBadge status={ev.status} />
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {ev.offer_files?.length || 0} ofertas ·{' '}
-                      Creada <RelativeTime date={ev.created_at} />
-                      {ev.completed_at && (
-                        <>
-                          {' '}· Completada <RelativeTime date={ev.completed_at} />
-                        </>
-                      )}
-                    </p>
-                  </div>
-                </div>
-              </Card>
-            </Link>
-            <div className="absolute right-3 top-1/2 -translate-y-1/2">
-              <EliminarEvaluacion id={ev.id} titulo={ev.title} recuperable={ev.status === 'done'} />
-            </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <PapeleraDeOfertas filas={papelera} />
+      <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Evaluar', href: '/evaluar' }, { label: 'Ofertas' }]} />
+      <ListaDeOfertas filas={((activas.data ?? []) as unknown as Guardada[]).map(aFila)} papelera={((eliminadas.data ?? []) as unknown as Guardada[]).map(aFila)} />
     </Pagina>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  if (status === 'done') {
-    return (
-      <Badge variant="success">
-        <FileCheck2 className="h-3 w-3" />
-        Completada
-      </Badge>
-    );
-  }
-  if (status === 'processing') {
-    return (
-      <Badge variant="warning">
-        <Clock className="h-3 w-3 animate-spin" />
-        Procesando
-      </Badge>
-    );
-  }
-  if (status === 'failed') {
-    return (
-      <Badge variant="danger">
-        <AlertCircle className="h-3 w-3" />
-        Falló
-      </Badge>
-    );
-  }
-  return (
-    <Badge variant="secondary">
-      <Clock className="h-3 w-3" />
-      Pendiente
-    </Badge>
   );
 }

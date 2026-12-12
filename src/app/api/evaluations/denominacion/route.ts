@@ -5,6 +5,7 @@ import { extractPdfText } from '@/lib/ai/pdf';
 import { textoDelWord } from '@/lib/evaluacion/mejora/control-de-cambios';
 import { origenDe } from '@/lib/evaluacion/mejora/fuente';
 import { leerDenominacion } from '@/lib/evaluacion/denominacion';
+import { rutaDeLasBases } from '@/lib/evaluacion/ruta-de-las-bases';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,7 +41,8 @@ export async function POST(req: Request) {
         ? await textoDelWord(Buffer.from(buffer))
         : (await extractPdfText(buffer, { detectScanned: false })).text;
     const r = await leerDenominacion(texto);
-    return NextResponse.json(r);
+    // La ruta y el objeto adelantan «Confirma los datos» del evaluador de ofertas.
+    return NextResponse.json({ ...r, ...rutaDeLasBases(texto) });
   } catch {
     // Un escaneo o un archivo raro: el usuario escribe el título.
     return NextResponse.json({ denominacion: null });

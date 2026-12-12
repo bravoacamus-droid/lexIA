@@ -15,6 +15,7 @@ import { nombreDeArchivo, cabeceraDescarga } from '@/lib/descargas/nombre-archiv
 import type { LecturaBases } from '@/lib/evaluacion/motor';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
 import type { EtapasFinales } from '@/lib/evaluacion/economica';
+import type { DatosDelExpediente } from '@/lib/evaluacion/expediente';
 
 export const runtime = 'nodejs';
 
@@ -35,7 +36,7 @@ export async function GET(_req: Request, ctx: { params: { id: string } }) {
   const fila = data as {
     user_id: string;
     title: string | null;
-    result: { bases?: LecturaBases; postores?: ResultadoPostor[]; finales?: EtapasFinales; rondas?: DatosActa['rondas'] } | null;
+    result: { bases?: LecturaBases; postores?: ResultadoPostor[]; finales?: EtapasFinales; rondas?: DatosActa['rondas']; expediente?: DatosDelExpediente | null } | null;
   };
   if (fila.user_id !== user.id) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
 
@@ -53,6 +54,7 @@ export async function GET(_req: Request, ctx: { params: { id: string } }) {
     postores: guardado.postores,
     finales: guardado.finales,
     rondas: guardado.rondas,
+    expediente: guardado.expediente,
   });
 
   const nombre = `${nombreDeArchivo(`Acta de evaluación — ${denominacion}`, 'Acta de evaluación')}.docx`;
