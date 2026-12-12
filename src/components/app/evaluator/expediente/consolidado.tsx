@@ -115,7 +115,7 @@ export function Consolidado({ resultado }: { resultado: ResultadoEtapas }) {
             <ul className="space-y-3 text-[13.5px] leading-relaxed">
               {finales!.bonificaciones!.map((b, i) => (
                 <li key={i}>
-                  <span className="font-semibold">{b.postor}.</span> {b.detalle}
+                  <span className="font-semibold">{b.postor.replace(/\.$/, '')}.</span> {b.detalle}
                 </li>
               ))}
             </ul>

@@ -270,6 +270,21 @@ export interface Contraste {
 }
 
 /** Contrasta una ficha. Si algo falla, la devuelve como estaba. */
+/**
+ * Si el contraste concluye otra cosa que lo verificado ítem por ítem: la
+ * ficha va al comité con las dos lecturas.
+ *
+ * También cuando lo verificado quedó PARA el comité y el contraste lo daba
+ * por «no cumple»: el hallazgo se conserva, así que un postor salía
+ * descalificado por una ficha que dice «queda sujeto a revisión del comité»
+ * (prueba del 12/12/2026, compresora de un taller).
+ */
+export function contrasteDiscrepa(ficha: Pick<FichaRequisito, 'verificada' | 'resultado'>, contraste: Resultado): boolean {
+  if (!ficha.verificada || contraste === ficha.resultado) return false;
+  if (ficha.resultado === 'cumple' || contraste === 'cumple') return true;
+  return ficha.resultado === 'revision_humana' && contraste === 'no_cumple';
+}
+
 export async function contrastarFicha(args: {
   cliente: SupabaseClient;
   etapa: Etapa;
@@ -352,15 +367,11 @@ Contrasta la ficha y devuelve el JSON.`;
     // Acuerdo de Sala Plena 002-2023 para obras. Si el contraste discrepa,
     // la ficha pasa al comité con las dos lecturas y el hallazgo verificado
     // se conserva.
-    const discrepa =
-      ficha.verificada &&
-      resultado !== ficha.resultado &&
-      ((ficha.resultado === 'cumple' && resultado !== 'cumple') || (ficha.resultado !== 'cumple' && resultado === 'cumple'));
-    if (discrepa) {
+    if (contrasteDiscrepa(ficha, resultado)) {
       final = 'revision_humana';
       conflicto = [
         conflicto,
-        `La verificación del requisito concluyó «${ficha.resultado === 'cumple' ? 'cumple' : 'no cumple'}»: ${ficha.hallazgo.replace(/\s+/g, ' ').slice(0, 900)}. La lectura de la jurisprudencia concluye otra cosa: ${String(o.hallazgo ?? '').slice(0, 600)}`,
+        `La verificación del requisito concluyó «${ficha.resultado === 'cumple' ? 'cumple' : ficha.resultado === 'revision_humana' ? 'queda para el comité' : 'no cumple'}»: ${ficha.hallazgo.replace(/\s+/g, ' ').slice(0, 900)}. La lectura de la jurisprudencia concluye otra cosa: ${String(o.hallazgo ?? '').slice(0, 600)}`,
       ]
         .filter(Boolean)
         .join(' ');

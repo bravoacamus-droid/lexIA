@@ -33,7 +33,7 @@ export function CorregirPostor({ postor, cerrar }: { postor: ResultadoPostor | n
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Corregir el postor</DialogTitle>
-          <DialogDescription>Estos datos se leyeron de la oferta. Si los cambias, vuelve a consultarlo en el OECE.</DialogDescription>
+          <DialogDescription>Estos datos se leyeron de la oferta. Si los cambias, vuelve a consultarlo en el OECE; el sustento de cada requisito queda como se escribió.</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-5"
