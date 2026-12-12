@@ -132,10 +132,18 @@ const plano = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g
  * Anexo N° 4, que va dirigido a los evaluadores o al comité. Un contrato de
  * consorcio anterior («se procede a la suscripción y formalización del
  * presente contrato de consorcio») no lo es.
+ *
+ * El propio formato del Anexo N° 4 dice «formalizar el contrato de consorcio
+ * en caso de obtener la buena pro»: si el escaneo perdía el «Señores
+ * EVALUADORES», la promesa pasaba por contrato antiguo y el consorcio salía
+ * con el nombre de un integrante (prueba del 12/12/2026). Con el título del
+ * Anexo N° 4 encima y esa oferta a futuro, es la promesa.
  */
 export function hayPromesaDeConsorcio(texto: string): boolean {
   for (const m of texto.matchAll(/PROMESA\s+(?:FORMAL\s+)?DE\s+CONSORCIO/gi)) {
     const ventana = texto.slice(Math.max(0, m.index! - 800), m.index! + 1500);
+    const titulo = texto.slice(Math.max(0, m.index! - 60), m.index!);
+    if (/ANEXO\s+N?[°º.]*\s*0?4\b[^\wáéíóú]*$/i.test(titulo) && /en\s+caso\s+de\s+(?:obtener|resultar|ser)\b[^.;]{0,40}\bbuena\s+pro/i.test(texto.slice(m.index!, m.index! + 1500))) return true;
     if (/formalizaci[óo]n\s+del\s+presente\s+contrato|contrato\s+de\s+consorcio/i.test(ventana) && !/EVALUADORES|COMIT[ÉE]/i.test(ventana)) continue;
     if (/EVALUADORES|COMIT[ÉE]\s+DE\s+SELECCI|Se[ñn]ores|ANEXO\s+N?[°º.]?\s*0?4\b/i.test(ventana)) return true;
   }

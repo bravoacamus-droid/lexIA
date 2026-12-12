@@ -383,6 +383,36 @@ function separarVigencia(
   return deVigencia;
 }
 
+const OMISION = /\b(?:omiten?|no\s+(?:se\s+)?(?:menciona|consigna|indica|se[ñn]ala|precisa|especifica|detalla)n?)\b([\s\S]*)/i;
+const CIFRA_CON_UNIDAD = /(\d+(?:[.,]\d+)*)\s*(psi|hp|kw|kva|gal[oó]n(?:es)?|litros?|km|m2|m²|m3|m³|mm|cm|kg|toneladas?|tn|voltios|amperios)(?![a-z0-9])/gi;
+const cifras = (t: string) => [...t.matchAll(CIFRA_CON_UNIDAD)].map((m) => `${m[1]}${plano(m[2]).replace(/[^a-z0-9²³]/g, '').slice(0, 3)}`);
+
+/**
+ * Una observación que dice que el documento omite una cifra («omite
+ * mencionar la presión de 120 PSI») cuando la cita del mismo ítem la trae
+ * («Compresora de 120 PSI, capacidad de 80 galones»). Dejó fuera a un
+ * postor que sí cumplía (prueba del 12/12/2026). Solo se quita si la cita
+ * está tal cual en la oferta y trae TODAS las cifras que se dan por omitidas.
+ */
+export function sinOmisionesFalsas(
+  item: { resultado: Resultado; observaciones: string[]; documentos: Array<Record<string, unknown>> },
+  textoOferta: string,
+): boolean {
+  if (item.resultado === 'cumple' || item.observaciones.length === 0) return false;
+  const junto = (t: string) => t.replace(/\s+/g, ' ').trim();
+  const oferta = junto(textoOferta);
+  const citadas = new Set(item.documentos.map((d) => junto(String(d.cita ?? ''))).filter((c) => c.length >= 12 && oferta.includes(c)).flatMap(cifras));
+  if (!citadas.size) return false;
+  const quedan = item.observaciones.filter((o) => {
+    const omitido = cifras(OMISION.exec(o)?.[1].split(/[,;.]\s/)[0] ?? '');
+    return !omitido.length || !omitido.every((c) => citadas.has(c));
+  });
+  if (quedan.length === item.observaciones.length) return false;
+  item.observaciones = quedan;
+  if (!quedan.length) item.resultado = 'cumple';
+  return true;
+}
+
 /** Observaciones que dicen que faltan unidades. */
 const DE_CANTIDAD = /falta(?:n)?\s+(?:acreditar\s+)?\d|se\s+acredita(?:n)?\s+(?:solo\s+|únicamente\s+)?\d+\s+de\s+\d+|cantidad\s+(?:exigida|insuficiente)|unidades?\s+(?:exigidas|faltantes)|frente\s+a\s+las?\s+\d+\s+(?:solicitad|requerid|exigid)|solo\s+se\s+acredita/i;
 
@@ -560,6 +590,7 @@ Verifica ítem por ítem y devuelve el JSON.`,
       }
     }
   }
+  for (const it of clase === 'personal' ? [] : items) corregido = sinOmisionesFalsas(it, args.textoOferta) || corregido;
   const paraLaEjecucion: string[] = [];
   if (clase === 'equipamiento') {
     const acreditacion = extracto.slice(Math.max(0, extracto.search(/Acreditaci[óo]n\s*:/i)));

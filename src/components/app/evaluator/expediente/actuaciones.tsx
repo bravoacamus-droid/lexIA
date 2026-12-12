@@ -404,7 +404,7 @@ function CuantiaSuperada({ resultado, docs }: { resultado: ResultadoEtapas; docs
         <ul className="mb-4 space-y-1 text-[13.5px] leading-relaxed text-muted-foreground">
           {cerrados.map((x) => (
             <li key={x.postor}>
-              <span className="font-medium text-foreground">{x.postor}.</span> {CIERRE[x.negociacionCerrada!.motivo]}
+              <span className="font-medium text-foreground">{x.postor.replace(/\.$/, '')}.</span> {CIERRE[x.negociacionCerrada!.motivo]}
             </li>
           ))}
         </ul>

@@ -22,7 +22,7 @@ export function ListaDePendientes({ pendientes }: { pendientes: Pendiente[] }) {
             <span className="min-w-0 flex-1">
               <span className="block text-[14.5px] font-semibold">{p.titulo}</span>
               <span className="block text-pretty text-[13px] leading-relaxed text-muted-foreground">
-                {p.postor && <span className="font-medium text-foreground/80">{p.postor}. </span>}
+                {p.postor && <span className="font-medium text-foreground/80">{p.postor.replace(/\.$/, '')}. </span>}
                 {p.detalle}
               </span>
             </span>
