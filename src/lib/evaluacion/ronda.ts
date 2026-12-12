@@ -49,6 +49,8 @@ export interface RevisionPostor {
   negociacion?: { monto?: number; acepta: boolean; fundamento: string };
   /** Lo que cambió, para el acta y la pantalla. */
   cambios: string[];
+  /** Por qué se corta, si una etapa deja de superarse. Por defecto, la subsanación. */
+  causa?: string;
 }
 
 const SISTEMA_SUBSANACION = `Eres el comité de selección evaluando la SUBSANACIÓN que presentó un postor, después de la primera acta.
@@ -231,7 +233,7 @@ export function aplicarRevision(postor: ResultadoPostor, rev: RevisionPostor): R
     const cerrada = cerrarEtapa({ ...e, fichas });
     etapas.push(cerrada);
     if (cerrada.resultado === 'no_cumple' && etapa !== 'evaluacion') {
-      corte = `No se evalúa: la oferta no superó la etapa de ${etapa} tras la subsanación.`;
+      corte = `No se evalúa: la oferta no superó la etapa de ${etapa === 'admision' ? 'admisión' : 'calificación'} ${rev.causa ?? 'tras la subsanación'}.`;
     }
   }
   const evaluacion = etapas.find((e) => e.etapa === 'evaluacion' && !e.omitida);
@@ -254,6 +256,9 @@ export function aplicarRevision(postor: ResultadoPostor, rev: RevisionPostor): R
   // conservan (doc 22 de César, 10/12/2026).
   if (rev.negociacion?.acepta && rev.negociacion.monto) {
     nuevo.montoNegociado = { monto: rev.negociacion.monto, fundamento: rev.negociacion.fundamento };
+  } else if (rev.negociacion && !rev.negociacion.acepta) {
+    // No aceptó: se sigue con el siguiente en prelación (arts. 132.2 y 167.2).
+    nuevo.negociacionCerrada = { motivo: 'no_acepta' };
   }
   return nuevo;
 }

@@ -13,10 +13,11 @@
  */
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { cartaADocx, tieneQueSubsanar } from '@/lib/evaluacion/carta';
+import { cartaADocx, emisionDe, tieneQueSubsanar } from '@/lib/evaluacion/carta';
 import { nombreDeArchivo, cabeceraDescarga } from '@/lib/descargas/nombre-archivo';
 import type { LecturaBases } from '@/lib/evaluacion/motor';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
+import type { DatosDelExpediente } from '@/lib/evaluacion/expediente';
 
 export const runtime = 'nodejs';
 
@@ -37,7 +38,7 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
   const fila = data as {
     user_id: string;
     title: string | null;
-    result: { bases?: LecturaBases; postores?: ResultadoPostor[] } | null;
+    result: { bases?: LecturaBases; postores?: ResultadoPostor[]; expediente?: DatosDelExpediente | null } | null;
   };
   if (fila.user_id !== user.id) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
 
@@ -80,7 +81,7 @@ export async function GET(req: Request, ctx: { params: { id: string } }) {
   // Con la forma de las cartas de César, compuesta desde sus piezas: ver
   // `documentos/word.ts`. Antes salía de un Markdown con el sello de
   // A-LexIA encima.
-  const buffer = await cartaADocx({ bases: guardado.bases, postor });
+  const buffer = await cartaADocx({ bases: guardado.bases, postor, emision: emisionDe(guardado.expediente) });
 
   const nombre = `${nombreDeArchivo(`Carta de subsanación — ${postor.postor}`, 'Carta de subsanación')}.docx`;
   return new NextResponse(new Uint8Array(buffer), {

@@ -15,6 +15,7 @@ import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { construirActa, type DatosActa } from '@/lib/evaluacion/acta';
 import type { EtapasFinales } from '@/lib/evaluacion/economica';
 import { aplicarImpedimento, excluidoPorImpedimento, recalcular } from '@/lib/evaluacion/impedimento';
+import { basesDelExpediente, faltaConsultar, type DatosDelExpediente } from '@/lib/evaluacion/expediente';
 import type { LecturaBases } from '@/lib/evaluacion/motor';
 import { conservarLoComprobado, consultarProveedores, type ConsultaDeProveedor } from '@/lib/evaluacion/proveedores-oece';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
@@ -44,7 +45,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
   if (!data) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   const ev = data as unknown as {
     status: string;
-    result: { version?: string; bases?: LecturaBases; postores?: ResultadoPostor[]; finales?: EtapasFinales; rondas?: DatosActa['rondas'] } | null;
+    result: { version?: string; bases?: LecturaBases; postores?: ResultadoPostor[]; finales?: EtapasFinales; rondas?: DatosActa['rondas']; expediente?: DatosDelExpediente | null } | null;
     textos: { ofertas?: Array<{ postor: string | null; texto: string }> } | null;
   };
   if (ev.status !== 'done' || ev.result?.version !== 'etapas-1' || !ev.result.postores?.length || !ev.result.bases) {
@@ -52,11 +53,11 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
   }
 
   const reciente = (c: ConsultaDeProveedor) => c.estado === 'consultado' && !c.incompleto && Date.now() - Date.parse(c.consultado) < VIGENTE_MS;
-  const consultados: ResultadoPostor[] = [];
+  let consultados: ResultadoPostor[] = [];
   let sinRespuesta = false;
   // De a un postor: el buscador es un servicio público.
   for (const p of ev.result.postores) {
-    if (p.proveedores?.length && p.proveedores.every(reciente)) {
+    if (p.proveedores?.length && !faltaConsultar(p) && p.proveedores.every(reciente)) {
       consultados.push(p);
       continue;
     }
@@ -71,22 +72,33 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
     consultados.push({ ...p, proveedores: conservarLoComprobado(p.proveedores, nuevas) });
   }
 
+  // La consulta tarda minutos: lo que se registró entre medio en
+  // «Actuaciones» no se pierde, solo se le añade lo del OECE.
+  let vigente = ev.result;
+  const { data: ahora } = await admin.from('evaluations').select('result').eq('id', ctx.params.id).eq('user_id', user.id).maybeSingle();
+  const fresco = (ahora as unknown as { result: typeof ev.result } | null)?.result;
+  if (fresco?.version === 'etapas-1' && fresco.postores && fresco.bases) {
+    consultados = fresco.postores.map((p) => ({ ...p, proveedores: consultados.find((c) => c.postor === p.postor)?.proveedores ?? p.proveedores }));
+    vigente = fresco;
+  }
+
   const postores = consultados.map((p) => aplicarImpedimento(p));
-  const { bases, rondas } = ev.result;
+  const { rondas, expediente } = vigente;
+  const bases = basesDelExpediente(vigente.bases!, expediente);
   // Los puntajes solo se rehacen si alguien entra o sale: repetir la
   // consulta no debe mover una evaluación en la que nada cambió.
-  const cambios = postores.filter((p, i) => excluidoPorImpedimento(p) !== excluidoPorImpedimento(ev.result!.postores![i]));
+  const cambios = postores.filter((p, i) => excluidoPorImpedimento(p) !== excluidoPorImpedimento(vigente.postores![i]));
   // El domicilio de la ficha decide el 10 % de quien lo solicitó.
   const domicilios = (p: ResultadoPostor) => (p.bonificacion?.provincia ? JSON.stringify((p.proveedores ?? []).map((c) => c.domicilio ?? null)) : '');
-  const cambioDomicilio = postores.some((p, i) => domicilios(p) !== domicilios(ev.result!.postores![i]));
-  const finales = cambios.length || cambioDomicilio ? recalcular(postores, bases, ev.result.finales) : ev.result.finales;
-  const acta = construirActa({ bases, postores, finales, rondas });
+  const cambioDomicilio = postores.some((p, i) => domicilios(p) !== domicilios(vigente.postores![i]));
+  const finales = cambios.length || cambioDomicilio ? recalcular(postores, bases, vigente.finales) : vigente.finales;
+  const acta = construirActa({ bases, postores, finales, rondas, expediente });
 
   // Solo si sigue terminada: una segunda evaluación que empezó entre medio
   // guarda su propio resultado.
   const { data: guardada, error } = await admin
     .from('evaluations')
-    .update({ result: { ...ev.result, postores, finales, acta } } as never)
+    .update({ result: { ...vigente, postores, finales, acta } } as never)
     .eq('id', ctx.params.id)
     .eq('user_id', user.id)
     .eq('status', 'done')

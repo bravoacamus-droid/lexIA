@@ -17,10 +17,10 @@ import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
 import { avisoDeMulta, nivelDe, URL_DEL_BUSCADOR, type ConsultaDeProveedor } from '@/lib/evaluacion/proveedores-oece';
 
 const ASPECTO = {
-  alerta: { icono: AlertTriangle, clase: 'text-red-700', rotulo: 'Por revisar' },
-  pendiente: { icono: HelpCircle, clase: 'text-amber-700', rotulo: 'Sin comprobar' },
-  antecedentes: { icono: History, clase: 'text-slate-700', rotulo: 'Antecedentes no vigentes' },
-  sin_registros: { icono: CheckCircle2, clase: 'text-emerald-700', rotulo: 'Sin registros' },
+  alerta: { icono: AlertTriangle, clase: 'text-red-700 dark:text-red-400', rotulo: 'Por revisar' },
+  pendiente: { icono: HelpCircle, clase: 'text-amber-700 dark:text-amber-400', rotulo: 'Sin comprobar' },
+  antecedentes: { icono: History, clase: 'text-foreground/90', rotulo: 'Antecedentes no vigentes' },
+  sin_registros: { icono: CheckCircle2, clase: 'text-emerald-700 dark:text-emerald-400', rotulo: 'Sin registros' },
 } as const;
 
 function explicacion(c: ConsultaDeProveedor): string | null {
@@ -35,7 +35,7 @@ function explicacion(c: ConsultaDeProveedor): string | null {
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-export function ProveedoresOece({ id, postores }: { id: string; postores: ResultadoPostor[] }) {
+export function ProveedoresOece({ id, postores, soloLectura = false }: { id: string; postores: ResultadoPostor[]; soloLectura?: boolean }) {
   const router = useRouter();
   const [consultas, setConsultas] = useState(() => Object.fromEntries(postores.map((p) => [p.postor, p.proveedores ?? []])));
   const [consultando, setConsultando] = useState(false);
@@ -69,15 +69,15 @@ export function ProveedoresOece({ id, postores }: { id: string; postores: Result
   }
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-slate-50 px-4 py-3">
+    <Card className="overflow-hidden rounded-2xl shadow-soft">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-800">Postores en el Buscador de Proveedores del OECE</h3>
-          <p className="text-xs text-slate-500">
-            {ultima ? `Consulta del ${fecha(ultima)}. Repítala antes de otorgar la buena pro.` : 'Todavía no se ha consultado.'}
+          <h3 className="text-[17px] font-semibold tracking-tight">Postores en el Buscador de Proveedores del OECE</h3>
+          <p className="text-xs text-muted-foreground">
+            {ultima ? `Consulta del ${fecha(ultima)}. Repítala antes de otorgar la buena pro.` : 'Todavía no se ha consultado. La consulta es gratuita.'}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={consultar} loading={consultando}>
+        <Button variant="outline" size="sm" onClick={consultar} loading={consultando} disabled={soloLectura}>
           {!consultando && <RefreshCw className="h-4 w-4" />}
           {todas.length ? 'Volver a consultar' : 'Consultar'}
         </Button>
@@ -85,12 +85,12 @@ export function ProveedoresOece({ id, postores }: { id: string; postores: Result
       {todas.length > 0 && (
         <ul className="divide-y text-sm">
           {postores.map((p) => (
-            <li key={p.postor} className="px-4 py-3">
+            <li key={p.postor} className="px-5 py-3.5">
               {avisoDeMulta(consultas[p.postor]) && (
-                <p className="mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{avisoDeMulta(consultas[p.postor])}</p>
+                <p className="mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">{avisoDeMulta(consultas[p.postor])}</p>
               )}
-              {p.consorcio?.length ? <p className="mb-2 font-medium text-slate-900">{p.postor}</p> : null}
-              <ul className={cn('space-y-3', p.consorcio?.length && 'border-l-2 border-slate-200 pl-3')}>
+              {p.consorcio?.length ? <p className="mb-2 font-medium text-foreground">{p.postor}</p> : null}
+              <ul className={cn('space-y-3', p.consorcio?.length && 'border-l-2 border-border pl-3')}>
                 {(consultas[p.postor] ?? []).map((c) => {
                   const { icono: Icono, clase, rotulo } = ASPECTO[nivelDe(c)];
                   const inhabilitado = c.estado === 'consultado' && c.hallazgos.some((h) => h.vigente && h.sancion?.startsWith('inhabilitacion'));
@@ -98,23 +98,23 @@ export function ProveedoresOece({ id, postores }: { id: string; postores: Result
                   return (
                     <li key={c.nombre}>
                       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                        <p className="text-slate-900">
+                        <p className="text-foreground">
                           <span className="font-medium">{c.nombre}</span>
-                          {c.ruc && c.estado !== 'otro_proveedor' ? <span className="text-slate-500"> · RUC {c.ruc}</span> : null}
+                          {c.ruc && c.estado !== 'otro_proveedor' ? <span className="text-muted-foreground"> · RUC {c.ruc}</span> : null}
                         </p>
                         <span className={cn('inline-flex items-center gap-1.5 font-medium', clase)}>
                           <Icono className="h-4 w-4 shrink-0" />
                           {inhabilitado ? 'Inhabilitación vigente' : rotulo}
                         </span>
                       </div>
-                      {nota && <p className="mt-1 text-slate-600">{nota}</p>}
+                      {nota && <p className="mt-1 text-muted-foreground">{nota}</p>}
                       {c.hallazgos.length > 0 && (
-                        <ul className="mt-1 list-disc space-y-1 pl-5 text-slate-700">
+                        <ul className="mt-1 list-disc space-y-1 pl-5 text-foreground/90">
                           {c.hallazgos.map((h, i) => (
                             <li key={i}>
                               {h.texto}
                               {h.clase === 'sancion' || h.clase === 'inhabilitacion' || h.clase === 'medida_cautelar' ? (
-                                <span className={cn('font-medium', h.vigente !== false && 'text-red-700')}>
+                                <span className={cn('font-medium', h.vigente !== false && 'text-red-700 dark:text-red-400')}>
                                   {h.vigente === true ? ' · Vigente' : h.vigente === false ? ' · No vigente' : ' · Vigencia por comprobar'}
                                 </span>
                               ) : null}
@@ -130,9 +130,9 @@ export function ProveedoresOece({ id, postores }: { id: string; postores: Result
           ))}
         </ul>
       )}
-      <p className="border-t px-4 py-3 text-xs text-slate-500">
+      <p className="border-t px-5 py-3.5 text-xs text-muted-foreground">
         Una inhabilitación vigente del Tribunal deja al postor no admitido (Tipo 4.A, art. 30 de la Ley); el comité la ratifica en la Pladicop. Lo demás no cambia su resultado: lo valora el comité.{' '}
-        <a href={URL_DEL_BUSCADOR} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-slate-700 underline">
+        <a href={URL_DEL_BUSCADOR} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-foreground/90 underline">
           Abrir el buscador del OECE <ExternalLink className="h-3 w-3" />
         </a>
       </p>

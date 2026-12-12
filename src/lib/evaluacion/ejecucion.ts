@@ -68,8 +68,10 @@ import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
 import { entrevistaParaElComite, revisarFactor, sinPuntajePorDesempeno, sinSubsanarLoOmitido } from './factores';
 import { perfilDelProcedimiento } from './procedimiento';
+import { esperaLasDefinitivas, etapasDelPrecalificado, finalesDePrecalificacion } from './precalificacion';
 import { solicitudesDeBonificacion } from './bonificaciones';
 import { aplicarImpedimento, recalcular, sinImpedimento } from './impedimento';
+import { basesDelExpediente, type DatosDelExpediente } from './expediente';
 import { consultarProveedores, sujetosDelPostor, type ConsultaDeProveedor } from './proveedores-oece';
 
 /** Cuántas unidades corren a la vez. */
@@ -153,6 +155,10 @@ export interface Progreso {
   resumen?: ResumenProgreso;
   /** Segunda evaluación: solo los documentos nuevos (`ronda.ts`). */
   ronda?: EstadoRonda;
+  /** Lo que se confirmó al crear la evaluación (`expediente.ts`). */
+  expediente?: DatosDelExpediente | null;
+  /** Ofertas definitivas: las Bases que ya se leyeron en la subetapa inicial (`precalificacion.ts`). */
+  basesHeredadas?: { texto: string; lectura: LecturaBases };
   /** Cuándo empezó esta evaluación (o esta ronda), para el reloj de la pantalla. */
   iniciada?: string;
 }
@@ -173,6 +179,7 @@ interface ResultadoGuardado {
   postores: ResultadoPostor[];
   finales?: EtapasFinales;
   rondas?: Array<Record<string, unknown>>;
+  expediente?: DatosDelExpediente | null;
   [clave: string]: unknown;
 }
 
@@ -243,7 +250,7 @@ async function revisarPostorRonda(
   }
   const rechazo = texto('rechazo');
   if (rechazo) {
-    rev.rechazo = await revisarRechazo({ postor, textoDocumento: rechazo, cuantia: previo.bases.procedimiento.cuantiaMonto });
+    rev.rechazo = await revisarRechazo({ postor, textoDocumento: rechazo, cuantia: basesDelExpediente(previo.bases, previo.expediente).procedimiento.cuantiaMonto });
     rev.cambios.push(`Oferta económica ${rev.rechazo.rechazada ? 'RECHAZADA' : 'no rechazada'}: ${rev.rechazo.fundamento}`);
   }
   const negociacion = texto('negociacion');
@@ -296,6 +303,14 @@ function inicial(f: Fila): Progreso {
     fallos: {},
     errores: {},
   };
+}
+
+/** Las Bases de la subetapa inicial no se vuelven a leer. */
+function conBasesHeredadas(p: Progreso, heredadas?: Progreso['basesHeredadas']): Progreso {
+  if (!heredadas) return p;
+  p.documentos[0] = { rol: 'bases', nombre: 'Bases Integradas', partes: [], lecturas: [], estado: 'listo', texto: heredadas.texto };
+  p.lectura = heredadas.lectura;
+  return p;
 }
 
 function nombreDesdeArchivo(nombre: string): string {
@@ -578,6 +593,13 @@ function cerrarDocumentos(p: Progreso): Documento[] {
     const trozos: string[] = [];
     d.lecturas.forEach((l, k) => {
       if (!l) return;
+      // El pliego se lee junto con las Bases, pero son las Bases Integradas
+      // las que fijan lo exigible: una consulta no acogida no es requisito.
+      if (d.rol === 'bases' && k === p.expediente?.pliegoDesde) {
+        trozos.push(
+          '=== PLIEGO DE ABSOLUCIÓN DE CONSULTAS Y OBSERVACIONES ===\n(Documento aparte, solo para aclarar las Bases Integradas. Ninguna consulta u observación de este pliego es por sí misma un requisito, un factor ni un puntaje: lo exigible es lo que dicen las Bases Integradas.)',
+        );
+      }
       if (l.tipo === 'texto') {
         trozos.push(l.texto);
       } else {
@@ -879,6 +901,16 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
       const hechas = (p.etapas[i] ??= []);
       if (hechas.length >= ETAPAS.length) return;
       const etapa = ETAPAS[hechas.length];
+      // Con precalificación, cada subetapa evalúa lo suyo (art. 70.3).
+      if (p.expediente?.subetapa === 'inicial' && etapa === 'evaluacion') {
+        hechas.push(esperaLasDefinitivas());
+        return;
+      }
+      if (p.expediente?.precalificacion && etapa === 'admision') {
+        const integrantes = d.identificacion?.esConsorcio ? d.identificacion.integrantes.map((x) => x.nombre) : [];
+        hechas.push(...etapasDelPrecalificado(d.postor!, integrantes, p.expediente.precalificacion.postores));
+        return;
+      }
       const clave = `etapa:${i}:${etapa}`;
       if (agotada(clave)) {
         // La API no pudo con esta etapa: queda para el comité, como
@@ -1008,6 +1040,10 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
     const hechas = p.etapas[i] ?? [];
     if (hechas.length < ETAPAS.length) return;
     if (hechas.some((e) => !e.omitida && e.resultado === 'no_cumple' && e.etapa !== 'evaluacion')) return;
+    if (p.expediente?.subetapa === 'inicial') {
+      d.ofertaEconomica = null;
+      return;
+    }
     const clave = `monto:${i}`;
     if (agotada(clave)) {
       d.ofertaEconomica = null;
@@ -1203,11 +1239,16 @@ async function cerrarRonda(
   const ronda = p.ronda!;
   const postores = previo.postores.map((x) => {
     const rev = ronda.revisados[x.postor];
-    return rev ? aplicarImpedimento(aplicarRevision(sinImpedimento(x), rev)) : x;
+    if (!rev) return x;
+    // Las decisiones del comité quedan firmes: deshacerlas después borraría
+    // lo evaluado en esta ronda. Y la notificación ya se atendió.
+    const { decisiones: _d, antesDeDecidir: _a, subsanacion: _s, ...evaluado } = sinImpedimento(x);
+    return aplicarImpedimento(aplicarRevision(evaluado, rev));
   });
   // El procedimiento y las bonificaciones se leyeron en la primera
   // evaluación; las ofertas no se vuelven a leer.
-  const finales = recalcular(postores, previo.bases, previo.finales);
+  const bases = basesDelExpediente(previo.bases, previo.expediente);
+  const finales = recalcular(postores, bases, previo.finales);
   const rondas = [
     ...(previo.rondas ?? []),
     {
@@ -1225,7 +1266,7 @@ async function cerrarRonda(
       })),
     },
   ];
-  const acta = construirActa({ bases: previo.bases, postores, finales, rondas: rondas as never });
+  const acta = construirActa({ bases, postores, finales, rondas: rondas as never, expediente: previo.expediente });
   const resultado = { ...previo, postores, finales, acta, rondas, generado: new Date().toISOString() };
   p.documentos.forEach(borrarArchivosGemini);
   const resumen = { ...resumir(p, new Set()), porcentaje: 100, paso: 'Segunda evaluación terminada' };
@@ -1277,7 +1318,10 @@ export async function avanzarEvaluacion(
   // Al terminar, el progreso se reduce a su resumen: sin documentos, se
   // empieza de nuevo.
   const p: Progreso =
-    fila.progreso?.version === 1 && Array.isArray(fila.progreso.documentos) ? fila.progreso : inicial(fila);
+    fila.progreso?.version === 1 && Array.isArray(fila.progreso.documentos)
+      ? fila.progreso
+      : // Recién creada: el progreso solo trae los datos del expediente.
+        conBasesHeredadas({ ...inicial(fila), expediente: fila.progreso?.expediente }, fila.progreso?.basesHeredadas);
   p.vueltas += 1;
 
   const enCurso = new Map<string, Promise<void>>();
@@ -1429,16 +1473,19 @@ export async function avanzarEvaluacion(
   // EVALUACIÓN» de César, 17/10/2026) y lo que cada postor solicita como
   // bonificación (Anexo de solicitud del 5 % o del 10 %).
   const textoBases = p.documentos[0]?.texto ?? '';
-  const perfil = perfilDelProcedimiento(lectura, textoBases);
-  await Promise.all(
+  // La cuantía que confirmó quien evalúa manda sobre la leída.
+  const bases = basesDelExpediente(lectura, p.expediente);
+  const perfil = perfilDelProcedimiento(bases, textoBases);
+  const soloPrecalificacion = p.expediente?.subetapa === 'inicial';
+  if (!soloPrecalificacion) await Promise.all(
     ofertas.map(async (d) => {
       const x = postores.find((y) => y.postor === d.postor);
       if (!x || d.estado !== 'listo' || !d.texto) return;
       x.bonificacion = await solicitudesDeBonificacion(d.texto, textoBases, (x.consorcio ?? []).map((c) => c.nombre)).catch(() => undefined);
     }),
   );
-  const finales = etapasFinales(postores, montos, lectura, perfil);
-  const acta = construirActa({ bases: lectura, postores, finales });
+  const finales = soloPrecalificacion ? finalesDePrecalificacion(postores, perfil) : etapasFinales(postores, montos, bases, perfil);
+  const acta = construirActa({ bases, postores, finales, expediente: p.expediente });
   const resultado = {
     version: 'etapas-1',
     generado: new Date().toISOString(),
@@ -1446,6 +1493,7 @@ export async function avanzarEvaluacion(
     postores,
     finales,
     acta,
+    ...(p.expediente ? { expediente: p.expediente } : {}),
     transcritas: ofertas.filter((d) => d.estado === 'listo' && d.transcrito).map((d) => d.postor!),
     ilegibles: ofertas.filter((d) => d.estado === 'ilegible').map((d) => ({ nombre: d.nombre, motivo: d.motivo ?? '' })),
     tomos: ofertas

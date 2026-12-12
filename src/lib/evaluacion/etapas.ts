@@ -174,6 +174,8 @@ export interface ResultadoPostor {
   puntajeTecnico?: number;
   /** Orden de prelación; 1 es el ganador. */
   prelacion?: number;
+  /** Quien evalúa corrigió el nombre o los integrantes que se leyeron de la oferta. */
+  correccion?: { antes: string; fecha: string };
   /** Dónde se quedó: la última etapa que superó. */
   resultadoFinal: string;
   /** Etapas 4 a 7 (`economica.ts`). */
@@ -199,6 +201,24 @@ export interface ResultadoPostor {
    * volvía a calcular con él.
    */
   montoNegociado?: { monto: number; fundamento: string };
+  /*
+   * Lo que registra quien evalúa en «Actuaciones» (prototipo de César,
+   * 12/12/2026; `actuaciones.ts`). No llama a la IA.
+   */
+  /** La carta de subsanación: cuándo se notificó. El plazo corre desde el día siguiente (art. 78.4). */
+  subsanacion?: { notificada?: string };
+  /** Oferta por debajo de la cuantía: si se le pide el detalle de su composición, por qué supuesto y cuándo se le notificó (art. 132.5). */
+  composicion?: { decision: 'solicitar' | 'no_solicitar'; supuesto?: SupuestoDeComposicion; notificada?: string };
+  /** La respuesta de la oficina de presupuesto sobre ese monto (arts. 132.1, 132.3 y 167). */
+  presupuesto?: { monto: number; confirmado: boolean; documento?: string };
+  /** Se cerró la negociación sin acuerdo: se sigue con el siguiente en el orden de prelación (arts. 132.2 y 167.2). */
+  negociacionCerrada?: { motivo: 'no_acepta' | 'no_contesta' | 'sin_recursos' };
+  /** Ganó el desempate por los criterios que no salen de la oferta (art. 81). */
+  desempate?: { criterio: 'discapacidad' | 'sorteo' };
+  /** Las fichas que el análisis dejó al comité, con lo que decidió. */
+  decisiones?: Record<string, DecisionDelComite>;
+  /** Las etapas antes de esas decisiones, para poder deshacerlas. */
+  antesDeDecidir?: Pick<ResultadoPostor, 'etapas' | 'puntajeTecnico' | 'resultadoFinal'>;
   /**
    * Lo que dice de él —o de cada integrante— el Buscador de Proveedores del
    * OECE (`proveedores-oece.ts`). Una inhabilitación vigente del Tribunal
@@ -213,6 +233,18 @@ export interface ResultadoPostor {
   remype?: { fecha: string; sujetos: Array<{ nombre: string; acreditado: boolean }> };
   /** Cómo quedó evaluado antes de aplicarle el impedimento, para deshacerlo si deja de figurar (`impedimento.ts`). */
   antesDelImpedimento?: Pick<ResultadoPostor, 'etapas' | 'puntajeTecnico' | 'resultadoFinal'>;
+}
+
+/** Los tres supuestos del numeral 132.5. */
+export type SupuestoDeComposicion = 'sustancialmente_baja' | 'prestacion_omitida' | 'prestacion_insuficiente';
+
+export interface DecisionDelComite {
+  resultado: 'cumple' | 'subsanable' | 'no_cumple';
+  puntaje?: number;
+  fundamento: string;
+  fecha: string;
+  /** El informe o el acta en que consta, cuando lo hay (muestras físicas). */
+  documento?: string;
 }
 
 export interface SolicitudesDeBonificacion {

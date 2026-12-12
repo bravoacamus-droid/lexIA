@@ -32,6 +32,7 @@
 import { NOMBRE_ETAPA, type ResultadoPostor } from './etapas';
 import type { LecturaBases } from './motor';
 import { loObservado, tieneQueSubsanar } from './observados';
+import { integrantesConNombre, type DatosDelExpediente } from './expediente';
 import type { Pieza } from '../documentos/piezas';
 import { piezasAMarkdown } from '../documentos/markdown';
 import { FORMATO_CARTA, piezasADocx } from '../documentos/word';
@@ -43,6 +44,7 @@ export { tieneQueSubsanar };
 /** Quién firma la carta, según quién conduzca el procedimiento. */
 export type FirmanteCarta =
   | 'presidente del comité de selección'
+  | 'presidente del jurado'
   | 'Dependencia Encargada de las Contrataciones'
   | 'oficial de compra';
 
@@ -59,6 +61,17 @@ export interface DatosCarta {
     /** Por dónde se notifica y se recibe la subsanación. */
     medio?: string;
   };
+}
+
+/** Quién firma y desde dónde, según los datos del expediente. La fecha y el número los pone la Entidad al emitirla. */
+export function emisionDe(d?: DatosDelExpediente | null): DatosCarta['emision'] {
+  if (!d) return undefined;
+  const integrantes = integrantesConNombre(d);
+  const firma = integrantes.find((i) => /president/i.test(i.cargo ?? '')) ?? (integrantes.length === 1 ? integrantes[0] : undefined);
+  const firmante = d.organo
+    ? ({ comite: 'presidente del comité de selección', jurado: 'presidente del jurado', oficial: 'oficial de compra', dec: 'Dependencia Encargada de las Contrataciones' } as const)[d.organo]
+    : undefined;
+  return { firmante, nombreFirmante: firma?.nombre, ciudad: d.sesion?.ciudad };
 }
 
 /**

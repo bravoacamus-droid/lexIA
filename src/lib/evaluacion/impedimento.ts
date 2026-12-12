@@ -22,6 +22,7 @@
 import { etapasFinales, type EtapasFinales } from './economica';
 import { ordenarPorPuntaje, type FichaRequisito, type ResultadoEtapa, type ResultadoPostor } from './etapas';
 import { cerrarEtapa, type LecturaBases } from './motor';
+import { finalesDePrecalificacion } from './precalificacion';
 import { ofertaRectificada } from './precio';
 import type { ConsultaDeProveedor, HallazgoDelProveedor } from './proveedores-oece';
 
@@ -131,6 +132,8 @@ export const excluidoPorImpedimento = (p: ResultadoPostor): boolean =>
 
 /** Puntajes económicos, prelación y buena pro de todos con sus etapas ya cerradas. Modifica los postores. */
 export function recalcular(postores: ResultadoPostor[], bases: LecturaBases, previas?: EtapasFinales): EtapasFinales {
+  // En la subetapa inicial no hay puntajes: lo que se rehace es la lista.
+  if (previas?.precalificacion) return finalesDePrecalificacion(postores, previas.perfil);
   ordenarPorPuntaje(postores);
   const montos = new Map(postores.map((x) => [x.postor, ofertaRectificada(x, x.ofertaEconomica ?? null)] as const));
   return etapasFinales(postores, montos, bases, previas?.perfil);
