@@ -43,6 +43,7 @@ import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import type { FichaRequisito, Resultado } from './etapas';
 import { plano } from './equipos';
+import { hayPromesaDeConsorcio } from './identificacion';
 import { preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
 
 type Objeto = 'servicio' | 'obra' | 'bien';
@@ -104,7 +105,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "pagos": CADA comprobante de pago (factura) con el documento que acredita su cancelación: [{"comprobante": "número de la factura", "monto": número, "pagina": número, "medio": ""}]. "medio" es el documento de la cancelación: "deposito" (constancia de depósito o voucher bancario), "transferencia" (constancia de transferencia emitida por el BANCO), "nota_abono", "estado_cuenta" (reporte o estado de cuenta del banco), "cancelado_en_comprobante" (la factura dice «cancelado» con sello y firma), "retencion" (comprobante de retención electrónico de la SUNAT), "siaf" (comprobante de pago, constancia o reporte del SIAF de la Entidad, aunque mencione un banco o una «transferencia a cuenta de terceros»), u "otro". No sumes: lista.
 · "documentoDeCierre": cuál documento de cierre hay y su página («acta de recepción de obra, página 45, no indica monto»).
 · "paginasCierre": las páginas de los documentos de cierre (conformidad, constancia, acta) de los que tomaste "montoQueConsta".
-· "enConsorcio": true si el contrato lo ejecutó un CONSORCIO del que el postor (o el integrante que aporta la experiencia) formó parte —el contrato, la orden o la conformidad nombran a un «CONSORCIO …» como contratista—; false si lo ejecutó solo.
+· "enConsorcio": true si el contrato lo ejecutó un CONSORCIO del que el postor (o el integrante que aporta la experiencia) formó parte ANTES —el consorcio que postula ahora, con su promesa del Anexo N° 4, no cuenta—: el contrato, la orden o la conformidad nombran a un «CONSORCIO …» como contratista; false si lo ejecutó solo.
 · "participacion": si se ejecutó EN CONSORCIO, el porcentaje de las obligaciones que tuvo en aquel consorcio el postor o el integrante que la aporta; 100 si la ejecutó solo. "citaParticipacion": la frase LITERAL de la PROMESA FORMAL o del CONTRATO DE CONSORCIO de entonces donde consta ese porcentaje (vacío si esos documentos no están en las páginas o no lo dicen; lo que declara el postor en su anexo de experiencia o una constancia no cuentan).
 · "tieneModificaciones": true si hay adicionales, deductivos, reajustes, ampliaciones con mayores costos, adendas que cambian el monto, o un monto final distinto del contratado.
 · "sustentoModificaciones": qué documentos sustentan esas modificaciones o el monto final, o vacío.
@@ -252,7 +253,11 @@ function montoDe(t: string | undefined): number | null {
 }
 
 export function montosExigidos(extracto: string): { general: number | null; mype: number | null } {
-  const general = montoDe(extracto.match(/equivalente\s+a\s+S\/\.?\s*([\d.,]+)/i)?.[1]);
+  // Sin el «S/» solo con separador de miles, «equivalente a 7,014,178.41»:
+  // así lo escribe la LP de Obras N° 001-2026-MDP/J; «equivalente a 1 vez
+  // la cuantía» no es un monto.
+  const m = extracto.match(/equivalente\s+a\s+(?:S\/\.?\s*([\d.,]+)|(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?))/i);
+  const general = montoDe(m?.[1] ?? m?.[2]);
   // «En el caso de postores que declaren … tener la condición de micro y
   // pequeña empresa, se acredita una experiencia de S/ 55,000.00».
   const mype = montoDe(
@@ -313,6 +318,75 @@ function evidenciaDe(r: Record<string, unknown>, aceptaSiaf = true): number {
 
 const soles = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** La hoja del anexo donde el postor declara su experiencia: no es un documento de la contratación. */
+const esAnexoDeExperiencia = (p: string) =>
+  /anexo\s*n?[°º.]*\s*\d{1,2}\b[^\w]{0,20}(?:declaraci[óo]n jurada\W+)?experiencia\s+del\s+postor/i.test(p.slice(0, 900));
+
+/**
+ * La promesa de consorcio de ESTE procedimiento: la que va antes del anexo
+ * de experiencia. La de un consorcio anterior se adjunta después, con los
+ * documentos de su contratación, y es la que prueba el porcentaje (César,
+ * pregunta 8): en dos ofertas reales está en las páginas 416 y 555.
+ */
+function esPromesaActual(n: number, porNumero: Map<number, string>): boolean {
+  const p = porNumero.get(n);
+  if (!p || !hayPromesaDeConsorcio(p)) return false;
+  const anexo = [...porNumero].filter(([, t]) => esAnexoDeExperiencia(t)).map(([k]) => k);
+  return anexo.length > 0 && n < Math.min(...anexo);
+}
+
+/**
+ * Las páginas de una contratación, sin el anexo de experiencia ni la promesa
+ * de consorcio de ESTE procedimiento.
+ *
+ * Con dos contrataciones la página del anexo no se descartaba por repetida
+ * (eso pide tres), el rango empezaba en ella y la página de más a cada lado
+ * era la promesa actual: un contrato que el integrante ejecutó solo pasaba
+ * por ejecutado en un consorcio anterior sin su porcentaje, y el consorcio
+ * quedaba descalificado (prueba del 12/12/2026).
+ */
+export function paginasDeLaContratacion(
+  listadas: unknown,
+  comunes: Set<number>,
+  porNumero: Map<number, string>,
+): { nums: number[]; suyas: string[] } {
+  const sinComunes = (Array.isArray(listadas) ? listadas : []).map(Number).filter((n) => Number.isFinite(n) && !comunes.has(n));
+  const sinAnexo = sinComunes.filter((n) => !esAnexoDeExperiencia(porNumero.get(n) ?? ''));
+  // Si solo señaló el anexo, se lee: así se dice que no hay documento que
+  // acredite el monto, en lugar de perder la contratación.
+  const nums = sinAnexo.length ? sinAnexo : sinComunes;
+  // Todo el rango de sus páginas, sin huecos, y una más a cada lado:
+  // la resolución de liquidación del contrato MO-107 de Kametsa tiene
+  // el monto en su primera hoja (página 139) y el modelo solo listó la
+  // segunda (140).
+  const desde = Math.min(...nums) - 1;
+  const hasta = Math.min(Math.max(...nums) + 1, desde + 60);
+  const suyas = (nums.length ? Array.from({ length: Math.max(0, hasta - desde + 1) }, (_, k) => desde + k) : [])
+    .filter((n) => !esPromesaActual(n, porNumero))
+    .map((n) => porNumero.get(n))
+    .filter((x): x is string => Boolean(x));
+  return { nums, suyas };
+}
+
+/**
+ * Si los documentos propios de la contratación nombran algún consorcio. El
+ * que la ejecutó en consorcio lo dice en el contrato o en su conformidad;
+ * si ninguno lo nombra, no se excluye por eso (César, pregunta 8, trata de
+ * los consorcios anteriores).
+ */
+export function nombraUnConsorcio(nums: number[], porNumero: Map<number, string>): boolean {
+  if (!nums.length) return false;
+  for (let n = Math.min(...nums); n <= Math.max(...nums); n++) {
+    const p = porNumero.get(n);
+    if (p && !esAnexoDeExperiencia(p) && !esPromesaActual(n, porNumero) && /consorcio/i.test(p)) return true;
+  }
+  return false;
+}
+
+export const SIN_CUENTA =
+  'No se pudo revisar la experiencia contratación por contratación: el comité debe comprobar la suma con los documentos.';
+export const conAvisoDeCuenta = (hallazgo: string) => (hallazgo.includes(SIN_CUENTA) ? hallazgo : `${hallazgo} ${SIN_CUENTA}`.trim());
+
 export async function verificarExperiencia(args: {
   ficha: FichaRequisito;
   textoOferta: string;
@@ -323,7 +397,7 @@ export async function verificarExperiencia(args: {
   lector?: LectorDePaginas;
 }): Promise<FichaRequisito> {
   const { ficha, extracto } = args;
-  if (!extracto) return ficha;
+  if (!extracto) return { ...ficha, hallazgo: conAvisoDeCuenta(ficha.hallazgo), confianza: 'media' };
   const objeto = objetoDeLasBases(extracto, args.textoBases);
   const { general, mype } = montosExigidos(extracto);
   const aceptaSiaf = /SIAF/i.test(extracto);
@@ -369,18 +443,7 @@ ${paginas.join('\n').slice(0, 450_000)}`,
         // página del anexo en sus cinco contrataciones, el rango de cada una
         // empezaba ahí y todas terminaban leyendo los documentos de la
         // primera.
-        const nums = (Array.isArray(c.paginas) ? c.paginas : [])
-          .map(Number)
-          .filter((n) => Number.isFinite(n) && !comunes.has(n));
-        // Todo el rango de sus páginas, sin huecos, y una más a cada lado:
-        // la resolución de liquidación del contrato MO-107 de Kametsa tiene
-        // el monto en su primera hoja (página 139) y el modelo solo listó la
-        // segunda (140).
-        const desde = Math.min(...nums) - 1;
-        const hasta = Math.min(Math.max(...nums) + 1, desde + 60);
-        const suyas = Array.from({ length: Math.max(0, hasta - desde + 1) }, (_, k) => desde + k)
-          .map((n) => porNumero.get(n))
-          .filter((x): x is string => Boolean(x));
+        const { nums, suyas } = paginasDeLaContratacion(c.paginas, comunes, porNumero);
         if (suyas.length === 0) return null;
         try {
           // Con la lista de pagos la respuesta puede ser larga: cortada, el
@@ -530,7 +593,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           const pct = Number(r.participacion);
           const conCita = pct > 0 && pct <= 100 && cita.length >= 8 && textoPlano.includes(cita.slice(0, 25)) && cita.includes(String(Math.round(pct)));
           const participacion = conCita && pct < 100 ? pct : 100;
-          const consorcioSinPorcentaje = !conCita && lecturas.every((l) => l.enConsorcio === true);
+          const consorcioSinPorcentaje = !conCita && lecturas.every((l) => l.enConsorcio === true) && nombraUnConsorcio(nums, porNumero);
           const finales = lecturas.map((l) => l.montoFinalCierto);
           const montoFinalCierto = finales.some((x) => x === true) ? true : finales.every((x) => x === false) ? false : null;
           return {
@@ -556,7 +619,11 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       }),
     )
   ).filter((x): x is Contratacion => x !== null);
-  if (lista.length === 0) return ficha;
+  if (lista.length === 0) {
+    // Que la cuenta no se hizo se dice: callado, el acta daba por revisada
+    // una experiencia que solo tuvo la lectura general (12/12/2026).
+    return declaradas.length === 0 ? ficha : { ...ficha, hallazgo: conAvisoDeCuenta(ficha.hallazgo), confianza: 'media' };
+  }
 
   const esMype = o?.esMype === true;
   const exigido = esMype && mype ? mype : general;
@@ -666,7 +733,9 @@ ${suyas.join('\n').slice(0, 120_000)}`,
   } else {
     // Sin el monto exigido no se decide por código: se deja lo que concluyó
     // la lectura general, con las observaciones a la vista.
-    resultado = observaciones.length && computable === 0 ? 'no_cumple' : ficha.resultado;
+    // Si en alguna no se halló el monto, tampoco se da por incumplido: no
+    // se sabe ni cuánto se exige ni cuánto acredita.
+    resultado = observaciones.length && computable === 0 ? (porRevisar.length ? 'revision_humana' : 'no_cumple') : ficha.resultado;
     conclusion = `Monto computable: ${fmt(computable)} (no se pudo leer el monto exigido de las Bases).`;
   }
 

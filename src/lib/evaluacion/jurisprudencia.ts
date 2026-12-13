@@ -36,6 +36,7 @@ import { chatModel } from '@/lib/ai/gemini';
 import { embedOne } from '@/lib/ai/embeddings';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { CASOS_DEL_TRIBUNAL, SECCIONES_DE_CASOS, type CasoDelTribunal } from './casos-tribunal.generado';
+import { conAvisoDeCuenta, SIN_CUENTA } from './experiencia';
 import type { Etapa, FichaRequisito, Resultado } from './etapas';
 
 /** Qué sección de la guía corresponde a un requisito, por su nombre. */
@@ -383,6 +384,8 @@ Contrasta la ficha y devuelve el JSON.`;
     // El detalle ítem por ítem es el de la verificación, no uno reescrito:
     // el contraste devolvió el suyo con «siete volquetes» ya corregidos.
     if (detalle) hallazgo = `${hallazgo.replace(/\s*Detalle: [\s\S]*$/, '')} ${detalle}`;
+    // El aviso de que la cuenta no se hizo no lo borra una redacción nueva.
+    if (ficha.hallazgo.includes(SIN_CUENTA)) hallazgo = conAvisoDeCuenta(hallazgo);
     const nueva: FichaRequisito = {
       ...ficha,
       resultado: final,
