@@ -91,6 +91,23 @@ export async function textoPorPagina(buffer: ArrayBuffer | Buffer): Promise<stri
 }
 
 /**
+ * El texto de un PDF digital con la misma marca de página que deja la
+ * transcripción de un escaneo («=== Página N ===»).
+ *
+ * Una oferta con texto propio llegaba al evaluador sin marcas, y la
+ * revisión de la experiencia contratación por contratación —que busca los
+ * documentos de cada una por su página— no encontraba ninguna y no se
+ * hacía, sin avisar (prueba del 12/12/2026; las ofertas reales eran todas
+ * escaneos y no se había visto).
+ */
+export function textoConPaginas(paginas: string[]): string {
+  return paginas
+    .map((t, i) => (t.trim() ? `=== Página ${i + 1} ===\n${t.trim()}` : ''))
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
  * Las páginas que, dentro de un PDF con texto, son en realidad imágenes.
  *
  * Las Bases del CPA 004-2025-OEDI tienen texto, pero el Capítulo III —el

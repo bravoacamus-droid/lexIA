@@ -22,7 +22,7 @@
  * pantalla del resultado y el acta no cambian.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { paginasSinTexto, textoPorPagina } from '@/lib/ai/pdf';
+import { paginasSinTexto, textoConPaginas, textoPorPagina } from '@/lib/ai/pdf';
 import { textoAprovechable } from '@/lib/ai/texto-documento';
 import { deleteGeminiFile, uploadFileToGemini } from '@/lib/ai/gemini-files';
 import {
@@ -34,7 +34,7 @@ import {
   ultimaPaginaMarcada,
 } from '@/lib/ai/ocr-pdf';
 import { cerrarEtapa, cerrarPostor, evaluarEtapa, leerBases, type LecturaBases } from './motor';
-import { bloqueDeIdentificacion, identificarPostor, sinReglasDeConsorcio, type IdentificacionPostor } from './identificacion';
+import { bloqueDeIdentificacion, FIRMA_YA_OBSERVADA, firmaObservadaEnAdmision, identificarPostor, sinReglasDeConsorcio, type IdentificacionPostor } from './identificacion';
 import { contrastarFicha, fichasAContrastar } from './jurisprudencia';
 import { claseDeVerificacion, verificarFicha } from './verificacion';
 import { revisarCertificaciones } from './certificaciones';
@@ -533,9 +533,10 @@ async function leerParte(cliente: SupabaseClient, d: Documento, k: number): Prom
   const sinTexto = paginasSinTexto(textos);
 
   // Con texto en (casi) todas las páginas, y legible —una fuente rota da
-  // un amasijo que también hay que transcribir—, se usa tal cual.
+  // un amasijo que también hay que transcribir—, se usa tal cual, con sus
+  // páginas marcadas como en un escaneo.
   if (sinTexto.length === 0 && todo.length >= 100 && textoAprovechable(todo)) {
-    return { tipo: 'texto', texto: todo, paginas };
+    return { tipo: 'texto', texto: textoConPaginas(textos), paginas };
   }
 
   // Mixto: se transcriben solo las páginas escaneadas.
@@ -600,18 +601,18 @@ function cerrarDocumentos(p: Progreso): Documento[] {
           '=== PLIEGO DE ABSOLUCIÓN DE CONSULTAS Y OBSERVACIONES ===\n(Documento aparte, solo para aclarar las Bases Integradas. Ninguna consulta u observación de este pliego es por sí misma un requisito, un factor ni un puntaje: lo exigible es lo que dicen las Bases Integradas.)',
         );
       }
+      // Cuando el PDF se partió para subirlo, cada parte numera
+      // desde 1: se devuelve la numeración del documento original.
+      const renumerar = (t: string) =>
+        desplazamiento
+          ? t.replace(/=== Página (\d+) ===/g, (_, n) => `=== Página ${Number(n) + desplazamiento} ===`)
+          : t;
       if (l.tipo === 'texto') {
-        trozos.push(l.texto);
+        trozos.push(renumerar(l.texto));
       } else {
         transcrito = true;
         intentadas += paginasDe(l);
         perdidos += l.rangos.filter((r) => l.tramos[claveRango(r)] === undefined).length;
-        // Cuando el PDF se partió para subirlo, cada parte numera
-        // desde 1: se devuelve la numeración del documento original.
-        const renumerar = (t: string) =>
-          desplazamiento
-            ? t.replace(/=== Página (\d+) ===/g, (_, n) => `=== Página ${Number(n) + desplazamiento} ===`)
-            : t;
         if (!l.textoPaginas) {
           // Por número de página: una página reintentada sola llega en su
           // propio tramo, después del tramo del que salió.
@@ -928,7 +929,8 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
       lista.push({
         clave,
         correr: async () => {
-          const identificacion = bloqueDeIdentificacion(d.identificacion);
+          const firmaYaObservada = etapa === 'calificacion' && !!d.identificacion?.esConsorcio && firmaObservadaEnAdmision(hechas[0]);
+          const identificacion = [bloqueDeIdentificacion(d.identificacion), firmaYaObservada ? FIRMA_YA_OBSERVADA : ''].filter(Boolean).join('\n\n');
           const lector = lectorDePaginas(cliente, d);
           const provisional = await evaluarEtapa({
             etapa,
@@ -956,6 +958,7 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
                         nombrePostor: d.postor!,
                         identificacion,
                         propios: d.identificacion?.integrantes.map((x) => x.nombre),
+                        firmaYaObservada,
                         textoBases: bases.texto!,
                         lector,
                       });

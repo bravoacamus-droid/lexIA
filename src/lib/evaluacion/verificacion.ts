@@ -28,25 +28,34 @@ import { TOPE_OFERTA } from './motor';
 import { contarUnidades, plano, revisarLocales, revisarUnidades, tablaDeEquipos, tipoDeEquipo } from './equipos';
 import { cargosDeBases, comprobarPersonal, observacionDeCargo } from './personal';
 import { verificarExperiencia } from './experiencia';
+import { sinFirmaDeLaPromesa, textoSinFirmaDeLaPromesa } from './identificacion';
 import type { LectorDePaginas } from './lectura-visual';
 
 type Clase = 'equipamiento' | 'personal' | 'infraestructura' | 'experiencia';
 
+const DE_EXPERIENCIA_DEL_POSTOR = /monto facturado|experiencia del postor|postor en la especialidad/i;
+const esDePersonal = (t: string, requisito: string) =>
+  /experiencia/i.test(t) &&
+  /personal|residente|especialista|jefe|profesional|responsable|ingenier|t[ée]cnico|soldad|operari|supervisor|coordinador/i.test(t) &&
+  !/formaci[óo]n acad[ée]mica/i.test(requisito);
+
 export function claseDeVerificacion(requisito: string, regla: string): Clase | null {
   const t = `${requisito} ${regla}`;
+  // Lo que el propio requisito dice manda. En una obra, la especialidad o
+  // la subespecialidad nombran la «infraestructura», y el monto facturado y
+  // el residente se revisaban como si fueran un local (12/12/2026).
+  if (!/(?:equipamiento|infraestructura)\s+estrat/i.test(requisito)) {
+    if (DE_EXPERIENCIA_DEL_POSTOR.test(requisito)) return 'experiencia';
+    if (esDePersonal(requisito, requisito)) return 'personal';
+  }
   if (/equipamiento|maquinaria|equipo estrat/i.test(t)) return 'equipamiento';
   if (/infraestructura|local(es)? de|almac[ée]n|taller/i.test(t)) return 'infraestructura';
   // Los nombres de las fichas varían: «El postor debe acreditar un monto
   // facturado…» es la experiencia del postor; «Un (01) Ingeniero… con
   // experiencia de 02 años» con regla «Responsable de la ejecución del
   // servicio» es personal clave (servicio de estructura metálica de Socos).
-  if (/monto facturado|experiencia del postor|postor en la especialidad/i.test(t)) return 'experiencia';
-  if (
-    /experiencia/i.test(t) &&
-    /personal|residente|especialista|jefe|profesional|responsable|ingenier|t[ée]cnico|soldad|operari|supervisor|coordinador/i.test(t) &&
-    !/formaci[óo]n acad[ée]mica/i.test(requisito)
-  )
-    return 'personal';
+  if (DE_EXPERIENCIA_DEL_POSTOR.test(t)) return 'experiencia';
+  if (esDePersonal(t, requisito)) return 'personal';
   return null;
 }
 
@@ -431,6 +440,14 @@ function cargosDeLaFicha<T extends { cargo: string }>(cargos: T[], ficha: FichaR
   return suyos.length ? suyos : cargos;
 }
 
+/**
+ * En las bases de obras, la experiencia del personal clave solo se acredita
+ * en la oferta si además hay un factor que la puntúa; «caso contrario… se
+ * acredita para la suscripción del contrato» (LP de Obras N° 001-2026-MDP/J).
+ */
+export const seAcreditaAlSuscribir = (extracto: string) =>
+  /acredita\s+para\s+la\s+suscripci[óo]n\s+del\s+contrato/i.test(extracto);
+
 export async function verificarFicha(args: {
   clase: Clase;
   ficha: FichaRequisito;
@@ -439,6 +456,8 @@ export async function verificarFicha(args: {
   identificacion?: string;
   /** Los integrantes del consorcio, si lo es. */
   propios?: string[];
+  /** La admisión ya observó la firma de la promesa de consorcio: aquí no se repite. */
+  firmaYaObservada?: boolean;
   /** El texto completo de las Bases, para leer el requisito tal como está. */
   textoBases?: string;
   /** Si la oferta es un escaneo: para mirar la imagen de una página (`lectura-visual.ts`). */
@@ -498,6 +517,13 @@ ${extracto}
     : ''
 }
 
+${
+  clase === 'personal' && seAcreditaAlSuscribir(extracto)
+    ? `
+CUÁNDO SE ACREDITA: según estas Bases, la experiencia del personal clave solo se acredita en la oferta si hay un factor de evaluación de experiencia específica adicional del personal clave; si no lo hay, se acredita para la suscripción del contrato. Que la oferta no traiga los certificados NO es "no_cumple": pon "revision_humana" y di que el comité debe confirmar si las Bases incluyen ese factor.
+`
+    : ''
+}
 CONCLUSIÓN PROVISIONAL (de una lectura general, puede estar equivocada): ${ficha.resultado} — ${ficha.hallazgo}
 ${
   opcionales.length
@@ -589,6 +615,10 @@ Verifica ítem por ítem y devuelve el JSON.`,
         items.push({ item: 'Ubicación de los locales', resultado: 'revision_humana', observaciones: avisos, documentos: [] });
       }
     }
+  }
+  if (args.firmaYaObservada) {
+    items.forEach(sinFirmaDeLaPromesa);
+    o.hallazgo = textoSinFirmaDeLaPromesa(String(o.hallazgo ?? ''));
   }
   for (const it of clase === 'personal' ? [] : items) corregido = sinOmisionesFalsas(it, args.textoOferta) || corregido;
   const paraLaEjecucion: string[] = [];

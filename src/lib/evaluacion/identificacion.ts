@@ -165,6 +165,63 @@ ${lista}${id.representanteComun ? `\nRepresentante común: ${id.representanteCom
 Por ser consorcio, los documentos que las Bases piden a CADA integrante —la representación de quien suscribe (vigencia de poder o documento equivalente de cada uno), las declaraciones juradas que cada integrante debe firmar, su inscripción en el RNP, su habilitación— se evalúan INTEGRANTE POR INTEGRANTE: en el hallazgo di, para cada uno, qué presentó y si cumple. Un requisito de este tipo solo se cumple si lo cumplen todos los que deben cumplirlo. Al escribir, llama al postor por el nombre del consorcio, no por el de un integrante.`;
 }
 
+const PROMESA_ACTUAL = /promesa\s+(?:formal\s+)?de\s+consorcio|anexo\s*n?[°º.]*\s*0?4\b/i;
+const FORMA_DE_LA_PROMESA = /\bfirma|\bsuscri|legaliza|notari|validez/i;
+
+/** Si el texto habla de cómo está firmada la promesa de este consorcio, no la de uno anterior. */
+export function esDeLaFirmaDeLaPromesa(t: string): boolean {
+  return PROMESA_ACTUAL.test(t) && FORMA_DE_LA_PROMESA.test(t) && !/consorcio\s+anterior|\baquel\b/i.test(t);
+}
+
+/**
+ * Si la admisión ya observó la firma de la promesa de consorcio.
+ *
+ * La firma se revisa y se subsana en la admisión. En la prueba del
+ * 12/12/2026 la firma sin legalizar de un integrante volvía a salir en la
+ * experiencia, el equipamiento y la infraestructura: el comité decidía
+ * cuatro veces lo mismo. Si la admisión NO la observó, la calificación sí
+ * puede decirlo: callarlo ahí perdería el defecto.
+ */
+export function firmaObservadaEnAdmision(
+  admision: { etapa: string; fichas: Array<{ requisito: string; resultado: string; hallazgo: string }> } | undefined,
+): boolean {
+  return (
+    admision?.etapa === 'admision' &&
+    admision.fichas.some((f) => f.resultado !== 'cumple' && PROMESA_ACTUAL.test(f.requisito) && esDeLaFirmaDeLaPromesa(`${f.requisito}. ${f.hallazgo}`))
+  );
+}
+
+/** Para los prompts de la calificación, cuando la admisión ya observó la firma. */
+export const FIRMA_YA_OBSERVADA = `YA OBSERVADO EN LA ADMISIÓN: la firma o la legalización de la promesa de consorcio (Anexo N° 4) de esta oferta. Se subsana allí. No la repitas aquí: no la menciones en el hallazgo ni en las observaciones, tampoco para decir que ya se observó ni que recibiste esta indicación, y no cambies por ella el resultado de ningún requisito de calificación. De la promesa sí usas los integrantes, sus obligaciones y sus porcentajes, y cualquier otro problema se observa como siempre.`;
+
+/** Otra materia en la misma observación: entonces no se quita, aunque nombre la firma. */
+const OTRA_MATERIA = /alquiler|compraventa|factura|certificad|constancia|licencia|direcci[óo]n|distrito|ubicaci|\bkm\b|\bm2\b|\bhp\b|t[íi]tulo|vigencia de poder|obligaciones|porcentaje/i;
+
+/**
+ * Quita de un ítem de la calificación lo que solo repite la firma de la
+ * promesa. Si era lo único que lo dejaba para el comité, el ítem cumple. A
+ * uno que no cumple no se le toca nada.
+ */
+export function sinFirmaDeLaPromesa(item: { resultado: string; observaciones: string[] }): boolean {
+  if (item.resultado === 'no_cumple') return false;
+  const quedan = item.observaciones.filter((o) => !esDeLaFirmaDeLaPromesa(o) || OTRA_MATERIA.test(o));
+  if (quedan.length === item.observaciones.length) return false;
+  item.observaciones = quedan;
+  if (!quedan.length) item.resultado = 'cumple';
+  return true;
+}
+
+/** La conclusión que escribió el modelo, sin las oraciones que solo repiten la firma. */
+export function textoSinFirmaDeLaPromesa(t: string): string {
+  return t
+    .split(/(?<=[a-záéíóúñ0-9)\]]{2}\.)\s+(?=[A-ZÁÉÍÓÚÑ])|(?<=[a-záéíóúñ0-9)\]]{2};)\s+/)
+    .filter((o) => !esDeLaFirmaDeLaPromesa(o) || OTRA_MATERIA.test(o))
+    .join(' ')
+    // Si lo quitado iba tras un punto y coma, la oración termina ahí.
+    .replace(/;(?=\s+[A-ZÁÉÍÓÚÑ]|$)/g, '.')
+    .trim();
+}
+
 /**
  * A un postor individual no le aplican la promesa de consorcio ni las
  * condiciones de participación (número de consorciados, porcentajes).
