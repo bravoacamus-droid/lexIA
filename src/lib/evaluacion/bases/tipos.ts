@@ -17,7 +17,9 @@ export type TipoHallazgoBases =
   | 'omision'
   | 'exigencia_no_prevista'
   | 'restriccion_injustificada'
-  | 'inconsistencia';
+  | 'inconsistencia'
+  /** Se puede exigir, pero con un sustento que hay que confirmar (César, documento 25, 14/12/2026). */
+  | 'por_sustentar';
 
 export const TEXTO_TIPO: Record<TipoHallazgoBases, string> = {
   modificacion_indebida: 'Modificación indebida',
@@ -25,6 +27,7 @@ export const TEXTO_TIPO: Record<TipoHallazgoBases, string> = {
   exigencia_no_prevista: 'Exigencia no prevista',
   restriccion_injustificada: 'Restricción injustificada',
   inconsistencia: 'Inconsistencia',
+  por_sustentar: 'Exigencia por sustentar',
 };
 
 export type Severidad = 'critico' | 'alto' | 'medio' | 'bajo';

@@ -67,9 +67,17 @@ export interface PosibleNulidad {
 /** La forma de un hallazgo de la auditoría (`process/route.ts`). */
 export interface HallazgoDeAuditoria {
   id: string;
+  /** Sin tipo, una observación. Las consultas van aparte (`requerimiento/consultas.ts`). */
+  tipo?: 'consulta';
   categoria: string;
   /** El control del índice maestro de César (doc 18): «3.7.2». */
   control?: string;
+  /**
+   * Se demuestra con el propio documento (dos horarios que no coinciden, un
+   * ítem repetido): no se le buscan precedentes, y ese tiempo queda para
+   * las observaciones que sí los necesitan.
+   */
+  sin_precedentes?: boolean;
   /** Otros controles donde salía el mismo problema (`juntarRepetidos`). */
   tambien?: string[];
   severidad: 'critico' | 'alto' | 'medio' | 'bajo';
@@ -124,10 +132,14 @@ export interface AuditoriaDeRequerimiento {
   stats: { criticos: number; altos: number; medios: number; bajos: number };
   hallazgos: HallazgoDeAuditoria[];
   cobertura?: CoberturaDeLaRevision[];
+  /** Lo que conviene preguntar al área usuaria (César, doc 24, 14/12/2026). */
+  consultas?: HallazgoDeAuditoria[];
   /** El estado de los 60 controles del índice maestro (doc 18). */
   controles?: ResultadoDelControl[];
   /** Páginas escaneadas que se leyeron transcribiendo la imagen. */
   paginas_transcritas?: number[];
+  /** Un Word sin las marcas de página que deja Word al guardar: se calcularon y son aproximadas. */
+  paginas_estimadas?: boolean;
   /** Páginas que no se pudieron leer: con alguna no se reportan omisiones. */
   paginas_ilegibles?: number[];
 }
@@ -176,7 +188,7 @@ function mismoPunto(a: HallazgoDeAuditoria, b: HallazgoDeAuditoria): boolean {
  */
 export function fusionarConElContraste(
   auditoria: AuditoriaDeRequerimiento,
-  contraste: { hallazgos: HallazgoDeAuditoria[]; cobertura: CoberturaDeLaRevision[]; controles?: ResultadoDelControl[] },
+  contraste: { hallazgos: HallazgoDeAuditoria[]; cobertura: CoberturaDeLaRevision[]; controles?: ResultadoDelControl[]; consultas?: HallazgoDeAuditoria[] },
 ): AuditoriaDeRequerimiento {
   const delTema = contraste.hallazgos.map((h) => ({ ...h }));
   const delAuditor: HallazgoDeAuditoria[] = [];
@@ -206,6 +218,7 @@ export function fusionarConElContraste(
     hallazgos,
     stats: contar(hallazgos),
     cobertura: contraste.cobertura,
+    ...(contraste.consultas?.length ? { consultas: contraste.consultas } : {}),
     ...(contraste.controles
       ? {
           controles: cerrarEstados(contraste.controles, hallazgos),
@@ -340,7 +353,7 @@ export function esBien(a: Pick<AuditoriaDeRequerimiento, 'tipo_documento' | 'obj
   return a.tipo_documento === 'EETT' || /adquisici[óo]n|suministro|\bbienes\b|especificaciones\s+t[ée]cnicas/.test(objeto);
 }
 
-const contar = (hs: HallazgoDeAuditoria[]) => ({
+export const contar = (hs: HallazgoDeAuditoria[]) => ({
   criticos: hs.filter((h) => h.severidad === 'critico').length,
   altos: hs.filter((h) => h.severidad === 'alto').length,
   medios: hs.filter((h) => h.severidad === 'medio').length,
@@ -473,7 +486,7 @@ export async function reforzarAuditoria(
     hallazgos
       // También los que ya traen precedentes del juez: aquí se busca con el
       // hallazgo mismo y puede aparecer un criterio contrario.
-      .filter((h) => !h.id.startsWith('obras_como_servicios_similares'))
+      .filter((h) => !h.sin_precedentes && !h.id.startsWith('obras_como_servicios_similares'))
       .map((h) => ({
         id: h.id,
         titulo: h.titulo,
@@ -486,6 +499,7 @@ export async function reforzarAuditoria(
       contexto: `${auditoria.objeto_inferido}${menor ? '. ES UN CONTRATO MENOR (≤ 8 UIT), sin procedimiento de selección: un precedente de un procedimiento solo sirve si su criterio no depende de las bases, la calificación ni la selección. Del Reglamento, solo los artículos 144, 145, 226 a 229 y 330.' : ''}`,
       alUsar,
       exigirCita: true,
+      insistir: true,
       alDiscrepar: (id, d) => opuestos.set(id, [...(opuestos.get(id) ?? []), d]),
       limiteMs: Math.max(1, fin - Date.now() - 3_000),
     },

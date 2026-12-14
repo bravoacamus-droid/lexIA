@@ -8,9 +8,14 @@
  * prednisolona oftálmica (40 unidades) y las filas suman S/ 1 400.00 menos
  * que el total. La oferta salió «Cumple» porque nadie comparó las listas.
  *
- * El modelo solo copia la lista del requerimiento. La comparación es por
- * código, y lo que falta nunca descarta: lo decide el comité, porque los
- * nombres comerciales y las denominaciones cambian de un documento a otro.
+ * César (14/12/2026, respuesta 8): la oferta no se admite. Omitir un bien
+ * «afecta el contenido esencial de la propuesta, lo cual es insubsanable»,
+ * y rectificar la suma no la salva.
+ *
+ * El modelo solo copia la lista del requerimiento y compara el código. Solo
+ * se aplica esa regla cuando las dos listas cuadran salvo por lo que falta
+ * (`omisionComprobada`): los nombres comerciales y las denominaciones
+ * cambian de un documento a otro, y si queda alguna duda lo ve el comité.
  */
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
@@ -73,6 +78,30 @@ export function bienesSinOfertar(pedidos: Bien[], ofertados: Bien[], textoAnexo:
   return { faltan, conOtraCantidad };
 }
 
+/**
+ * La convocatoria es por ítems: el postor puede ofertar solo algunos. Las
+ * notas de las bases estándar («En caso de procedimientos según relación de
+ * ítems…») están en todas y no cuentan.
+ */
+export function esPorItems(textoBases: string): boolean {
+  const t = textoBases.replace(/\s+/g, ' ');
+  if (/[íi]tem\s*(?:paquete\s*)?N[°º.]*\s*0?[2-9]\b/i.test(t)) return true;
+  return [...t.matchAll(/(?:por|seg[úu]n)\s+(?:relaci[óo]n\s+de\s+)?[íi]tems/gi)].some(
+    (m) => !/en caso de|derivados|procedimientos? de selecci[óo]n|cuando/i.test(t.slice(Math.max(0, m.index! - 90), m.index!)),
+  );
+}
+
+/** Las dos listas cuadran salvo por lo que falta: no es otro nombre ni una fila mal leída. */
+export function omisionComprobada(pedidos: Bien[], ofertados: Bien[], r: ReturnType<typeof bienesSinOfertar>, textoBases: string): boolean {
+  return (
+    r.faltan.length > 0 &&
+    r.conOtraCantidad.length === 0 &&
+    pedidos.every((b) => b.cantidad !== null && cabeza(b.nombre)) &&
+    pedidos.length - ofertados.length === r.faltan.length &&
+    !esPorItems(textoBases)
+  );
+}
+
 const LEER_LISTA = `Lees el requerimiento de una contratación de bienes del Estado peruano. Copia la lista de bienes que se contratan, uno por elemento, en el orden del documento, con su cantidad total requerida.
 · Copia el nombre tal como está escrito, sin corregirlo ni resumirlo.
 · Si una fila está partida entre dos líneas o dos páginas, es un solo bien.
@@ -102,7 +131,7 @@ export async function leerListaDeBienes(textoBases: string, ofertados: Bien[]): 
 }
 
 /** Lo que se le dice al comité; null si la lista está completa. */
-export function avisoDeBienes(r: ReturnType<typeof bienesSinOfertar>, pagina?: number): string | null {
+export function avisoDeBienes(r: ReturnType<typeof bienesSinOfertar>, pagina?: number, comprobada = false): string | null {
   if (!r.faltan.length && !r.conOtraCantidad.length) return null;
   const cantidad = (n: number) => n.toLocaleString('es-PE');
   const partes = [
@@ -111,5 +140,8 @@ export function avisoDeBienes(r: ReturnType<typeof bienesSinOfertar>, pagina?: n
       : '',
     r.conOtraCantidad.length ? `cambia la cantidad de ${r.conOtraCantidad.map((b) => `«${b.nombre}» (se piden ${cantidad(b.cantidad!)} y ofrece ${cantidad(b.ofertada)})`).join('; ')}` : '',
   ].filter(Boolean);
+  if (comprobada) {
+    return `En la lista de bienes del Anexo N° 6${pagina ? ` (página ${pagina})` : ''} ${partes.join(', y ')}; los demás bienes del requerimiento sí están. La oferta no comprende todo lo requerido: incumple las especificaciones técnicas en su contenido esencial, que no se puede subsanar (artículo 78 del Reglamento). La oferta no se admite.`;
+  }
   return `En la lista de bienes del Anexo N° 6${pagina ? ` (página ${pagina})` : ''} ${partes.join(', y ')}. El comité lo coteja con el requerimiento: si la convocatoria no es por ítems, una oferta que no comprende todo lo requerido no cumple con él.`;
 }

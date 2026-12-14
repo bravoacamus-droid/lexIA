@@ -81,7 +81,7 @@ export function FormularioDelProcedimiento({ valor, alCambiar, conRuta = true }:
   return (
     <div className="grid gap-5 sm:grid-cols-2">
       {conRuta && (
-        <Campo etiqueta="Ruta del procedimiento" className="sm:col-span-2" ayuda="Si no estás seguro, deja la que indican las Bases: A-LexIA la reconoce al leerlas.">
+        <Campo etiqueta="Ruta del procedimiento" className="sm:col-span-2" ayuda="A-LexIA la reconoce en la carátula de las Bases.">
           <Select value={valor.ruta ?? 'bases'} onValueChange={(v) => poner({ ruta: v === 'bases' ? undefined : v })}>
             <SelectTrigger aria-label="Ruta del procedimiento" className="h-11">
               <SelectValue />

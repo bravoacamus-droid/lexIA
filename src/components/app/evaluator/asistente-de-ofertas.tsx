@@ -19,11 +19,12 @@ import { toast } from 'sonner';
 import { useConfirmarConsumo } from '@/components/app/billing/consumo-estimado';
 import { PdfDropzone } from '@/components/app/evaluator/pdf-dropzone';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { avisoDePlan, creditosCambiaron } from '@/lib/billing/aviso-de-plan';
 import { enlaceWhatsApp, planDelCatalogo, type IdDePlan } from '@/lib/billing/catalogo';
 import { MAX_OFERTAS_POR_ANALISIS, MB_POR_OFERTA, bytesPorOferta, mensajeDeTamano, ofertasPorAnalisis } from '@/lib/billing/limites';
 import { ORGANO, type DatosDelExpediente, type OrganoEvaluador } from '@/lib/evaluacion/expediente';
+import { MAX_NOMBRE } from '@/lib/evaluacion/limite-del-nombre';
 import type { PostorPrecalificado } from '@/lib/evaluacion/precalificacion';
 import { ALCANCE, rutaDe } from '@/lib/evaluacion/rutas-de-evaluacion';
 import { cn } from '@/lib/utils';
@@ -68,7 +69,7 @@ export function AsistenteDeOfertas({ ruta, precalificacion }: { ruta?: string; p
   const [paso, setPaso] = useState<Paso>(1);
   const [bases, setBases] = useState<Archivo | null>(null);
   const [pliego, setPliego] = useState<Archivo | null>(null);
-  const [titulo, setTitulo] = useState(precalificacion ? `${precalificacion.titulo.slice(0, 135)} — ofertas definitivas` : '');
+  const [titulo, setTitulo] = useState(precalificacion ? `${precalificacion.titulo.slice(0, MAX_NOMBRE - 25)} — ofertas definitivas` : '');
   const [tituloPropio, setTituloPropio] = useState(!!precalificacion);
   // Con las Bases de la precalificación ya leídas no hace falta subirlas otra vez.
   const conBases = !!bases || !!precalificacion;
@@ -99,6 +100,8 @@ export function AsistenteDeOfertas({ ruta, precalificacion }: { ruta?: string; p
 
   // Una lectura que llega después de cambiar de archivo no pisa la nueva.
   const ultimaLectura = useRef('');
+  // Lo que puso A-LexIA: si se cambia de archivo se reemplaza; lo que escribió el usuario, no.
+  const puesto = useRef<Partial<Borrador>>({});
   async function alSubirBases(a: Archivo | null) {
     setBases(a);
     ultimaLectura.current = a?.path ?? '';
@@ -108,11 +111,22 @@ export function AsistenteDeOfertas({ ruta, precalificacion }: { ruta?: string; p
     }
     setLeyendo(true);
     try {
-      const r = await fetch('/api/evaluations/denominacion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: a.path }) });
-      const j = (await r.json().catch(() => ({}))) as { denominacion?: string | null; ruta?: string; objeto?: DatosDelExpediente['objeto'] };
+      const r = await fetch('/api/evaluations/denominacion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: a.path, tipo: 'bases' }) });
+      const j = (await r.json().catch(() => ({}))) as { denominacion?: string | null; nomenclatura?: string } & Pick<DatosDelExpediente, 'ruta' | 'objeto'>;
       if (!r.ok || ultimaLectura.current !== a.path) return;
-      if (j.denominacion && !tituloPropio) setTitulo(j.denominacion.slice(0, 160));
-      setBorrador((b) => conOrganoDeLaRuta({ ...b, ruta: b.ruta ?? j.ruta, objeto: b.objeto ?? j.objeto }));
+      // La ruta, la nomenclatura y el objeto también salen de las Bases
+      // (César, documento 23, 14/12/2026).
+      if (j.denominacion && !tituloPropio) setTitulo(j.denominacion.slice(0, MAX_NOMBRE));
+      const antes = puesto.current;
+      puesto.current = { ruta: j.ruta, objeto: j.objeto, nomenclatura: j.nomenclatura };
+      setBorrador((b) =>
+        conOrganoDeLaRuta({
+          ...b,
+          ruta: b.ruta && b.ruta !== antes.ruta ? b.ruta : j.ruta,
+          objeto: b.objeto && b.objeto !== antes.objeto ? b.objeto : j.objeto,
+          nomenclatura: b.nomenclatura && b.nomenclatura !== antes.nomenclatura ? b.nomenclatura : j.nomenclatura,
+        }),
+      );
     } catch {
       /* sin lectura: lo escribe el usuario */
     } finally {
@@ -263,23 +277,24 @@ export function AsistenteDeOfertas({ ruta, precalificacion }: { ruta?: string; p
 
         {paso === 2 && (
           <>
-            <Titulo referencia={encabezado} titulo="Confirma los datos" bajada="Solo el nombre es obligatorio. Lo demás va al acta y a las cartas, y también puedes completarlo después." />
+            <Titulo referencia={encabezado} titulo="Confirma los datos" bajada={leyendo ? 'A-LexIA está leyendo el nombre, la ruta, la nomenclatura y el objeto en las Bases. Tarda unos segundos.' : 'El nombre, la ruta, la nomenclatura y el objeto salen de las Bases: revísalos y corrige lo que haga falta. Lo demás es opcional.'} />
             <div className="space-y-8">
-              <Campo etiqueta="Nombre de la evaluación" htmlFor="nombre-evaluacion">
+              <Campo etiqueta="Nombre del procedimiento" htmlFor="nombre-evaluacion">
                 <div className="relative">
-                  <Input
+                  <Textarea
                     id="nombre-evaluacion"
                     autoComplete="off"
-                    className="h-11 pr-10"
+                    rows={2}
+                    className="min-h-11 pr-10 text-[14.5px] leading-relaxed"
                     value={titulo}
-                    maxLength={160}
+                    maxLength={MAX_NOMBRE}
                     onChange={(e) => {
-                      setTitulo(e.target.value);
+                      setTitulo(e.target.value.replace(/\s*\n\s*/g, ' '));
                       setTituloPropio(true);
                     }}
-                    placeholder={leyendo ? 'Leyendo la denominación en las Bases…' : 'Adquisición de equipos de laboratorio'}
+                    placeholder={leyendo ? 'Leyendo las Bases…' : 'Adquisición de equipos de laboratorio'}
                   />
-                  {leyendo && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />}
+                  {leyendo && <Loader2 className="absolute right-3 top-3.5 h-4 w-4 animate-spin text-muted-foreground" aria-hidden />}
                 </div>
               </Campo>
               <FormularioDelProcedimiento valor={borrador} alCambiar={(b) => setBorrador(conOrganoDeLaRuta(b))} />

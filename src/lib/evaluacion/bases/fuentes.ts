@@ -58,3 +58,18 @@ export interface FuenteCitada {
 export function ordenar(fuentes: FuenteCitada[]): FuenteCitada[] {
   return [...fuentes].sort((a, b) => JERARQUIA.indexOf(a.tipo) - JERARQUIA.indexOf(b.tipo));
 }
+
+/** De qué rango es un trozo de la norma que escribió el modelo. */
+export function rangoDe(trozo: string): number {
+  if (/reglamento|decreto supremo n[°º]?\s*0?09-2025/i.test(trozo)) return JERARQUIA.indexOf('reglamento');
+  if (/\bley\b/i.test(trozo)) return JERARQUIA.indexOf('ley');
+  if (/bases? est[áa]ndar/i.test(trozo)) return JERARQUIA.indexOf('bases_estandar');
+  if (/resoluci[óo]n/i.test(trozo)) return JERARQUIA.indexOf('resolucion_tce');
+  if (/sala plena/i.test(trozo)) return JERARQUIA.indexOf('acuerdo_sala_plena');
+  if (/opini[óo]n/i.test(trozo)) return JERARQUIA.indexOf('opinion');
+  if (/pronunciamiento/i.test(trozo)) return JERARQUIA.indexOf('pronunciamiento');
+  if (/\bIVN\b|vicio de nulidad/i.test(trozo)) return JERARQUIA.indexOf('informe_vicio_nulidad');
+  if (/dictamen/i.test(trozo)) return JERARQUIA.indexOf('dictamen');
+  if (/directiva/i.test(trozo)) return JERARQUIA.indexOf('directiva');
+  return JERARQUIA.indexOf('bases_estandar');
+}

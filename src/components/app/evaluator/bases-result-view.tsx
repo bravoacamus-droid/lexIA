@@ -47,6 +47,7 @@ import { Input } from '@/components/ui/input';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { cn } from '@/lib/utils';
 import { TEXTO_TIPO, type HallazgoBases, type ResultadoBases } from '@/lib/evaluacion/bases/tipos';
+import { bloquesDelAnalisis } from '@/lib/evaluacion/bases/analisis-en-bloques';
 import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
 import { SEVERIDAD, SEVERIDADES, plegar, type Severidad } from './revision/bloques';
 import { PanelDeControles } from './revision/panel-de-controles';
@@ -235,6 +236,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
 
   const filtro = (activa: boolean, onClick: () => void, etiqueta: string, n: number) => (
     <button
+      key={etiqueta}
       type="button"
       aria-pressed={activa}
       onClick={onClick}
@@ -325,14 +327,22 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
             </div>
             <div className="rounded-lg border-l-4 border-amber-500 bg-amber-50/80 px-3 py-2.5 dark:bg-amber-950/20">
               <h4 className="text-[12px] font-semibold text-amber-900 dark:text-amber-200">Por qué importa</h4>
-              <p className="mt-1 text-[13px] leading-relaxed text-foreground/90">{h.analisis}</p>
+              {/* Por partes y con subtítulo: César, documento 25 (14/12/2026). */}
+              <div className="mt-1 space-y-2.5">
+                {bloquesDelAnalisis(h.analisis).map((b, i) => (
+                  <div key={i} className="max-w-[85ch] text-[13px] leading-relaxed text-foreground/90">
+                    {b.subtitulo && <h5 className="font-semibold text-foreground">{b.subtitulo}</h5>}
+                    <p className="whitespace-pre-line">{b.texto}</p>
+                  </div>
+                ))}
+              </div>
             </div>
             <dl className="space-y-2.5 rounded-lg bg-background px-3 py-3">
               <div>
                 <dt className="text-[12px] font-semibold">
                   {lectura === 'proveedor' ? (h.paraElProveedor.tipo === 'consulta' ? 'Pregunta' : 'Solicitud') : 'Qué corregir antes de publicar'}
                 </dt>
-                <dd className="mt-0.5 text-[13px] leading-relaxed text-foreground/90">{lectura === 'proveedor' ? h.paraElProveedor.solicitud : h.paraLaEntidad}</dd>
+                <dd className="mt-0.5 max-w-[85ch] whitespace-pre-line text-[13px] leading-relaxed text-foreground/90">{lectura === 'proveedor' ? h.paraElProveedor.solicitud : h.paraLaEntidad}</dd>
               </div>
               {h.norma && (
                 <div>

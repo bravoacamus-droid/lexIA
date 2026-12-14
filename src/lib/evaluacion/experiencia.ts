@@ -88,6 +88,8 @@ interface Contratacion {
   notas: string[];
   /** Por qué no es seguro que sea similar, o vacío. */
   similarDudoso: string;
+  /** Lo que sí es similar de una factura mezclada o de otra clase; sin esto, se computa entera. */
+  parteSimilar?: ParteSimilar;
   /** Se descartó entera por una regla de César: su razón ya está en `notas`. */
   descartada: boolean;
 }
@@ -198,13 +200,19 @@ export function pagoPorElBanco(paginas: string[], declarado: number): number {
  * Si lo comprado es de la clase que las Bases definen como similar, en una
  * pregunta aparte. Entre los veinte datos de REVISAR, el modelo daba por
  * similar una factura de tabletas donde las Bases piden medicamentos
- * semisólidos y líquidos. Su respuesta no descarta nada: abre la duda.
+ * semisólidos y líquidos.
+ *
+ * César (14/12/2026, respuesta 2): las tabletas no son similares ahí, y de
+ * una factura que mezcla solo se computa lo que el propio documento permite
+ * separar; si el monto es global, no se computa. El modelo dice de qué clase
+ * es cada renglón y la cuenta la hace `parteSimilar`.
  */
 const SIMILITUD = `Comparas los BIENES de una factura u orden con lo que las Bases de un procedimiento definen como bienes SIMILARES.
 Lee la definición palabra por palabra. Si se limita a una clase, forma, presentación, material o uso, solo es similar lo que es de esa clase: «medicamentos semisólidos y líquidos» son cremas, ungüentos, jarabes, suspensiones y soluciones; las tabletas y cápsulas no. Si la definición es general («medicamentos en general»), todo lo del rubro es similar.
 "similar": "si" (todos los bienes lo son), "no" (ninguno lo es), "mezcla" (unos sí y otros no), "no_se_sabe" (no constan los bienes).
 "motivo": en una frase, qué bienes quedan fuera y por qué según la definición; vacío si todos son similares.
-Devuelve SOLO JSON: {"similar": "si|no|mezcla|no_se_sabe", "motivo": ""}`;
+"renglones": solo si es "mezcla", TODOS los renglones de la factura o facturas, también los que no son similares, con su importe copiado tal como está (el importe del renglón, no el precio unitario). Si el documento no trae el importe de cada bien, [].
+Devuelve SOLO JSON: {"similar": "si|no|mezcla|no_se_sabe", "motivo": "", "renglones": [{"bien": "", "importe": 0, "similar": true}]}`;
 
 async function lecturaDeSimilitud(definicion: string, documentos: string[]): Promise<Record<string, unknown> | null> {
   try {
@@ -216,17 +224,62 @@ async function lecturaDeSimilitud(definicion: string, documentos: string[]): Pro
 DOCUMENTOS DE LA CONTRATACIÓN:
 ${documentos.join('\n').slice(0, 60_000)}`,
       temperature: 0,
-      maxTokens: 1500,
+      maxTokens: 12_000,
       abortSignal: AbortSignal.timeout(90_000),
     });
     const o = parseJsonLoose(text) as Record<string, unknown> | null;
     const s = String(o?.similar ?? '');
     if (s === 'si') return { esSimilar: true };
-    return s === 'no' || s === 'mezcla' ? { esSimilar: false, motivoSimilar: String(o?.motivo ?? '') } : null;
+    return s === 'no' || s === 'mezcla' ? { esSimilar: false, similar: s, motivoSimilar: String(o?.motivo ?? ''), renglones: o?.renglones } : null;
   } catch {
     // Sin esta lectura quedan las otras dos.
     return null;
   }
+}
+
+export interface ParteSimilar {
+  monto: number;
+  /** Los renglones del documento suman su total: la cuenta es exacta. Si no, lo excluido lo confirma el comité cuando decide el resultado. */
+  cuadra: boolean;
+  nota: string;
+}
+
+/**
+ * Cuánto de una contratación es similar, o null si lo es entera o no se
+ * sabe. Los importes tienen que estar en el documento y sumar lo que consta
+ * (con o sin IGV). Cita la 8323-2026-TCP-S1, que es la que no computó un
+ * monto global; en la 9380-2026-TCP-S2 el Tribunal sí lo computó, porque los
+ * documentos mostraban una sola prestación y era similar.
+ */
+export function parteSimilar(lectura: Record<string, unknown> | null, consta: number, documentos: string): ParteSimilar | null {
+  if (lectura?.esSimilar !== false) return null;
+  const motivo = String(lectura.motivoSimilar ?? '').trim().replace(/\.$/, '');
+  const porQue = motivo ? ` (${motivo})` : '';
+  if (lectura.similar === 'no') {
+    return { monto: 0, cuadra: false, nota: `lo contratado no es igual ni similar a lo que definen las Bases${porQue}; no se computa` };
+  }
+  const cifras = new Set([...documentos.matchAll(/\d[\d.,]*\d|\d/g)].map((m) => Number(m[0].replace(/[,](?=\d{3}(?:\D|$))/g, '').replace(',', '.'))));
+  const renglones = (Array.isArray(lectura.renglones) ? (lectura.renglones as Array<Record<string, unknown>>) : []).map((r) => ({
+    importe: Number(String(r.importe ?? '').replace(/,(?=\d{3})/g, '')) || 0,
+    similar: r.similar === true,
+  }));
+  const suma = renglones.reduce((s, r) => s + r.importe, 0);
+  const cuadraCon = (n: number) => Math.abs(n - consta) <= Math.max(1, consta * 0.001);
+  const factor = cuadraCon(suma) ? 1 : cuadraCon(suma * 1.18) ? 1.18 : 0;
+  if (!renglones.length || !factor || !renglones.every((r) => r.importe > 0 && cifras.has(r.importe))) {
+    return {
+      monto: 0,
+      cuadra: false,
+      nota: `incluye bienes similares y otros que no lo son${porQue}, y sus documentos no permiten separar con certeza el importe de los similares; no se computa (Resolución N° 8323-2026-TCP-S1)`,
+    };
+  }
+  const monto = Math.round(renglones.reduce((s, r) => s + (r.similar ? r.importe : 0), 0) * factor * 100) / 100;
+  const S = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return {
+    monto,
+    cuadra: true,
+    nota: `incluye bienes similares y otros que no lo son${porQue}; el documento detalla el importe de cada uno y solo se computan ${S(monto)} de ${S(consta)}, lo que corresponde a los similares`,
+  };
 }
 
 /**
@@ -716,6 +769,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           const descarte = descarteDeCesar(lecturas, Math.max(pagos, pagosTotal, banco), declarado);
           const consta = descarte ? 0 : Math.max(cierre, pagos, pagosTotal, banco);
           const similitud = !descarte && consta > 0 && objeto === 'bien' && similares ? await lecturaDeSimilitud(similares, suyas) : null;
+          const parte = parteSimilar(similitud, consta, suyas.join('\n'));
           const notas = [
             descarte ?? '',
             notaCierre,
@@ -752,7 +806,8 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             montoFinalCierto,
             notas,
             descartada: !!descarte,
-            similarDudoso: descarte ? '' : similarEnDuda(similitud ? [...lecturas, similitud] : lecturas, similares),
+            ...(parte ? { parteSimilar: parte } : {}),
+            similarDudoso: descarte || parte ? '' : similarEnDuda(similitud ? [...lecturas, similitud] : lecturas, similares),
           };
         } catch {
           return null;
@@ -778,6 +833,9 @@ ${suyas.join('\n').slice(0, 120_000)}`,
   // Lo computado de contrataciones cuya similitud no es segura.
   let dudoso = 0;
   const dudosas: string[] = [];
+  // Lo que se dejó fuera por no ser similar sin una cuenta que cuadre.
+  let excluido = 0;
+  const excluidas: string[] = [];
   for (const c of lista) {
     const nombre = `Contratación ${c.n}${c.cliente ? ` (${c.cliente}` : ''}${c.folio ? `${c.cliente ? ', ' : ' ('}${c.folio}` : ''}${c.cliente || c.folio ? ')' : ''}`;
     if (objeto === 'servicio' && c.tipo === 'obra') {
@@ -850,9 +908,19 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     }
     // En un consorcio anterior se computa la parte del integrante (Consorcio
     // Mega: 49 % de S/ 3 498 236,72), nunca más de lo que el postor declara.
-    const propio = (c.montoQueConsta * c.participacion) / 100;
-    const suyo = Math.min(propio, c.montoDeclarado || propio);
+    const propioDe = (monto: number) => {
+      const propio = (monto * c.participacion) / 100;
+      return Math.min(propio, c.montoDeclarado || propio);
+    };
+    const suyo = propioDe(c.parteSimilar ? c.parteSimilar.monto : c.montoQueConsta);
     computable += suyo;
+    if (c.parteSimilar) {
+      observaciones.push(`${nombre}: ${c.parteSimilar.nota}.`);
+      if (!c.parteSimilar.cuadra) {
+        excluido += propioDe(c.montoQueConsta);
+        excluidas.push(nombre);
+      }
+    }
     if (c.similarDudoso) {
       dudoso += suyo;
       dudosas.push(nombre);
@@ -890,6 +958,15 @@ ${suyas.join('\n').slice(0, 120_000)}`,
         `Sin ${dudosas.length === 1 ? 'esa contratación' : 'esas contrataciones'} se acreditan ${fmt(computable - dudoso)}, menos de lo exigido: el comité debe decidir si ${dudosas.length === 1 ? 'es similar' : 'son similares'} según las Bases.`,
       );
     }
+    // La regla es de César; que el documento no separe los importes, o que
+    // el bien sea de otra clase, lo leyó el modelo. Si de eso depende que
+    // cumpla, el comité lo confirma antes de descalificar.
+    if (resultado === 'no_cumple' && excluido > 0 && computable + excluido >= exigido) {
+      resultado = 'revision_humana';
+      observaciones.push(
+        `Con ${excluidas.length === 1 ? 'esa contratación' : 'esas contrataciones'} se alcanzaría lo exigido: el comité debe confirmar en ${excluidas.join('; ')} que lo vendido no es similar o que sus documentos no separan los importes. Si lo confirma, el postor no cumple.`,
+      );
+    }
     conclusion = `Conclusión: ${resultado === 'cumple' ? 'cumple' : resultado === 'revision_humana' ? 'queda para el comité' : 'NO CUMPLE'} — monto computable ${fmt(computable)} frente a ${fmt(exigido)} exigidos${esMype && mype ? ' (monto para MYPE)' : ''}.`;
   } else {
     // Sin el monto exigido no se decide por código: se deja lo que concluyó
@@ -916,6 +993,6 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     confianza: resultado === 'cumple' ? ficha.confianza : 'media',
     verificada: true,
     // Para el factor que puntúa el monto: solo si la cuenta quedó cerrada.
-    ...(porRevisar.length === 0 && fallidas === 0 && dudoso === 0 ? { montoComputable: Math.round(computable * 100) / 100 } : {}),
+    ...(porRevisar.length === 0 && fallidas === 0 && dudoso === 0 && excluido === 0 ? { montoComputable: Math.round(computable * 100) / 100 } : {}),
   };
 }

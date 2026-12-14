@@ -47,6 +47,9 @@ export const OBSERVACION_VACIA: CamposDeObservacion = {
   marco_normativo: '',
 };
 
+/** Una consulta pide una aclaración: sin prioridad, norma vulnerada ni propuesta (César, doc 24, 14/12/2026). */
+export const CONSULTA_VACIA: CamposDeObservacion = { ...OBSERVACION_VACIA, tipo: 'consulta', severidad: 'bajo', solicitud: 'precisar' };
+
 const ESTILO_VEREDICTO: Record<ContrasteDeObservacion['veredicto'], { clase: string; icono: typeof CheckCircle2 }> = {
   compatible: { clase: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200', icono: CheckCircle2 },
   compatible_con_condiciones: { clase: 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200', icono: CheckCircle2 },
@@ -74,6 +77,7 @@ export function EditorDeObservacion({
   onGuardado: (r: { hallazgoId: string; campos: CamposDeObservacion; contraste?: ContrasteDeObservacion; respuesta: Record<string, unknown> }) => void;
 }) {
   const nueva = !hallazgoId;
+  const consulta = inicial.tipo === 'consulta';
   const [c, setC] = useState<CamposDeObservacion>(inicial);
   const [contraste, setContraste] = useState<ContrasteDeObservacion | null>(null);
   const [contrastando, setContrastando] = useState(false);
@@ -96,10 +100,10 @@ export function EditorDeObservacion({
   const ponerUbicacion = (k: keyof CamposDeObservacion['ubicacion_detalle'], v: string) =>
     poner('ubicacion_detalle', { ...c.ubicacion_detalle, [k]: v });
 
-  const completa = c.titulo.trim().length >= 5 && c.descripcion.trim().length >= 20 && c.recomendacion.trim().length >= 10;
+  const completa = c.titulo.trim().length >= 5 && c.descripcion.trim().length >= 20 && (consulta || c.recomendacion.trim().length >= 10);
   const noProcede = contraste && (contraste.veredicto === 'incompatible' || contraste.veredicto === 'evidencia_insuficiente');
   // Una observación nueva se contrasta antes de guardarla (César).
-  const puedeGuardar = completa && !guardando && (!nueva || (!!contraste && (!noProcede || aunAsi)));
+  const puedeGuardar = completa && !guardando && (!nueva || consulta || (!!contraste && (!noProcede || aunAsi)));
 
   async function contrastar() {
     setContrastando(true);
@@ -155,7 +159,7 @@ export function EditorDeObservacion({
       const j = (await res.json().catch(() => ({}))) as Record<string, unknown> & { message?: string; error?: string; hallazgo?: { id: string } };
       if (!res.ok) throw new Error(j.message || j.error || 'No se pudo guardar');
       onGuardado({ hallazgoId: hallazgoId ?? j.hallazgo?.id ?? '', campos: c, contraste: contraste ?? undefined, respuesta: j });
-      toast.success(nueva ? 'Observación añadida' : 'Cambios guardados');
+      toast.success(nueva ? (consulta ? 'Consulta añadida' : 'Observación añadida') : 'Cambios guardados');
       onCerrar();
     } catch (e) {
       toast.error((e as Error).message);
@@ -170,9 +174,21 @@ export function EditorDeObservacion({
     <Dialog open={abierto} onOpenChange={(o) => !o && onCerrar()}>
       <DialogContent className="max-h-[94vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{nueva ? 'Añadir observación' : esManual ? 'Editar tu observación' : 'Editar observación'}</DialogTitle>
+          <DialogTitle>
+            {consulta
+              ? nueva
+                ? 'Añadir consulta'
+                : 'Editar consulta'
+              : nueva
+                ? 'Añadir observación'
+                : esManual
+                  ? 'Editar tu observación'
+                  : 'Editar observación'}
+          </DialogTitle>
           <DialogDescription>
-            {nueva
+            {consulta
+              ? 'Una consulta pide al área usuaria una aclaración o un dato. Si lo escrito contraviene una norma, añade una observación.'
+              : nueva
               ? 'Escríbela con tus palabras. A-LexIA la contrasta con el requerimiento, la normativa y los precedentes antes de guardarla.'
               : 'Precisa lo que quieras. Puedes contrastar el cambio con A-LexIA antes de guardarlo.'}
           </DialogDescription>
@@ -185,7 +201,7 @@ export function EditorDeObservacion({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className={cn('space-y-1.5', consulta && 'hidden')}>
               <Label htmlFor="ob-sev">Prioridad</Label>
               <select id="ob-sev" className={SELECT} value={c.severidad} onChange={(e) => poner('severidad', e.target.value as CamposDeObservacion['severidad'])}>
                 {SEVERIDADES.map((s) => (
@@ -229,20 +245,22 @@ export function EditorDeObservacion({
           </fieldset>
 
           <div className="space-y-1.5">
-            <Label htmlFor="ob-texto">Texto observado (cita literal del requerimiento)</Label>
+            <Label htmlFor="ob-texto">{consulta ? 'Texto materia de consulta' : 'Texto observado'} (cita literal del requerimiento)</Label>
             <Textarea
               id="ob-texto"
               rows={3}
               maxLength={4000}
               value={c.extracto_literal}
               onChange={(e) => poner('extracto_literal', e.target.value)}
-              placeholder="Copia el texto tal como está. Si es una omisión, escribe: (omisión) y qué falta."
+              placeholder={consulta ? 'Copia el texto tal como está. Si el documento no lo precisa, déjalo vacío.' : 'Copia el texto tal como está. Si es una omisión, escribe: (omisión) y qué falta.'}
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ob-fund">Fundamento *</Label>
-            <Textarea id="ob-fund" rows={4} maxLength={4000} value={c.descripcion} onChange={(e) => poner('descripcion', e.target.value)} placeholder="Por qué se observa: qué norma o criterio no se cumple y qué riesgo genera." />
+            <Label htmlFor="ob-fund">{consulta ? 'Detalle de la consulta *' : 'Observación y consecuencia *'}</Label>
+            <Textarea id="ob-fund" rows={4} maxLength={4000} value={c.descripcion} onChange={(e) => poner('descripcion', e.target.value)} placeholder={consulta ? 'Qué no queda claro o qué dato falta, para qué se necesita y la pregunta concreta.' : 'Por qué se observa: qué norma o criterio no se cumple y qué riesgo genera.'} />
           </div>
+          {!consulta && (
+          <>
           <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
             <div className="space-y-1.5">
               <Label htmlFor="ob-sol">Solicitud</Label>
@@ -331,10 +349,12 @@ export function EditorDeObservacion({
               </div>
             )}
           </div>
+          </>
+          )}
         </div>
 
         <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 mt-2 items-center border-t border-border bg-background px-6 py-3">
-          {nueva && !contraste && completa && (
+          {nueva && !consulta && !contraste && completa && (
             <span className="mr-auto text-[11.5px] text-muted-foreground">Contrástala antes de guardarla.</span>
           )}
           <Button variant="ghost" onClick={onCerrar}>
@@ -342,7 +362,7 @@ export function EditorDeObservacion({
           </Button>
           <Button onClick={guardar} disabled={!puedeGuardar} aria-busy={guardando}>
             {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
-            {nueva ? 'Guardar observación' : 'Guardar cambios'}
+            {nueva ? (consulta ? 'Guardar consulta' : 'Guardar observación') : 'Guardar cambios'}
           </Button>
         </DialogFooter>
       </DialogContent>

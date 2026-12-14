@@ -42,6 +42,7 @@ import {
   resultadoDeFichas,
   type Etapa,
   type FichaRequisito,
+  type ItemDeFicha,
   type Resultado,
   type ResultadoEtapa,
   type ResultadoPostor,
@@ -572,6 +573,7 @@ export function normalizarFichas(
           })
         : [],
       conflicto: o.conflicto ? String(o.conflicto) : undefined,
+      ...itemsLeidos(o.items),
       resultado,
       confianza: ['alta', 'media', 'baja'].includes(String(o.confianza))
         ? (String(o.confianza) as 'alta' | 'media' | 'baja')
@@ -603,6 +605,31 @@ export function normalizarFichas(
 
   // En el orden en que las Bases los exigen, que es el del acta.
   return exigencias.map((e) => porId.get(e.id)!).filter(Boolean);
+}
+
+/** El detalle por persona, equipo o local; con uno solo no hay nada que separar (César, doc 23). */
+function itemsLeidos(crudo: unknown): { items?: ItemDeFicha[] } {
+  const items = (Array.isArray(crudo) ? (crudo as Array<Record<string, unknown>>) : []).flatMap((x): ItemDeFicha[] => {
+    const item = String(x?.item ?? '').trim();
+    if (!item) return [];
+    const r = String(x.resultado ?? '') as Resultado;
+    return [
+      {
+        item,
+        persona: String(x.persona ?? '').trim() || undefined,
+        exigido: String(x.exigido ?? '').trim() || undefined,
+        acreditado: String(x.acreditado ?? '').trim() || undefined,
+        resultado: RESULTADOS.includes(r) ? r : 'revision_humana',
+        observaciones: Array.isArray(x.observaciones) ? x.observaciones.map(String).filter(Boolean) : [],
+        documentos: (Array.isArray(x.documentos) ? (x.documentos as Array<Record<string, unknown>>) : []).map((d) => ({
+          documento: String(d?.documento ?? ''),
+          ubicacion: d?.ubicacion ? String(d.ubicacion) : undefined,
+          cita: String(d?.cita ?? ''),
+        })),
+      },
+    ];
+  });
+  return items.length > 1 ? { items } : {};
 }
 
 export interface OfertaEntrada {

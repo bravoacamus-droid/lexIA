@@ -253,7 +253,7 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
             ? 'A. OFERTA ECONÓMICA [Máximo 40] puntos. Advertencia: en el caso de bienes homologados, de conformidad con el artículo 75 del Reglamento, se puede asignar a la oferta económica un puntaje máximo de setenta (70) puntos.'
             : 'A. OFERTA ECONÓMICA [Máximo 40] puntos',
         analisis: pasaElTope
-          ? `Las bases estándar fijan para la oferta económica un máximo de ${tope} puntos. Asignarle más altera el peso de los factores y el orden de prelación; el documento 19 lo trata como causal de nulidad.`
+          ? `Las bases estándar fijan para la oferta económica un máximo de ${tope} puntos. Asignarle más altera el peso de los factores y el orden de prelación, y expone el procedimiento a la nulidad.`
           : 'Solo en bienes homologados la oferta económica puede llegar a 70 puntos, previa verificación de que la homologación comprende el objeto. Las bases no mencionan la homologación: si el bien no está homologado, el máximo es 40 puntos.',
         norma: `Reglamento de la Ley N° 32069, art. 75; bases estándar — cuadro resumen de factores de evaluación; ${DOC19}`,
         solicitud: pasaElTope
@@ -282,7 +282,7 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
       posicion: noCorresponden[0].inicio,
       enLasBases: noCorresponden.map((f) => `${f.nombre} — NO CORRESPONDE`).join('; '),
       analisis:
-        'El documento 19 pide que todo factor de evaluación facultativo no elegido se elimine del capítulo de evaluación y del cuadro resumen, y que el cuadro sume exactamente 100 puntos. Dejarlos con «NO CORRESPONDE» mantiene en las bases reglas que no se aplicarán.',
+        'Todo factor de evaluación facultativo que no se eligió debe eliminarse del capítulo de evaluación y del cuadro resumen, y el cuadro debe sumar exactamente 100 puntos. Dejarlos con «NO CORRESPONDE» mantiene en las bases reglas que no se aplicarán.',
       norma: `${DOC19}, máximas transversales («Control de factores de evaluación facultativos en blanco»)`,
       solicitud: 'Se solicita retirar del capítulo de evaluación y del cuadro resumen los factores de evaluación que no se aplicarán.',
       paraLaEntidad: 'Eliminar del capítulo de evaluación y del cuadro resumen los factores no elegidos.',
@@ -344,7 +344,7 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
         enElEstandar:
           'FACTORES DE EVALUACIÓN OBLIGATORIOS: A. Oferta económica [Máximo 40] puntos; B. Valores nutricionales; C. Condiciones de procesamiento; D. Porcentajes de componentes nacionales; E. Preferencia de los consumidores beneficiarios.',
         analisis:
-          'En el suministro de bienes para el Programa del Vaso de Leche, estos factores son obligatorios por ley y cada uno debe tener su propio puntaje. Omitirlos o dejarlos como facultativos vulnera el principio de legalidad; el documento 19 lo trata como posible vicio de nulidad. Solo el factor de componentes nacionales se excluye cuando el requerimiento exige un producto 100 % nacional.',
+          'En el suministro de bienes para el Programa del Vaso de Leche, estos factores son obligatorios por ley y cada uno debe tener su propio puntaje. Omitirlos o dejarlos como facultativos vulnera el principio de legalidad y puede ser un vicio de nulidad. Solo el factor de componentes nacionales se excluye cuando el requerimiento exige un producto 100 % nacional.',
         norma: `Ley N° 27470, art. 4.1 (modificado por la Ley N° 31554); bases estándar del Programa del Vaso de Leche — cuadro resumen; ${DOC19}`,
         solicitud: `Se solicita incorporar como factores de evaluación obligatorios, con su puntaje, ${faltan.map(([, n]) => `«${n}»`).join(', ')}, conforme a la Ley N° 27470.`,
         paraLaEntidad: `Incluir ${faltan.map(([, n]) => `«${n}»`).join(', ')} como factores obligatorios, con su metodología y puntaje.`,
@@ -374,7 +374,7 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
         posicion: f?.inicio ?? c.inicio,
         enLasBases: f?.fila ?? '',
         enElEstandar: `${nombre.toUpperCase()} [MÍNIMO ${minimo}] puntos`,
-        analisis: `En la contratación de expertos y gerentes de proyectos, «${nombre}» es un factor obligatorio con ${minimo} puntos como mínimo. Reducirlo o suprimirlo cambia la evaluación técnica que fija el formato; el documento 19 lo trata como causal de nulidad.`,
+        analisis: `En la contratación de expertos y gerentes de proyectos, «${nombre}» es un factor obligatorio con ${minimo} puntos como mínimo. Reducirlo o suprimirlo cambia la evaluación técnica que fija el formato y expone el procedimiento a la nulidad.`,
         norma: `Bases estándar de concurso público abreviado para expertos y gerentes de proyectos — cuadro resumen; ${DOC19}`,
         solicitud: `Se solicita asignar al factor «${nombre}» un puntaje no menor de ${minimo} puntos, conforme a las bases estándar.`,
         paraLaEntidad: `Asignar a «${nombre}» ${minimo} puntos como mínimo y ajustar los demás factores para que sumen 100.`,

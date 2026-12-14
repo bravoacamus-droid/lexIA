@@ -8,6 +8,7 @@
 import type { CeldaCuadro, Pieza } from '@/lib/documentos/piezas';
 import { FORMATO_DOCUMENTO, piezasADocx } from '@/lib/documentos/word';
 import { aRomano } from '@/lib/documentos/numeracion';
+import { analisisParaWord } from './analisis-en-bloques';
 import { TEXTO_TIPO, type HallazgoBases, type ResultadoBases } from './tipos';
 
 export type Destinatario = 'proveedor' | 'entidad';
@@ -19,7 +20,7 @@ const celda = (texto: string, extra: Partial<CeldaCuadro> = {}): CeldaCuadro => 
 function propuesta(h: HallazgoBases, para: Destinatario): string {
   if (para === 'entidad') return h.paraLaEntidad;
   const tipo = h.paraElProveedor.tipo === 'consulta' ? 'Consulta' : 'Observación';
-  return `**${tipo}.** ${h.paraElProveedor.solicitud}`;
+  return `**${tipo}.** ${h.paraElProveedor.solicitud}`.replace(/\n\s*\n/g, '\n');
 }
 
 /**
@@ -27,17 +28,19 @@ function propuesta(h: HallazgoBases, para: Destinatario): string {
  * criterio. La Ley y el Reglamento ya van en la norma.
  */
 function sustentoDeLaBiblioteca(h: HallazgoBases): string {
-  const otras = (h.fuentes ?? []).filter((f) => f.tipo !== 'ley' && f.tipo !== 'reglamento');
+  // Las que el análisis ya explica no se repiten.
+  const otras = (h.fuentes ?? []).filter((f) => f.tipo !== 'ley' && f.tipo !== 'reglamento' && !h.analisis.includes(f.numero));
   if (otras.length === 0) return '';
-  return ` Sustento en la biblioteca: ${otras
-    .map((f) => `**${f.numero}**: ${f.criterio.length > 360 ? `${f.criterio.slice(0, 360)}…` : f.criterio}`)
-    .join(' ')}`;
+  return `\n**Sustento en la biblioteca**\n${otras
+    .map((f) => `• ${f.numero}: ${f.criterio.length > 360 ? `${f.criterio.slice(0, 360)}…` : f.criterio}`)
+    .join('\n')}`;
 }
 
 function cuadro(hallazgos: HallazgoBases[], para: Destinatario, desde: number): Pieza {
   return {
     clase: 'cuadro',
-    proporciones: [4, 14, 22, 32, 28],
+    // La observación lleva el análisis por partes: necesita más ancho.
+    proporciones: [4, 12, 18, 40, 26],
     partible: true,
     repetirCabecera: true,
     filas: [
@@ -56,7 +59,7 @@ function cuadro(hallazgos: HallazgoBases[], para: Destinatario, desde: number): 
         ),
         celda(h.enLasBases || '(no figura en las bases)'),
         celda(
-          `**${h.titulo}.** ${h.analisis}${h.enElEstandar ? ` El estándar dice: «${h.enElEstandar.slice(0, 500)}${h.enElEstandar.length > 500 ? '…' : ''}».` : ''}${h.norma ? ` (${h.norma})` : ''}${sustentoDeLaBiblioteca(h)}${h.avisos.length ? ` Cita por verificar: ${h.avisos.map((a) => a.cita).join('; ')}.` : ''}`,
+          `**${h.titulo.replace(/\.$/, '')}.**\n${analisisParaWord(h.analisis)}${h.enElEstandar ? `\n**Las bases estándar dicen**\n${h.enElEstandar.slice(0, 500)}${h.enElEstandar.length > 500 ? '…' : ''}` : ''}${h.norma ? `\n**Norma**\n${h.norma}` : ''}${sustentoDeLaBiblioteca(h)}${h.avisos.length ? `\nCita por verificar: ${h.avisos.map((a) => a.cita).join('; ')}.` : ''}`,
         ),
         celda(propuesta(h, para)),
       ]),

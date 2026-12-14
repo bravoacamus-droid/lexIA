@@ -90,6 +90,8 @@ export interface PerfilProcedimiento {
   reglas: Array<{ etapa: string; regla: string; fuente: string }>;
   /** Lo que no se pudo determinar de las Bases. */
   avisos: string[];
+  /** Un vicio de las Bases por el que corresponde la nulidad: no se otorga la buena pro y lo calculado es referencial. */
+  nulidad?: string;
 }
 
 const plano = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
@@ -198,7 +200,11 @@ export function perfilDelProcedimiento(lectura: LecturaBases, textoBases: string
       const pmax = leido > 0 && (leido <= 70 || sobreElTope) ? leido : 40;
       if (sobreElTope) {
         avisos.push(
-          `Las Bases dan ${leido} puntos a la oferta económica y el artículo 75 del Reglamento permite hasta 40 (70 en bienes homologados). Se calificó con el puntaje de las Bases integradas, que los evaluadores no pueden modificar; el comité debe evaluar si ese vicio amerita la nulidad del procedimiento antes de otorgar la buena pro.`,
+          `Las Bases dan ${leido} puntos a la oferta económica y el numeral 75.1 del artículo 75 del Reglamento permite hasta 40 (70 en bienes homologados). Corresponde declarar la nulidad del procedimiento de selección: los puntajes y el orden de prelación de esta evaluación son referenciales, calculados con el puntaje de las Bases integradas, que los evaluadores no pueden modificar.`,
+        );
+      } else if (leido > 40 && Math.abs(leido + tecnicos - 100) < 0.01) {
+        avisos.push(
+          `Las Bases dan ${leido} puntos a la oferta económica. El numeral 75.1 del artículo 75 del Reglamento permite hasta 40, y hasta 70 solo en la licitación pública abreviada de bienes homologados: si estos bienes no están homologados, corresponde declarar la nulidad del procedimiento antes de otorgar la buena pro.`,
         );
       }
       reglas.push(
@@ -213,6 +219,13 @@ export function perfilDelProcedimiento(lectura: LecturaBases, textoBases: string
         puntajeTecnicoMinimo: null,
         rechazo: true,
       });
+      // César (14/12/2026, respuestas 1 y 5): «corresponde la declaración de
+      // nulidad»; el tope de 40 puntos es imperativo. La declara la Entidad,
+      // así que A-LexIA lo dice, no otorga la buena pro y deja lo calculado
+      // como referencia.
+      if (sobreElTope) {
+        perfil.nulidad = `No corresponde otorgar la buena pro: las Bases dan ${leido} puntos a la oferta económica, más que los 40 que permite el numeral 75.1 del artículo 75 del Reglamento. Ese vicio no se corrige al evaluar y corresponde que la autoridad competente de la Entidad declare la nulidad del procedimiento de selección.`;
+      }
       break;
     }
     case 'servicios':

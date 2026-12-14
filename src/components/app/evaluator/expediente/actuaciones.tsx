@@ -5,14 +5,19 @@
  * (prototipo de César, 12/12/2026). Cada tarjeta dice el paso que sigue,
  * da la carta y registra la respuesta.
  *
- * Los documentos que hay que leer —la subsanación, el detalle de la
- * composición, el acta de negociación— van juntos a la segunda evaluación,
- * que no vuelve a evaluar las ofertas (César, doc 13, 10/10/2026). Lo demás
- * se registra sin IA (`lib/evaluacion/actuaciones.ts`).
+ * Los documentos que hay que leer —la subsanación y el detalle de la
+ * composición— van juntos a la segunda evaluación, que no vuelve a evaluar
+ * las ofertas (César, doc 13, 10/10/2026). Lo demás se registra sin IA
+ * (`lib/evaluacion/actuaciones.ts`).
+ *
+ * César, doc 23 (14/12/2026): «debe tener habilitado todas las opciones que
+ * tiene» su prototipo. De ahí la ruta del expediente, el resultado de cada
+ * notificación con su plazo y su medio, la detección de empate aunque no
+ * lo haya y la revisión conjunta al final.
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CheckCircle2, Download, FilePlus2, Undo2 } from 'lucide-react';
+import { CalendarClock, CheckCircle2, FilePlus2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,15 +25,18 @@ import { PdfDropzone } from '@/components/app/evaluator/pdf-dropzone';
 import { ControlDePlataformas } from '@/components/app/evaluator/control-de-plataformas';
 import { ProveedoresOece } from '@/components/app/evaluator/proveedores-oece';
 import { hoyISO, sumarDiasHabiles } from '@/lib/ejecucion/regimen';
-import type { ResultadoPostor, SupuestoDeComposicion } from '@/lib/evaluacion/etapas';
-import { basesDelExpediente, enSoles, fechaLarga, SIGUIENTE_PASO } from '@/lib/evaluacion/expediente';
+import type { Etapa, ResultadoPostor, SupuestoDeComposicion } from '@/lib/evaluacion/etapas';
+import { enSoles, fechaLarga, noSubsano, pendientesDelExpediente } from '@/lib/evaluacion/expediente';
 import { loObservado, tieneQueSubsanar } from '@/lib/evaluacion/observados';
-import { Campo, CampoDeMonto, montoEscrito } from './datos-del-expediente';
+import { Adjunto, SiNo } from './adjunto';
+import { Carta } from './carta';
+import { CuantiaSuperada } from './cuantia-superada';
+import { Campo } from './datos-del-expediente';
 import { Muestras } from './muestras';
 import { Integrantes, Opciones, puntos, Seccion, useExpediente } from './piezas';
 import type { ResultadoEtapas } from './tipos';
 
-type TipoDeDocumento = 'subsanacion' | 'rechazo' | 'negociacion';
+type TipoDeDocumento = 'subsanacion' | 'rechazo';
 interface Subido {
   name: string;
   path: string;
@@ -37,20 +45,27 @@ interface Subido {
 }
 
 /** Lo que se va juntando para la segunda evaluación. */
-function useDocumentosNuevos() {
-  const { id } = useExpediente();
+function useDocumentosNuevos(postores: ResultadoPostor[]) {
+  const { id, ejemplo, reevaluar } = useExpediente();
   const router = useRouter();
   const [subidos, setSubidos] = useState<Record<string, Subido | null>>({});
-  const [noSubsanaron, setNoSubsanaron] = useState<string[]>([]);
+  // Lo tiene registrado cada postor: presentar tarde o fuera del SEACE vale
+  // igual que no presentar.
+  const noSubsanaron = postores.filter((p) => tieneQueSubsanar(p) && noSubsano(p)).map((p) => p.postor);
+  const vale = (k: string) => {
+    const [postor, tipo] = JSON.parse(k) as [string, TipoDeDocumento];
+    return tipo !== 'subsanacion' || !noSubsanaron.includes(postor);
+  };
   const [enviando, setEnviando] = useState(false);
   const clave = (postor: string, tipo: TipoDeDocumento) => JSON.stringify([postor, tipo]);
 
   async function evaluar() {
+    if (ejemplo) return void reevaluar();
     setEnviando(true);
     try {
       const documentos = Object.entries(subidos).flatMap(([k, s]) => {
         const [postor, tipo] = JSON.parse(k) as [string, TipoDeDocumento];
-        return s ? [{ postor, tipo, nombre: s.name, path: s.path, partes: s.partes }] : [];
+        return s && vale(k) ? [{ postor, tipo, nombre: s.name, path: s.path, partes: s.partes }] : [];
       });
       const r = await fetch(`/api/evaluations/${id}/ronda`, {
         method: 'POST',
@@ -69,9 +84,7 @@ function useDocumentosNuevos() {
   return {
     de: (postor: string, tipo: TipoDeDocumento) => subidos[clave(postor, tipo)] ?? null,
     poner: (postor: string, tipo: TipoDeDocumento, s: Subido | null) => setSubidos((x) => ({ ...x, [clave(postor, tipo)]: s })),
-    noPresento: (postor: string) => noSubsanaron.includes(postor),
-    marcar: (postor: string, si: boolean) => setNoSubsanaron((x) => (si ? [...x.filter((y) => y !== postor), postor] : x.filter((y) => y !== postor))),
-    archivos: Object.values(subidos).filter(Boolean).length,
+    archivos: Object.entries(subidos).filter(([k, s]) => s && vale(k)).length,
     sinRespuesta: noSubsanaron.length,
     evaluar,
     enviando,
@@ -81,16 +94,13 @@ type Documentos = ReturnType<typeof useDocumentosNuevos>;
 
 export function Actuaciones({ resultado }: { resultado: ResultadoEtapas }) {
   const { id, ejemplo, ir } = useExpediente();
-  const docs = useDocumentosNuevos();
   const { postores, finales, rondas = [] } = resultado;
+  const docs = useDocumentosNuevos(postores);
   const observados = postores.filter(tieneQueSubsanar);
   const bajas = finales?.rechazo ?? [];
   const neg = finales?.negociacion;
-  const conCuantia = postores.filter((p) => p.presupuesto || p.montoNegociado || p.negociacionCerrada);
-  const empatados = finales?.buenaPro.empate;
-  const desempatado = postores.find((p) => p.desempate);
-  const nada = !observados.length && !bajas.length && !neg && !conCuantia.length && !empatados && !desempatado;
-  const listos = docs.archivos + docs.sinRespuesta;
+  const conCuantia = postores.filter((p) => p.presupuesto || p.montoNegociado || p.negociacionCerrada || p.reduccion);
+  const nada = !observados.length && !bajas.length && !neg && !conCuantia.length;
 
   return (
     <div className="space-y-5">
@@ -99,10 +109,11 @@ export function Actuaciones({ resultado }: { resultado: ResultadoEtapas }) {
         <p className="mt-1 max-w-[75ch] text-pretty text-[14px] leading-relaxed text-muted-foreground">{finales?.precalificacion ? 'Lo que se gestiona con los postores antes de cerrar la lista. Cada registro actualiza la lista y el acta.' : 'Lo que se gestiona con los postores antes de la buena pro. Cada registro actualiza los puntajes, la prelación y el acta.'}</p>
       </header>
 
+      <RutaDelExpediente resultado={resultado} />
       {nada && (
         <p className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4 text-[14px] shadow-soft">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
-          <span>{finales?.precalificacion ? 'No hay subsanaciones que atender.' : 'No hay subsanaciones, ofertas bajas, montos por negociar ni empates que atender.'}</span>
+          <span>{finales?.precalificacion ? 'No hay subsanaciones que atender.' : 'No hay subsanaciones, ofertas bajas ni montos por negociar.'}</span>
         </p>
       )}
 
@@ -114,22 +125,9 @@ export function Actuaciones({ resultado }: { resultado: ResultadoEtapas }) {
         const p = postores.find((x) => x.postor === r.postor);
         return p ? <OfertaBaja key={p.postor} postor={p} fundamento={r.fundamento} docs={docs} /> : null;
       })}
-      {(neg || conCuantia.length > 0) && <CuantiaSuperada resultado={resultado} docs={docs} />}
-      {(empatados || desempatado) && <Empate resultado={resultado} />}
-
-      {listos > 0 && (
-        <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-noche-800 px-5 py-4 text-white shadow-2xl">
-          <p className="min-w-0 text-[14px] leading-relaxed">
-            <span className="font-semibold">
-              {[docs.archivos ? `${docs.archivos} ${docs.archivos === 1 ? 'documento nuevo' : 'documentos nuevos'}` : '', docs.sinRespuesta ? `${docs.sinRespuesta} sin respuesta` : ''].filter(Boolean).join(' y ')}.
-            </span>{' '}
-            <span className="text-white/75">Se evalúa solo esto sobre los resultados de la primera acta.</span>
-          </p>
-          <Button onClick={docs.evaluar} loading={docs.enviando} disabled={ejemplo} className="bg-white text-noche-900 hover:bg-white/90 dark:bg-white dark:hover:bg-white/90">
-            <FilePlus2 className="h-4 w-4" /> Volver a evaluar
-          </Button>
-        </div>
-      )}
+      {(neg || conCuantia.length > 0) && <CuantiaSuperada resultado={resultado} />}
+      {!finales?.precalificacion && <Empate resultado={resultado} />}
+      <RevisionConjunta resultado={resultado} docs={docs} />
 
       <ProveedoresOece id={id} postores={postores} soloLectura={ejemplo} />
       <ControlDePlataformas id={id} postores={postores} finales={finales} soloLectura={ejemplo} />
@@ -178,21 +176,32 @@ export function Actuaciones({ resultado }: { resultado: ResultadoEtapas }) {
   );
 }
 
-/** Descargar en Word; en el ejemplo no hay nada guardado que descargar. */
-function Carta({ ruta, children, variante = 'outline' }: { ruta: string; children: React.ReactNode; variante?: 'outline' | 'default' }) {
-  const { id, ejemplo } = useExpediente();
-  if (ejemplo)
-    return (
-      <Button variant={variante} disabled>
-        <Download className="h-4 w-4" /> {children}
-      </Button>
-    );
+const GUIA: Record<string, string> = {
+  bienes: 'Artículo 132: precio, disponibilidad presupuestal y negociación cuando corresponda. Se puede pedir la composición de una oferta muy por debajo de la cuantía (132.5).',
+  servicios: 'Artículos 132 y 133: distingue los servicios en general de los de operación o mantenimiento con diseño definido. Verifica primero el método que fijan las Bases.',
+  consultoria: 'Confirma el método económico en las Bases, con sus reglas especiales si las hay. Si la oferta supera la cuantía, se aplica el artículo 132.',
+  consultoria_obra: 'Artículos 166 y 167: verifica el mínimo aplicable antes de revisar el presupuesto para la primera oferta elegible.',
+  obras: 'Artículos 165, 166 y 167: distingue solo construcción de diseño y construcción, e identifica el rubro evaluable antes de negociar.',
+};
+/** El objeto que eligió quien evalúa; si no, el de la clase de procedimiento. */
+const OBJETO_DE_CLASE: Record<string, string> = { obra: 'obras', consultoria_obra: 'consultoria_obra', consultoria: 'consultoria', servicios: 'servicios', mantenimiento_vial: 'servicios', bienes: 'bienes' };
+
+/** Qué artículos rigen lo económico en este expediente (prototipo de César). */
+function RutaDelExpediente({ resultado }: { resultado: ResultadoEtapas }) {
+  const { ir } = useExpediente();
+  const perfil = resultado.finales?.perfil;
+  const guia = GUIA[resultado.expediente?.objeto ?? OBJETO_DE_CLASE[perfil?.clase ?? ''] ?? ''];
+  if (resultado.finales?.precalificacion || (!guia && !perfil)) return null;
   return (
-    <Button asChild variant={variante}>
-      <a href={`/api/evaluations/${id}/${ruta}`} download>
-        <Download className="h-4 w-4" /> {children}
-      </a>
-    </Button>
+    <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-border bg-secondary/40 px-5 py-4">
+      <div className="min-w-0 flex-1 basis-[28rem]">
+        <h3 className="text-[14.5px] font-semibold">Ruta del expediente{perfil ? `: ${perfil.nombre}` : ''}</h3>
+        {guia && <p className="mt-0.5 text-pretty text-[13.5px] leading-relaxed text-muted-foreground">{guia}</p>}
+      </div>
+      <Button variant="outline" size="sm" onClick={() => ir('economica')}>
+        Revisar método económico
+      </Button>
+    </section>
   );
 }
 
@@ -246,73 +255,114 @@ function Plazo({ vence, children }: { vence: string; children: React.ReactNode }
   );
 }
 
+const ETAPA_DE: Record<Etapa, string> = { admision: 'Admisión', calificacion: 'Calificación', evaluacion: 'Evaluación técnica' };
+
 function Subsanacion({ postor: p, docs }: { postor: ResultadoPostor; docs: Documentos }) {
-  const { registrar } = useExpediente();
-  const notificada = p.subsanacion?.notificada;
-  const sinPresentar = docs.noPresento(p.postor);
-  const presento = !!docs.de(p.postor, 'subsanacion');
+  const { registrar, enviando } = useExpediente();
+  const s = p.subsanacion ?? {};
+  const [notificacion, setNotificacion] = useState(s.notificacion ?? '');
+  const guardar = (x: Partial<NonNullable<ResultadoPostor['subsanacion']>>, aviso: string) => registrar({ accion: 'subsanacion', postor: p.postor, ...s, ...x }, aviso);
+  const tarde = s.respuesta === 'presento' && noSubsano(p);
+  const observado = loObservado(p);
+  const etapas = [...new Set(observado.map((o) => o.etapa))];
   return (
-    <Seccion titulo={`Subsanación de ${p.postor}`} bajada="La oferta sigue vigente a condición de que subsane dentro del plazo (art. 78.4 del Reglamento).">
+    <Seccion
+      titulo={`Subsanación de ${p.postor}`}
+      bajada="La oferta sigue vigente a condición de que subsane dentro del plazo (art. 78.4 del Reglamento)."
+      accion={
+        p.subsanacion && (
+          <Button variant="ghost" size="sm" disabled={enviando} onClick={() => registrar({ accion: 'subsanacion', postor: p.postor, notificada: null }, 'Se borró lo registrado de la subsanación')}>
+            <Undo2 className="h-4 w-4" /> Empezar de nuevo
+          </Button>
+        )
+      }
+    >
       <Integrantes postor={p} className="-mt-2 mb-4" />
-      <Pasos pasos={['Notificar la carta', 'Esperar la respuesta', 'Volver a evaluar']} actual={presento || sinPresentar ? 2 : notificada ? 1 : 0} />
-      <ul className="mb-5 divide-y divide-border rounded-xl border border-border">
-        {loObservado(p).map((o, i) => (
-          <li key={i} className="px-4 py-3 text-[13.5px] leading-relaxed">
-            <span className="font-semibold">{o.requisito}</span>
-            {(o.quePresentar || o.hallazgo) && <span className="block text-muted-foreground">{o.quePresentar || o.hallazgo}</span>}
-          </li>
+      <Pasos pasos={['Notificar la carta', 'Registrar la respuesta', 'Volver a evaluar']} actual={noSubsano(p) || docs.de(p.postor, 'subsanacion') ? 2 : s.notificada || s.respuesta ? 1 : 0} />
+      <div className="mb-5 space-y-4">
+        {etapas.map((e) => (
+          <div key={e}>
+            <p className="mb-1.5 text-[13px] font-semibold text-amber-800 dark:text-amber-300">{ETAPA_DE[e]} · Subsanación</p>
+            <ul className="divide-y divide-border rounded-xl border border-border">
+              {observado
+                .filter((o) => o.etapa === e)
+                .map((o, i) => (
+                  <li key={i} className="px-4 py-3 text-[13.5px] leading-relaxed">
+                    <span className="font-semibold">{o.requisito}</span>
+                    {(o.quePresentar || o.hallazgo) && <span className="block text-muted-foreground">{o.quePresentar || o.hallazgo}</span>}
+                  </li>
+                ))}
+            </ul>
+          </div>
         ))}
-      </ul>
-      <div className="space-y-4">
+      </div>
+      <div className="space-y-5">
         <div className="flex flex-wrap items-end gap-4">
-          <Carta ruta={`carta?postor=${encodeURIComponent(p.postor)}`} variante={notificada ? 'outline' : 'default'}>
+          <Carta ruta={`carta?postor=${encodeURIComponent(p.postor)}`} variante={s.notificada || s.respuesta ? 'outline' : 'default'}>
             Carta de subsanación
           </Carta>
-          <FechaDeNotificacion
-            key={notificada}
-            id={`notificada-${p.postor}`}
-            previa={notificada}
-            etiqueta="Fecha de notificación"
-            alGuardar={(f) => registrar({ accion: 'subsanacion', postor: p.postor, notificada: f }, 'Notificación registrada')}
-          />
+          <FechaDeNotificacion key={s.notificada} id={`notificada-${p.postor}`} previa={s.notificada} etiqueta="Fecha de notificación (opcional)" alGuardar={(f) => guardar({ notificada: f }, 'Notificación registrada')} />
         </div>
-        {notificada && (
-          <>
-            <Plazo vence={sumarDiasHabiles(notificada, 2)}>
-              Son dos días hábiles desde el día siguiente de la notificación. Si el postor pide ampliación y se le concede, vence el {fechaLarga(sumarDiasHabiles(notificada, 4))}. El cálculo no incluye los días no laborables que se declaran para el sector público.
-            </Plazo>
-            <Opciones
-              etiqueta="Respuesta del postor"
-              valor={sinPresentar ? 'no' : 'si'}
-              opciones={[
-                ['si', 'Presentó documentos'],
-                ['no', 'No presentó en el plazo'],
-              ]}
-              alElegir={(v) => docs.marcar(p.postor, v === 'no')}
-            />
-            {sinPresentar ? (
-              <p className="text-[13.5px] leading-relaxed text-muted-foreground">Al volver a evaluar, lo observado pasará a no cumplir.</p>
-            ) : (
-              <PdfDropzone folder="evaluations/ronda" value={docs.de(p.postor, 'subsanacion')} onChange={(v) => docs.poner(p.postor, 'subsanacion', v)} label="Sube lo que presentó el postor" compact dividir />
-            )}
-          </>
+        <Adjunto
+          id={`notificacion-${p.postor}`}
+          etiqueta="Notificación al postor (opcional)"
+          valor={notificacion}
+          alCambiar={setNotificacion}
+          alTerminar={(v) => v !== (s.notificacion ?? '') && void guardar({ notificacion: v || undefined }, 'Notificación registrada')}
+          placeholder="Cargo de notificación"
+        />
+        {s.notificada && (
+          <Plazo vence={sumarDiasHabiles(s.notificada, 2)}>
+            Son dos días hábiles desde el día siguiente de la notificación. Si el postor pide ampliación y se le concede, vence el {fechaLarga(sumarDiasHabiles(s.notificada, 4))}. El cálculo no incluye los días no laborables que se declaran para el sector público.
+          </Plazo>
+        )}
+        <Campo etiqueta="Resultado de la notificación">
+          <Opciones
+            etiqueta={`Resultado de la notificación a ${p.postor}`}
+            valor={s.respuesta}
+            disabled={enviando}
+            opciones={[
+              ['presento', 'Presentó'],
+              ['no_presento', 'No presentó'],
+            ]}
+            alElegir={(v) => guardar({ respuesta: v, ...(v === 'no_presento' ? { enPlazo: undefined, porSeace: undefined } : {}) }, 'Respuesta registrada')}
+          />
+        </Campo>
+        {s.respuesta === 'presento' && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <SiNo pregunta="¿Presentó dentro del plazo?" valor={s.enPlazo} disabled={enviando} alElegir={(v) => guardar({ enPlazo: v }, 'Registrado')} />
+            <SiNo pregunta="¿Presentó por SEACE?" valor={s.porSeace} disabled={enviando} alElegir={(v) => guardar({ porSeace: v }, 'Registrado')} />
+          </div>
+        )}
+        {(s.respuesta === 'no_presento' || tarde) && (
+          <p className="text-[13.5px] leading-relaxed text-muted-foreground">{tarde ? 'Vale como no presentada. ' : ''}Al volver a evaluar, lo observado pasará a no cumplir.</p>
+        )}
+        {s.respuesta === 'presento' && !tarde && (
+          <Campo etiqueta="Respuesta del postor">
+            <PdfDropzone folder="evaluations/ronda" value={docs.de(p.postor, 'subsanacion')} onChange={(v) => docs.poner(p.postor, 'subsanacion', v)} label="Sube lo que presentó el postor" compact dividir />
+          </Campo>
         )}
       </div>
     </Seccion>
   );
 }
 
+// Los motivos, con las palabras del numeral 132.5.
 const SUPUESTOS: Array<[SupuestoDeComposicion, string]> = [
-  ['sustancialmente_baja', 'Sustancialmente por debajo de la cuantía'],
-  ['prestacion_omitida', 'Omite alguna prestación'],
-  ['prestacion_insuficiente', 'Prestaciones sin presupuesto suficiente'],
+  ['sustancialmente_baja', 'La oferta se encuentra sustancialmente por debajo de la cuantía de la contratación'],
+  ['prestacion_omitida', 'No se incorpora alguna de las prestaciones requeridas'],
+  ['prestacion_insuficiente', 'Las prestaciones requeridas no se encuentran suficientemente presupuestadas'],
 ];
 
 function OfertaBaja({ postor: p, fundamento, docs }: { postor: ResultadoPostor; fundamento: string; docs: Documentos }) {
   const { registrar, enviando } = useExpediente();
   const c = p.composicion;
-  const [supuesto, setSupuesto] = useState<SupuestoDeComposicion>(c?.supuesto ?? 'sustancialmente_baja');
-  const decidir = (decision: 'solicitar' | 'no_solicitar' | null, aviso: string) => registrar({ accion: 'composicion', postor: p.postor, decision, ...(decision === 'solicitar' ? { supuesto } : {}) }, aviso);
+  const [confirma, setConfirma] = useState(false);
+  const [supuesto, setSupuesto] = useState<SupuestoDeComposicion | null>(c?.supuesto ?? null);
+  const [notificacion, setNotificacion] = useState(c?.notificacion ?? '');
+  const decidir = (decision: 'solicitar' | 'no_solicitar' | null, aviso: string) => registrar({ accion: 'composicion', postor: p.postor, decision, ...(decision === 'solicitar' && supuesto ? { supuesto } : {}) }, aviso);
+  const notificar = (x: { notificada?: string; notificacion?: string }) =>
+    registrar({ accion: 'composicion', postor: p.postor, decision: 'solicitar', supuesto: c?.supuesto, notificada: c?.notificada, notificacion: c?.notificacion, ...x }, 'Notificación registrada');
   return (
     <Seccion titulo={`Oferta por debajo de la cuantía: ${p.postor}`} bajada={fundamento}>
       {p.rechazo ? (
@@ -321,7 +371,7 @@ function OfertaBaja({ postor: p, fundamento, docs }: { postor: ResultadoPostor; 
         </p>
       ) : c?.decision === 'no_solicitar' ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[14px]">Se registró que no corresponde pedir el detalle de su composición.</p>
+          <p className="text-[14px]">Se registró que no se configura ningún supuesto del numeral 132.5: no se pide el detalle de su composición.</p>
           <Button variant="ghost" size="sm" disabled={enviando} onClick={() => decidir(null, 'Vuelve a quedar por decidir')}>
             <Undo2 className="h-4 w-4" /> Deshacer
           </Button>
@@ -337,208 +387,50 @@ function OfertaBaja({ postor: p, fundamento, docs }: { postor: ResultadoPostor; 
               key={c.notificada}
               id={`composicion-${p.postor}`}
               previa={c.notificada}
-              etiqueta="Fecha de notificación"
-              alGuardar={(f) => registrar({ accion: 'composicion', postor: p.postor, decision: 'solicitar', supuesto: c.supuesto ?? supuesto, notificada: f }, 'Notificación registrada')}
+              etiqueta="Fecha de notificación (opcional)"
+              alGuardar={(f) => notificar({ notificada: f })}
             />
             <Button variant="ghost" disabled={enviando} onClick={() => decidir(null, 'Vuelve a quedar por decidir')}>
               <Undo2 className="h-4 w-4" /> Deshacer
             </Button>
           </div>
-          {c.notificada && (
-            <>
-              <Plazo vence={sumarDiasHabiles(c.notificada, 2)}>Es el plazo mínimo, de dos días hábiles (art. 132.6). Si la carta da más días, vale el de la carta.</Plazo>
-              <PdfDropzone folder="evaluations/ronda" value={docs.de(p.postor, 'rechazo')} onChange={(v) => docs.poner(p.postor, 'rechazo', v)} label="Sube el detalle de la composición o la decisión de rechazo" compact dividir />
-            </>
-          )}
+          <Adjunto
+            id={`notificacion-composicion-${p.postor}`}
+            etiqueta="Notificación de la solicitud (opcional)"
+            valor={notificacion}
+            alCambiar={setNotificacion}
+            alTerminar={(v) => v !== (c.notificacion ?? '') && void notificar({ notificacion: v || undefined })}
+            placeholder="Cargo de notificación"
+          />
+          {c.notificada && <Plazo vence={sumarDiasHabiles(c.notificada, 2)}>Es el plazo mínimo, de dos días hábiles (art. 132.6). Si la carta da más días, vale el de la carta.</Plazo>}
+          <Campo etiqueta="Respuesta del postor o constancia">
+            <PdfDropzone folder="evaluations/ronda" value={docs.de(p.postor, 'rechazo')} onChange={(v) => docs.poner(p.postor, 'rechazo', v)} label="Sube el detalle de la composición o la constancia de que no respondió" compact dividir />
+          </Campo>
         </div>
       ) : (
         <div className="space-y-4">
-          <Campo etiqueta="¿Por qué supuesto se pediría el detalle? (art. 132.5)">
-            <Opciones etiqueta="Supuesto" valor={supuesto} opciones={SUPUESTOS} alElegir={setSupuesto} />
-          </Campo>
-          <div className="flex flex-wrap gap-2">
-            <Button loading={enviando} onClick={() => decidir('solicitar', 'Se pedirá el detalle de la composición')}>
-              Pedir el detalle
-            </Button>
-            <Button variant="outline" disabled={enviando} onClick={() => decidir('no_solicitar', 'Registrado: no corresponde pedirlo')}>
-              No corresponde pedirlo
-            </Button>
-          </div>
-        </div>
-      )}
-    </Seccion>
-  );
-}
-
-const CIERRE = {
-  no_acepta: 'No aceptó la reducción.',
-  no_contesta: 'No respondió a la solicitud.',
-  sin_recursos: 'No había recursos para el monto reducido.',
-} as const;
-
-function CuantiaSuperada({ resultado, docs }: { resultado: ResultadoEtapas; docs: Documentos }) {
-  const { registrar, enviando } = useExpediente();
-  const { postores, finales } = resultado;
-  const neg = finales?.negociacion;
-  const p = postores.find((x) => x.postor === neg?.postor);
-  const cuantia = basesDelExpediente(resultado.bases, resultado.expediente).procedimiento.cuantiaMonto;
-  const cerrados = postores.filter((x) => x.negociacionCerrada);
-  const estado = neg ? neg.estado ?? 'por_cubrir' : null;
-  const registrado = postores.some((x) => x.presupuesto || x.montoNegociado || x.negociacionCerrada);
-  const monto = p?.montoNegociado?.monto ?? p?.ofertaEconomica?.monto;
-  const resuelta = estado === 'cubierta' || estado === 'acordada';
-
-  return (
-    <Seccion
-      titulo={p ? `Oferta que supera la cuantía: ${p.postor}` : 'Ofertas que superaron la cuantía'}
-      bajada={neg?.fundamento}
-      accion={
-        registrado && (
-          <Button variant="ghost" size="sm" disabled={enviando} onClick={() => registrar({ accion: 'rehacer_cuantia' }, 'Se borró lo registrado sobre la cuantía')}>
-            <Undo2 className="h-4 w-4" /> Empezar de nuevo
-          </Button>
-        )
-      }
-    >
-      {cerrados.length > 0 && (
-        <ul className="mb-4 space-y-1 text-[13.5px] leading-relaxed text-muted-foreground">
-          {cerrados.map((x) => (
-            <li key={x.postor}>
-              <span className="font-medium text-foreground">{x.postor.replace(/\.$/, '')}.</span> {CIERRE[x.negociacionCerrada!.motivo]}
-            </li>
-          ))}
-        </ul>
-      )}
-      {p && estado && (
-        <div className="space-y-5">
-          <p className="text-[15px]">
-            {p.montoNegociado ? 'Monto reducido' : 'Oferta'}: <span className="font-bold tabular-nums">{monto ? enSoles(monto) : '—'}</span>
-            {cuantia && (
-              <span className="text-muted-foreground">
-                {' '}
-                frente a una cuantía de <span className="tabular-nums">{enSoles(cuantia)}</span>
-              </span>
-            )}
-          </p>
-          {resuelta ? (
-            <p className="flex items-center gap-2 text-[14px] font-medium text-emerald-700 dark:text-emerald-400">
-              <CheckCircle2 className="h-5 w-5" aria-hidden /> {SIGUIENTE_PASO[estado]}
-            </p>
-          ) : estado === 'por_cubrir' || estado === 'insuficiente' ? (
-            <Presupuesto key={`${p.postor}-${monto}`} postor={p.postor} />
-          ) : (
+          <SiNo
+            pregunta="¿El evaluador confirma un supuesto del numeral 132.5?"
+            valor={confirma || null}
+            disabled={enviando}
+            alElegir={(v) => {
+              setConfirma(v);
+              if (!v) void decidir('no_solicitar', 'Registrado: no se configura ningún supuesto');
+            }}
+          />
+          {confirma && (
             <>
-              {estado === 'sin_recursos' && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-secondary/60 px-4 py-3">
-                  <p className="max-w-[60ch] text-[13.5px] leading-relaxed">Sin recursos para el monto reducido puedes seguir con el siguiente postor de la prelación o registrar una reducción mayor.</p>
-                  <Button loading={enviando} onClick={() => registrar({ accion: 'siguiente', postor: p.postor }, 'Se continúa con el siguiente postor')}>
-                    Pasar al siguiente postor
-                  </Button>
-                </div>
-              )}
-              <Negociacion key={`${p.postor}-${monto}`} postor={p.postor} docs={docs} />
+              <Campo etiqueta="Motivo">
+                <Opciones etiqueta="Motivo" valor={supuesto} opciones={SUPUESTOS} alElegir={setSupuesto} />
+              </Campo>
+              <Button loading={enviando} disabled={!supuesto} onClick={() => decidir('solicitar', 'Se pedirá el detalle de la composición')}>
+                Solicitar la composición
+              </Button>
             </>
           )}
         </div>
       )}
     </Seccion>
-  );
-}
-
-function Presupuesto({ postor }: { postor: string }) {
-  const { registrar, enviando } = useExpediente();
-  const [documento, setDocumento] = useState('');
-  const guardar = (confirmado: boolean) => registrar({ accion: 'presupuesto', postor, confirmado, ...(documento.trim() ? { documento: documento.trim() } : {}) }, confirmado ? 'Registrado: hay recursos' : 'Registrado: no hay recursos');
-  return (
-    <div className="space-y-4">
-      <Campo etiqueta="Informe de la oficina de presupuesto" htmlFor="presupuesto-doc" className="max-w-md">
-        <Input id="presupuesto-doc" autoComplete="off" value={documento} onChange={(e) => setDocumento(e.target.value)} placeholder="Memorando N.° 120-2026-OPP" maxLength={200} />
-      </Campo>
-      <div className="flex flex-wrap gap-2">
-        <Button loading={enviando} onClick={() => guardar(true)}>
-          Confirmó los recursos
-        </Button>
-        <Button variant="outline" disabled={enviando} onClick={() => guardar(false)}>
-          No hay recursos
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function Negociacion({ postor, docs }: { postor: string; docs: Documentos }) {
-  const { registrar, enviando } = useExpediente();
-  const [respuesta, setRespuesta] = useState<'acepta' | 'no_acepta' | 'no_contesta' | null>(null);
-  const [monto, setMonto] = useState('');
-  const [documento, setDocumento] = useState('');
-  const [prestaciones, setPrestaciones] = useState(false);
-  const [noObjecion, setNoObjecion] = useState('');
-  const n = montoEscrito(monto);
-  const listo = respuesta && (respuesta !== 'acepta' || (n && (!prestaciones || noObjecion.trim())));
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!listo || !respuesta) return;
-        void registrar(
-          {
-            accion: 'negociacion',
-            postor,
-            respuesta,
-            ...(respuesta === 'acepta' ? { monto: n, documento: documento.trim() || undefined, prestaciones, noObjecion: prestaciones ? noObjecion.trim() : undefined } : {}),
-          },
-          respuesta === 'acepta' ? 'Monto reducido registrado' : 'Registrado: se continúa con el siguiente postor',
-        );
-      }}
-    >
-      <Carta ruta={`solicitud?tipo=reduccion&postor=${encodeURIComponent(postor)}`}>Solicitud de reducción en Word</Carta>
-      <Campo etiqueta="Respuesta del postor">
-        <Opciones
-          etiqueta="Respuesta del postor"
-          valor={respuesta}
-          opciones={[
-            ['acepta', 'Aceptó reducir'],
-            ['no_acepta', 'No aceptó'],
-            ['no_contesta', 'No respondió'],
-          ]}
-          alElegir={setRespuesta}
-        />
-      </Campo>
-      {respuesta === 'acepta' && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Campo etiqueta="Monto reducido" htmlFor="negociado-monto">
-              <CampoDeMonto id="negociado-monto" valor={monto} alCambiar={setMonto} />
-            </Campo>
-            <Campo etiqueta="Acta de negociación" htmlFor="negociado-doc">
-              <Input id="negociado-doc" autoComplete="off" className="h-11" value={documento} onChange={(e) => setDocumento(e.target.value)} placeholder="Acta de negociación N.° 01-2026" maxLength={200} />
-            </Campo>
-          </div>
-          <label className="flex items-start gap-2.5 text-[13.5px] leading-relaxed">
-            <input type="checkbox" className="mt-1 h-4 w-4 accent-evaluar-600" checked={prestaciones} onChange={(e) => setPrestaciones(e.target.checked)} />
-            <span>También se redujeron prestaciones o condiciones del requerimiento. No pueden ser las que dieron puntaje.</span>
-          </label>
-          {prestaciones && (
-            <Campo etiqueta="No objeción del área usuaria" htmlFor="negociado-no-objecion" className="max-w-md">
-              <Input id="negociado-no-objecion" autoComplete="off" value={noObjecion} onChange={(e) => setNoObjecion(e.target.value)} placeholder="Informe N.° 088-2026-GI" maxLength={200} />
-            </Campo>
-          )}
-        </>
-      )}
-      {respuesta ? (
-        <Button type="submit" disabled={!listo} loading={enviando}>
-          Registrar respuesta
-        </Button>
-      ) : (
-        <details>
-          <summary className="cursor-pointer text-[13.5px] font-medium text-evaluar-600 dark:text-evaluar-400">Prefiero subir el acta de negociación para que A-LexIA la lea</summary>
-          <div className="mt-3">
-            <PdfDropzone folder="evaluations/ronda" value={docs.de(postor, 'negociacion')} onChange={(v) => docs.poner(postor, 'negociacion', v)} label="Acta o documento de negociación" compact dividir />
-          </div>
-        </details>
-      )}
-    </form>
   );
 }
 
@@ -564,6 +456,22 @@ function Empate({ resultado }: { resultado: ResultadoEtapas }) {
     );
   }
   const empatados = finales?.buenaPro.empate ?? [];
+  if (!empatados.length) {
+    const conPuesto = postores.filter((p) => p.prelacion).length;
+    const decide = pendientesDelExpediente(resultado).some((x) => x.clase === 'decide');
+    return (
+      <Seccion
+        titulo="Detección de empate"
+        bajada={
+          decide
+            ? 'Todavía no hay empate. El orden final se confirma al resolver los pendientes de evaluación.'
+            : conPuesto < 2
+              ? 'No hay dos ofertas evaluadas para comparar.'
+              : 'Sin empate en el primer lugar: no corresponde desempate.'
+        }
+      />
+    );
+  }
   return (
     <Seccion titulo={`Empate en el primer lugar entre ${empatados.length} postores`} bajada={finales?.buenaPro.fundamento}>
       <div className="space-y-4">
@@ -588,5 +496,57 @@ function Empate({ resultado }: { resultado: ResultadoEtapas }) {
         </Button>
       </div>
     </Seccion>
+  );
+}
+
+/**
+ * Lo que falta y «Volver a evaluar», para todos los postores a la vez: la
+ * segunda acta reúne las respuestas, no se hace una por cada una.
+ */
+function RevisionConjunta({ resultado, docs }: { resultado: ResultadoEtapas; docs: Documentos }) {
+  const { ir, ejemplo } = useExpediente();
+  const observados = resultado.postores.filter(tieneQueSubsanar);
+  const faltan = [
+    ...observados.flatMap((p) => {
+      const s = p.subsanacion;
+      if (!s?.respuesta) return [`${p.postor}: registra el resultado de la notificación.`];
+      if (s.respuesta === 'no_presento' || noSubsano(p)) return [];
+      if (s.enPlazo === undefined || s.porSeace === undefined) return [`${p.postor}: indica si presentó dentro del plazo y por SEACE.`];
+      return docs.de(p.postor, 'subsanacion') || ejemplo ? [] : [`${p.postor}: sube lo que presentó.`];
+    }),
+    ...(resultado.finales?.rechazo ?? []).flatMap((x) => {
+      const p = resultado.postores.find((y) => y.postor === x.postor);
+      return p?.composicion?.decision === 'solicitar' && !p.rechazo && !docs.de(p.postor, 'rechazo') && !ejemplo ? [`${p.postor}: sube el detalle de la composición o la constancia.`] : [];
+    }),
+  ];
+  const respondidos = observados.filter((p) => p.subsanacion?.respuesta).length;
+  const listos = ejemplo ? respondidos : docs.archivos + docs.sinRespuesta;
+  if (!listos && !faltan.length) return null;
+  return (
+    <section className="rounded-2xl bg-noche-800 px-5 py-5 text-white">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-[24rem]">
+          <h2 className="text-[17px] font-semibold tracking-tight">Revisión conjunta</h2>
+          <p className="mt-1 text-pretty text-[13.5px] leading-relaxed text-white/75">Reúne las respuestas de todos los postores. Se evalúa solo lo nuevo, sobre los resultados de la primera acta.</p>
+          {faltan.length > 0 && (
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-[13.5px] leading-relaxed">
+              {faltan.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          )}
+          {listos > 0 && faltan.length > 0 && <p className="mt-3 text-[13.5px] text-white/75">Puedes evaluar lo que ya está y dejar lo demás para otra sesión.</p>}
+        </div>
+        {listos > 0 ? (
+          <Button onClick={docs.evaluar} loading={docs.enviando} className="bg-white text-noche-900 hover:bg-white/90 dark:bg-white dark:hover:bg-white/90">
+            <FilePlus2 className="h-4 w-4" /> Volver a evaluar
+          </Button>
+        ) : (
+          <Button variant="outline" className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white" onClick={() => ir('buena-pro')}>
+            Revisar el cierre
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }

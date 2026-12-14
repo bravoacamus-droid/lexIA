@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { Actuacion } from '@/lib/evaluacion/actuaciones';
+import type { PasoDelEjemplo } from '@/lib/evaluacion/ejemplo-interactivo';
 import { pendientesDelExpediente, type Pestana } from '@/lib/evaluacion/expediente';
 import { cn } from '@/lib/utils';
 import { EliminarEvaluacion } from '../eliminar-evaluacion';
@@ -51,7 +52,7 @@ const esPestana = (t?: string | null): t is Pestana => PESTANAS.some((p) => p.id
 export function Expediente({
   id,
   titulo,
-  resultado,
+  resultado: guardado,
   pestana: deLaDireccion,
   ejemplo = false,
 }: {
@@ -63,6 +64,11 @@ export function Expediente({
   ejemplo?: boolean;
 }) {
   const router = useRouter();
+  // El ejemplo se recorre entero, como el prototipo de César: cada registro
+  // se suma a la lista y el servidor devuelve cómo queda. No se guarda.
+  const [pasos, setPasos] = useState<PasoDelEjemplo[]>([]);
+  const [simulado, setSimulado] = useState<ResultadoEtapas | null>(null);
+  const resultado = simulado ?? guardado;
   const precalificacion = !!resultado.finales?.precalificacion;
   const pestanas = precalificacion ? PESTANAS_DE_PRECALIFICACION : PESTANAS;
   const [pestana, setPestana] = useState<Pestana>(esPestana(deLaDireccion) && pestanas.some((p) => p.id === deLaDireccion) ? deLaDireccion : 'resumen');
@@ -85,12 +91,32 @@ export function Expediente({
     if (arriba < 0) window.scrollTo({ top: window.scrollY + arriba - 72 });
   }, []);
 
+  const simular = useCallback(
+    async (a: PasoDelEjemplo, aviso: string) => {
+      setEnviando(true);
+      try {
+        const lista = [...pasos, a];
+        const r = await fetch('/api/evaluations/ejemplo/actuaciones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pasos: lista }) });
+        const j = (await r.json().catch(() => ({}))) as { resultado?: ResultadoEtapas; detail?: string; error?: string };
+        if (!r.ok || !j.resultado) throw new Error(j.detail ?? j.error ?? `HTTP ${r.status}`);
+        setPasos(lista);
+        setSimulado(j.resultado);
+        toast.success(`${aviso}. Es un ejemplo: no se guarda.`);
+        return true;
+      } catch (e) {
+        toast.error(`No se pudo registrar: ${(e as Error).message}`);
+        return false;
+      } finally {
+        setEnviando(false);
+      }
+    },
+    [pasos],
+  );
+  const reevaluar = useCallback(() => simular({ accion: 'reevaluar' }, 'En el ejemplo, lo presentado se da por subsanado'), [simular]);
+
   const registrar = useCallback(
     async (a: Actuacion, aviso: string) => {
-      if (ejemplo) {
-        toast.info('Es un expediente de ejemplo: los cambios no se guardan.');
-        return false;
-      }
+      if (ejemplo) return simular(a, aviso);
       setEnviando(true);
       try {
         const r = await fetch(`/api/evaluations/${id}/actuaciones`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a) });
@@ -106,9 +132,9 @@ export function Expediente({
         setEnviando(false);
       }
     },
-    [ejemplo, id, router],
+    [ejemplo, id, router, simular],
   );
-  const contexto = useMemo(() => ({ id, ejemplo, registrar, enviando, ir }), [id, ejemplo, registrar, enviando, ir]);
+  const contexto = useMemo(() => ({ id, ejemplo, registrar, reevaluar, enviando, ir }), [id, ejemplo, registrar, reevaluar, enviando, ir]);
 
   const proc = resultado.bases.procedimiento;
   const errorRonda = resultado.errorRonda?.motivo;

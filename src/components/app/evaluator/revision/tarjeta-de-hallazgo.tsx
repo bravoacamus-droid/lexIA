@@ -4,13 +4,19 @@
  * Una observación del requerimiento, con la forma del prototipo de César
  * (alexia-evaluacion-requerimientos, 27/11/2026): cerrada se ve su
  * prioridad, dónde está y una frase; «Ver detalle y editar» abre el texto
- * observado junto a la observación y su consecuencia, la propuesta de
- * mejora con sus versiones y, al final, las fuentes y el estado de
- * revisión. Lo que el prototipo no tenía y A-LexIA sí (precedentes con su
- * frase textual, criterios que se contradicen, posible nulidad, contraste)
- * va en esas mismas partes.
+ * observado junto a la observación y su consecuencia. Lo que el prototipo
+ * no tenía y A-LexIA sí (precedentes con su frase textual, criterios que se
+ * contradicen, posible nulidad, contraste) va en esas mismas partes.
+ *
+ * César, documento 24 (14/12/2026): la «observación y consecuencia» la
+ * fundamenta «toda la biblioteca normativa», así que las normas y los
+ * precedentes van ahí y ya no en una ventana aparte («Ver fuentes y estado
+ * de revisión»). Una consulta dice «texto materia de consulta» y «detalle
+ * de la consulta», sin prioridad ni propuesta. En las observaciones la
+ * modificación propuesta se queda: el informe de la DEC, que pidió en ese
+ * mismo documento, la lleva en su Anexo N.° 1.
  */
-import { BookOpen, ChevronRight, Gavel, History, MapPin, Pencil, RotateCcw, ShieldCheck, Trash2, UserRound, Users } from 'lucide-react';
+import { BookOpen, ChevronRight, Gavel, History, MapPin, Pencil, RotateCcw, Trash2, UserRound, Users } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,6 +25,7 @@ import type { Mejora } from '@/lib/evaluacion/mejora/tipos';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { NOMBRE_VEREDICTO, type ContrasteDeObservacion } from '@/lib/evaluacion/requerimiento/observaciones';
 import { permiteLoObservado } from '@/lib/evaluacion/requerimiento/discrepancias';
+import { esConsulta } from '@/lib/evaluacion/requerimiento/consultas';
 import { controlPorId } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { CriteriosOpuestos } from './criterios-opuestos';
 import { InsigniaVeredicto, MejoraDelHallazgo } from '../version-mejorada';
@@ -87,6 +94,7 @@ export function TarjetaDeHallazgo({
 }) {
   const meta = SEVERIDAD[h.severidad];
   const manual = h.origen === 'manual';
+  const consulta = esConsulta(h);
   const control = controlPorId(h.control);
   const precedentes = (h.fundamento_normativo ?? []).filter((f) => f.articulo && f.articulo.length > 40);
   const normas = (h.fundamento_normativo ?? []).filter((f) => !f.articulo || f.articulo.length <= 40);
@@ -98,7 +106,11 @@ export function TarjetaDeHallazgo({
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-              <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-semibold', meta.pastilla)}>{meta.nombre}</span>
+              {consulta ? (
+                <span className="rounded-md bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-950 dark:text-violet-300">Consulta</span>
+              ) : (
+                <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-semibold', meta.pastilla)}>{meta.nombre}</span>
+              )}
               <span className="text-[12px] text-muted-foreground">
                 {control ? `${control.id} · ${control.nombre}` : (NOMBRE_CATEGORIA[h.categoria] ?? h.categoria)}
               </span>
@@ -142,7 +154,7 @@ export function TarjetaDeHallazgo({
               className="h-4 w-4 accent-brand-600"
               checked={seleccionado}
               onChange={(e) => onSeleccionar(e.target.checked)}
-              aria-label={`Incluir en Word la observación N.° ${numero}`}
+              aria-label={`Incluir en Word la ${consulta ? 'consulta' : 'observación'} N.° ${numero}`}
             />
             <span className="hidden sm:inline">Incluir en Word</span>
             <span className="sm:hidden">Word</span>
@@ -175,20 +187,54 @@ export function TarjetaDeHallazgo({
         <div id={idDetalle} className="space-y-4 border-t border-border bg-secondary/20 px-4 py-4 sm:px-5">
           <div className="grid gap-3 lg:grid-cols-2">
             <section>
-              <h4 className="mb-1.5 text-[12px] font-semibold">Texto observado</h4>
+              <h4 className="mb-1.5 text-[12px] font-semibold">{consulta ? 'Texto materia de consulta' : 'Texto observado'}</h4>
               <blockquote className="rounded-lg border border-border border-l-2 border-l-slate-400 bg-background px-3 py-2.5 text-[13px] leading-relaxed text-foreground/85">
-                {h.extracto_literal.replace(/^\(omisi[óo]n\)\s*/i, '') || 'No hay texto: es algo que falta en el requerimiento.'}
+                {h.extracto_literal.replace(/^\(omisi[óo]n\)\s*/i, '') || (consulta ? 'El requerimiento no lo precisa.' : 'No hay texto: es algo que falta en el requerimiento.')}
               </blockquote>
             </section>
-            <section className={cn('rounded-lg border-l-4 bg-background px-3 py-2.5', meta.borde)}>
-              <h4 className="mb-1.5 text-[12px] font-semibold">Observación y consecuencia</h4>
-              <p className="text-[13px] leading-relaxed text-foreground/90">{h.descripcion}</p>
+            <section className={cn('rounded-lg border-l-4 bg-background px-3 py-2.5', consulta ? 'border-l-violet-500' : meta.borde)}>
+              <h4 className="mb-1.5 text-[12px] font-semibold">{consulta ? 'Detalle de la consulta' : 'Observación y consecuencia'}</h4>
+              <p className="whitespace-pre-line text-[13px] leading-relaxed text-foreground/90">{h.descripcion}</p>
               {h.competencia && (
                 <p className="mt-2 flex items-start gap-1.5 text-[12.5px] leading-relaxed text-foreground/80">
                   <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span>
                     <span className="font-medium">Efecto en la competencia:</span> {h.competencia}
                   </span>
+                </p>
+              )}
+              {(normas.length > 0 || precedentes.length > 0) && (
+                <div className="mt-3 border-t border-border pt-2.5">
+                  <p className="mb-1.5 flex items-center gap-1 text-[12px] font-semibold">
+                    <BookOpen className="h-3.5 w-3.5" /> {consulta ? 'Base normativa' : 'Artículo y norma que se vulnera'}
+                  </p>
+                  <ul className="space-y-1.5 text-[12.5px] leading-relaxed text-foreground/85">
+                    {normas.map((f, i) => (
+                      <li key={`n${i}`} className="font-medium">
+                        {f.articulo ? `${f.norma}, ${f.articulo}` : f.norma}
+                      </li>
+                    ))}
+                    {precedentes.map((f, i) => {
+                      const doc = h.fuentes?.find((x) => x.numero === f.norma);
+                      return (
+                        <li key={`p${i}`}>
+                          {doc ? (
+                            <a href={`/biblioteca/documento/${doc.documentId}`} target="_blank" rel="noreferrer" className="font-semibold underline-offset-2 hover:underline">
+                              {f.norma}
+                            </a>
+                          ) : (
+                            <span className="font-semibold">{f.norma}</span>
+                          )}{' '}
+                          — {f.articulo}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+              {h.contraste && (
+                <p className="mt-2 text-[12.5px] leading-relaxed text-foreground/80">
+                  <span className="font-medium">Contraste: {NOMBRE_VEREDICTO[h.contraste.veredicto]}.</span> {h.contraste.explicacion}
                 </p>
               )}
             </section>
@@ -216,13 +262,13 @@ export function TarjetaDeHallazgo({
             </div>
           )}
 
-          {mejora ? (
+          {consulta ? null : mejora ? (
             <MejoraDelHallazgo id={evaluacionId} mejora={mejora} origen={origenDoc} onCambio={onCambioMejora} />
           ) : (
             <section>
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-[12px] font-semibold">
-                  Propuesta de mejora
+                  Modificación propuesta
                   {h.solicitud && <span className="ml-1.5 font-normal text-muted-foreground">· Se solicita {NOMBRE_SOLICITUD[h.solicitud].toLowerCase()}</span>}
                 </h4>
                 <span className="text-[11px] text-muted-foreground">
@@ -237,7 +283,7 @@ export function TarjetaDeHallazgo({
 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={onEditar}>
-              <Pencil className="h-3.5 w-3.5" /> {manual ? 'Editar' : 'Editar propuesta'}
+              <Pencil className="h-3.5 w-3.5" /> {manual || consulta ? 'Editar' : 'Editar propuesta'}
             </Button>
             {onVersiones && (
               <Button size="sm" variant="ghost" onClick={onVersiones}>
@@ -254,68 +300,6 @@ export function TarjetaDeHallazgo({
 
           <CriteriosOpuestos discrepancias={h.discrepancias} enObservacion />
           {h.contraste?.discrepancia && <CriteriosOpuestos discrepancias={[h.contraste.discrepancia]} enObservacion />}
-
-          <details className="group rounded-lg border border-border bg-background">
-            <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-[13px] font-medium">
-              <ChevronRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
-              Ver fuentes y estado de revisión
-            </summary>
-            <div className="space-y-3 border-t border-border px-3 py-3">
-              <p className="flex items-start gap-1.5 text-[12.5px] leading-relaxed">
-                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <span>
-                  <span className="font-semibold">Estado: </span>
-                  {h.contraste
-                    ? `${NOMBRE_VEREDICTO[h.contraste.veredicto]}. ${h.contraste.explicacion}`
-                    : precedentes.length > 0
-                      ? 'Contrastada con la Biblioteca Normativa. Verifica la vigencia de las fuentes y su aplicación al caso.'
-                      : manual
-                        ? 'Pendiente de contraste. Usa «Editar» para contrastarla con A-LexIA.'
-                        : 'Sin precedente de la biblioteca: se apoya en la norma. Verifica su aplicación al caso.'}
-                </span>
-              </p>
-              {normas.length > 0 && (
-                <div>
-                  <p className="mb-1 flex items-center gap-1 text-[12px] font-semibold">
-                    <BookOpen className="h-3.5 w-3.5" /> Norma
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {normas.map((f, i) => (
-                      <Badge key={i} variant="outline" className="text-[11px]">
-                        {f.norma}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {precedentes.length > 0 && (
-                <div>
-                  <p className="mb-1 text-[12px] font-semibold">Precedentes de la biblioteca</p>
-                  <ul className="space-y-1.5">
-                    {precedentes.map((f, i) => {
-                      const doc = h.fuentes?.find((x) => x.numero === f.norma);
-                      return (
-                        <li key={i} className="text-[12.5px] leading-relaxed text-foreground/85">
-                          {doc ? (
-                            <a href={`/biblioteca/documento/${doc.documentId}`} target="_blank" rel="noreferrer" className="font-semibold underline-offset-2 hover:underline">
-                              {f.norma}
-                            </a>
-                          ) : (
-                            <span className="font-semibold">{f.norma}</span>
-                          )}{' '}
-                          — {f.articulo}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                La prioridad se asigna por la consecuencia y la evidencia disponible. No determina por sí sola una nulidad ni un incumplimiento legal.
-                {h.tambien && h.tambien.length > 0 && ` También relacionada con los controles ${h.tambien.join(', ')}.`}
-              </p>
-            </div>
-          </details>
         </div>
       )}
     </Card>

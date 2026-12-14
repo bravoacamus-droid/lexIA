@@ -56,7 +56,7 @@ export function BuenaPro({ resultado, pendientes }: { resultado: ResultadoEtapas
           <div className="min-w-0">
             <p className="flex items-center gap-2 text-[14px] font-medium text-white/75">
               {ganador && <Trophy className="h-4 w-4 text-amber-300" aria-hidden />}
-              {finales?.desierto ? 'Procedimiento desierto' : ganador ? (deciden.length ? 'Propuesta provisional de buena pro' : 'Propuesta de buena pro') : 'Todavía sin propuesta de buena pro'}
+              {finales?.desierto ? 'Procedimiento desierto' : finales?.perfil?.nulidad ? 'Corresponde declarar la nulidad' : ganador ? (deciden.length ? 'Propuesta provisional de buena pro' : 'Propuesta de buena pro') : 'Todavía sin propuesta de buena pro'}
             </p>
             {ganador && <h2 className="mt-1.5 text-balance text-2xl font-semibold tracking-tight">{ganador.postor}</h2>}
             {ganador && <Integrantes postor={ganador} className="mt-1 text-white/70" />}

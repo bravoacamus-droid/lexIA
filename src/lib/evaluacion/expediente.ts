@@ -124,6 +124,19 @@ export function fichasPorDecidir(p: ResultadoPostor): Array<{ etapa: Etapa; fich
   );
 }
 
+/** No presentó, o lo hizo fuera de plazo o por otro medio que el SEACE. */
+export const noSubsano = (p: ResultadoPostor) => p.subsanacion?.respuesta === 'no_presento' || (p.subsanacion?.respuesta === 'presento' && (p.subsanacion.enPlazo === false || p.subsanacion.porSeace === false));
+
+/** Por qué se tiene por no subsanado, para el acta. */
+export function motivoDeNoSubsanar(p: ResultadoPostor): string {
+  const s = p.subsanacion;
+  if (s?.respuesta === 'presento') {
+    const fallas = [s.enPlazo === false ? 'fuera del plazo otorgado' : '', s.porSeace === false ? 'por un medio distinto del SEACE' : ''].filter(Boolean);
+    if (fallas.length) return `El postor presentó la subsanación ${fallas.join(' y ')}, por lo que se tiene por no presentada.`;
+  }
+  return 'El postor no presentó la subsanación requerida dentro del plazo.';
+}
+
 const contar = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** Lo que falta en el expediente, en el orden en que se atiende. */
@@ -164,8 +177,12 @@ export function pendientesDelExpediente(r: { bases: LecturaBases; postores: Resu
       lista.push({
         id: `subsanar:${p.postor}`,
         clase: 'decide',
-        titulo: p.subsanacion?.notificada ? 'Subsanación notificada, falta la respuesta' : `Solicitar subsanación de ${contar(n, 'requisito', 'requisitos')}`,
-        detalle: p.subsanacion?.notificada ? 'Registra si presentó o no la subsanación.' : 'Descarga la carta, notifícala y registra la fecha.',
+        titulo: p.subsanacion?.respuesta
+          ? 'Respuesta registrada, falta volver a evaluar'
+          : p.subsanacion?.notificada
+            ? 'Subsanación notificada, falta la respuesta'
+            : `Solicitar subsanación de ${contar(n, 'requisito', 'requisitos')}`,
+        detalle: p.subsanacion?.respuesta ? 'Con la respuesta de todos los postores, pulsa «Volver a evaluar».' : p.subsanacion?.notificada ? 'Registra si presentó o no la subsanación.' : 'Descarga la carta, notifícala y registra la respuesta.',
         postor: p.postor,
         pestana: 'actuaciones',
       });
@@ -226,7 +243,8 @@ export const SIGUIENTE_PASO: Record<NonNullable<NonNullable<EtapasFinales['negoc
   por_cubrir: 'Registra si la oficina de presupuesto confirmó los recursos.',
   por_negociar: 'No hay recursos: solicita la reducción de la oferta y registra la respuesta.',
   insuficiente: 'El monto reducido todavía supera la cuantía: vuelve a consultar a la oficina de presupuesto.',
-  sin_recursos: 'Tampoco hay recursos para el monto reducido: negocia las prestaciones o pasa al siguiente postor.',
+  por_revisar: 'El precio no alcanzó: registra la revisión de prestaciones o condiciones.',
+  sin_recursos: 'Tampoco hay recursos para el monto pactado: pasa al siguiente postor.',
   cubierta: 'La oficina de presupuesto confirmó los recursos.',
   acordada: 'La oferta negociada quedó dentro de la cuantía.',
 };

@@ -132,6 +132,22 @@ const H = [
   },
 ].map((h) => ({ ...h, ubicacion: linea(h.ubicacion_detalle) }));
 
+const CONSULTAS = [
+  {
+    id: 'consulta_3_4_1_1',
+    tipo: 'consulta' as const,
+    control: '3.4.1',
+    categoria: 'otro',
+    severidad: 'bajo' as const,
+    titulo: 'Sedes donde se recogen los vehículos',
+    ubicacion_detalle: ub('25', '3. CONDICIONES DE CONTRATACIÓN', '3.3', 'e)'),
+    extracto_literal: 'e) El recojo se hará en las sedes que indique la entidad.',
+    descripcion: 'No se indica cuáles son las sedes ni cuántas, y de ello depende el costo del traslado que cada proveedor incluirá en su oferta. Se consulta al área usuaria: ¿en qué sedes y con qué dirección se recogerán y entregarán los vehículos?',
+    recomendacion: '',
+    origen: 'tema' as const,
+  },
+].map((h) => ({ ...h, ubicacion: linea(h.ubicacion_detalle) }));
+
 /** Estados de ejemplo: lo que resuelve el código y, en lo demás, uno de cada tipo. */
 function controlesDeEjemplo(): ResultadoDelControl[] {
   const ctx = { regimen: 'seleccion', objeto: 'servicios' } as const;
@@ -162,6 +178,8 @@ export default function VistaPreviaRevision() {
           objeto_contratacion: 'servicios',
           stats: { criticos: 2, altos: 2, medios: 1, bajos: 1 },
           hallazgos: H,
+          consultas: CONSULTAS,
+          paginas_estimadas: true,
           controles: controlesDeEjemplo(),
           resumen_ejecutivo:
             'El requerimiento requiere correcciones antes de llevarse al mercado: omite el cuadro de otras penalidades y fija un plazo indeterminado, dos vicios críticos. Además restringe la concurrencia con la ubicación del taller y no regula la conformidad.',

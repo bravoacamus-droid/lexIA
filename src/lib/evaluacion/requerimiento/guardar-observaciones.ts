@@ -15,6 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ubicacionEnUnaLinea, type HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import type { FuenteCitada } from '@/lib/evaluacion/bases/fuentes';
 import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
+import { consultasDe } from './consultas';
 import type {
   CamposDeObservacion,
   ContrasteDeObservacion,
@@ -42,6 +43,7 @@ function fundamentoDe(campos: Partial<CamposDeObservacion>, fuentes: FuenteCitad
 export function crearManual(campos: CamposDeObservacion, contraste?: ContrasteDeObservacion, ahora = new Date()): ObservacionManual {
   return {
     id: `manual_${randomUUID().slice(0, 12)}`,
+    ...(campos.tipo === 'consulta' ? { tipo: 'consulta' as const } : {}),
     categoria: campos.categoria || 'otro',
     severidad: campos.severidad,
     titulo: campos.titulo.trim(),
@@ -102,7 +104,8 @@ export function aplicarCambio(
       hallazgo: actualizado,
     };
   }
-  if (!(r.hallazgos ?? []).some((h) => h.id === hid)) return null;
+  // Las consultas que arma el código no están en `hallazgos`.
+  if (!(r.hallazgos ?? []).some((h) => h.id === hid) && !consultasDe(r).some((h) => h.id === hid)) return null;
   const previa = r.ediciones?.[hid];
   const edicion: EdicionDeHallazgo = {
     campos: { ...(previa?.campos ?? {}), ...campos },

@@ -17,7 +17,11 @@ const STAGES = [
  * El progreso de una evaluación. Las etapas por defecto son las de la
  * evaluación de ofertas; cada evaluación puede pasar las suyas.
  */
-export function Processing({ etapas = STAGES }: { etapas?: Array<{ label: string; duration: number }> } = {}) {
+export function Processing({
+  etapas = STAGES,
+  espera = 'Esto puede tardar entre 1 y 3 minutos según el tamaño de los PDFs y la cantidad de ofertas. No cierres esta pestaña.',
+  minutos = 5,
+}: { etapas?: Array<{ label: string; duration: number }>; espera?: string; minutos?: number } = {}) {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -55,8 +59,7 @@ export function Processing({ etapas = STAGES }: { etapas?: Array<{ label: string
         A-LexIA está evaluando…
       </h2>
       <p className="mt-1.5 text-sm text-muted-foreground max-w-md mx-auto text-balance">
-        Esto puede tardar entre 1 y 3 minutos según el tamaño de los PDFs y la cantidad de
-        ofertas. No cierres esta pestaña.
+        {espera}
       </p>
 
       {/* Progress bar */}
@@ -114,7 +117,7 @@ export function Processing({ etapas = STAGES }: { etapas?: Array<{ label: string
       </ul>
 
       <p className="mt-8 text-[11px] text-muted-foreground">
-        Si A-LexIA no responde en 5 minutos, refresca y verás el estado en{' '}
+        Si A-LexIA no responde en {minutos} minutos, refresca y verás el estado en{' '}
         <span className="font-medium text-foreground">Evaluador</span>.
       </p>
     </Card>

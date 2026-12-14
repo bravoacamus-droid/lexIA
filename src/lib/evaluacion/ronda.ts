@@ -32,6 +32,7 @@ import { generateText } from 'ai';
 import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { ETAPAS, ETIQUETA_RESULTADO, type FichaRequisito, type ResultadoEtapa, type ResultadoPostor } from './etapas';
+import { motivoDeNoSubsanar } from './expediente';
 import { cerrarEtapa } from './motor';
 
 export type TipoDocumentoRonda = 'subsanacion' | 'rechazo' | 'negociacion';
@@ -122,6 +123,7 @@ Evalúa la subsanación y devuelve el JSON.`;
     salida[f.id] = {
       ...f,
       resultado,
+      items: f.items?.map((i) => (i.resultado === 'subsanable' ? { ...i, resultado } : i)),
       subsanable: false,
       hallazgo: `Subsanación: ${String(r?.hallazgo ?? 'el análisis no devolvió conclusión para esta ficha; la revisa el comité.').trim()} (Observación original: ${f.hallazgo})`,
       evidencia: Array.isArray(r?.evidencia)
@@ -194,8 +196,9 @@ export function sinSubsanar(postor: ResultadoPostor): Record<string, FichaRequis
       salida[f.id] = {
         ...f,
         resultado: 'no_cumple',
+        items: f.items?.map((i) => (i.resultado === 'subsanable' ? { ...i, resultado: 'no_cumple' as const } : i)),
         subsanable: false,
-        hallazgo: `El postor no presentó la subsanación requerida dentro del plazo. (Observación original: ${f.hallazgo})`,
+        hallazgo: `${motivoDeNoSubsanar(postor)} (Observación original: ${f.hallazgo})`,
       };
     }
   }
@@ -257,8 +260,10 @@ export function aplicarRevision(postor: ResultadoPostor, rev: RevisionPostor): R
   if (rev.negociacion?.acepta && rev.negociacion.monto) {
     nuevo.montoNegociado = { monto: rev.negociacion.monto, fundamento: rev.negociacion.fundamento };
   } else if (rev.negociacion && !rev.negociacion.acepta) {
-    // No aceptó: se sigue con el siguiente en prelación (arts. 132.2 y 167.2).
-    nuevo.negociacionCerrada = { motivo: 'no_acepta' };
+    // No aceptó el precio: falta revisar las prestaciones (art. 132.1 b). Si
+    // ya se estaba en eso, se sigue con el siguiente en prelación (132.2).
+    if (postor.reduccion || postor.montoNegociado) nuevo.negociacionCerrada = { motivo: postor.montoNegociado ? 'sin_recursos' : 'no_acepta' };
+    else nuevo.reduccion = { respuesta: 'no_acepta', documento: 'acta de negociación' };
   }
   return nuevo;
 }

@@ -150,6 +150,9 @@ antes ni después. Empieza con { y termina con }.
         { "resolucion": "N.° …", "criterio": "regla que sienta", "aplicable": "por qué se aplica o no a este caso" }
       ],
       "conflicto": "divergencia detectada, si la hay",
+      "items": [
+        { "item": "cargo, equipo o local", "persona": "nombres y apellidos, si es un cargo", "exigido": "lo que piden las Bases para este", "acreditado": "lo que acredita la oferta", "resultado": "cumple" | "subsanable" | "no_cumple" | "revision_humana", "observaciones": ["problema concreto, con folio"], "documentos": [{ "documento": "", "ubicacion": "folio/página", "cita": "" }] }
+      ],
       "resultado": "cumple" | "subsanable" | "no_cumple" | "revision_humana",
       "confianza": "alta" | "media" | "baja"${
         conPuntaje
@@ -163,6 +166,12 @@ antes ni después. Empieza con { y termina con }.
   "subsanaciones": ["qué exactamente habría que requerir al postor"],
   "fundamento": "una o dos frases con el porqué del resultado de la etapa"
 }
+
+"items" va SOLO en los requisitos o factores que comprenden varias
+personas, equipos o locales (experiencia, formación académica o
+capacitación del personal clave, equipamiento, infraestructura): uno por
+cada cargo, equipo o local, en el orden de las Bases y sin mezclar los
+documentos de uno con los de otro. En los demás, no lo pongas.
 
 Una ficha por requisito recibido, ni una más. Si un requisito no puede
 evaluarse porque la oferta no aporta nada sobre él, dilo en "hallazgo" y
@@ -368,11 +377,19 @@ postor. Nunca empieces buscando una causal de descarte.
   basta. Aplica lo que digan las Bases del procedimiento si difieren.
 · EXPERIENCIA DEL PERSONAL CLAVE — comprueba que los documentos permitan
   computar OBJETIVAMENTE el tiempo exigido en la experiencia específica
-  que piden las Bases: cargo, periodo, funciones y de qué obra o
-  servicio proviene. La Resolución N.° 08305-2026-TCP-S2 exigió que se
-  detalle de qué obras o servicios proviene la experiencia: no basta
-  consignar la cantidad de años. Si los certificados no lo detallan,
-  dilo expresamente en el hallazgo, con ese criterio.
+  que piden las Bases: cargo, periodo y, si las Bases piden cierto tipo
+  de obras o servicios, de cuál proviene (Resolución N.°
+  08305-2026-TCP-S2). No compares el cargo de forma literal:
+  · si coincide, es uno de los que admiten las Bases o lo contiene con un
+    prefijo jerárquico o profesional, vale sin que el certificado detalle
+    las funciones (Resolución N.° 05569-2026-TCP-S1);
+  · si es otro o uno genérico, busca las funciones en el certificado y en
+    el resto de la oferta; si corresponden al cargo exigido, vale;
+  · solo si es otro y las funciones no constan en ningún documento, no se
+    computa, por falta de prueba.
+  El certificado debe permitir saber quién lo firma: sin firma, o ilegible
+  y sin el nombre en ninguna parte, no se computa; si el nombre consta en
+  el texto, el sello o el membrete, vale aunque el trazo no se lea.
 · CONSORCIO — integrantes, participación, obligaciones, porcentaje,
   experiencia atribuible y coherencia entre obligaciones y experiencia.
 

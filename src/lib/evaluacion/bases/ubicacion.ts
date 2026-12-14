@@ -101,14 +101,18 @@ function rotuloDelNumeral(texto: string, numeral: string, hasta: number): number
 /** El último rótulo numerado («3.5.1 », «2.3. ») antes de `hasta`. */
 export function numeralAntes(texto: string, hasta: number, desde = 0): string {
   // El primer número no empieza en cero: «0.40 x monto» es una fórmula.
-  const re = /(?<![\d.,\p{L}])([1-9]\d?(?:\.\d{1,2}){1,4})\.?\s+(?=[A-ZÁÉÍÓÚÑ])/gu;
+  // Un número solo es un rótulo si le siguen dos palabras en mayúsculas:
+  // «8. DOCUMENTOS REQUERIDOS PARA LA SUSCRIPCIÓN…», el numeral 8 del
+  // documento 25 de César, que salía como el 5.2.8 de más arriba.
+  const re =
+    /(?<![\d.,\p{L}])(?:([1-9]\d?(?:\.\d{1,2}){1,4})\.?\s+(?=[A-ZÁÉÍÓÚÑ])|([1-9]\d?)\.\s+(?=[A-ZÁÉÍÓÚÑ]{4,}\s+(?:[A-ZÁÉÍÓÚÑ]{1,3}\s+)*[A-ZÁÉÍÓÚÑ]{4,}))/gu;
   let ultimo = '';
   for (const m of texto.slice(desde, hasta).matchAll(re)) {
     const i = desde + (m.index ?? 0);
     if (CITA_PREVIA.test(texto.slice(Math.max(0, i - 14), i))) continue;
     // Un monto o una fecha no son un numeral: «1.500 Soles», «20.10».
-    if (/^\d{1,2}\.\d{3}$/.test(m[1])) continue;
-    ultimo = m[1];
+    if (m[1] && /^\d{1,2}\.\d{3}$/.test(m[1])) continue;
+    ultimo = m[1] ?? m[2];
   }
   return ultimo;
 }

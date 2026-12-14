@@ -43,6 +43,20 @@ export default function Page({ searchParams }: { searchParams: { t?: string; cas
   const hacer = (...as: Actuacion[]) => (r = as.reduce((x, a) => aplicarActuacion(x, a), r));
   const decidir: Actuacion = { accion: 'decision', postor: uno, ficha: 'iso', resultado: 'cumple', puntaje: 20, fundamento: 'El alcance «bienes industriales» comprende los equipos de ensayo.' };
   if (searchParams.caso === 'notificada') hacer({ accion: 'subsanacion', postor: dos, notificada: '2026-12-10' }, { accion: 'presupuesto', postor: dos, confirmado: false });
+  if (searchParams.caso === 'presento') hacer({ accion: 'subsanacion', postor: dos, notificada: '2026-12-10', respuesta: 'presento', enPlazo: true });
+  if (searchParams.caso === 'no-acepta') hacer({ accion: 'presupuesto', postor: dos, confirmado: false, documento: 'Memorando 120-2026-OPP' }, { accion: 'negociacion', postor: dos, respuesta: 'no_acepta', documento: 'Carta 025-2026' });
+  if (searchParams.caso === 'personal') {
+    const ev = (documento: string, ubicacion: string, cita = '') => ({ documento, ubicacion, cita });
+    r.postores[0].etapas.find((e) => e.etapa === 'calificacion')!.fichas.push({
+      id: 'personal', requisito: 'B.2 Experiencia del personal clave', reglaBases: '', documentoPresentado: '', resultado: 'no_cumple', confianza: 'alta', jurisprudencia: [],
+      hallazgo: 'La nutricionista acredita 30 meses. El jefe de cocina no acredita los 24 meses exigidos.',
+      evidencia: [ev('Anexo N.° 17', 'Folio 60')],
+      items: [
+        { item: 'Nutricionista', persona: 'Persona Ejemplo Uno', resultado: 'cumple', exigido: '24 meses como nutricionista en servicios de alimentación.', acreditado: '30 meses, sin traslapes.', observaciones: [], documentos: [ev('Constancia de trabajo', '71', 'se desempeñó como nutricionista del 1 de enero de 2022 al 30 de junio de 2024')] },
+        { item: 'Jefe de cocina', persona: 'Persona Ejemplo Dos', resultado: 'no_cumple', exigido: '24 meses como chef, jefe de cocina o asistente de cocina.', acreditado: '10 meses como jefe de cocina.', observaciones: ['No se computa la experiencia como «encargado de local» (folio 81): ningún documento de la oferta describe las funciones que cumplió.'], documentos: [ev('Certificado de trabajo', '80'), ev('Certificado de trabajo', '81', 'laboró como encargado de local')] },
+      ],
+    });
+  }
   if (searchParams.caso === 'decidida') hacer(decidir);
   if (searchParams.caso === 'baja') hacer({ accion: 'datos', datos: { ...r.expediente, cuantia: 500_000 } });
   if (searchParams.caso === 'muestras') hacer({ accion: 'datos', datos: { ...r.expediente, objeto: 'bienes', muestras: true } }, { accion: 'muestras', postor: uno, resultado: 'cumple', documento: 'Informe 031-2026-LAB', fundamento: 'La presión medida supera la exigida en las Bases.' });

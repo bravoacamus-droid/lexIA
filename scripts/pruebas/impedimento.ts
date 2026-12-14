@@ -7,6 +7,7 @@
  *
  * Uso: npx tsx scripts/pruebas/impedimento.ts
  */
+import { perfilDelProcedimiento } from '../../src/lib/evaluacion/procedimiento';
 import { construirActa } from '../../src/lib/evaluacion/acta';
 import type { ResultadoEtapa, ResultadoPostor } from '../../src/lib/evaluacion/etapas';
 import { aplicarImpedimento, excluidoPorImpedimento, ID_IMPEDIMENTO, recalcular, sinImpedimento, yaVencio } from '../../src/lib/evaluacion/impedimento';
@@ -95,18 +96,20 @@ ok(intacto(caso({ sanciones: [{ ...inhab, vigente: false }] })), 'una inhabilita
 ok(intacto(caso({ sanciones: [inhab] }, { estado: 'otro_proveedor' })), 'lo de otra empresa no se le achaca');
 ok(yaVencio('10/12/2026', HOY) && !yaVencio('11/12/2026', HOY) && !yaVencio(undefined, HOY), 'las fechas se comparan en día de Lima');
 
-console.log('\n── Judicial, de otra autoridad y multa en curso (César, 13/12/2026) ──');
+console.log('\n── Judicial, de otra autoridad y multa en curso (César, 13 y 14/12/2026) ──');
 const primera = (p: ResultadoPostor) => p.etapas[0].fichas[0];
 const judicial = caso({ inhsJudicial: [{ descripcion: 'INHABILITACION', vigente: true }] });
-ok(excluidoPorImpedimento(judicial) && /Impedimento de orden público por inhabilitación judicial vigente \(art\. 30 de la Ley N\.º 32069\)/.test(primera(judicial).hallazgo), 'la judicial vigente: no admitido, con el fundamento de César');
+ok(excluidoPorImpedimento(judicial) && /Impedimento Tipo 4\.B por inhabilitación judicial vigente \(art\. 30 de la Ley N\.º 32069\)/.test(primera(judicial).hallazgo), 'la judicial vigente: no admitido, Tipo 4.B');
 ok(!/4\.A/.test(primera(judicial).hallazgo + primera(judicial).norma), 'sin llamarla Tipo 4.A, que la Ley reserva al Tribunal');
-ok(excluidoPorImpedimento(caso({ inhsAdministrativa: [{ descripcion: 'INHABILITACION', fechaFin: '31/12/2027', vigente: true }] })), 'la administrativa vigente (Contraloría): no admitido');
+const administrativa = caso({ inhsAdministrativa: [{ descripcion: 'INHABILITACION', fechaFin: '31/12/2027', vigente: true }] });
+ok(excluidoPorImpedimento(administrativa) && /Tipo 4\.D/.test(primera(administrativa).hallazgo) && /Tipo 4\.D/.test(primera(administrativa).norma ?? ''), 'la administrativa vigente (Contraloría): no admitido, Tipo 4.D');
 ok(intacto(caso({ inhsJudicial: [{ descripcion: 'INHABILITACION', vigente: false }] })), 'la judicial cumplida no afecta');
 ok(enRevision(caso({ inhsJudicial: [{ descripcion: 'INHABILITACION' }] })) && enRevision(caso({ inhsAdministrativa: [{ descripcion: 'INHABILITACION', fechaFin: '01/12/2026', vigente: true }] })), 'sin dato de vigencia o con la fecha cumplida: lo ve el comité');
 const enCurso = { ...multa, fechaIni: '01/11/2026', fechaFin: '01/02/2027', vigente: true };
 const suspendida = caso({ sanciones: [enCurso] });
-ok(excluidoPorImpedimento(suspendida) && /Suspensión temporal en curso dictada por el Tribunal de Contrataciones Públicas por multa impaga.*\(vigente hasta el 01\/02\/2027\)/.test(primera(suspendida).hallazgo), 'multa impaga con la suspensión en curso: no admitido, con su fecha');
-ok(/No admitida \(suspensión por multa impaga en curso\)/.test(construirActa({ bases: BASES, postores: [suspendida] })), 'y el cuadro del acta dice ese motivo');
+ok(enRevision(suspendida) && !excluidoPorImpedimento(suspendida) && /hasta el 01\/02\/2027.*no prevé.*10 %/.test(primera(suspendida).hallazgo), 'multa impaga con la suspensión en curso: ya no excluye, lo ve el comité');
+ok(/artículo 365 del Reglamento.*016-2025-OECE-CD/.test(primera(suspendida).norma ?? '') && !/artículo 89|artículo 364/.test(primera(suspendida).norma ?? ''), 'con el art. 365 y la directiva, sin el 89 ni el 364');
+ok(!!avisoDeMulta(suspendida.proveedores), 'y avisa de la cláusula si gana');
 ok(intacto(caso({ sanciones: [{ ...enCurso, indPago: 'PAGADO' }] })), 'si la multa ya está pagada, no afecta');
 ok(enRevision(caso({ sanciones: [{ ...enCurso, fechaFin: '' }] })) && enRevision(caso({ sanciones: [{ ...enCurso, indPago: '' }] })) && enRevision(caso({ sanciones: [enCurso], medidasCautelares: [{ descripcion: 'SUSPENSION', vigente: true }] })), 'sin fecha, sin dato del pago o con una cautelar: lo ve el comité');
 
@@ -145,6 +148,13 @@ const actaMulta = construirActa({ bases: BASES, postores: ganaConMulta, finales:
 ok((actaMulta.match(/Cláusula de Compromiso de Pago de Multa/g) ?? []).length === 2, 'la multa del ganador se avisa en la constancia y en la buena pro');
 ok(!/CONSTANCIA DE VERIFICACIÓN/.test(construirActa({ bases: BASES, postores: [postor('A', 1, 1, [])] })), 'sin consulta no se inventa la constancia');
 ok(!/Sin inhabilitaciones/.test(constanciaDe({ ...limpio, incompleto: true })) && !/Sin inhabilitaciones/.test(constanciaDe({ ...limpio, estado: 'sin_respuesta' })), 'si el OECE no contestó del todo, no da por limpio a nadie');
+
+console.log('\n── Bases con vicio de nulidad (César, 14/12/2026) ──');
+const CON_90 = { ...BASES, procedimiento: { ...BASES.procedimiento, numero: 'LICITACIÓN PÚBLICA ABREVIADA PARA BIENES N° 1' }, factores: [{ ...BASES.factores[0], puntajeMaximo: 10 }], evaluacionEconomica: { tipo: 'simultanea', puntajeMaximo: 90 } } as unknown as LecturaBases;
+const viciado = [postor('ALFAMAR S.A.C.', 10, 100000, []), postor('GAMA S.A.C.', 5, 110000, [])];
+const conVicio = recalcular(viciado, CON_90, { perfil: perfilDelProcedimiento(CON_90, 'LICITACIÓN PÚBLICA ABREVIADA PARA BIENES N° 1') } as never);
+ok(conVicio.buenaPro.postor === null && /nulidad/.test(conVicio.buenaPro.fundamento), 'con 90 puntos al precio no se otorga la buena pro');
+ok(viciado[0].prelacion === 1 && /Como referencia.*ALFAMAR/.test(construirActa({ bases: CON_90, postores: viciado, finales: conVicio })), 'el orden queda como referencia en el acta');
 
 const caida: ConsultaDeProveedor = { nombre: 'BETASUR E.I.R.L.', estado: 'sin_respuesta', hallazgos: [], consultado: '2026-12-12T00:00:00Z' };
 ok(conservarLoComprobado(beta.proveedores, [caida])[0].hallazgos.length === 1, 'si el OECE se cae al repetir, no se borra lo comprobado');

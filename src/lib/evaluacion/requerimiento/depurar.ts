@@ -44,6 +44,9 @@ function titulosParecidos(a: string, b: string): boolean {
   return comunes >= 3 && comunes / Math.min(x.size, y.size) >= 0.6;
 }
 
+/** De la lectura de conjunto (`lectura-de-conjunto.ts`). */
+const deConjunto = (h: HallazgoDeAuditoria) => h.id.startsWith('conjunto_');
+
 const esOmision = (h: HallazgoDeAuditoria) => h.extracto_literal.startsWith('(omisión)');
 
 /**
@@ -70,12 +73,20 @@ export function parejasPosibles(hallazgos: HallazgoDeAuditoria[]): Array<[number
       const ca = plano(a.extracto_literal);
       const cb = plano(b.extracto_literal);
       const seCitan = ca.length >= 25 && cb.length >= 25 && (cb.includes(ca.slice(0, 60)) || ca.includes(cb.slice(0, 60)));
+      // Una contradicción cita dos partes: la otra va en el texto. Dos
+      // observaciones de la misma podían empezar por partes distintas.
+      const citaEnElTexto = (ca.length >= 25 && plano(b.descripcion).includes(ca.slice(0, 45))) || (cb.length >= 25 && plano(a.descripcion).includes(cb.slice(0, 45)));
       const ua = a.ubicacion_detalle;
       const ub = b.ubicacion_detalle;
       const mismaPagina = !!ua && !!ub && ua.pagina === ub.pagina;
       const mismoLugar = mismaPagina && plano(ua.numeral) === plano(ub.numeral);
       const seParecen = mismaPagina && /\d/.test(ua.pagina) && titulosParecidos(a.titulo, b.titulo);
-      if (seCitan || mismoLugar || seParecen) salida.push([i, j]);
+      // La lectura de conjunto y el auditor pueden citar hojas distintas de
+      // la misma contradicción (los 22 trabajadores de la estructura de
+      // costos frente a los 12 del cuadro, 14/12/2026).
+      const palabrasB = palabrasDelTitulo(b.titulo);
+      const otroTitulo = deConjunto(a) !== deConjunto(b) && [...palabrasDelTitulo(a.titulo)].filter((w) => palabrasB.has(w)).length >= 3;
+      if (seCitan || citaEnElTexto || mismoLugar || seParecen || otroTitulo) salida.push([i, j]);
     }
   }
   return salida.slice(0, 40);
@@ -93,10 +104,20 @@ export function juntar(hallazgos: HallazgoDeAuditoria[], iguales: Array<[number,
     const a = lista[i]!;
     const b = lista[j]!;
     // Los controles por código mandan: su cifra es exacta. Después, el que
-    // trae más precedentes; a igualdad, el más grave.
-    const puntos = (h: HallazgoDeAuditoria) => (h.origen === 'control' ? 100 : 0) + (h.fuentes?.length ?? 0) * 10 + (3 - ORDEN[h.severidad]);
+    // trae más precedentes y, a igualdad, el más grave. La lectura de
+    // conjunto va antes que estos dos porque compara todas las partes: al
+    // ceder ante el juez de la conformidad se perdía qué documentos se
+    // piden cada mes y cuáles solo cuando corresponde (14/12/2026).
+    const puntos = (h: HallazgoDeAuditoria) => (h.origen === 'control' ? 100 : 0) + (h.fuentes?.length ?? 0) * 10 + (deConjunto(h) ? 50 : 0) + (3 - ORDEN[h.severidad]);
     const [queda, sale, iQueda, iSale] = puntos(b) > puntos(a) ? [b, a, j, i] : [a, b, i, j];
     if (ORDEN[sale.severidad] < ORDEN[queda.severidad]) queda.severidad = sale.severidad;
+    if (deConjunto(queda)) {
+      // Y se queda con las normas y los precedentes del otro.
+      const ya = new Set((queda.fundamento_normativo ?? []).map((f) => plano(`${f.norma} ${f.articulo ?? ''}`)));
+      const suyas = (sale.fundamento_normativo ?? []).filter((f) => !ya.has(plano(`${f.norma} ${f.articulo ?? ''}`)));
+      queda.fundamento_normativo = [...(queda.fundamento_normativo ?? []), ...suyas];
+      if (sale.fuentes?.length) queda.fuentes = [...(queda.fuentes ?? []), ...sale.fuentes];
+    }
     queda.competencia ??= sale.competencia;
     queda.posible_nulidad ??= sale.posible_nulidad;
     const discrepancias = unirDiscrepancias(queda.discrepancias, sale.discrepancias);

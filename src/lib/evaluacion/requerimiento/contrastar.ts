@@ -40,7 +40,7 @@ import { NOMBRE_DE_FUENTE, type FuenteCitada, type TipoDeFuente } from '@/lib/ev
 import { deAPocos } from '@/lib/evaluacion/de-a-pocos';
 import { dependeDeLoNoLeido, soloFaltaDetalle } from './exigibles';
 import type { HallazgoDeAuditoria, Solicitud } from '@/lib/evaluacion/auditoria-tdr';
-import { segmentarRequerimiento, dondeEsta, type Clausula } from './segmentar';
+import { segmentarRequerimiento, dondeEsta, ubicacionDe, type Clausula } from './segmentar';
 import {
   esObligatorio,
   temasPara,
@@ -386,7 +386,7 @@ async function juzgarTema(
       : 'medio';
     const solicitud = SOLICITUDES.includes(h.solicitud as Solicitud) ? (h.solicitud as Solicitud) : undefined;
     const detalle = c
-      ? { pagina: c.pagina, capitulo: c.rotulo || tema.nombre, numeral: c.numeral, literal: c.literal }
+      ? ubicacionDe(c, tema.nombre)
       : { pagina: 'No corresponde', capitulo: tema.nombre, numeral: 'No corresponde', literal: 'No corresponde' };
     hallazgos.push({
       id: `tema_${tema.id}_${i + 1}`,

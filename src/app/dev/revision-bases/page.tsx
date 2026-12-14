@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 import { BasesResultView } from '@/components/app/evaluator/bases-result-view';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
+import { PRECEDENTES_DE_LA_CARTA, analisisDeLaCarta, correccionDeLaCarta, normaDeLaCarta, solicitudDeLaCarta, tituloDeLaCarta } from '@/lib/evaluacion/bases/carta-del-fabricante';
+import { NORMA_DE_PENALIDADES, PRECEDENTES_DE_PENALIDADES, analisisDePenalidades, correccionDePenalidades, solicitudDePenalidades, tituloDePenalidades } from '@/lib/evaluacion/bases/otras-penalidades';
 import { planificarRevision } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import { CONTROLES, cerrarEstados, type ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 
@@ -22,7 +24,43 @@ const base = (h: Partial<HallazgoBases> & Pick<HallazgoBases, 'id' | 'titulo' | 
   ...h,
 });
 
+// Los dos casos del documento 25 de César (14/12/2026), con sus textos reales.
+const CARTA = { inicio: 0, fin: 0, frase: 'Carta de autorización del fabricante.', momento: 'perfeccionamiento' as const, conAlternativa: false };
+const PENALIDADES = { inicio: 0, fin: 0, frase: '', falta: ['notificacion' as const, 'descargos' as const, 'decision' as const], procedimiento: 'Según informe del responsable del programa', repetido: [] };
+const conId = (l: typeof PRECEDENTES_DE_LA_CARTA) => l.map((p, i) => ({ ...p, documentId: `p${i}` }));
+
 const HALLAZGOS: HallazgoBases[] = [
+  base({
+    id: 'control-otras-penalidades-1',
+    control: '3.7.2',
+    titulo: tituloDePenalidades(PENALIDADES.falta),
+    severidad: 'alto',
+    tipo: 'omision',
+    numeral: '4',
+    pagina: '29',
+    enLasBases: '1 | Por entregar el producto con una vida útil menor a cuatro meses | 10% de la UIT por ocurrencia | Según informe del responsable del programa',
+    analisis: analisisDePenalidades(PENALIDADES, conId(PRECEDENTES_DE_PENALIDADES), true),
+    norma: NORMA_DE_PENALIDADES,
+    fuentes: conId(PRECEDENTES_DE_PENALIDADES),
+    paraElProveedor: { tipo: 'observacion', solicitud: solicitudDePenalidades(PENALIDADES.falta) },
+    paraLaEntidad: correccionDePenalidades(),
+    origen: 'control',
+  }),
+  base({
+    id: 'control-carta-del-fabricante-1',
+    titulo: tituloDeLaCarta(CARTA.momento),
+    severidad: 'medio',
+    tipo: 'por_sustentar',
+    numeral: '8',
+    pagina: '35',
+    enLasBases: CARTA.frase,
+    analisis: analisisDeLaCarta(CARTA, conId(PRECEDENTES_DE_LA_CARTA), true),
+    norma: normaDeLaCarta(true),
+    fuentes: conId(PRECEDENTES_DE_LA_CARTA),
+    paraElProveedor: { tipo: 'consulta', solicitud: solicitudDeLaCarta(CARTA) },
+    paraLaEntidad: correccionDeLaCarta(CARTA),
+    origen: 'control',
+  }),
   base({
     id: 'tema-penalidades-1',
     control: '3.7.2',

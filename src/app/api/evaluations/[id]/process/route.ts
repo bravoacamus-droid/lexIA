@@ -19,6 +19,9 @@ import {
 } from '@/lib/ai/evaluator-prompts';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { textoDelWord } from '@/lib/evaluacion/mejora/control-de-cambios';
+import { conMarcasDePagina, wordPorPaginas } from '@/lib/evaluacion/requerimiento/paginas-del-word';
+import { segmentarRequerimiento } from '@/lib/evaluacion/requerimiento/segmentar';
+import { ubicarHallazgo } from '@/lib/evaluacion/requerimiento/ubicar-en-el-documento';
 import { origenDe } from '@/lib/evaluacion/mejora/fuente';
 import { evaluarBases } from '@/lib/evaluacion/bases/evaluar';
 import { cacheEnEvaluacion, camposDeLaLectura, leerBases } from '@/lib/evaluacion/bases/leer';
@@ -26,13 +29,19 @@ import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria } from '
 import { leerPaginasDelRequerimiento } from '@/lib/evaluacion/requerimiento/leer-paginas';
 import { sinDeclararNulidad } from '@/lib/evaluacion/requerimiento/normas';
 import { evaluarIndice, indiceSinEvaluar } from '@/lib/evaluacion/requerimiento/evaluar-indice';
+import { leerEnConjunto, sumarConjunto } from '@/lib/evaluacion/requerimiento/lectura-de-conjunto';
 import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
 import { GENERATOR_MODEL_ID, generatorModel } from '@/lib/ai/gemini';
 import { borrarSubidas, rutasAjenas, rutasDeEvaluacion } from '@/lib/archivos/borrar-subidas';
 import { guardarLectura } from '@/lib/archivos/bases-leidas';
 
 export const runtime = 'nodejs';
-export const maxDuration = 300; // 5 minutos para todo el pipeline
+// Las bases necesitan más desde que cada observación se busca en la
+// biblioteca y se desarrolla (César, documento 25, 14/12/2026). El
+// requerimiento y las ofertas siguen con su reparto de 300 s.
+export const maxDuration = 800;
+const LIMITE_DE_LAS_BASES_MS = 560_000;
+const LIMITE_DEL_REQUERIMIENTO_MS = 285_000;
 
 type Requirement = {
   id: string;
@@ -150,7 +159,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       const leidas = await leerBases(admin, ev.bases_file_path, { cache: cacheEnEvaluacion(admin, ev.id), limiteMs: 110_000 });
       const resultado = await evaluarBases({
         ...camposDeLaLectura(leidas),
-        limiteMs: maxDuration * 1_000 - 15_000 - (Date.now() - inicio),
+        limiteMs: LIMITE_DE_LAS_BASES_MS - (Date.now() - inicio),
         buscarSustento: buscadorDeSustento(supabase),
         cliente: supabase,
         alUsar: (u) => {
@@ -212,7 +221,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
     // Cada paso tiene su límite: sin él, una llamada colgada dejaba la
     // evaluación «procesando» para siempre (visto el 01/12/2026).
     const inicio = Date.now();
-    const quedan = () => Math.max(1_000, maxDuration * 1_000 - 15_000 - (Date.now() - inicio));
+    const quedan = () => Math.max(1_000, LIMITE_DEL_REQUERIMIENTO_MS - (Date.now() - inicio));
     const PARA_LA_BIBLIOTECA = 60_000;
     const PARA_EL_RESUMEN = 15_000;
     try {
@@ -236,7 +245,21 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       let textoCompleto = fullTdrText;
       let transcritas: number[] = [];
       let ilegibles: number[] = [];
-      if (!esWord) {
+      let paginasEstimadas = false;
+      if (esWord) {
+        // Un Word también tiene páginas, numerales y literales (César,
+        // documento 24, 14/12/2026). `textoCompleto` sigue sin marcas ni
+        // filas de tabla: sobre ese texto se marcan los cambios.
+        try {
+          const lectura = await wordPorPaginas(Buffer.from(tdrBlob));
+          if (lectura.paginas.join('').length >= fullTdrText.length * 0.7) {
+            paraElModelo = conMarcasDePagina(lectura.paginas);
+            paginasEstimadas = lectura.estimadas;
+          }
+        } catch (e) {
+          console.error('[tdr-audit] no se leyó el Word por páginas:', (e as Error).message);
+        }
+      } else {
         try {
           const lectura = await leerPaginasDelRequerimiento(Buffer.from(tdrBlob), { limiteMs: 70_000 });
           ({ transcritas, ilegibles } = lectura);
@@ -267,10 +290,12 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       //   · el índice maestro de César (doc 18, 01/12/2026), que revisa
       //     sus 60 controles con las cláusulas de cada uno y los
       //     precedentes de la biblioteca, y da un estado a cada control.
+      //   · la lectura de conjunto (César, 14/12/2026): compara cuadros,
+      //     anexos, costos y condiciones de todo el documento.
       // Si el índice falla, queda el auditor; si falla el auditor, la
       // evaluación falla como antes. El límite deja tiempo para buscar
       // precedentes (~50 s) y para el resumen.
-      const conPaginas = !esWord && tdrText.includes('[[PÁGINA ');
+      const conPaginas = tdrText.includes('[[PÁGINA ');
       const auditStarted = Date.now();
       const usoDe = (step: string) => (u: { entrada: number; salida: number }) => {
         void recordAiUsage({
@@ -284,7 +309,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         });
       };
       const paraRevisar = Math.max(30_000, quedan() - PARA_LA_BIBLIOTECA - PARA_EL_RESUMEN);
-      const [auditRes, contraste] = await Promise.all([
+      const [auditRes, contraste, conjunto] = await Promise.all([
         generateText({
           model: generatorModel,
           system: promptDeAuditoriaTdr({ regimen: ev.regimen, objeto: ev.objeto_contratacion, conPaginas, ilegibles, transcritas }),
@@ -303,6 +328,14 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
           console.error('[tdr-audit] el índice maestro falló:', (e as Error).message);
           return indiceSinEvaluar();
         }),
+        leerEnConjunto(
+          paraElModelo,
+          { regimen: ev.regimen, objeto: ev.objeto_contratacion, conPaginas, ilegibles, transcritas },
+          { alUsar: usoDe('lectura_de_conjunto'), limiteMs: Math.min(150_000, paraRevisar) },
+        ).catch((e) => {
+          console.error('[tdr-audit] la lectura de conjunto falló:', (e as Error).message);
+          return { hallazgos: [], fallidas: [] };
+        }),
       ]);
       void recordAiUsage({
         userId: ev.user_id,
@@ -315,16 +348,22 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       });
 
       const delAuditor = normalizarAuditoria(parseJsonLoose<Record<string, unknown>>(auditRes.text), ev.regimen);
-      const auditado = fusionarConElContraste(
+      // El auditor escribe la ubicación de memoria: la cita, buscada en el
+      // documento, dice la de verdad.
+      const clausulas = segmentarRequerimiento(paraElModelo, { conPaginas });
+      delAuditor.hallazgos = delAuditor.hallazgos.map((h) => ubicarHallazgo(h, clausulas));
+      const fusionado = fusionarConElContraste(
         {
           ...delAuditor,
           regimen: ev.regimen,
           objeto_contratacion: ev.objeto_contratacion,
           ...(transcritas.length > 0 ? { paginas_transcritas: transcritas } : {}),
           ...(ilegibles.length > 0 ? { paginas_ilegibles: ilegibles } : {}),
+          ...(paginasEstimadas ? { paginas_estimadas: true } : {}),
         },
         contraste,
       );
+      const auditado = sumarConjunto(fusionado, conjunto.hallazgos);
       // La biblioteca (Tribunal, Sala Plena, OECE) para cada hallazgo y el
       // control de obras como servicios similares (documento 14 de César).
       // Si algo falla, queda la auditoría tal como vino.

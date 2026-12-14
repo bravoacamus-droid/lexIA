@@ -1,8 +1,11 @@
 import { notFound, redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient, createClient } from '@/lib/supabase/server';
 import { TdrAuditResultView } from '@/components/app/evaluator/tdr-audit-result-view';
 import { EvaluationPendingView } from '@/components/app/evaluator/pending-view';
+import { rutasAjenas } from '@/lib/archivos/borrar-subidas';
+import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { origenDe } from '@/lib/evaluacion/mejora/fuente';
+import { completarPaginas } from '@/lib/evaluacion/requerimiento/ubicar-en-el-documento';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,11 +55,20 @@ export default async function RevisorTdrDetailPage({ params }: Props) {
     );
   }
 
+  // Las evaluaciones anteriores al 14/12/2026 sobre un Word decían «Sin
+  // paginación» (César, doc 24): se completa al abrirlas, sin cambiar lo
+  // guardado.
+  let result = au.result as { hallazgos?: HallazgoDeAuditoria[]; paginas_estimadas?: boolean };
+  if (Array.isArray(result.hallazgos) && rutasAjenas(au.user_id, [au.bases_file_path]).length === 0) {
+    const { hallazgos, estimadas } = await completarPaginas(createAdminClient(), au.bases_file_path, result.hallazgos);
+    result = { ...result, hallazgos, ...(estimadas ? { paginas_estimadas: true } : {}) };
+  }
+
   return (
     <TdrAuditResultView
       id={au.id}
       title={au.title}
-      result={au.result as never}
+      result={result as never}
       completedAt={au.completed_at}
       origen={origenDe(au.bases_file_path ?? '')}
     />

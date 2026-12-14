@@ -16,7 +16,8 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { cargarEvaluacionDeBases } from '@/lib/evaluacion/bases/cargar';
 import { basesDeLaEvaluacion } from '@/lib/archivos/bases-leidas';
 import { ubicarHallazgosGuardados } from '@/lib/evaluacion/bases/evaluar';
-import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/biblioteca';
+import { separarHechosYDerecho } from '@/lib/evaluacion/bases/analisis-en-bloques';
+import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
 import { conLoDelUsuario } from '@/lib/evaluacion/bases/del-usuario';
 import type { Tramo } from '@/lib/consultas/tipos';
@@ -37,33 +38,39 @@ function cuerpoDe(h: HallazgoBases): Tramo[] {
     ],
   };
   if (h.paraElProveedor.tipo === 'consulta') {
-    return [referencia, { rotulo: 'Consulta', parrafos: [h.paraElProveedor.solicitud] }];
+    return [referencia, { rotulo: 'Consulta', parrafos: h.paraElProveedor.solicitud.split('\n').filter(Boolean) }];
   }
+  // El análisis viene por partes (César, documento 25, 14/12/2026): las de
+  // la norma van al sustento jurídico y el resto, al fáctico.
+  const { hechos, derecho } = separarHechosYDerecho(h.analisis);
+  const derechoDicho = derecho.map((b) => b.texto).join('\n');
+  const fuentes = (h.fuentes ?? []).filter((f) => !derechoDicho.includes(f.numero));
   return [
     referencia,
     {
       rotulo: '1. Sustento Fáctico',
-      parrafos: [h.enLasBases ? `Las bases establecen: «${h.enLasBases.replace(/\.$/, '')}».` : '', h.analisis].filter(Boolean),
+      parrafos: [h.enLasBases ? `Las bases establecen: «${h.enLasBases.replace(/\.$/, '')}».` : '', ...hechos.flatMap((b) => b.texto.split('\n'))].filter(Boolean),
     },
     {
       rotulo: '2. Sustento Jurídico',
       parrafos: [
         h.enElEstandar ? `Las bases estándar disponen: «${h.enElEstandar.slice(0, 700)}».` : '',
         h.norma ? `Se vulnera: ${h.norma}.` : '',
+        ...derechoDicho.split('\n').map((t) => t.replace(/^•\s*/, '')),
       ].filter(Boolean),
       // Lo que trae la biblioteca, cada fuente con su criterio y en el
       // orden de César (Ley, Reglamento, bases estándar, Tribunal, Sala
       // Plena, OECE): es lo que el comité tiene que rebatir.
-      ...((h.fuentes ?? []).length
+      ...(fuentes.length
         ? {
-            vinetas: (h.fuentes ?? []).map((f) => ({
+            vinetas: fuentes.map((f) => ({
               titulo: f.tipo === 'ley' || f.tipo === 'reglamento' ? f.numero : `${f.numero} (${NOMBRE_DE_FUENTE[f.tipo]})`,
               texto: f.criterio,
             })),
           }
         : {}),
     },
-    { rotulo: '3. Solicitud', parrafos: [h.paraElProveedor.solicitud] },
+    { rotulo: '3. Solicitud', parrafos: h.paraElProveedor.solicitud.split('\n').filter(Boolean) },
   ];
 }
 
