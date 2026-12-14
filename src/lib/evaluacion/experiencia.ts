@@ -88,6 +88,8 @@ interface Contratacion {
   notas: string[];
   /** Por qué no es seguro que sea similar, o vacío. */
   similarDudoso: string;
+  /** Se descartó entera por una regla de César: su razón ya está en `notas`. */
+  descartada: boolean;
 }
 
 /**
@@ -740,13 +742,16 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             montoDeclarado: Number(c.montoDeclarado) || 0,
             // Lo que acredita el cierre o, si es más, lo pagado con constancia.
             montoQueConsta: consta > 0 ? consta : null,
-            documentoDeCierre: String(r.documentoDeCierre ?? ''),
+            // Sin conformidad, lo que lo acredita es el pago: decía «consta
+            // S/ 13,907.00 ()».
+            documentoDeCierre: String(r.documentoDeCierre ?? '').trim() || (consta > 0 && consta !== cierre ? 'comprobante de pago con su cancelación' : ''),
             participacion,
             consorcioSinPorcentaje,
             tieneModificaciones: r.tieneModificaciones === true,
             sustentoModificaciones: String(r.sustentoModificaciones ?? '').trim(),
             montoFinalCierto,
             notas,
+            descartada: !!descarte,
             similarDudoso: descarte ? '' : similarEnDuda(similitud ? [...lecturas, similitud] : lecturas, similares),
           };
         } catch {
@@ -774,7 +779,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
   let dudoso = 0;
   const dudosas: string[] = [];
   for (const c of lista) {
-    const nombre = `Contratación ${c.n}${c.cliente ? ` (${c.cliente}` : ''}${c.folio ? `${c.cliente ? ', ' : ' ('}folio ${c.folio}` : ''}${c.cliente || c.folio ? ')' : ''}`;
+    const nombre = `Contratación ${c.n}${c.cliente ? ` (${c.cliente}` : ''}${c.folio ? `${c.cliente ? ', ' : ' ('}${c.folio}` : ''}${c.cliente || c.folio ? ')' : ''}`;
     if (objeto === 'servicio' && c.tipo === 'obra') {
       // Aun si las Bases admiten obras como similares, su «Acreditación»
       // de servicios (contratos u órdenes de servicio con conformidad, o
@@ -811,7 +816,10 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       }
       continue;
     }
-    if (c.notas.length) observaciones.push(`${nombre}: ${c.notas.join('; ')}.`);
+    if (c.notas.length) observaciones.push(`${nombre}: ${c.notas.join('; ').replace(/\.$/, '')}.`);
+    // Una carretera donde piden coliseos se excluye por eso: el acta decía
+    // además que no presentó la liquidación, y sí la presentó (14/12/2026).
+    if (c.descartada) continue;
     if (c.montoQueConsta === null) {
       observaciones.push(
         `${nombre}: ningún documento de cierre indica el monto ejecutado o facturado (${c.documentoDeCierre || 'no presenta documento de cierre'}); un acta que solo certifica la recepción o la culminación no acredita el monto (Acuerdo de Sala Plena N° 002-2023/TCE; Resoluciones N° 3723-2026-TCP-S4 y N° 2931-2025-TCP-S1). Debió presentar, por ejemplo, la resolución de liquidación.`,
@@ -897,7 +905,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     observaciones.push(`No se pudo revisar ${fallidas} contratación(es); el comité debe completar la cuenta.`);
   }
   const detalle = lista
-    .map((c) => `${c.n}. ${c.objeto.slice(0, 120)} — ${c.tipo}; declarado ${fmt(c.montoDeclarado)}; consta ${c.montoQueConsta ? fmt(c.montoQueConsta) : 'sin monto'}${c.participacion < 100 ? ` (participación ${c.participacion} %)` : ''} (${c.documentoDeCierre})`)
+    .map((c) => `${c.n}. ${c.objeto.slice(0, 120)} — ${c.tipo}; declarado ${fmt(c.montoDeclarado)}; ${c.descartada ? 'no se computa' : `consta ${c.montoQueConsta ? fmt(c.montoQueConsta) : 'sin monto'}`}${c.participacion < 100 ? ` (participación ${c.participacion} %)` : ''}${c.documentoDeCierre ? ` (${c.documentoDeCierre})` : ''}`)
     .join(' | ');
   return {
     ...ficha,

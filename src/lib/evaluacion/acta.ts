@@ -57,8 +57,9 @@ import { NOMBRE_ESTADO_BONIFICACION } from './limites-y-bonificaciones';
 import { excluidoPorImpedimento, ID_IMPEDIMENTO, motivoDeExclusion } from './impedimento';
 import { controlDePlataformas } from './plataformas';
 import { mismoPostor } from './precalificacion';
+import { recortar } from './recortar';
 import { avisoDeMulta, constanciaDe } from './proveedores-oece';
-import { enSoles, fechaLarga, integrantesConNombre, ORGANO, type DatosDelExpediente } from './expediente';
+import { enSoles, fechaLarga, fichasPorDecidir, integrantesConNombre, ORGANO, type DatosDelExpediente } from './expediente';
 
 const HUECO = '[●]';
 /** Quién evalúa, como lo escribe el modelo. */
@@ -105,6 +106,23 @@ function decisionSobreComposicion(p?: ResultadoPostor): string {
 /** Hora de Lima y de 24 horas: el servidor está en UTC. */
 const enLima = (iso: string) =>
   new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+
+/**
+ * Los nombres de los requisitos son el texto de las Bases, a veces de
+ * trescientos caracteres. Entero va una vez, en el cuadro de requisitos; en
+ * los cuadros que solo lo señalan basta con reconocerlo.
+ */
+const enCorto = (requisito: string) => recortar(requisito, 160);
+
+/** El motivo sin el detalle ítem por ítem, que ya está en el cuadro de la etapa. */
+const sinDetalle = (hallazgo: string) => hallazgo.replace(/\s*(?:Contrataciones revisadas|Detalle): [\s\S]*$/, '').trim() || hallazgo;
+
+/**
+ * Los postores que siguen en competencia con algo por decidir antes de la
+ * buena pro. El acta del caso de medicamentos (14/12/2026) decía «se otorga
+ * la buena pro» a una oferta cuya experiencia quedaba para el comité.
+ */
+const conDecisionPendiente = (postores: ResultadoPostor[]) => postores.filter((p) => fichasPorDecidir(p).length > 0);
 
 const etapaDe = (p: ResultadoPostor, e: Etapa) => p.etapas.find((x) => x.etapa === e);
 
@@ -462,7 +480,11 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
           ),
         });
       }
-      if (et.fundamento) parrafo(`*${et.fundamento}*`);
+      // Lo que queda para el comité ya tiene su motivo en el cuadro: el
+      // fundamento lo repetía entero, cortado a la mitad.
+      const porDecidir = et.resultado === 'revision_humana' ? et.fichas.filter((f) => f.resultado === 'revision_humana') : [];
+      if (porDecidir.length) parrafo(`*Queda para el comité: ${porDecidir.map((f) => `«${enCorto(f.requisito).replace(/[.;]$/, '')}»`).join('; ')}. El motivo está en el cuadro anterior.*`);
+      else if (et.fundamento) parrafo(`*${et.fundamento}*`);
     }
 
     // Subsanación de la etapa, con las dos partes del modelo.
@@ -670,7 +692,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
         texto:
           `Según las Bases Integradas, la evaluación económica otorga hasta ${
             bases.evaluacionEconomica.puntajeMaximo ?? HUECO
-          } puntos. ${bases.evaluacionEconomica.formula ?? ''} ${
+          } puntos. ${!finales || !bases.evaluacionEconomica.formula || finales.metodo.includes(bases.evaluacionEconomica.formula) ? (finales ? '' : bases.evaluacionEconomica.formula ?? '') : bases.evaluacionEconomica.formula} ${
             finales ? finales.metodo : 'El comité consigna los montos ofertados y aplica la fórmula de las Bases.'
           }`.trim(),
       });
@@ -851,7 +873,9 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
             ? `S/ ${soles(x.ofertaEconomica.monto)}`
             : x.descalificadoEconomica
               ? 'Descalificada'
-              : '[Indicar puntaje obtenido]',
+              : etapaDe(x, 'evaluacion')?.omitida
+                ? '—'
+                : '[Indicar puntaje obtenido]',
         x.prelacion ? String(x.prelacion) : '—',
       ]),
     });
@@ -879,9 +903,16 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
               'mejor puntaje técnico, MYPE integrada por personas con discapacidad, MYPE y, en último término, sorteo.',
       );
     } else {
-      parrafo(
-        'De acuerdo con los resultados de la admisión, calificación y evaluación de ofertas se otorga la buena pro del presente procedimiento de selección, al siguiente postor:',
-      );
+      const pendientes = conDecisionPendiente(postores);
+      if (pendientes.length) {
+        parrafo(
+          `**El orden de prelación es provisional.** Antes de otorgar la buena pro, el comité debe decidir los puntos pendientes de ${pendientes.map((p) => p.postor).join(', ').replace(/, ([^,]+)$/, (_, u: string) => ` ${/^h?i(?!e)/i.test(u) ? 'e' : 'y'} ${u}`)}, que se detallan en el apartado «Puntos que requieren pronunciamiento del comité»: según lo que decida, puede cambiar quién ocupa el primer lugar. Con lo evaluado hasta ahora:`,
+        );
+      } else {
+        parrafo(
+          'De acuerdo con los resultados de la admisión, calificación y evaluación de ofertas se otorga la buena pro del presente procedimiento de selección, al siguiente postor:',
+        );
+      }
       parrafo(
         typeof ganador.puntajeTotal === 'number'
           ? `${lugar} del orden de prelación corresponde a **${ganador.postor}**, con ${ganador.puntajeTotal} puntos totales (${ganador.puntajeTecnico} técnicos${typeof ganador.puntajeEconomico === 'number' ? ` y ${ganador.puntajeEconomico} económicos` : ''}${ganador.bonificacionesAplicadas?.length ? `, más la bonificación ${ganador.bonificacionesAplicadas.join(' y ')}` : ''}).`
@@ -970,7 +1001,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
     x.etapas.flatMap((e) =>
       e.fichas
         .filter((f) => f.resultado === 'revision_humana')
-        .map((f) => [x.postor, NOMBRE_ETAPA[e.etapa], f.requisito, f.hallazgo] as string[]),
+        .map((f) => [x.postor, NOMBRE_ETAPA[e.etapa], enCorto(f.requisito), sinDetalle(f.hallazgo)] as string[]),
     ),
   );
   if (dudas.length > 0) {
@@ -993,9 +1024,14 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
     x.etapas.flatMap((e) =>
       e.fichas
         .filter((f) => f.conflicto?.trim())
-        .map((f) => [x.postor, NOMBRE_ETAPA[e.etapa], f.requisito, f.conflicto!.trim()] as string[]),
+        .map((f) => [x.postor, NOMBRE_ETAPA[e.etapa], enCorto(f.requisito), f.conflicto!.trim()] as string[]),
     ),
   );
+  // Que la jurisprudencia se divida es una cosa; que dos lecturas de la
+  // oferta no coincidan, otra. Se presentaba todo como lo primero.
+  const delTribunal = (c: string) => /Resoluci[oó]n|Acuerdo de Sala|\bSalas?\b|posici[oó]n A\b/i.test(c);
+  const lecturas = posiciones.filter((p) => !delTribunal(p[3]));
+  posiciones.splice(0, posiciones.length, ...posiciones.filter((p) => delTribunal(p[3])));
   if (posiciones.length > 0) {
     apartado('CRITERIOS DIVERGENTES DEL TRIBUNAL');
     parrafo(
@@ -1007,6 +1043,12 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
       filas: posiciones,
       conContenido: posiciones.length,
     });
+  }
+
+  if (lecturas.length > 0) {
+    apartado('LECTURAS DE LA OFERTA QUE NO COINCIDEN');
+    parrafo('En los siguientes extremos dos revisiones de la misma oferta llegaron a conclusiones distintas. El comité los coteja con los documentos:');
+    piezas.push({ clase: 'tabla', columnas: ['Postor', 'Etapa', 'Requisito', 'Conclusiones'], filas: lecturas, conContenido: lecturas.length });
   }
 
   if (bases.advertencias.length > 0) {
@@ -1035,6 +1077,8 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
       return;
     }
     const esTecnica = etapa === 'evaluacion';
+    // Bienes: la económica es simultánea y no hay mínimo que superar.
+    const sinMinimo = perfil?.economica.tipo === 'simultanea' || perfil?.economica.tipo === 'fija';
     const columnas = 2 + exigencias.length + (esTecnica ? 2 : 1);
     piezas.push({
       clase: 'cuadro',
@@ -1049,7 +1093,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
         [gris('Ítem(s) / Lote(s)', 2), crema('[Indicar el número de ítem/ítem único/lotes]', columnas - 2)],
         [gris('Descripción', 2), crema(proc.denominacion ?? HUECO, columnas - 2)],
         ...(esTecnica
-          ? [[gris('Puntaje técnico mínimo', 2), crema(bases.puntajeTecnicoMinimo == null ? HUECO : String(bases.puntajeTecnicoMinimo), columnas - 2)]]
+          ? [[gris('Puntaje técnico mínimo', 2), crema(sinMinimo ? 'No aplica' : bases.puntajeTecnicoMinimo == null ? HUECO : String(bases.puntajeTecnicoMinimo), columnas - 2)]]
           : []),
         [
           gris('N.°'),
@@ -1083,7 +1127,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
             ...(esTecnica
               ? [
                   llana(et?.omitida || !et ? 'No evaluado' : String(et.puntaje ?? 0)),
-                  llana(!et || et.omitida ? NO : minimo == null ? NI : (et.puntaje ?? 0) >= minimo ? SI : NO),
+                  llana(!et || et.omitida ? NO : sinMinimo ? 'No aplica' : minimo == null ? NI : (et.puntaje ?? 0) >= minimo ? SI : NO),
                 ]
               : [llana(resultadoEnActa(x, etapa))]),
           ];

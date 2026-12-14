@@ -28,6 +28,7 @@ import { deleteGeminiFile, uploadFileToGemini } from '@/lib/ai/gemini-files';
 import {
   MAX_PAGINAS_OCR,
   PAGINAS_POR_TRAMO,
+  quitarTextoInvisible,
   transcribirPaginaPorPagina,
   transcribirPaginasSueltas,
   transcribirTramo,
@@ -63,7 +64,7 @@ import { construirActa } from './acta';
 import { razonSocialDeLaOferta } from './postor';
 import { PDFDocument } from 'pdf-lib';
 import type { LectorDePaginas } from './lectura-visual';
-import { esFichaDePrecio, ofertaRectificada, revisarPrecio } from './precio';
+import { esFichaDePrecio, ofertaRectificada, precioSinRequisito, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
 import { entrevistaParaElComite, revisarFactor, sinPuntajePorDesempeno, sinSubsanarLoOmitido } from './factores';
@@ -471,7 +472,11 @@ export async function controlesFinales(
     const conPrecio = await Promise.all(
       fichas.map((f) => (esFichaDePrecio(f) ? revisarPrecio(f, textoOferta, lector, nombre, textoBases).catch(() => f) : f)),
     );
-    return revisarErratas(conPrecio, textoOferta, lector, nombre).catch(() => conPrecio);
+    // Si las Bases no listan el Anexo N° 6 entre los documentos de admisión
+    // (obras: la económica es posterior), nadie cuadraba el precio.
+    const deOficio = fichas.some(esFichaDePrecio) ? null : await precioSinRequisito(textoOferta, lector, nombre, textoBases).catch(() => null);
+    const todas = deOficio ? [...conPrecio, deOficio] : conPrecio;
+    return revisarErratas(todas, textoOferta, lector, nombre).catch(() => todas);
   }
   if (etapa === 'evaluacion') {
     // El plazo (inicio del cómputo) y los factores cuya acreditación pide
@@ -502,7 +507,14 @@ function lectorDePaginas(cliente: SupabaseClient, d: Documento): LectorDePaginas
       const total = origen.getPageCount();
       const locales = paginas.filter((n) => n > base && n <= base + total).map((n) => n - base - 1);
       base += total;
-      if (locales.length) (await hoja.copyPages(origen, locales)).forEach((p) => hoja.addPage(p));
+      if (locales.length) {
+        (await hoja.copyPages(origen, locales)).forEach((p) => {
+          // Aquí se mira la imagen: si el escáner dejó un texto debajo, el
+          // modelo copiaría ese (`quitarTextoInvisible`, 14/12/2026).
+          quitarTextoInvisible(p);
+          hoja.addPage(p);
+        });
+      }
     }
     return hoja.getPageCount() ? Buffer.from(await hoja.save()) : null;
   };
@@ -1005,7 +1017,7 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
           if (hechas.length !== ETAPAS.indexOf(etapa)) return;
           hechas.push(r);
           if (!avanza(r.resultado)) {
-            const motivo = `No se evalúa: la oferta no superó la etapa de ${etapa}.`;
+            const motivo = `No se evalúa: la oferta no superó la etapa de ${etapa === 'admision' ? 'admisión' : 'calificación'}.`;
             for (const siguiente of ETAPAS.slice(hechas.length)) {
               hechas.push({
                 etapa: siguiente,

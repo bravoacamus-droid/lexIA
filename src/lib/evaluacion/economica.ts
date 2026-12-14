@@ -403,9 +403,9 @@ export function etapasFinales(
           .map((p) => ({
             postor: p.postor,
             estado: 'por_revisar' as const,
-            fundamento: `Su oferta (${p.ofertaEconomica!.monto.toLocaleString('es-PE')}) está ${Math.round(
+            fundamento: `Su oferta (${soles(p.ofertaEconomica!.monto)}) está ${Math.round(
               (1 - p.ofertaEconomica!.monto / cuantia) * 100,
-            )} % por debajo de la cuantía (${cuantia.toLocaleString('es-PE')}). El comité puede pedirle el detalle de la composición de su oferta, con un plazo mínimo de dos días hábiles, y rechazarla solo si hay razones objetivas de un probable incumplimiento (art. 132.5 y 132.6 del Reglamento).`,
+            )} % por debajo de la cuantía (${soles(cuantia)}). El comité puede pedirle el detalle de la composición de su oferta, con un plazo mínimo de dos días hábiles, y rechazarla solo si hay razones objetivas de un probable incumplimiento (art. 132.5 y 132.6 del Reglamento).`,
           }))
       : [];
 

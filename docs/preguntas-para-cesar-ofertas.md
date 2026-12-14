@@ -331,6 +331,15 @@ del vicio (`procedimiento.ts`).
 **Mientras tanto:** solo tabletas, no se computa; mezclada, lo decide el
 comité (`experiencia.ts`).
 
+De esta respuesta depende quién gana (calculado el 14/12/2026 con las
+facturas, que cuadran al céntimo). Exigido a una MYPE: S/ 47,327.36.
+
+| Cómo se cuenta | Postor con facturas mezcladas | Postor con facturas de tabletas |
+| --- | --- | --- |
+| La factura entera | S/ 66,011.00: cumple | S/ 74,363.40: cumple |
+| Solo jarabes, cremas y geles | S/ 40,251: no cumple | S/ 0: no cumple |
+| Más inyectables y aerosoles | S/ 45,167: no cumple | S/ 0: no cumple |
+
 > 3. Una factura **pagada** con abono en el estado de cuenta, sin conformidad:
 >    las Bases la admiten como segunda forma de acreditar. ¿Confirmas que ahí
 >    no aplica tu regla de la ejecución parcial ni la de quién firma la
@@ -348,3 +357,13 @@ retención o la detracción).
 Bases fijan el inicio y el postor lo cambia, 0 puntos, como dijiste.
 
 > 5. ¿Cómo terminó ese procedimiento? Nos sirve para comparar.
+
+> 6. El requerimiento pide **35 medicamentos** y el Anexo N° 6 de un postor
+>    trae 34: falta la prednisolona oftálmica (40 unidades) y las filas suman
+>    S/ 1,400.00 menos que el total ofertado. ¿No se admite, se descalifica o
+>    se pide aclarar?
+
+**Mientras tanto:** lo decide el comité, con el bien que falta y la
+diferencia a la vista (`bienes-de-la-oferta.ts`, `precio.ts`). Si además las
+Bases fijan la suma alzada, no se admite, por tu regla del doc 15. Sale del
+14/12/2026: no iba en el mensaje del 13.

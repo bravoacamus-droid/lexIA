@@ -33,6 +33,7 @@ import { criteriosDe } from './criterios.generado';
 import { capitulosDe, ID_EN_AGOSTO, matricesParaEtapa } from './matrices-doc22';
 import { textoVigente } from './criterios-corregidos';
 import { PROMPT_LEER_BASES, PROMPT_POR_ETAPA } from './prompts';
+import { oraciones, recortar as recortarEnOracion } from './recortar';
 import {
   ETAPAS,
   ETIQUETA_RESULTADO,
@@ -197,7 +198,10 @@ export async function leerBases(textoBases: string): Promise<LecturaBases> {
         ? { puntajeMaximo: economicoEnLista.puntajeMaximo, formula: economicoEnLista.reglaBases }
         : null),
     puntajeTecnicoMinimo: Number.isFinite(minimo) ? minimo : null,
-    advertencias: Array.isArray(crudo?.advertencias) ? crudo.advertencias.map(String) : [],
+    // «Los factores suman un total de 100 puntos» no advierte nada.
+    advertencias: (Array.isArray(crudo?.advertencias) ? crudo.advertencias.map(String) : []).filter(
+      (a: string) => !/\bsum(?:an?|atoria)\b[^.]{0,120}\b100\b/i.test(a) || /\bno\s+(?:suman?|es|da|alcanza|llega)\b|exced|difer|contradic|supera|en lugar|pero|sin embargo/i.test(a),
+    ),
   };
 }
 
@@ -421,13 +425,12 @@ export function cerrarEtapa(e: ResultadoEtapa): ResultadoEtapa {
   // precedido de minúsculas, para no partir «S.A.C.» ni «E.I.R.L.».
   const primeraFrase = (t: string) => {
     const limpio = t.replace(/\s+/g, ' ').trim();
-    const oraciones = limpio.split(/(?<=[a-záéíóúñ0-9)\]»"]{2}[.;])\s+(?=[A-ZÁÉÍÓÚÑ«(¿])/);
+    const partes = oraciones(limpio);
     // `\bomit`: sin el borde, «comité» contaba como una omisión.
-    const defecto = oraciones.find((o) =>
+    const defecto = partes.find((o) =>
       /no (?:cumple|acredita|present|se (?:acredita|advierte|encuentra|consigna|verifica|precisa|identifica)|consta|permite|garantiza|coincide)|\bomit|falta|carece|incumpl|contradic|incongruen|condicionad|sin (?:precisar|acreditar|indicar)/i.test(o),
     );
-    const elegida = defecto ?? oraciones[0] ?? limpio;
-    return elegida.length > 400 ? `${elegida.slice(0, 400).replace(/\s\S*$/, '')}…` : elegida;
+    return recortarEnOracion(defecto ?? partes[0] ?? limpio, 400);
   };
   const listar = (fs: FichaRequisito[]) =>
     fs.map((f) => `${f.requisito}: ${primeraFrase(f.hallazgo || f.documentoPresentado || '')}`).join(' ');
@@ -660,7 +663,7 @@ export async function evaluarProcedimiento(args: {
       if (!avanza(resultado.resultado)) {
         cortado = {
           etapa,
-          motivo: `No se evalúa: la oferta no superó la etapa de ${etapa}.`,
+          motivo: `No se evalúa: la oferta no superó la etapa de ${etapa === 'admision' ? 'admisión' : 'calificación'}.`,
         };
       }
     }

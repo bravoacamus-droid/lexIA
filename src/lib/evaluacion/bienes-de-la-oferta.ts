@@ -1,0 +1,115 @@
+/**
+ * ¿El Anexo N° 6 trae todos los bienes del requerimiento?
+ *
+ * POR QUÉ (14/12/2026)
+ *
+ * En el caso de medicamentos que mandó César, el requerimiento tiene 35
+ * productos y el anexo del precio de un postor lista 34: falta la
+ * prednisolona oftálmica (40 unidades) y las filas suman S/ 1 400.00 menos
+ * que el total. La oferta salió «Cumple» porque nadie comparó las listas.
+ *
+ * El modelo solo copia la lista del requerimiento. La comparación es por
+ * código, y lo que falta nunca descarta: lo decide el comité, porque los
+ * nombres comerciales y las denominaciones cambian de un documento a otro.
+ */
+import { generateText } from 'ai';
+import { fastModel } from '@/lib/ai/gemini';
+import { parseJsonLoose } from '@/lib/ai/json-suelto';
+
+export interface Bien {
+  nombre: string;
+  cantidad: number | null;
+}
+
+const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/** La palabra que nombra el bien: «YODO POVIDONA (ESPUMA)» → povidona. */
+const cabeza = (nombre: string) => normal(nombre).match(/[a-z]{5,}/g)?.find((w) => !GENERICAS.has(w)) ?? '';
+const GENERICAS = new Set(['solucion', 'suspension', 'crema', 'jarabe', 'unguento', 'unidad', 'adquisicion', 'compra', 'suministro', 'acido', 'juego', 'tipo', 'marca']);
+
+/** Las páginas de las Bases donde está la lista: las que nombran varios de los bienes ofertados. */
+export function paginasDeLaLista(textoBases: string, ofertados: Bien[]): string {
+  const cabezas = [...new Set(ofertados.map((b) => cabeza(b.nombre)).filter(Boolean))];
+  const trozos = textoBases.split(/(?==== P[áa]gina \d+ ===)/);
+  const cuantas = trozos.map((t) => {
+    const n = normal(t);
+    return cabezas.filter((c) => n.includes(c)).length;
+  });
+  const minimo = Math.min(3, cabezas.length);
+  const sirven = trozos.map((_, i) => cuantas[i] >= minimo);
+  return trozos.filter((_, i) => sirven[i]).join('\n').slice(0, 40_000);
+}
+
+/**
+ * Lo que el requerimiento pide y el anexo no trae. Un nombre que no está
+ * puede ser el mismo bien con otro nombre («MUPIROCINA» y «MUPIROTRIM»): si
+ * queda una fila sin pareja con la misma cantidad, se toma por ese.
+ * Vacío también cuando las dos listas no se parecen: no son comparables.
+ */
+export function bienesSinOfertar(pedidos: Bien[], ofertados: Bien[], textoAnexo: string): { faltan: Bien[]; conOtraCantidad: Array<Bien & { ofertada: number }> } {
+  const nada = { faltan: [], conOtraCantidad: [] };
+  const anexo = normal(textoAnexo);
+  const conNombre = pedidos.filter((b) => cabeza(b.nombre));
+  if (conNombre.length < 3 || ofertados.length < 3) return nada;
+  const pedidas = new Set(conNombre.map((b) => cabeza(b.nombre)));
+  // Filas cuyo nombre no es el de ningún bien pedido.
+  const sueltas = ofertados.filter((o) => ![...pedidas].some((c) => normal(o.nombre).includes(c)));
+  const faltan: Bien[] = [];
+  for (const b of conNombre) {
+    if (anexo.includes(cabeza(b.nombre))) continue;
+    const k = sueltas.findIndex((o) => o.cantidad !== null && o.cantidad === b.cantidad);
+    if (k >= 0) sueltas.splice(k, 1);
+    else faltan.push(b);
+  }
+  if (faltan.length > conNombre.length * 0.3) return nada;
+  const solo = (lista: Bien[], c: string) => lista.filter((x) => normal(x.nombre).includes(c));
+  const conOtraCantidad = conNombre.flatMap((b) => {
+    const c = cabeza(b.nombre);
+    const suyas = solo(ofertados, c);
+    if (solo(conNombre, c).length !== 1 || suyas.length !== 1) return [];
+    const ofertada = suyas[0].cantidad;
+    return b.cantidad !== null && ofertada !== null && ofertada !== b.cantidad ? [{ ...b, ofertada }] : [];
+  });
+  return { faltan, conOtraCantidad };
+}
+
+const LEER_LISTA = `Lees el requerimiento de una contratación de bienes del Estado peruano. Copia la lista de bienes que se contratan, uno por elemento, en el orden del documento, con su cantidad total requerida.
+· Copia el nombre tal como está escrito, sin corregirlo ni resumirlo.
+· Si una fila está partida entre dos líneas o dos páginas, es un solo bien.
+· No incluyas bienes de ejemplos, formatos vacíos ni accesorios que no tengan cantidad propia.
+Devuelve SOLO JSON: {"bienes": [{"nombre": "", "cantidad": 0}]}. Si no hay una lista de bienes, {"bienes": []}.`;
+
+export async function leerListaDeBienes(textoBases: string, ofertados: Bien[]): Promise<Bien[]> {
+  const paginas = paginasDeLaLista(textoBases, ofertados);
+  if (!paginas) return [];
+  const { text } = await generateText({
+    model: fastModel,
+    system: LEER_LISTA,
+    prompt: paginas,
+    temperature: 0,
+    maxTokens: 8000,
+    abortSignal: AbortSignal.timeout(60_000),
+  });
+  const o = parseJsonLoose(text) as Record<string, unknown> | null;
+  const enBases = normal(paginas);
+  return (Array.isArray(o?.bienes) ? (o!.bienes as Array<Record<string, unknown>>) : [])
+    .map((b) => {
+      const n = Number(String(b.cantidad ?? '').replace(/[,\s]/g, ''));
+      return { nombre: String(b.nombre ?? '').replace(/\s+/g, ' ').trim(), cantidad: Number.isFinite(n) && n > 0 ? n : null };
+    })
+    // Un bien que las Bases no nombran no puede faltar en la oferta.
+    .filter((b) => b.nombre && enBases.includes(cabeza(b.nombre)));
+}
+
+/** Lo que se le dice al comité; null si la lista está completa. */
+export function avisoDeBienes(r: ReturnType<typeof bienesSinOfertar>, pagina?: number): string | null {
+  if (!r.faltan.length && !r.conOtraCantidad.length) return null;
+  const cantidad = (n: number) => n.toLocaleString('es-PE');
+  const partes = [
+    r.faltan.length
+      ? `no aparece${r.faltan.length === 1 ? '' : 'n'} ${r.faltan.map((b) => `«${b.nombre}»${b.cantidad !== null ? ` (cantidad requerida: ${cantidad(b.cantidad)})` : ''}`).join('; ')}`
+      : '',
+    r.conOtraCantidad.length ? `cambia la cantidad de ${r.conOtraCantidad.map((b) => `«${b.nombre}» (se piden ${cantidad(b.cantidad!)} y ofrece ${cantidad(b.ofertada)})`).join('; ')}` : '',
+  ].filter(Boolean);
+  return `En la lista de bienes del Anexo N° 6${pagina ? ` (página ${pagina})` : ''} ${partes.join(', y ')}. El comité lo coteja con el requerimiento: si la convocatoria no es por ítems, una oferta que no comprende todo lo requerido no cumple con él.`;
+}
