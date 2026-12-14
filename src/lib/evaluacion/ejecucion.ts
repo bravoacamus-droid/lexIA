@@ -36,7 +36,7 @@ import {
 import { cerrarEtapa, cerrarPostor, evaluarEtapa, leerBases, type LecturaBases } from './motor';
 import { bloqueDeIdentificacion, FIRMA_YA_OBSERVADA, firmaObservadaEnAdmision, identificarPostor, sinReglasDeConsorcio, type IdentificacionPostor } from './identificacion';
 import { contrastarFicha, fichasAContrastar } from './jurisprudencia';
-import { claseDeVerificacion, verificarFicha } from './verificacion';
+import { claseDeVerificacion, tieneFactorDePersonal, verificarFicha } from './verificacion';
 import { revisarCertificaciones } from './certificaciones';
 import { etapasFinales, leerOfertaEconomica, type EtapasFinales, type OfertaEconomica } from './economica';
 import {
@@ -67,6 +67,7 @@ import { esFichaDePrecio, ofertaRectificada, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
 import { entrevistaParaElComite, revisarFactor, sinPuntajePorDesempeno, sinSubsanarLoOmitido } from './factores';
+import { puntajesPorCuenta } from './puntajes-por-cuenta';
 import { perfilDelProcedimiento } from './procedimiento';
 import { esperaLasDefinitivas, etapasDelPrecalificado, finalesDePrecalificacion } from './precalificacion';
 import { solicitudesDeBonificacion } from './bonificaciones';
@@ -960,6 +961,8 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
                         propios: d.identificacion?.integrantes.map((x) => x.nombre),
                         firmaYaObservada,
                         textoBases: bases.texto!,
+                        requisitos: lectura.calificacion,
+                        hayFactorDePersonal: tieneFactorDePersonal(lectura.factores),
                         lector,
                       });
                     } catch (e) {
@@ -994,7 +997,10 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
                   d.identificacion?.esConsorcio ? d.identificacion.integrantes : [],
                 ).catch(() => contrastadas)
               : contrastadas;
-          const fichas = await controlesFinales(etapa, certificadas, d.texto!, bases.texto ?? '', lector, d.postor!);
+          // Los tramos de monto y de porcentaje del personal los saca el
+          // código con lo que contó la calificación (puntajes-por-cuenta.ts).
+          const contadas = etapa === 'evaluacion' ? puntajesPorCuenta(certificadas, hechas[1]?.fichas ?? [], lectura.factores, bases.texto ?? '') : certificadas;
+          const fichas = await controlesFinales(etapa, contadas, d.texto!, bases.texto ?? '', lector, d.postor!);
           const r = cerrarEtapa({ ...provisional, fichas });
           if (hechas.length !== ETAPAS.indexOf(etapa)) return;
           hechas.push(r);

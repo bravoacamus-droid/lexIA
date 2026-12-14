@@ -29,6 +29,12 @@
  *   · suma alzada: el 78.3 no habilita reemplazar el precio global por la
  *     suma del desglose: no se admite (el caso de EDDU del doc 15);
  *   · mixta, tarifas, porcentajes o sin leer: decide el comité.
+ *
+ * El presupuesto de una OBRA se cuadra de otra forma (13/12/2026): la suma
+ * de las partidas es el costo directo, y al total se llega sumando gastos
+ * generales, utilidad e IGV. Comparar las partidas con el total dejó fuera
+ * a los cuatro postores de la prueba con las Bases de la LP Abreviada de
+ * Obras N° 01-2026/GOB.REG.HVCA/C-2.
  */
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
@@ -120,15 +126,32 @@ export interface ItemDePrecio {
   subtotal: number | null;
 }
 
+/** Un componente del resumen del presupuesto: edificación, mobiliario, plan de contingencia… */
+export interface ComponenteDeObra {
+  nombre?: string;
+  costoDirecto: number | null;
+  gastosGenerales: number | null;
+  utilidad: number | null;
+  igv: number | null;
+}
+
 export interface AnexoDePrecio {
   pagina?: number;
   items: ItemDePrecio[];
   totalEnNumeros: number | null;
   /** Literal, tal como se lee: «Trescientos cuarenta y seis mil…». */
   totalEnLetras: string;
+  /** El anexo es un presupuesto de obra: costo directo, gastos generales, utilidad e IGV. */
+  presupuesto?: ComponenteDeObra[];
+  /** Se leyeron todas las partidas: solo entonces se suman contra el costo directo. */
+  partidasCompletas?: boolean;
+  /** Los montos del resumen constan tal cual en el texto de la oferta. */
+  corroborado?: boolean;
+  /** El postor declara que su oferta no incluye el IGV (exoneración). */
+  sinIgv?: boolean;
 }
 
-export type EstadoDelPrecio = 'conforme' | 'prevalecen_letras' | 'incongruente' | 'indeterminado';
+export type EstadoDelPrecio = 'conforme' | 'prevalecen_letras' | 'incongruente' | 'partidas_por_revisar' | 'indeterminado';
 
 export interface JuicioDelPrecio {
   estado: EstadoDelPrecio;
@@ -140,6 +163,78 @@ export interface JuicioDelPrecio {
 
 const fmt = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const igual = (a: number, b: number) => Math.abs(a - b) <= 0.05;
+
+/** Redondeos del resumen de un presupuesto: cada monto va a dos decimales. */
+const REDONDEO_DE_OBRA = 1;
+
+/**
+ * El presupuesto de obra: costo directo + gastos generales + utilidad + IGV
+ * debe dar el monto en letras, y las partidas deben dar el costo directo.
+ *   · El resumen no da el total: incongruencia, que se resuelve según la
+ *     modalidad de pago como en los demás objetos.
+ *   · Las partidas no dan el costo directo: al comité. César no ha dicho
+ *     qué corresponde en una obra, y los precios unitarios se redondean.
+ *   · Falta algún monto del resumen: no se sabe, y no se acusa.
+ */
+function juzgarPresupuesto(a: AnexoDePrecio, letras: number, donde: string): JuicioDelPrecio {
+  const numeros = a.totalEnNumeros;
+  const c = a.presupuesto ?? [];
+  const completo =
+    c.length > 0 && c.every((x) => x.costoDirecto !== null && x.gastosGenerales !== null && x.utilidad !== null && (x.igv !== null || a.sinIgv));
+  if (!completo) {
+    if (numeros !== null && !igual(letras, numeros)) {
+      return {
+        estado: 'prevalecen_letras',
+        suma: null,
+        letras,
+        detalle: `En el Anexo N° 6${donde} el total en números (${fmt(numeros)}) no coincide con el de letras (${fmt(letras)}); prevalece el monto en letras.`,
+      };
+    }
+    return { estado: 'indeterminado', suma: null, letras, detalle: `No se pudo leer completo el resumen del presupuesto del Anexo N° 6${donde}.` };
+  }
+  const total = c.reduce((s, x) => s + x.costoDirecto! + x.gastosGenerales! + x.utilidad! + (x.igv ?? 0), 0);
+  const cuenta = c
+    .map(
+      (x) =>
+        `${c.length > 1 && x.nombre ? `${x.nombre}: ` : ''}costo directo ${fmt(x.costoDirecto!)} + gastos generales ${fmt(x.gastosGenerales!)} + utilidad ${fmt(x.utilidad!)}${x.igv !== null ? ` + IGV ${fmt(x.igv)}` : ' (sin IGV)'}`,
+    )
+    .join('; ');
+  if (Math.abs(total - letras) > REDONDEO_DE_OBRA) {
+    const detalle =
+      `En el Anexo N° 6${donde}, el resumen del presupuesto da ${cuenta} = ${fmt(total)}; ` +
+      `el total en números dice ${numeros !== null ? fmt(numeros) : 'otro monto'} y en letras «${a.totalEnLetras.trim()}» (${fmt(letras)}).`;
+    // Un dígito mal leído no puede dejar fuera a un postor.
+    if (!a.corroborado) return { estado: 'partidas_por_revisar', suma: null, letras, detalle: `${detalle} No se pudo confirmar la lectura de todos esos montos: el comité los coteja con el anexo.` };
+    return { estado: 'incongruente', suma: null, letras, detalle };
+  }
+  const deMas: string[] = [];
+  const filas = a.items.filter((i) => i.cantidad !== null && i.precioUnitario !== null);
+  for (const i of filas) {
+    if (i.subtotal === null) continue;
+    const producto = i.cantidad! * i.precioUnitario!;
+    // El precio unitario y el metrado van redondeados a dos decimales.
+    if (Math.abs(producto - i.subtotal) > 0.005 * (i.cantidad! + i.precioUnitario!) + 0.05)
+      deMas.push(`${i.descripcion ? `«${i.descripcion}»: ` : ''}${i.cantidad!.toLocaleString('es-PE')} × ${fmt(i.precioUnitario!)} = ${fmt(producto)}, y la fila dice ${fmt(i.subtotal)}`);
+  }
+  if (a.partidasCompletas && filas.length) {
+    const directo = c.reduce((s, x) => s + x.costoDirecto!, 0);
+    const partidas = filas.reduce((s, i) => s + (i.subtotal ?? i.cantidad! * i.precioUnitario!), 0);
+    if (Math.abs(partidas - directo) > Math.max(REDONDEO_DE_OBRA, filas.length * 0.05)) deMas.push(`las partidas suman ${fmt(partidas)} y el costo directo dice ${fmt(directo)}`);
+  }
+  const cuadra = `En el Anexo N° 6${donde} el resumen del presupuesto (${cuenta}) da el total en letras «${a.totalEnLetras.trim()}» (${fmt(letras)})`;
+  if (deMas.length) {
+    return {
+      estado: 'partidas_por_revisar',
+      suma: null,
+      letras,
+      detalle: `${cuadra}, pero hay partidas que no cuadran: ${deMas.slice(0, 8).join('; ')}${deMas.length > 8 ? `; y ${deMas.length - 8} más` : ''}. El comité determina si la diferencia es un redondeo o afecta el contenido de la oferta.`,
+    };
+  }
+  if (numeros !== null && Math.abs(letras - numeros) > 0.05) {
+    return { estado: 'prevalecen_letras', suma: null, letras, detalle: `${cuadra}; el total en números dice ${fmt(numeros)}: prevalece el monto en letras.` };
+  }
+  return { estado: 'conforme', suma: null, letras, detalle: `${cuadra}${numeros !== null ? ' y coincide con el total en números' : ''}.` };
+}
 
 export function juzgarPrecio(a: AnexoDePrecio): JuicioDelPrecio {
   const letras = a.totalEnLetras ? numeroEnLetras(a.totalEnLetras) : null;
@@ -154,6 +249,7 @@ export function juzgarPrecio(a: AnexoDePrecio): JuicioDelPrecio {
   if (letras === null) {
     return { estado: 'indeterminado', suma, letras, detalle: `No se pudo leer con certeza el total en letras del Anexo N° 6${donde}.` };
   }
+  if (a.presupuesto) return juzgarPresupuesto(a, letras, donde);
   const filas = conDatos
     .map((i) => `${i.cantidad!.toLocaleString('es-PE')} × ${fmt(i.precioUnitario!)} = ${fmt(i.cantidad! * i.precioUnitario!)}`)
     .join('; ');
@@ -244,7 +340,15 @@ Copia EXACTAMENTE lo que se lee, sin corregir ni completar:
 · "totalEnLetras": la frase del monto en letras, literal («Trescientos cuarenta y seis mil trescientos setenta con 00/100»). Si una palabra no se distingue con certeza, escribe [ilegible] en su lugar.
 Devuelve SOLO JSON: {"anexos": [{"pagina": 0, "items": [{"descripcion": "", "cantidad": 0, "precioUnitario": 0, "subtotal": 0}], "totalEnNumeros": 0, "totalEnLetras": ""}]}`;
 
-const MARCA_ANEXO_6 = /ANEXO\s+N?[°º.]?\s*0?6\b[\s\S]{0,300}PRECIO\s+DE\s+LA\s+OFERTA|PRECIO\s+DE\s+LA\s+OFERTA|el\s+precio\s+de\s+(?:la|mi|nuestra)\s+oferta\s+(?:es|corresponde|asciende)/i;
+const LEER_OBRA = `
+ESTE ANEXO ES UN PRESUPUESTO DE OBRA. Además:
+· "items": solo las PARTIDAS con metrado y precio unitario; no los títulos ni sus subtotales. Si son más de 60, deja "items": [] y pon "partidasOmitidas": true.
+· "presupuesto": un elemento por cada componente del RESUMEN DEL PRESUPUESTO (edificación o infraestructura, mobiliario, equipamiento, plan de contingencia…), con su costo directo, sus gastos generales, su utilidad y su IGV, en números. Lo que no se lea, null: no lo calcules.
+· "totalEnNumeros": el monto ofertado, con IGV.
+· "noIncluyeIgv": true solo si el postor declara que su oferta no incluye el IGV por una exoneración.
+Agrega esos campos a cada anexo: {"pagina": 0, "items": [], "partidasOmitidas": false, "presupuesto": [{"nombre": "", "costoDirecto": 0, "gastosGenerales": 0, "utilidad": 0, "igv": 0}], "noIncluyeIgv": false, "totalEnNumeros": 0, "totalEnLetras": ""}`;
+
+const MARCA_ANEXO_6 = /ANEXO\s+N?[°º.]?\s*0?6\b[\s\S]{0,80}OFERTA\s+ECON[ÓO]MICA|ANEXO\s+N?[°º.]?\s*0?6\b[\s\S]{0,300}PRECIO\s+DE\s+LA\s+OFERTA|PRECIO\s+DE\s+LA\s+OFERTA|el\s+precio\s+de\s+(?:la|mi|nuestra)\s+oferta\s+(?:es|corresponde|asciende)/i;
 
 function anexos(o: Record<string, unknown> | null): AnexoDePrecio[] {
   const lista = Array.isArray(o?.anexos) ? (o!.anexos as Array<Record<string, unknown>>) : [];
@@ -267,39 +371,98 @@ function anexos(o: Record<string, unknown> | null): AnexoDePrecio[] {
     .filter((a) => a.totalEnLetras || a.totalEnNumeros !== null);
 }
 
+/** Si esas páginas son un presupuesto de obra y no una tabla de precios. */
+export const esPresupuestoDeObra = (t: string) => /costo\s+directo/i.test(t) && /gastos\s+generales/i.test(t);
+
+const MAX_PAGINAS_DE_PRESUPUESTO = 20;
+
+/**
+ * El presupuesto de una obra ocupa varias hojas, y solo la primera (el
+ * título) y la última (el monto en letras) llevan la marca del anexo: se
+ * completan las de en medio.
+ */
+function conLasDeEnMedio(paginas: number[], porPagina: Map<number, string>): number[] {
+  const todas = new Set(paginas);
+  paginas.slice(1).forEach((fin, i) => {
+    const ini = paginas[i];
+    if (fin - ini < 2 || fin - ini > MAX_PAGINAS_DE_PRESUPUESTO) return;
+    const medio = Array.from({ length: fin - ini + 1 }, (_, k) => ini + k);
+    if (esPresupuestoDeObra(medio.map((n) => porPagina.get(n) ?? '').join('\n'))) medio.forEach((n) => todas.add(n));
+  });
+  return [...todas].sort((a, b) => a - b);
+}
+
+/** Los datos del presupuesto de obra que trae la lectura, si lo es. */
+export function conPresupuesto(a: AnexoDePrecio, crudo: Record<string, unknown> | undefined, texto: string, seguidas: boolean): AnexoDePrecio {
+  const num = (v: unknown) => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  };
+  const presupuesto = (Array.isArray(crudo?.presupuesto) ? (crudo!.presupuesto as Array<Record<string, unknown>>) : []).map((x) => ({
+    nombre: x.nombre ? String(x.nombre) : undefined,
+    costoDirecto: num(x.costoDirecto),
+    gastosGenerales: num(x.gastosGenerales),
+    utilidad: num(x.utilidad),
+    igv: num(x.igv),
+  }));
+  const enTexto = texto.replace(/[,\s]/g, '');
+  const montos = presupuesto.flatMap((x) => [x.costoDirecto, x.gastosGenerales, x.utilidad, x.igv]).filter((n): n is number => n !== null && n > 0);
+  return {
+    ...a,
+    presupuesto,
+    partidasCompletas: seguidas && crudo?.partidasOmitidas !== true,
+    sinIgv: crudo?.noIncluyeIgv === true,
+    corroborado: montos.length > 0 && montos.every((n) => enTexto.includes(n.toFixed(2))),
+  };
+}
+
 /**
  * Lee los Anexos N° 6 de la oferta: de la imagen si hay lector (oferta
  * escaneada) y, si no, del texto, que en un PDF con texto es fiel.
  */
 export async function leerAnexosDePrecio(texto: string, lector?: LectorDePaginas, nombre?: string): Promise<AnexoDePrecio[]> {
-  const paginas = paginasDonde(texto, MARCA_ANEXO_6, 4);
+  const porPagina = new Map(
+    texto
+      .split(/^=== TOMO \d+/m)[0]
+      .split(/(?==== P[áa]gina \d+ ===)/)
+      .map((t): [number, string] => [Number(t.match(/^=== P[áa]gina (\d+) ===/)?.[1]), t]),
+  );
+  const paginas = conLasDeEnMedio(paginasDonde(texto, MARCA_ANEXO_6, 4), porPagina);
+  const delAnexo = paginas.map((n) => porPagina.get(n) ?? '').join('\n\n');
+  const obra = esPresupuestoDeObra(delAnexo);
+  const seguidas = paginas.every((n, i) => i === 0 || n === paginas[i - 1] + 1);
+  const sistema = obra ? `${LEER}\n${LEER_OBRA}` : LEER;
+  const conObra = (o: Record<string, unknown> | null) => {
+    const r = anexos(o);
+    if (!obra) return r;
+    const crudos = (Array.isArray(o?.anexos) ? (o!.anexos as Array<Record<string, unknown>>) : []);
+    return r.map((a) => conPresupuesto(a, crudos.find((c) => String(c.totalEnLetras ?? '').trim() === a.totalEnLetras), delAnexo, seguidas));
+  };
   if (lector && paginas.length) {
     const o = await preguntarALasPaginas({
       lector,
       paginas,
-      sistema: `${LEER}\nLee la IMAGEN de cada página, no supongas. "pagina" es el número de página que se te indica para esa hoja.`,
+      sistema: `${sistema}\nLee la IMAGEN de cada página, no supongas. "pagina" es el número de página que se te indica para esa hoja.`,
       pregunta: 'Lista los Anexos N° 6 que haya en estas páginas.',
       nombre,
+      ...(obra ? { maxTokens: 8000 } : {}),
     });
-    const r = anexos(o);
+    const r = conObra(o);
     if (r.length) return r;
   }
   if (paginas.length === 0) return [];
-  // Del texto: las páginas del anexo.
-  const trozos = texto
-    .split(/^=== TOMO \d+/m)[0]
-    .split(/(?==== P[áa]gina \d+ ===)/)
-    .filter((t) => paginas.includes(Number(t.match(/^=== P[áa]gina (\d+) ===/)?.[1])));
   try {
     const { text } = await generateText({
       model: fastModel,
-      system: LEER,
-      prompt: trozos.join('\n\n').slice(0, 40_000),
+      system: sistema,
+      // El resumen del presupuesto y el monto en letras están al final.
+      prompt: delAnexo.length > 80_000 ? `${delAnexo.slice(0, 30_000)}\n[…]\n${delAnexo.slice(-50_000)}` : delAnexo,
       temperature: 0,
-      maxTokens: 2500,
-      abortSignal: AbortSignal.timeout(60_000),
+      maxTokens: obra ? 8000 : 2500,
+      abortSignal: AbortSignal.timeout(obra ? 120_000 : 60_000),
     });
-    return anexos(parseJsonLoose(text) as Record<string, unknown> | null);
+    return conObra(parseJsonLoose(text) as Record<string, unknown> | null);
   } catch {
     return [];
   }
@@ -377,6 +540,18 @@ export async function revisarPrecio(ficha: FichaRequisito, texto: string, lector
   const juicios = leidos.map((a) => ({ a, j: juzgarPrecio(a) }));
   const malo = juicios.find((x) => x.j.estado === 'incongruente');
   if (malo) return juzgarIncongruencia(ficha, malo.a, malo.j, modalidadDePago(textoBases), !!lector);
+  // Partidas de una obra que no cuadran con el costo directo: al comité.
+  const dudoso = juicios.find((x) => x.j.estado === 'partidas_por_revisar');
+  if (dudoso) {
+    return {
+      ...ficha,
+      resultado: 'revision_humana',
+      subsanable: false,
+      confianza: 'media',
+      verificada: true,
+      hallazgo: `${dudoso.j.detalle} (Verificado por cálculo sobre el anexo${lector ? ', leído de la imagen de la página' : ''}.)`,
+    };
+  }
   const observabaElMonto = /letra|literal|error material|transcrip|redacci|monto|precio|incongruen|discrepan/i.test(ficha.hallazgo ?? '');
   const todos = juicios.every((x) => x.j.estado === 'conforme' || x.j.estado === 'prevalecen_letras');
   if (ficha.resultado !== 'cumple' && observabaElMonto && todos) {

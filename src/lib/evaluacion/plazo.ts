@@ -83,9 +83,25 @@ export function revisarPlazo(ficha: FichaRequisito, textoOferta: string, textoBa
   if (!extra || (hito && /orden\s+de\s+(?:compra|servicio)/i.test(hito) && /orden/i.test(extra))) return ficha;
 
   const donde = compromiso.pagina ? ` (página ${compromiso.pagina})` : '';
+  // Las dos posiciones del Tribunal parten de un hito fijado en las Bases.
+  // Si las Bases no dicen desde cuándo corre el plazo («se entregan en el
+  // plazo de 30 DIAS», LP Abreviada 003-2026-REDPUQUIO), el postor no altera
+  // nada: el puntaje se conserva y lo decide el comité.
+  if (!hito) {
+    return {
+      ...ficha,
+      resultado: 'revision_humana',
+      confianza: 'media',
+      verificada: true,
+      hallazgo:
+        `El Anexo de plazo${donde} dice: «${compromiso.frase.slice(0, 420)}». En las Bases leídas no consta desde cuándo se computa el plazo, así que no hay un hito que el postor haya alterado con «${extra}». ` +
+        `Se conserva el puntaje por el plazo ofertado; el comité debe confirmar si el requerimiento o el pliego absolutorio fijan ese inicio: si lo fijan y es otro, el factor no otorga puntaje (Resoluciones N° 7895-2026-TCP-S3 y N° 5768-2026-TCP-S2).`,
+      evidencia: [{ documento: 'Declaración jurada de plazo', ubicacion: compromiso.pagina ? `Página ${compromiso.pagina}` : undefined, cita: compromiso.frase.slice(0, 400) }, ...(ficha.evidencia ?? [])],
+    };
+  }
   const hallazgo =
     `El Anexo de plazo${donde} dice: «${compromiso.frase.slice(0, 420)}». ` +
-    `${hito ? `Las Bases computan el plazo ${hito.replace(/^\w+\s+/, '')}. ` : ''}` +
+    `Las Bases computan el plazo ${hito.replace(/^\w+\s+/, '')}. ` +
     `El postor agrega un inicio del cómputo que las Bases no prevén («${extra}»). ` +
     `Primera posición del Tribunal (Resoluciones N° 7895-2026-TCP-S3 y N° 5768-2026-TCP-S2): el puntaje del plazo exige cumplir el hito de cómputo fijado en las Bases; ` +
     `el postor no puede introducir eventos alternativos o diferidos, y al modificar esa regla no acredita la mejora: no corresponde otorgar el puntaje. ` +

@@ -273,8 +273,17 @@ Tribunal. Quedan dos casos:
 > 2. Multa **con el periodo de suspensión todavía en curso** y sin pagar:
 >    ¿deja fuera al postor, o solo es un antecedente?
 
-> **Mientras tanto:** no descalificamos. La primera queda en revisión del
-> comité; la segunda sale en el acta como «por verificar».
+**César (13/12/2026):** las dos dejan al postor **no admitido**. La judicial
+o administrativa (Contraloría), por el art. 30 de la Ley; la multa impaga,
+solo mientras dure el periodo de suspensión: ya vencido, es un antecedente.
+**Aplicado** (`impedimento.ts`). Con una medida cautelar, sin fecha de
+término o sin saber si la multa se pagó, lo ve el comité.
+
+> Dos citas por confirmar contigo: (1) en el art. 30.1 de la Ley el «Tipo
+> 4.A» es solo la sanción del Tribunal y la condena judicial es el 4.B; el
+> acta cita el inciso 4 sin el tipo. (2) El art. 89 es de la Ley, y ni este
+> ni el 364 del Reglamento mencionan un periodo de suspensión por multa
+> impaga. ¿Qué norma citamos para esa suspensión?
 
 ## 18 · Consideraciones para bonificaciones (tu documento del 11/12/2026)
 
@@ -297,5 +306,45 @@ ve el comité.
 > colinda con Cañete, Huarochirí, Canta y Huaral. Si la obra es en Cañete y
 > el postor es de Lima, ¿se deniega o se otorga por ser colindante?
 
-> **Mientras tanto:** en ese caso queda pendiente del comité. Fuera de las
-> provincias vecinas, el domicilio en Lima se deniega.
+**César (13/12/2026):** se otorga. El art. 75.6 excluye por el lugar de
+ejecución, no por el domicilio; Lima colinda con Cañete. **Aplicado**
+(`limites-y-bonificaciones.ts`), con la cuantía hasta S/ 900 000 en obras y el
+anexo presentado. Fuera de las provincias vecinas se sigue denegando.
+
+## 19 · Lo que salió al evaluar las ofertas de medicamentos (13/12/2026)
+
+LP Abreviada para Bienes N° 003-2026-REDPUQUIO, con las Bases y las dos
+ofertas que nos mandaste.
+
+> 1. Las Bases dan **90 puntos** al precio y el art. 75 del Reglamento permite
+>    hasta 40. ¿El comité califica con lo que dicen las Bases integradas, o
+>    debe declararse la nulidad antes de calificar?
+
+**Mientras tanto:** se califica con los 90 de las Bases y el acta advierte
+del vicio (`procedimiento.ts`).
+
+> 2. Las Bases definen como similar la «venta de medicamentos semisólidas y
+>    líquidas en general». ¿Vale una factura de **tabletas**? ¿Y una factura
+>    que **mezcla** tabletas con jarabes y cremas: se cuenta entera, solo la
+>    parte similar, o nada?
+
+**Mientras tanto:** solo tabletas, no se computa; mezclada, lo decide el
+comité (`experiencia.ts`).
+
+> 3. Una factura **pagada** con abono en el estado de cuenta, sin conformidad:
+>    las Bases la admiten como segunda forma de acreditar. ¿Confirmas que ahí
+>    no aplica tu regla de la ejecución parcial ni la de quién firma la
+>    conformidad?
+
+**Mientras tanto:** se computa si lo pagado cubre la factura (salvo la
+retención o la detracción).
+
+> 4. Las Bases no dicen **desde cuándo corre** el plazo de entrega («se
+>    entregan en el plazo de 30 DIAS») y un postor puso «desde la suscripción
+>    del contrato y/o la notificación de la orden de compra». ¿Pierde el
+>    puntaje?
+
+**Mientras tanto:** lo conserva y lo confirma el comité (`plazo.ts`). Si las
+Bases fijan el inicio y el postor lo cambia, 0 puntos, como dijiste.
+
+> 5. ¿Cómo terminó ese procedimiento? Nos sirve para comparar.

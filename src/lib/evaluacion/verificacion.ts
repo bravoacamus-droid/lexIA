@@ -26,7 +26,7 @@ import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import type { FichaRequisito, Resultado } from './etapas';
 import { TOPE_OFERTA } from './motor';
 import { contarUnidades, plano, revisarLocales, revisarUnidades, tablaDeEquipos, tipoDeEquipo } from './equipos';
-import { cargosDeBases, comprobarPersonal, observacionDeCargo } from './personal';
+import { cargosDeBases, comprobarPersonal, observacionDeCargo, personalVerificado } from './personal';
 import { verificarExperiencia } from './experiencia';
 import { sinFirmaDeLaPromesa, textoSinFirmaDeLaPromesa } from './identificacion';
 import type { LectorDePaginas } from './lectura-visual';
@@ -345,7 +345,15 @@ function encabezadoComoTitulo(clase: Clase): RegExp {
   return new RegExp(`(?<=(?:^|\\n)[ \\t]*[A-D](?:\\.\\d+)*\\.?[ \\t]+)(?:${ENCABEZADO[clase].source})`, 'gi');
 }
 
-export function extractoDeBases(textoBases: string, clase: Clase): string {
+/**
+ * La transcripción de un escaneo marca las negritas y los subrayados
+ * («**S/. 1,401,046.62**», «<u>Acreditación</u>:») y con eso no se
+ * reconocían ni el monto exigido ni los títulos.
+ */
+export const sinMarcas = (t: string) => t.replace(/\*\*|__|<\/?(?:u|b|i|strong|em)>/gi, '');
+
+export function extractoDeBases(conMarcas: string, clase: Clase): string {
+  const textoBases = sinMarcas(conMarcas);
   // El último encabezado con su «Acreditación» cerca: el índice está al
   // principio, y la tabla de los requisitos de calificación, después.
   const encontrados = [...textoBases.matchAll(ENCABEZADO[clase]), ...textoBases.matchAll(encabezadoComoTitulo(clase))].sort(
@@ -427,17 +435,20 @@ const DE_CANTIDAD = /falta(?:n)?\s+(?:acreditar\s+)?\d|se\s+acredita(?:n)?\s+(?:
 
 /**
  * Si la ficha es de un solo cargo («Especialista en Estructuras»), solo
- * ese cargo; si no se reconoce ninguno, todos.
+ * ese cargo; si no se reconoce ninguno o son varios, todos. Con varios no se
+ * recorta: «Residente, Estructuras, Inst. Eléctricas, SSOMA» dejaba sin
+ * contar al «Ingeniero de Seguridad, Salud Ocupacional y Medio Ambiente», y el
+ * porcentaje del factor salía sobre tres y no sobre cuatro (14/12/2026).
  */
-function cargosDeLaFicha<T extends { cargo: string }>(cargos: T[], ficha: FichaRequisito): T[] {
-  const t = plano(`${ficha.requisito} ${ficha.reglaBases}`);
+export function cargosDeLaFicha<T extends { cargo: string }>(cargos: T[], ficha: Pick<FichaRequisito, 'requisito' | 'reglaBases'>): T[] {
+  const t = plano(`${ficha.requisito} ${ficha.reglaBases}`).replace(/\bssoma\b/g, 'ssoma seguridad');
   const suyos = cargos.filter((c) =>
     plano(c.cargo)
-      .split(' ')
-      .filter((w) => w.length >= 6)
+      .split(/[^\p{L}]+/u)
+      .filter((w) => w.length >= 6 && !/^(?:ingenier|especialista|profesional|tecnic)/.test(w))
       .some((w) => t.includes(w)),
   );
-  return suyos.length ? suyos : cargos;
+  return suyos.length === 1 ? suyos : cargos;
 }
 
 /**
@@ -447,6 +458,50 @@ function cargosDeLaFicha<T extends { cargo: string }>(cargos: T[], ficha: FichaR
  */
 export const seAcreditaAlSuscribir = (extracto: string) =>
   /acredita\s+para\s+la\s+suscripci[óo]n\s+del\s+contrato/i.test(extracto);
+
+/**
+ * El requisito que las Bases mandan acreditar recién al firmar, sin
+ * condición: «Este requisito de calificación se acredita para la
+ * suscripción del contrato» (equipamiento de la LP Abreviada de Obras
+ * N° 01-2026/GOB.REG.HVCA/C-2). Descalificar a quien no trae esos
+ * documentos en la oferta sería exigir lo que las Bases no piden.
+ */
+export const soloAlSuscribir = (extracto: string) =>
+  seAcreditaAlSuscribir(extracto) && !/caso\s+contrario[^.]{0,200}acredita\s+para\s+la\s+suscripci/i.test(extracto);
+
+export function acreditadoAlSuscribir(ficha: FichaRequisito): FichaRequisito {
+  return {
+    ...ficha,
+    resultado: 'cumple',
+    subsanable: undefined,
+    naturalezaDefecto: 'ninguno',
+    confianza: 'alta',
+    verificada: true,
+    hallazgo:
+      'Las Bases disponen que este requisito de calificación se acredita para la suscripción del contrato: en la oferta no se exigen sus documentos y su falta no descalifica. ' +
+      'Lo que la oferta haya presentado no se evalúa en esta etapa; la entidad contratante lo verifica cuando el ganador de la buena pro presente los documentos para perfeccionar el contrato.',
+  };
+}
+
+/** Cuándo se acredita la experiencia del personal, según haya o no un factor que la puntúe. */
+export function cuandoSeAcreditaElPersonal(extracto: string, hayFactor?: boolean): string {
+  if (!seAcreditaAlSuscribir(extracto)) return '';
+  if (hayFactor === false)
+    return `
+CUÁNDO SE ACREDITA: estas Bases no tienen un factor de evaluación de experiencia adicional del personal clave, así que los certificados se presentan para la suscripción del contrato. En la oferta basta que el anexo del personal clave declare a cada profesional con el cargo y el tiempo exigidos: que no traiga los certificados NO es un incumplimiento ni se observa.
+`;
+  if (hayFactor)
+    return `
+CUÁNDO SE ACREDITA: estas Bases sí tienen un factor de evaluación de experiencia adicional del personal clave, así que los certificados van en la oferta. Si los que trae un profesional no alcanzan el tiempo exigido o no corresponden al cargo, "no_cumple". Si de un profesional no trae NINGÚN certificado, "revision_humana": el comité decide la consecuencia.
+`;
+  return `
+CUÁNDO SE ACREDITA: según estas Bases, la experiencia del personal clave solo se acredita en la oferta si hay un factor de evaluación de experiencia específica adicional del personal clave; si no lo hay, se acredita para la suscripción del contrato. Que la oferta no traiga los certificados NO es "no_cumple": pon "revision_humana" y di que el comité debe confirmar si las Bases incluyen ese factor.
+`;
+}
+
+/** Si entre los factores de las Bases está la experiencia adicional del personal clave. */
+export const tieneFactorDePersonal = (factores: Array<{ requisito: string }>) =>
+  factores.some((f) => /experiencia/i.test(f.requisito) && /personal\s+clave/i.test(f.requisito));
 
 export async function verificarFicha(args: {
   clase: Clase;
@@ -460,6 +515,10 @@ export async function verificarFicha(args: {
   firmaYaObservada?: boolean;
   /** El texto completo de las Bases, para leer el requisito tal como está. */
   textoBases?: string;
+  /** Los requisitos de calificación tal como se leyeron de las Bases. */
+  requisitos?: Array<{ requisito: string; reglaBases: string }>;
+  /** Las Bases puntúan la experiencia adicional del personal clave. */
+  hayFactorDePersonal?: boolean;
   /** Si la oferta es un escaneo: para mirar la imagen de una página (`lectura-visual.ts`). */
   lector?: LectorDePaginas;
 }): Promise<FichaRequisito> {
@@ -471,12 +530,14 @@ export async function verificarFicha(args: {
       textoOferta: args.textoOferta,
       extracto,
       textoBases: args.textoBases ?? '',
+      requisitos: args.requisitos,
       nombrePostor: args.nombrePostor,
       lector: args.lector,
     });
   }
   const { ficha } = args;
   const clase = args.clase;
+  if (clase !== 'personal' && soloAlSuscribir(extracto)) return acreditadoAlSuscribir(ficha);
   const avisos = clase === 'personal' ? [] : avisosDeCondicion(args.textoOferta);
   const opcionales =
     clase === 'equipamiento'
@@ -496,9 +557,13 @@ export async function verificarFicha(args: {
       ? Promise.resolve([] as string[])
       : otorgantesDeCompromisos(args.textoOferta, [args.nombrePostor, ...(args.propios ?? [])]).catch(() => []);
   const deLocales = clase === 'infraestructura' ? revisarLocales(args.textoOferta).catch(() => []) : Promise.resolve([]);
+  const cargos = clase === 'personal' && extracto ? cargosDeLaFicha(cargosDeBases(extracto), ficha) : [];
   const delPersonal =
-    clase === 'personal' && extracto
-      ? comprobarPersonal(args.textoOferta, cargosDeLaFicha(cargosDeBases(extracto), ficha)).catch(() => [])
+    cargos.length
+      ? comprobarPersonal(args.textoOferta, cargos).catch((e) => {
+          console.warn('[evaluacion] los meses del personal clave no se contaron:', (e as Error).message.slice(0, 160));
+          return [];
+        })
       : Promise.resolve([]);
   const peticion = {
     model: chatModel,
@@ -517,13 +582,7 @@ ${extracto}
     : ''
 }
 
-${
-  clase === 'personal' && seAcreditaAlSuscribir(extracto)
-    ? `
-CUÁNDO SE ACREDITA: según estas Bases, la experiencia del personal clave solo se acredita en la oferta si hay un factor de evaluación de experiencia específica adicional del personal clave; si no lo hay, se acredita para la suscripción del contrato. Que la oferta no traiga los certificados NO es "no_cumple": pon "revision_humana" y di que el comité debe confirmar si las Bases incluyen ese factor.
-`
-    : ''
-}
+${clase === 'personal' ? cuandoSeAcreditaElPersonal(extracto, args.hayFactorDePersonal) : ''}
 CONCLUSIÓN PROVISIONAL (de una lectura general, puede estar equivocada): ${ficha.resultado} — ${ficha.hallazgo}
 ${
   opcionales.length
@@ -586,7 +645,10 @@ Verifica ítem por ítem y devuelve el JSON.`,
     for (const r of await delPersonal) {
       const obs = observacionDeCargo(r);
       if (!obs) continue;
-      const clave = plano(r.cargo).split(' ').find((w) => w.length >= 5) ?? '';
+      // «INGENIERO ESPECIALISTA EN ESTRUCTURAS» se busca por «estructuras»: con
+      // «ingeniero», su observación acababa en el ítem del residente.
+      const palabras = plano(r.cargo).split(/[^\p{L}]+/u).filter((w) => w.length >= 5);
+      const clave = palabras.find((w) => !/^(?:ingenier|especialista|experiencia|tecnic|profesional|responsable|clave$)/.test(w)) ?? palabras[0] ?? '';
       const it =
         items.find((x) => clave && plano(x.item).includes(clave)) ??
         items.find((x) => /suelo|paviment/.test(clave) && /suelo|paviment/.test(plano(x.item))) ??
@@ -595,11 +657,14 @@ Verifica ítem por ítem y devuelve el JSON.`,
         if (obs.noCumple && it.resultado !== 'no_cumple') {
           it.resultado = 'no_cumple';
           corregido = true;
+        } else if (obs.alComite && it.resultado === 'cumple') {
+          it.resultado = 'revision_humana';
+          corregido = true;
         }
         if (!it.observaciones.some((x) => /08305/.test(x) && /meses/.test(x))) it.observaciones.push(obs.observacion);
       } else {
-        items.push({ item: r.cargo, resultado: obs.noCumple ? 'no_cumple' : 'cumple', observaciones: [obs.observacion], documentos: [] });
-        corregido = corregido || obs.noCumple;
+        items.push({ item: r.cargo, resultado: obs.noCumple ? 'no_cumple' : obs.alComite ? 'revision_humana' : 'cumple', observaciones: [obs.observacion], documentos: [] });
+        corregido = corregido || obs.noCumple || obs.alComite;
       }
     }
   }
@@ -726,6 +791,7 @@ Verifica ítem por ítem y devuelve el JSON.`,
 
   return {
     ...ficha,
+    ...(cargos.length ? { personalVerificado: personalVerificado(cargos, await delPersonal) } : {}),
     resultado: peor,
     subsanable: peor === 'no_cumple' ? false : ficha.subsanable,
     naturalezaDefecto: peor === 'cumple' ? 'ninguno' : ficha.naturalezaDefecto ?? 'sustancial',

@@ -140,6 +140,10 @@ export interface FichaRequisito {
    * (`precio.ts`, César, 11/12/2026).
    */
   montoRectificado?: number;
+  /** Experiencia del postor: lo que suman las contrataciones válidas (`experiencia.ts`); sin él si quedó alguna por revisar. */
+  montoComputable?: number;
+  /** Personal clave: los meses contados por profesional (`personal.ts`), para el factor que los puntúa (`puntajes-por-cuenta.ts`). */
+  personalVerificado?: Array<{ cargo: string; profesional: string; exigidos: number; acreditados: number | null }>;
   /**
    * Ya se revisó ítem por ítem (`verificacion.ts`). Lo que encontró son
    * hechos de la oferta con su folio: el contraste puede añadir

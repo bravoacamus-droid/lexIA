@@ -227,16 +227,9 @@ export function decidirColindancia(
       `Solicitó la bonificación del 10 %: el domicilio en el RNP de ${sujetos} está en la provincia de ${ejecucion}, donde se ejecuta la prestación (art. 75.6 del Reglamento). ${redondear(base)} + ${redondear(base * 0.1)} = ${redondear(base * 1.1)} puntos.`,
     );
   }
-  // César deniega el domicilio en Lima o Callao sin más; el art. 75.6 excluye
-  // la EJECUCIÓN en Lima y Callao, y para una obra en Cañete o Huaral, Lima es
-  // provincia colindante. Solo ahí importa: lo ve el comité (pregunta 18).
-  const limenas = otras.filter((x) => enLimaOCallao(x.provincia));
-  if (limenas.length && otras.every((x) => colindan(x.provincia, ejecucion))) {
-    return d(
-      'pendiente',
-      `Solicitó la bonificación del 10 % (ejecución en la provincia de ${ejecucion}). ${limenas.map((x) => `${x.nombre}: domicilio en el RNP en ${x.provincia}`).join('; ')}, que colinda con la provincia de ejecución. El art. 75.6 excluye las prestaciones que se ejecutan en Lima y Callao; el comité determina si también alcanza a los postores domiciliados allí. ${siSeConfirma}`,
-    );
-  }
+  // También si el domicilio es Lima y colinda (obra en Cañete o Huaral): el
+  // art. 75.6 excluye por el lugar de EJECUCIÓN, «no del domicilio del postor»
+  // (César, 13/12/2026, pregunta 18). Antes quedaba para el comité.
   if (otras.every((x) => colindan(x.provincia, ejecucion))) {
     return d(
       'otorgada',

@@ -131,7 +131,7 @@ export function ProveedoresOece({ id, postores, soloLectura = false }: { id: str
         </ul>
       )}
       <p className="border-t px-5 py-3.5 text-xs text-muted-foreground">
-        Una inhabilitación vigente del Tribunal deja al postor no admitido (Tipo 4.A, art. 30 de la Ley); el comité la ratifica en la Pladicop. Lo demás no cambia su resultado: lo valora el comité.{' '}
+        Una inhabilitación vigente (del Tribunal, judicial o de otra autoridad) o una multa impaga con la suspensión en curso dejan al postor no admitido (art. 30 de la Ley); el comité lo ratifica en la Pladicop. Lo demás no cambia su resultado: lo valora el comité.{' '}
         <a href={URL_DEL_BUSCADOR} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-foreground/90 underline">
           Abrir el buscador del OECE <ExternalLink className="h-3 w-3" />
         </a>

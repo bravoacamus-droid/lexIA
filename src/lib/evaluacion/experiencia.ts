@@ -54,8 +54,9 @@ export function objetoDeLasBases(extracto: string, textoBases: string): Objeto {
   if (/servicios iguales o similares|servicios similares/.test(e)) return 'servicio';
   if (/obras? similares|obras iguales/.test(e)) return 'obra';
   if (/bienes iguales o similares|bienes similares/.test(e)) return 'bien';
+  if (/ejecucion de obras? en la especialidad/.test(e)) return 'obra';
   const inicio = plano(textoBases.slice(0, 20_000));
-  if (/ejecucion de (la )?obra|licitacion publica (para|de) obras/.test(inicio)) return 'obra';
+  if (/ejecucion de (la )?obra|licitacion publica (abreviada )?(para|de) obras/.test(inicio)) return 'obra';
   if (/servicio/.test(inicio)) return 'servicio';
   return 'bien';
 }
@@ -85,6 +86,8 @@ interface Contratacion {
   montoFinalCierto: boolean | null;
   /** Lo que se descartó al revisarla: un cierre ilegible, pagos del SIAF. */
   notas: string[];
+  /** Por qué no es seguro que sea similar, o vacío. */
+  similarDudoso: string;
 }
 
 /**
@@ -113,7 +116,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "modalidad", según el contrato u orden: "suministro" (bienes entregados de forma periódica, continuada o en entregas sucesivas a lo largo de un período), "periodica" (servicio de ejecución periódica o continuada), "unica" (entrega única de bienes o servicio de ejecución única). "citaModalidad": la frase del contrato que lo muestra.
 · "conformidadTotal": true si algún documento de cierre acredita la ejecución TOTAL del contrato u orden; false si solo hay conformidades de entregas o avances parciales.
 · "organoConformidad": quién debe otorgar la conformidad según el contrato (literal: «el área usuaria», «el residente, el supervisor y el jefe de infraestructura»…); vacío si no lo dice. "firmantesConformidad": quiénes firman las conformidades presentadas (nombre y cargo). "organoCompleto": true si las firman todos los que el contrato designa —si el contrato dice «área usuaria», basta quien pertenece a ella, por ejemplo el residente o el supervisor de obra—; false si falta alguno de los designados; null si el contrato no lo dice. Esto se evalúa SOLO sobre las CONFORMIDADES: la constancia de prestación o de cumplimiento la emite la entidad —su órgano de contrataciones o abastecimiento— una vez otorgada la conformidad (art. 124 del Reglamento) y vale por sí misma; si el cierre es una constancia, "organoCompleto" es null.
-· "esSimilar": true si lo contratado es igual o similar a lo que las Bases definen como similar (se te da la definición); false si claramente no lo es; null si no se puede saber. "motivoSimilar": por qué.
+· "esSimilar": true si lo contratado es igual o similar a lo que las Bases definen como similar (se te da la definición; en OBRAS, la especialidad, las subespecialidades y las tipologías que admiten: una obra de otra especialidad —una carretera donde piden edificaciones deportivas— no lo es; en BIENES, si la definición se limita a una clase, forma o presentación —«medicamentos semisólidos y líquidos»—, solo lo es lo de esa clase: las tabletas no); false si claramente no lo es; null si no se puede saber o si la misma factura u orden mezcla bienes similares con otros que no lo son (di en "motivoSimilar" cuáles son y cuánto suman los que sí). "motivoSimilar": por qué.
 Copia cifras sin separador de miles. No completes lo que no consta.
 Devuelve SOLO JSON: {"tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "enConsorcio": false, "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
 
@@ -135,8 +138,23 @@ Devuelve SOLO JSON: {"tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": 
  * Son juicios del modelo sobre el contrato: una contratación solo se
  * descarta por ellos si las DOS lecturas coinciden.
  */
-function descarteDeCesar(lecturas: Array<Record<string, unknown>>): string | null {
+export function descarteDeCesar(lecturas: Array<Record<string, unknown>>, pagado = 0, declarado = 0): string | null {
   const todas = (f: (l: Record<string, unknown>) => boolean) => lecturas.length > 0 && lecturas.every(f);
+  if (todas((l) => l.esSimilar === false)) {
+    return `no corresponde ${lecturas.every((l) => l.tipo === 'obra') ? 'a la especialidad y las subespecialidades' : 'a bienes o servicios iguales o similares a los'} que definen las Bases (${String(lecturas[0].motivoSimilar ?? '').trim()})`;
+  }
+  // Lo de la conformidad parcial y lo de quién la firma son reglas sobre la
+  // CONFORMIDAD. Las Bases estándar admiten, en su lugar, «(ii) comprobantes
+  // de pago cuya cancelación se acredite documental y fehacientemente»: con
+  // la factura pagada entera no hay conformidad que juzgar. En la LP
+  // Abreviada 003-2026-REDPUQUIO (13/12/2026) se descartaron así dos
+  // facturas con su abono en el estado de cuenta, por «ejecución parcial».
+  // El margen es la retención del IGV (3 %) o la detracción (hasta 12 % en
+  // servicios): lo que llega a la cuenta es menos que la factura.
+  if (pagado > 0 && declarado > 0 && pagado >= declarado * 0.88) return null;
+  // Sin ningún documento de cierre tampoco hay conformidad que descartar:
+  // la contratación queda como «no consta el monto».
+  if (todas((l) => !(Number(l.montoQueConsta) > 0) && !String(l.documentoDeCierre ?? '').trim())) return null;
   if (todas((l) => l.modalidad === 'unica' && l.conformidadTotal === false)) {
     return 'es de ejecución única y solo se acredita una ejecución parcial: mientras no se demuestre la ejecución total del contrato no se reconoce la parcial (solo cabe en el suministro de bienes o en la prestación periódica o continuada)';
   }
@@ -144,10 +162,86 @@ function descarteDeCesar(lecturas: Array<Record<string, unknown>>): string | nul
     const l = lecturas[0];
     return `la conformidad no la emite todo el órgano que designa el contrato (${String(l.organoConformidad ?? '').trim() || 'según el contrato'}; firman: ${String(l.firmantesConformidad ?? '').trim() || 'no consta'})`;
   }
-  if (todas((l) => l.esSimilar === false)) {
-    return `no corresponde a bienes o servicios iguales o similares a los que definen las Bases (${String(lecturas[0].motivoSimilar ?? '').trim()})`;
-  }
   return null;
+}
+
+/**
+ * La factura pagada que se comprueba sin el modelo: su importe está en la
+ * factura y, como abono, en una página del banco. En la LP Abreviada
+ * 003-2026-REDPUQUIO la lectura veía el abono de una factura y no el de la
+ * otra, en la misma hoja del estado de cuenta, y cambiaba de corrida en
+ * corrida. Con retención del IGV llega el 97 %. Devuelve el importe de la
+ * factura, o 0.
+ */
+export function pagoPorElBanco(paginas: string[], declarado: number): number {
+  if (!(declarado > 0)) return 0;
+  const cifras = (p: string) =>
+    // «1,250.00-» y «S/ -2.60» son cargos, no abonos.
+    [...p.matchAll(/(-\s*)?(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?!\d)(\s?-(?!\s*\d))?/g)].filter((m) => !m[1] && !m[4]).map((m) => Number(`${m[2].replace(/,/g, '')}.${m[3]}`));
+  const tiene = (p: string, n: number, margen: number) => cifras(p).some((x) => Math.abs(x - n) <= margen);
+  const esFactura = (p: string) => /FACTURA|BOLETA\s+DE\s+VENTA|IMPORTE\s+TOTAL|MONTO\s+NETO/i.test(p);
+  const esBanco = (p: string) =>
+    /ESTADO\s+DE\s+CUENTA|MOVIMIENTOS?\s+DE\s+(?:LA\s+)?CUENTA|CUENTA\s+CORRIENTE|NOTA\s+DE\s+ABONO|CARGO\s*\/\s*ABONO|VOUCHER|CONSTANCIA\s+DE\s+(?:DEP[ÓO]SITO|TRANSFERENCIA)/i.test(p) &&
+    !esFactura(p) &&
+    !/\bSIAF\b|NOTA\s+DE\s+PAGO/i.test(p);
+  const facturas = paginas.filter((p) => esFactura(p) && tiene(p, declarado, 0.02));
+  if (facturas.length === 0) return 0;
+  const bancos = paginas.filter(esBanco);
+  if (bancos.some((p) => tiene(p, declarado, 0.02))) return declarado;
+  const conRetencion = facturas.some((p) => /retenci[óo]n/i.test(p));
+  return conRetencion && bancos.some((p) => tiene(p, declarado * 0.97, 1)) ? declarado : 0;
+}
+
+/**
+ * Si lo comprado es de la clase que las Bases definen como similar, en una
+ * pregunta aparte. Entre los veinte datos de REVISAR, el modelo daba por
+ * similar una factura de tabletas donde las Bases piden medicamentos
+ * semisólidos y líquidos. Su respuesta no descarta nada: abre la duda.
+ */
+const SIMILITUD = `Comparas los BIENES de una factura u orden con lo que las Bases de un procedimiento definen como bienes SIMILARES.
+Lee la definición palabra por palabra. Si se limita a una clase, forma, presentación, material o uso, solo es similar lo que es de esa clase: «medicamentos semisólidos y líquidos» son cremas, ungüentos, jarabes, suspensiones y soluciones; las tabletas y cápsulas no. Si la definición es general («medicamentos en general»), todo lo del rubro es similar.
+"similar": "si" (todos los bienes lo son), "no" (ninguno lo es), "mezcla" (unos sí y otros no), "no_se_sabe" (no constan los bienes).
+"motivo": en una frase, qué bienes quedan fuera y por qué según la definición; vacío si todos son similares.
+Devuelve SOLO JSON: {"similar": "si|no|mezcla|no_se_sabe", "motivo": ""}`;
+
+async function lecturaDeSimilitud(definicion: string, documentos: string[]): Promise<Record<string, unknown> | null> {
+  try {
+    const { text } = await generateText({
+      model: chatModel,
+      system: SIMILITUD,
+      prompt: `DEFINICIÓN DE LAS BASES: ${definicion}
+
+DOCUMENTOS DE LA CONTRATACIÓN:
+${documentos.join('\n').slice(0, 60_000)}`,
+      temperature: 0,
+      maxTokens: 1500,
+      abortSignal: AbortSignal.timeout(90_000),
+    });
+    const o = parseJsonLoose(text) as Record<string, unknown> | null;
+    const s = String(o?.similar ?? '');
+    if (s === 'si') return { esSimilar: true };
+    return s === 'no' || s === 'mezcla' ? { esSimilar: false, motivoSimilar: String(o?.motivo ?? '') } : null;
+  } catch {
+    // Sin esta lectura quedan las otras dos.
+    return null;
+  }
+}
+
+/**
+ * Las lecturas no coinciden en si lo contratado es similar, o ninguna lo
+ * puede decir: se computa, pero lo decide el comité. Antes una discrepancia
+ * se callaba: en la LP Abreviada 003-2026-REDPUQUIO las Bases definen como
+ * similar la «venta de medicamentos semisólidas y líquidas» y se computó una
+ * factura de tabletas sin decirlo. Solo cuando las Bases definen lo similar.
+ */
+export function similarEnDuda(lecturas: Array<Record<string, unknown>>, definicion: string): string {
+  if (!definicion || lecturas.length === 0) return '';
+  const niegan = lecturas.filter((l) => l.esSimilar === false);
+  if (niegan.length === lecturas.length) return '';
+  const ninguna = lecturas.every((l) => l.esSimilar === null);
+  if (niegan.length === 0 && !ninguna) return '';
+  const motivo = String((niegan[0] ?? lecturas[0]).motivoSimilar ?? '').trim().replace(/\.$/, '');
+  return `no es seguro que sea igual o similar a lo que definen las Bases${motivo ? ` (${motivo})` : ''}`;
 }
 
 /**
@@ -264,6 +358,42 @@ export function montosExigidos(extracto: string): { general: number | null; mype
     extracto.match(/(?:MYPE[s]?|micro\s+y\s+peque[ñn]a\s+empresa)[\s\S]{0,160}?S\/\.?\s*([\d.,]+)/i)?.[1],
   );
   return { general, mype };
+}
+
+/**
+ * El monto exigido: del texto de las Bases y, si ahí no se reconoce, del
+ * requisito ya leído. En la LP Abreviada de Obras N° 01-2026/GOB.REG.HVCA/C-2
+ * el requisito decía «equivalente a S/. 1,401,046.62», pero la página venía
+ * de un escaneo, no se reconoció en ella y la cuenta quedó sin con qué
+ * compararse: a nadie se le podía decir que no llegaba (13/12/2026). Solo si
+ * hay un único monto: con varios ítems no se sabe cuál es el suyo.
+ */
+export function montosDeLasBases(extracto: string, requisitos: Array<{ requisito: string; reglaBases: string }> = []): ReturnType<typeof montosExigidos> {
+  const delTexto = montosExigidos(extracto);
+  if (delTexto.general) return delTexto;
+  const leidos = requisitos
+    .map((r) => `${r.requisito} ${r.reglaBases}`)
+    .filter((t) => /monto facturado|experiencia del postor/i.test(t))
+    .map(montosExigidos)
+    .filter((m) => m.general);
+  const distintos = new Set(leidos.map((m) => m.general));
+  return distintos.size === 1 ? { general: leidos[0].general, mype: delTexto.mype ?? leidos[0].mype } : delTexto;
+}
+
+/**
+ * Lo que las Bases aceptan como experiencia, para compararlo con cada
+ * contratación: el requisito entero, sin su «Acreditación». Entero y no solo
+ * las frases con la palabra «similares»: la lista puede ser larga, y en una
+ * obra no hay similares sino la especialidad con sus subespecialidades.
+ *
+ * Hasta el 13/12/2026 esta definición nunca llegaba a la revisión: la
+ * expresión que la buscaba tenía un carácter de retroceso donde debía ir
+ * `\b`. Sin ella, una carretera pasó por experiencia en espacios deportivos.
+ */
+export function definicionDeSimilares(extracto: string): string {
+  const fin = extracto.search(/Acreditaci[óo]n\s*:/i);
+  const requisito = (fin > 0 ? extracto.slice(0, fin) : extracto).replace(/\s+/g, ' ');
+  return /similar|ejecuci[óo]n de obras?/i.test(requisito) ? requisito.slice(0, 6000).trim() : '';
 }
 
 const DE_EXPERIENCIA =
@@ -392,6 +522,8 @@ export async function verificarExperiencia(args: {
   textoOferta: string;
   extracto: string;
   textoBases: string;
+  /** Los requisitos de calificación tal como se leyeron de las Bases. */
+  requisitos?: Array<{ requisito: string; reglaBases: string }>;
   nombrePostor: string;
   /** Si la oferta es un escaneo, para mirar la imagen de los documentos de cierre. */
   lector?: LectorDePaginas;
@@ -399,10 +531,10 @@ export async function verificarExperiencia(args: {
   const { ficha, extracto } = args;
   if (!extracto) return { ...ficha, hallazgo: conAvisoDeCuenta(ficha.hallazgo), confianza: 'media' };
   const objeto = objetoDeLasBases(extracto, args.textoBases);
-  const { general, mype } = montosExigidos(extracto);
+  const { general, mype } = montosDeLasBases(extracto, args.requisitos);
   const aceptaSiaf = /SIAF/i.test(extracto);
   // Lo que las Bases definen como similar, para que la revisión lo compare.
-  const similares = (extracto.match(/[^.]*similar[^.]*\./gi) ?? []).join(' ').replace(/\s+/g, ' ').slice(0, 900);
+  const similares = definicionDeSimilares(extracto);
 
   // Las páginas que tratan la experiencia: el anexo y los documentos de
   // cada contratación.
@@ -577,8 +709,11 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           // suele ser más completo. Se toma lo mayor: lo computable queda
           // topado por lo que el postor declara, así que el riesgo es
           // quedarse corto, no pasarse.
-          const descarte = descarteDeCesar(lecturas);
-          const consta = descarte ? 0 : Math.max(cierre, pagos, pagosTotal);
+          const declarado = Number(c.montoDeclarado) || 0;
+          const banco = pagoPorElBanco(suyas, declarado);
+          const descarte = descarteDeCesar(lecturas, Math.max(pagos, pagosTotal, banco), declarado);
+          const consta = descarte ? 0 : Math.max(cierre, pagos, pagosTotal, banco);
+          const similitud = !descarte && consta > 0 && objeto === 'bien' && similares ? await lecturaDeSimilitud(similares, suyas) : null;
           const notas = [
             descarte ?? '',
             notaCierre,
@@ -612,6 +747,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             sustentoModificaciones: String(r.sustentoModificaciones ?? '').trim(),
             montoFinalCierto,
             notas,
+            similarDudoso: descarte ? '' : similarEnDuda(similitud ? [...lecturas, similitud] : lecturas, similares),
           };
         } catch {
           return null;
@@ -634,6 +770,9 @@ ${suyas.join('\n').slice(0, 120_000)}`,
   // Lo declarado en contrataciones de servicio donde no se halló el monto.
   let sinMontoHallado = 0;
   const porRevisar: string[] = [];
+  // Lo computado de contrataciones cuya similitud no es segura.
+  let dudoso = 0;
+  const dudosas: string[] = [];
   for (const c of lista) {
     const nombre = `Contratación ${c.n}${c.cliente ? ` (${c.cliente}` : ''}${c.folio ? `${c.cliente ? ', ' : ' ('}folio ${c.folio}` : ''}${c.cliente || c.folio ? ')' : ''}`;
     if (objeto === 'servicio' && c.tipo === 'obra') {
@@ -704,7 +843,13 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     // En un consorcio anterior se computa la parte del integrante (Consorcio
     // Mega: 49 % de S/ 3 498 236,72), nunca más de lo que el postor declara.
     const propio = (c.montoQueConsta * c.participacion) / 100;
-    computable += Math.min(propio, c.montoDeclarado || propio);
+    const suyo = Math.min(propio, c.montoDeclarado || propio);
+    computable += suyo;
+    if (c.similarDudoso) {
+      dudoso += suyo;
+      dudosas.push(nombre);
+      observaciones.push(`${nombre}: ${c.similarDudoso}.`);
+    }
   }
 
   if (incluyeObras) {
@@ -727,6 +872,14 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       resultado = 'revision_humana';
       observaciones.push(
         `Sin esas contrataciones se acreditan ${fmt(computable)}; con lo que el postor declara en ellas se alcanzaría lo exigido. El comité debe verificar sus documentos de pago o de cierre: ${porRevisar.join('; ')}.`,
+      );
+    }
+    // Si alcanza solo contando lo que no es seguro que sea similar, lo
+    // decide el comité; si alcanza sin ello, basta con dejarlo dicho.
+    if (resultado === 'cumple' && dudoso > 0 && computable - dudoso < exigido) {
+      resultado = 'revision_humana';
+      observaciones.push(
+        `Sin ${dudosas.length === 1 ? 'esa contratación' : 'esas contrataciones'} se acreditan ${fmt(computable - dudoso)}, menos de lo exigido: el comité debe decidir si ${dudosas.length === 1 ? 'es similar' : 'son similares'} según las Bases.`,
       );
     }
     conclusion = `Conclusión: ${resultado === 'cumple' ? 'cumple' : resultado === 'revision_humana' ? 'queda para el comité' : 'NO CUMPLE'} — monto computable ${fmt(computable)} frente a ${fmt(exigido)} exigidos${esMype && mype ? ' (monto para MYPE)' : ''}.`;
@@ -754,5 +907,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     hallazgo: [conclusion, observaciones.join(' '), `Contrataciones revisadas: ${detalle}`].filter(Boolean).join(' '),
     confianza: resultado === 'cumple' ? ficha.confianza : 'media',
     verificada: true,
+    // Para el factor que puntúa el monto: solo si la cuenta quedó cerrada.
+    ...(porRevisar.length === 0 && fallidas === 0 && dudoso === 0 ? { montoComputable: Math.round(computable * 100) / 100 } : {}),
   };
 }
