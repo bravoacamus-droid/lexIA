@@ -30,6 +30,11 @@
  *     ejecución de la prestación o la responsabilidad sobre ese componente
  *     (calidad, ambiente, SST); si solo aporta documentación o gestiones
  *     administrativas o financieras, cero puntos (`vincularAlConsorcio`).
+ *
+ * 14/12/2026: en una oferta del Vaso de Leche el modelo dio 10 puntos por
+ * las ISO 14001 y 37001 del fabricante, con su carta de autorización, y
+ * citó a favor dos resoluciones que resolvieron lo contrario
+ * (`certificadoAjeno`).
  */
 import { generateText } from 'ai';
 import { chatModel } from '@/lib/ai/gemini';
@@ -38,7 +43,7 @@ import type { FichaRequisito } from './etapas';
 import { plano } from './equipos';
 import type { IntegranteConsorcio } from './identificacion';
 
-interface Certificado {
+export interface Certificado {
   norma: string;
   /** De qué trata: calidad, ambiental, antisoborno, seguridad o social. */
   materia: string;
@@ -104,10 +109,82 @@ const SOCIETARIO = /\b(s a c|s r l|e i r l|s a|sac|srl|eirl|sociedad|anonima|cer
 function nucleo(n: string): string[] {
   return plano(n).replace(SOCIETARIO, ' ').split(/\s+/).filter((w) => w.length >= 3);
 }
+/**
+ * Palabras del rubro, que no distinguen a nadie: «Distribuidora
+ * Comercializadora de Alimentos X» y «Alimentos Z» pasaban por la
+ * misma empresa (14/12/2026).
+ */
+const DEL_RUBRO =
+  /^(?:alimentos?|alimentari[oa]s?|agricolas?|agroindustri\w+|agropecuari[oa]s?|lacte[oa]s?|productos?|distribuidora|distribuciones|comercializadora|comercial|comercio|industrias?|industrial(?:es)?|grupo|consorcio|compania|negocios|soluciones|ingenieria|ingenieros|construccion(?:es)?|consultor(?:a|es|ia)?|transportes?|multiservicios|proyectos?|peru|peruan[oa]s?|nacional|internacional|global|logistica|tecnologias?|medic[oa]s?|farmacias?|farmaceutic[oa]s?|import(?:aciones|adora)?|export(?:aciones|adora)?)$/;
+const distintivas = (n: string) => nucleo(n).filter((w) => !DEL_RUBRO.test(w));
+
 function mismaEmpresa(a: string, b: string): boolean {
-  const x = nucleo(a);
-  const y = new Set(nucleo(b));
-  return x.length > 0 && x.some((w) => y.has(w));
+  const [x, y] = distintivas(a).length && distintivas(b).length ? [distintivas(a), distintivas(b)] : [nucleo(a), nucleo(b)];
+  return x.some((w) => y.includes(w));
+}
+
+/** Dos empresas distintas sin duda: ninguna palabra propia se parece. Si a una no le queda ninguna, no se sabe. */
+export function esOtraEmpresa(a: string, b: string): boolean {
+  const propias = (n: string) => (distintivas(n).length ? distintivas(n) : nucleo(n));
+  const x = distintivas(a);
+  const y = propias(b);
+  const parecidas = (p: string, q: string) => p === q || (p.length >= 4 && q.length >= 4 && p.slice(0, 4) === q.slice(0, 4));
+  return x.length > 0 && y.length > 0 && !x.some((p) => y.some((q) => parecidas(p, q)));
+}
+
+const QUE_CERTIFICA: Record<string, string> = {
+  '37001': 'su sistema de gestión antisoborno',
+  '14001': 'su sistema de gestión ambiental',
+  '9001': 'su sistema de gestión de la calidad',
+  '45001': 'su sistema de seguridad y salud en el trabajo',
+};
+
+/**
+ * Las ISO de otra empresa no puntúan. «La vinculación societaria o comercial
+ * es insuficiente para extenderle un certificado ajeno» y «0 puntos si
+ * persiste un incumplimiento de titularidad» (César, documento 22);
+ * Resoluciones N° 3583-2026-TCP-S1 y N° 7863-2026-TCP-S3.
+ *
+ * Solo si todos los certificados de esa norma son de otra empresa, su nombre
+ * está en la página que se cita y las Bases no puntúan el producto o al
+ * fabricante.
+ */
+export function certificadoAjeno(
+  f: FichaRequisito,
+  certificados: Certificado[],
+  titulares: string[],
+  textoOferta: string,
+  regla: string,
+): FichaRequisito {
+  const norma = normaDe(f);
+  if (!norma || !(norma in QUE_CERTIFICA) || !f.puntaje || titulares.length === 0) return f;
+  if (/fabricante|productor\b|del\s+(?:producto|bien)\s+ofertado|envase|empaque/i.test(`${f.reglaBases} ${regla}`)) return f;
+  const suyos = certificados.filter((c) => esDeLaNorma(c, norma));
+  if (suyos.length === 0) return f;
+  const ajenos = suyos.filter((c) => {
+    const hoja = plano(paginaDelCertificado(textoOferta, c.pagina, Infinity));
+    const nombre = nucleo(c.titular);
+    return nombre.length > 0 && nombre.every((w) => hoja.includes(w)) && titulares.every((t) => esOtraEmpresa(t, c.titular));
+  });
+  if (ajenos.length < suyos.length) return f;
+  const quienes = [...new Set(ajenos.map((c) => `${c.titular} (${c.norma}, ${c.pagina})`))].join('; ');
+  const sala = norma === '37001'
+    ? { resolucion: 'Resolución N° 7863-2026-TCP-S3', criterio: 'Las certificaciones ISO son personalísimas: se emiten tras auditar a una persona jurídica determinada, y no se transfieren ni se acreditan con cartas de representación o autorizaciones de comercialización.' }
+    : { resolucion: 'Resolución N° 3583-2026-TCP-S1', criterio: 'Los factores de evaluación reconocen condiciones o prácticas del propio postor o de los integrantes del consorcio: no valen las certificaciones de terceros ajenos al procedimiento.' };
+  return {
+    ...f,
+    puntaje: 0,
+    resultado: 'no_cumple',
+    naturalezaDefecto: 'sustancial',
+    subsanable: false,
+    confianza: 'alta',
+    verificada: true,
+    conflicto: undefined,
+    hallazgo:
+      `El certificado presentado es de ${quienes}, no de ${titulares.join(' ni de ')}. El factor evalúa al postor: el certificado acredita que esa otra empresa tiene implementado ${QUE_CERTIFICA[norma]}, y una carta de autorización o la relación comercial con ella no se lo extiende al postor. ` +
+      `Puntaje del factor: 0 de ${f.puntajeMaximo ?? '—'}. Si el certificado o su anexo incluyera la sede del postor, quien evalúa debe señalarlo: en las páginas leídas no consta.`,
+    jurisprudencia: [{ ...sala, aplicable: 'El certificado es de una empresa distinta del postor.' }],
+  } as FichaRequisito;
 }
 
 /** Los certificados del factor de sostenibilidad social. */
@@ -298,7 +375,10 @@ export async function revisarCertificaciones(
   textoBases = '',
   integrantes: IntegranteConsorcio[] = [],
 ): Promise<FichaRequisito[]> {
-  const revisadas = await puntuarCertificaciones(fichas, texto, titulares, textoBases);
+  const puntuadas = await puntuarCertificaciones(fichas, texto, titulares, textoBases);
+  const conIso = puntuadas.some((f) => f.puntaje && (normaDe(f) ?? '') in QUE_CERTIFICA);
+  const certificados = conIso ? await certificadosDe(texto) : [];
+  const revisadas = puntuadas.map((f) => certificadoAjeno(f, certificados, titulares, texto, reglaDelFactor(textoBases, normaDe(f) ?? '')));
   return integrantes.length > 1 ? vincularAlConsorcio(revisadas, texto, integrantes) : revisadas;
 }
 

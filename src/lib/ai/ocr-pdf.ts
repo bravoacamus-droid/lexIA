@@ -30,6 +30,7 @@
  * páginas y se juntan. Cada tramo se marca con su número de página, así
  * que si falta uno se ve.
  */
+import { sinMarcado } from './sin-marcado';
 import { deAPocos } from '@/lib/evaluacion/de-a-pocos';
 import { generateText } from 'ai';
 import { chatModel } from './gemini';
@@ -186,7 +187,7 @@ export async function transcribirTramo(
     maxTokens: 32_000,
     abortSignal: AbortSignal.timeout(opciones.tiempoMs ?? 180_000),
   });
-  const texto = text.trim();
+  const texto = sinMarcado(text).trim();
   return { texto, filtrado: !texto && finishReason === 'content-filter', cortado: finishReason === 'length' };
 }
 

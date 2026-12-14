@@ -16,6 +16,7 @@
  *
  * Es puro: no toca la base de datos ni el modelo.
  */
+import { sinMarcado } from '@/lib/ai/sin-marcado';
 
 export type EstadoTexto = 'esta' | 'modificado' | 'falta';
 
@@ -76,7 +77,8 @@ export interface BasesPreparadas {
  * cada una, hay que aplicar lo mismo a cada página (`ubicacion.ts`).
  */
 export function aplanarBases(texto: string): string {
-  return texto.replace(/\s+/g, ' ').replace(/(\p{L})\d{1,2}(?=[\s:.,;)]|$)/gu, '$1 ');
+  // Las transcripciones guardadas antes de `sinMarcado` traen las suyas.
+  return sinMarcado(texto).replace(/\s+/g, ' ').replace(/(\p{L})\d{1,2}(?=[\s:.,;)]|$)/gu, '$1 ');
 }
 
 export function prepararBases(texto: string): BasesPreparadas {

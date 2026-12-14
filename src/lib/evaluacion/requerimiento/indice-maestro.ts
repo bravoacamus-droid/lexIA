@@ -316,6 +316,8 @@ export const CONTROLES: ControlDelIndice[] = [
       'Cada registro, certificado o licencia del producto o de la actividad regulada tiene una norma que lo exige y guarda relación con el objeto. La licencia de funcionamiento no se revisa aquí, sino en 6.1.1.',
       'Se exige a quien está obligado, con el alcance necesario y en la etapa que corresponde (admisión, capacidad legal, contrato o ejecución), según la base estándar.',
       'Si un documento se pide para la admisión, dice qué característica técnica acredita.',
+      // La revisa `acreditacion-de-distribuidor.ts` (César, 14/12/2026).
+      'La carta del fabricante y la acreditación como distribuidor, reseller o partner las revisa un control aparte: no las observes aquí. Pueden exigirse, con sustento, para perfeccionar el contrato o durante la ejecución.',
     ],
     evidencia: ['la norma sectorial aplicable', 'la base estándar aplicable'],
   },

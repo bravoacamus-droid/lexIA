@@ -1,7 +1,7 @@
 /**
  * Lo que respondió César el 11/12/2026 sobre el Buscador del OECE: la
  * inhabilitación vigente deja no admitido, la consulta consta en el acta y
- * la multa impaga vencida es solo un antecedente con aviso para el contrato.
+ * la multa impaga solo lleva un aviso para el contrato.
  *
  * Sin red, sin IA y sin base: empresas inventadas.
  *
@@ -12,7 +12,7 @@ import { construirActa } from '../../src/lib/evaluacion/acta';
 import type { ResultadoEtapa, ResultadoPostor } from '../../src/lib/evaluacion/etapas';
 import { aplicarImpedimento, excluidoPorImpedimento, ID_IMPEDIMENTO, recalcular, sinImpedimento, yaVencio } from '../../src/lib/evaluacion/impedimento';
 import type { LecturaBases } from '../../src/lib/evaluacion/motor';
-import { avisoDeMulta, conservarLoComprobado, constanciaDe, leerFichaDelOece, type ConsultaDeProveedor } from '../../src/lib/evaluacion/proveedores-oece';
+import { avisoDeMulta, conservarLoComprobado, constanciaDe, leerFichaDelOece, nivelDe, type ConsultaDeProveedor } from '../../src/lib/evaluacion/proveedores-oece';
 import { corteDePapelera, quedaEnPapelera } from '../../src/lib/evaluacion/plazo-papelera';
 
 let fallas = 0;
@@ -101,17 +101,25 @@ const primera = (p: ResultadoPostor) => p.etapas[0].fichas[0];
 const judicial = caso({ inhsJudicial: [{ descripcion: 'INHABILITACION', vigente: true }] });
 ok(excluidoPorImpedimento(judicial) && /Impedimento Tipo 4\.B por inhabilitación judicial vigente \(art\. 30 de la Ley N\.º 32069\)/.test(primera(judicial).hallazgo), 'la judicial vigente: no admitido, Tipo 4.B');
 ok(!/4\.A/.test(primera(judicial).hallazgo + primera(judicial).norma), 'sin llamarla Tipo 4.A, que la Ley reserva al Tribunal');
-const administrativa = caso({ inhsAdministrativa: [{ descripcion: 'INHABILITACION', fechaFin: '31/12/2027', vigente: true }] });
-ok(excluidoPorImpedimento(administrativa) && /Tipo 4\.D/.test(primera(administrativa).hallazgo) && /Tipo 4\.D/.test(primera(administrativa).norma ?? ''), 'la administrativa vigente (Contraloría): no admitido, Tipo 4.D');
+const deLaContraloria = { inhsAdministrativa: [{ descripcion: 'INHABILITACION', fechaFin: '31/12/2027', vigente: true }] };
+const administrativa = caso(deLaContraloria, { ruc: '10999999901' });
+ok(excluidoPorImpedimento(administrativa) && /Tipo 4\.D/.test(primera(administrativa).hallazgo) && /Tipo 4\.D/.test(primera(administrativa).norma ?? ''), 'la administrativa vigente de una persona natural: no admitido, Tipo 4.D');
+const deEmpresa = caso(deLaContraloria, { ruc: '20999999901' });
+ok(enRevision(deEmpresa) && !excluidoPorImpedimento(deEmpresa) && /personas naturales.*no a la empresa.*firmó la oferta o sus anexos, la oferta no es válida/.test(primera(deEmpresa).hallazgo), 'si el postor es una empresa, no la excluye: el comité ve si el inscrito firma');
+ok(/Tipo 4\.D/.test(primera(deEmpresa).norma ?? ''), 'con su tipo');
+const vinculado = leerFichaDelOece({ datosSunat: { razon: 'X S.A.C.' }, impedimentos: { servidoresSancionados: { servidoresSanc: [{}] }, jueces: { jueces: [{}] } } })!.hallazgos.map((h) => h.texto);
+ok(/esa persona no puede representarla/.test(vinculado[0]) && !/representarla/.test(vinculado[1]), 'del vinculado sancionado dice qué mirar; de los demás registros, no');
 ok(intacto(caso({ inhsJudicial: [{ descripcion: 'INHABILITACION', vigente: false }] })), 'la judicial cumplida no afecta');
 ok(enRevision(caso({ inhsJudicial: [{ descripcion: 'INHABILITACION' }] })) && enRevision(caso({ inhsAdministrativa: [{ descripcion: 'INHABILITACION', fechaFin: '01/12/2026', vigente: true }] })), 'sin dato de vigencia o con la fecha cumplida: lo ve el comité');
 const enCurso = { ...multa, fechaIni: '01/11/2026', fechaFin: '01/02/2027', vigente: true };
 const suspendida = caso({ sanciones: [enCurso] });
-ok(enRevision(suspendida) && !excluidoPorImpedimento(suspendida) && /hasta el 01\/02\/2027.*no prevé.*10 %/.test(primera(suspendida).hallazgo), 'multa impaga con la suspensión en curso: ya no excluye, lo ve el comité');
-ok(/artículo 365 del Reglamento.*016-2025-OECE-CD/.test(primera(suspendida).norma ?? '') && !/artículo 89|artículo 364/.test(primera(suspendida).norma ?? ''), 'con el art. 365 y la directiva, sin el 89 ni el 364');
-ok(!!avisoDeMulta(suspendida.proveedores), 'y avisa de la cláusula si gana');
-ok(intacto(caso({ sanciones: [{ ...enCurso, indPago: 'PAGADO' }] })), 'si la multa ya está pagada, no afecta');
-ok(enRevision(caso({ sanciones: [{ ...enCurso, fechaFin: '' }] })) && enRevision(caso({ sanciones: [{ ...enCurso, indPago: '' }] })) && enRevision(caso({ sanciones: [enCurso], medidasCautelares: [{ descripcion: 'SUSPENSION', vigente: true }] })), 'sin fecha, sin dato del pago o con una cautelar: lo ve el comité');
+ok(intacto(suspendida) && suspendida.puntajeTecnico === 30, 'multa impaga con la suspensión en curso: se admite y se evalúa normalmente, sin pasar por el comité');
+ok(/No impide admitir ni evaluar.*Ficha Única del Proveedor.*Cláusula de Compromiso de Pago de Multa/.test(avisoDeMulta(suspendida.proveedores) ?? ''), 'y avisa de la cláusula si gana');
+ok(/Multa impaga.*no afecta la admisión ni la evaluación/.test(constanciaDe(suspendida.proveedores![0])) && !/suspensi/i.test(constanciaDe(suspendida.proveedores![0])), 'el acta lo deja constar sin hablar de una suspensión');
+ok([{ fechaFin: '' }, { indPago: '' }, { indPago: 'PAGADO' }].every((x) => intacto(caso({ sanciones: [{ ...enCurso, ...x }] }))), 'sin fecha, sin dato del pago o pagada: tampoco afecta');
+const sinPago = avisoDeMulta([consulta('X', { sanciones: [{ ...enCurso, indPago: '' }] })]) ?? '';
+ok(/no dice si está pagada/.test(sinPago) && /si sigue impaga/.test(sinPago) && !/registra multa impaga/.test(sinPago), 'sin dato del pago, pide verificarlo y no afirma que la deba');
+ok(nivelDe(suspendida.proveedores![0]) === 'antecedentes', 'en pantalla no es una alerta');
 
 console.log('\n── 3. Multa impaga con el periodo cumplido ──');
 const conMulta = caso({ sanciones: [multa] });

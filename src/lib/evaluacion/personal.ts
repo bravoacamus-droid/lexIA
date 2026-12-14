@@ -252,6 +252,28 @@ async function firmaEnLaImagen(x: Certificado, profesional: string, texto: strin
   return { firma: o.firma === 'si' || o.firma === 'no' ? o.firma : 'no_se_sabe', emisor: String(o.emisor ?? '').trim() };
 }
 
+const ES_ANEXO = /^.{0,250}\banexo n \d/;
+const DE_UNA_PRESTACION = /^.{0,400}\b(?:contrato|conformidad|terminos de referencia|resolucion|orden de servicio|acta de recepcion|liquidacion)\b/;
+const SIN_VALOR = /^(?:empresa|consorcio|constru\w*|servicio\w*|general\w*|contratist\w*|ingenier\w*|consultor\w*|inversion\w*|grupo|peru|sociedad|anonima|cerrada|municipalidad|distrital|provincial|gobierno|regional)$/;
+
+/**
+ * Las páginas de la oferta que son de una prestación de quien emite el
+ * certificado: su contrato, su conformidad… Sirven para saber de qué obra es
+ * un certificado que no la nombra (César, 14/12/2026: «revisión integral»).
+ */
+export function paginasDeLaPrestacion(paginas: string[], empleador: string): string[] {
+  const palabras = plano(empleador).split(' ').filter((w) => w.length >= 4);
+  const propias = palabras.filter((w) => !SIN_VALOR.test(w));
+  const clave = propias.length ? propias : palabras;
+  if (!clave.length) return [];
+  return paginas.filter((p) => {
+    const t = plano(p);
+    return DE_UNA_PRESTACION.test(t) && !ES_ANEXO.test(t) && !/^.{0,400}\b(?:certificado|constancia) de (?:trabajo|servicios?|experiencia)\b/.test(t) && clave.every((w) => t.includes(w));
+  });
+}
+
+const numeroDe = (pagina: string) => pagina.match(/=== P[áa]gina (\d+) ===/)?.[1] ?? '';
+
 const PALABRAS: Array<[RegExp, RegExp]> = [
   [/residente|responsable/, /residente|responsable|jefe de (?:obra|servicio)|supervisor|inspector|coordinador/],
   [/estructura/, /estructur/],
@@ -264,7 +286,7 @@ const PALABRAS: Array<[RegExp, RegExp]> = [
 const SISTEMA = `Revisas la experiencia del PERSONAL CLAVE de un cargo en una oferta.
 1. Identifica a cada profesional propuesto para el cargo (Anexo N° 16 o equivalente). Si el cargo pide varias personas («tres especialistas»), cada una por separado.
 2. Para cada profesional, lista CADA certificado, constancia o contrato que la oferta presenta para acreditar SU experiencia: empleador, folio (página), cargo que dice el documento, fechas ("desde" y "hasta" en formato dd/mm/aaaa, tal como constan; vacío si el documento no da el día), meses que computa (sin traslapes con los demás), y:
-   · "obraOServicio": el nombre de la obra o servicio de la que proviene la experiencia, COPIADO LITERAL del certificado; vacío si el certificado solo dice el cargo, la empresa y el período. Lo que diga el Anexo N° 16 o una declaración del postor no cuenta.
+   · "obraOServicio": el nombre de la obra o servicio de la que proviene la experiencia, COPIADO LITERAL del certificado o, si ahí no está, de otro documento de la oferta que sea de ESA MISMA prestación (el contrato, la conformidad, los términos de referencia, la resolución o el acta de recepción, del mismo empleador y en el mismo período). Vacío si ninguno lo dice. Lo que diga el Anexo N° 16 o una declaración del postor no cuenta.
    · "cumpleTipo": true si esa obra o servicio Y el cargo corresponden a lo que exigen las Bases para este cargo; false si no; null si no se puede saber. Revisa CADA condición que ponen las Bases (el cargo; el tipo de obra o servicio, p. ej. espacios deportivos o áreas recreativas; los componentes, p. ej. instalación de coberturas o estructuras metálicas) y di en "motivoTipo" cuáles se cumplen y cuál falta, con lo que dice el certificado. Que dos períodos se traslapen no lo hace false: eso se cuenta aparte. Que el certificado no detalle las funciones tampoco, si nombra el cargo.
    · "cargoCoincide": true si el cargo del certificado es el exigido, uno de los que admiten las Bases, o lo contiene con un prefijo jerárquico o profesional («Jefe Responsable de Calidad» por «Responsable de calidad»; «Responsable en ejecución» por «Residente de obra»). Un nombre neutro o más amplio («Ingeniero de Campo», «Coordinador de Obra», «Especialista Técnico») es false.
    · "funciones": si el cargo NO coincide, las funciones o actividades que cumplió, COPIADAS LITERALES del certificado o, si ahí no están, del contrato, la conformidad, los términos de referencia o el acta de recepción que traiga la oferta; y en "folioFunciones", dónde. Vacío si no constan en ningún documento: no las deduzcas del cargo ni de la empresa.
@@ -278,6 +300,8 @@ Devuelve SOLO JSON: {"profesionales": [{"nombre": "", "certificados": [{"emplead
 export async function comprobarPersonal(texto: string, cargos: CargoDeBases[], lector?: LectorDePaginas): Promise<ResultadoCargo[]> {
   const textoPlano = plano(texto);
   const paginas = texto.split(/(?==== P[áa]gina \d+ ===)/).filter((p) => /=== P[áa]gina \d+ ===/.test(p));
+  // La obra que solo declara el postor en un anexo no está acreditada.
+  const sinAnexos = paginas.length ? paginas.map(plano).filter((t) => !ES_ANEXO.test(t)).join(' ') : textoPlano;
   const porCargo = await Promise.all(
     cargos.map(async (c): Promise<ResultadoCargo[]> => {
       const claves = PALABRAS.find(([rx]) => rx.test(plano(c.cargo)))?.[1] ?? new RegExp(plano(c.cargo).split(' ').filter((w) => w.length > 4)[0] ?? 'experiencia');
@@ -312,7 +336,14 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
       // tiene las palabras del exigido y quedaba fuera de las páginas leídas.
       // Con los nombres ya se sabe cuáles faltan: se lee otra vez con ellas.
       const nombres = intentos.flatMap((x) => (x.status === 'fulfilled' ? x.value.map((pr) => plano(String(pr.nombre ?? '')).split(' ').filter((w) => w.length >= 4).slice(-2).join(' ')) : [])).filter((n) => n.length >= 8);
-      const faltan = paginas.filter((p) => !suyas.includes(p) && acredita(plano(p)) && nombres.some((n) => plano(p).includes(n))).slice(0, 12);
+      // Y si el certificado no nombra la obra que piden las Bases, los demás
+      // documentos de esa prestación (César, 14/12/2026).
+      const conLaObra = pideTipoDeObra(c.exigencia);
+      const callan = conLaObra ? [...new Set(intentos.flatMap((x) => (x.status === 'fulfilled' ? x.value.flatMap(deEl) : [])).filter((x) => !String(x.obraOServicio ?? '').trim()).map((x) => String(x.empleador ?? '')))] : [];
+      const deLaPrestacion = callan.flatMap((e) => paginasDeLaPrestacion(paginas, e)).slice(0, 8);
+      const faltan = paginas
+        .filter((p) => !suyas.includes(p) && (deLaPrestacion.includes(p) || (acredita(plano(p)) && nombres.some((n) => plano(p).includes(n)))))
+        .slice(0, 20);
       if (faltan.length) {
         const previas = suyas;
         suyas = paginas.filter((p) => previas.includes(p) || faltan.includes(p));
@@ -326,7 +357,6 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
         const t = plano(frase);
         return t.length >= 12 && textoPlano.includes(t.slice(0, 40));
       };
-      const conLaObra = pideTipoDeObra(c.exigencia);
       return (await Promise.all(una.map(async (pr): Promise<ResultadoCargo[]> => {
         const mismo = otra?.find((x) => plano(String(x.nombre ?? '')) === plano(String(pr.nombre ?? '')));
         const leidos = cruzarLecturas(deEl(pr), mismo ? deEl(mismo) : null).map((x) => segunElCargo(x, c, consta));
@@ -348,10 +378,17 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
         // Una obra que el modelo dice haber leído tiene que estar en la oferta.
         const tieneObra = (x: Record<string, unknown>) => {
           const obra = plano(String(x.obraOServicio ?? ''));
-          return !conLaObra || (obra.length >= 12 && textoPlano.includes(obra.slice(0, 30)));
+          return !conLaObra || (obra.length >= 12 && sinAnexos.includes(obra.slice(0, 30)));
         };
+        // No la nombra, pero la oferta trae documentos de esa prestación: se
+        // cuenta como duda y lo ve el comité, no como incumplimiento.
+        for (const x of certificados) {
+          if (tieneObra(x) || x.enDuda) continue;
+          const hojas = paginasDeLaPrestacion(paginas, String(x.empleador ?? '')).map(numeroDe).filter(Boolean).slice(0, 5);
+          if (hojas.length) x.porRevisar = `el certificado no nombra la obra o servicio, pero la oferta trae otros documentos de ese empleador (pág. ${hojas.join(', ')}) que hay que revisar en conjunto`;
+        }
         const meses = (x: Record<string, unknown>) => Number(x.meses) || 0;
-        const conObra = certificados.filter(tieneObra);
+        const conObra = certificados.filter((x) => tieneObra(x) || x.porRevisar).map((x): Certificado => (x.porRevisar ? { ...x, cumpleTipo: null, enDuda: x.porRevisar } : x));
         const periodos = (x: Certificado) => sinParalizaciones({ desde: x.desde, hasta: x.hasta }, Array.isArray(x.paralizaciones) ? (x.paralizaciones as Array<{ desde: unknown; hasta: unknown }>) : []);
         // Las fechas las suma el código; si falta alguna, los meses leídos.
         const suma = (xs: typeof certificados) =>
@@ -380,7 +417,7 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
             ...(corridos - suma(certificados) >= 0.1 ? { paralizados: Math.round((corridos - suma(certificados)) * 10) / 10 } : {}),
             traslape: Math.max(0, Math.round((certificados.reduce((s, x) => s + uno(x), 0) - corridos) * 10) / 10),
             sinObra: certificados
-              .filter((x) => !tieneObra(x))
+              .filter((x) => !tieneObra(x) && !x.porRevisar)
               .map((x) => ({ empleador: String(x.empleador ?? ''), folio: String(x.folio ?? ''), meses: meses(x) })),
             otroTipo: conObra
               .filter((x) => x.cumpleTipo === false)
@@ -437,7 +474,7 @@ export function observacionDeCargo(r: ResultadoCargo): { noCumple: boolean; alCo
   }
   if (r.sinObra.length) {
     partes.push(
-      `los certificados de ${r.sinObra.map((x) => `${x.empleador}${x.folio ? ` (folio ${x.folio})` : ''}`).join('; ')} no indican la obra o servicio de la que proviene la experiencia (${CRITERIO})`,
+      `los certificados de ${r.sinObra.map((x) => `${x.empleador}${x.folio ? ` (folio ${x.folio})` : ''}`).join('; ')} no indican la obra o servicio de la que proviene la experiencia, y ningún otro documento de la oferta permite saberlo (${CRITERIO})`,
     );
   }
   if (r.otroTipo.length) {

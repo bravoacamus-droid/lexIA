@@ -249,14 +249,18 @@ export interface ParteSimilar {
  * sabe. Los importes tienen que estar en el documento y sumar lo que consta
  * (con o sin IGV). Cita la 8323-2026-TCP-S1, que es la que no computó un
  * monto global; en la 9380-2026-TCP-S2 el Tribunal sí lo computó, porque los
- * documentos mostraban una sola prestación y era similar.
+ * documentos mostraban una sola prestación y era similar. La
+ * 8872-2026-TCP-S4 no reconoció «total ni parcialmente» una factura de
+ * bienes que no estaban en la definición de las Bases, sin inferir usos que
+ * el postor no acreditó (César, 14/12/2026: citar las de la biblioteca que
+ * sí traten de la regla).
  */
 export function parteSimilar(lectura: Record<string, unknown> | null, consta: number, documentos: string): ParteSimilar | null {
   if (lectura?.esSimilar !== false) return null;
   const motivo = String(lectura.motivoSimilar ?? '').trim().replace(/\.$/, '');
   const porQue = motivo ? ` (${motivo})` : '';
   if (lectura.similar === 'no') {
-    return { monto: 0, cuadra: false, nota: `lo contratado no es igual ni similar a lo que definen las Bases${porQue}; no se computa` };
+    return { monto: 0, cuadra: false, nota: `lo contratado no es igual ni similar a lo que definen las Bases${porQue}; no se computa (Resolución N° 8872-2026-TCP-S4)` };
   }
   const cifras = new Set([...documentos.matchAll(/\d[\d.,]*\d|\d/g)].map((m) => Number(m[0].replace(/[,](?=\d{3}(?:\D|$))/g, '').replace(',', '.'))));
   const renglones = (Array.isArray(lectura.renglones) ? (lectura.renglones as Array<Record<string, unknown>>) : []).map((r) => ({

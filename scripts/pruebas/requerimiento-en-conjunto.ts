@@ -8,18 +8,20 @@
  *
  * Uso: npx tsx scripts/pruebas/requerimiento-en-conjunto.ts
  */
-import { comprobarConjunto, leerEnConjunto, sumarConjunto } from '../../src/lib/evaluacion/requerimiento/lectura-de-conjunto';
+import { comprobarConjunto, leerEnConjunto, leerPuntos, sumarConjunto } from '../../src/lib/evaluacion/requerimiento/lectura-de-conjunto';
+import { aplicarAcreditacion } from '../../src/lib/evaluacion/requerimiento/acreditacion-de-distribuidor';
+import { PRECEDENTES_DE_LA_CARTA } from '../../src/lib/evaluacion/bases/carta-del-fabricante';
 import { revisarReferencias } from '../../src/lib/evaluacion/requerimiento/referencias';
 import { rmvDesactualizada } from '../../src/lib/evaluacion/requerimiento/remuneracion-minima';
 import { segmentarRequerimiento } from '../../src/lib/evaluacion/requerimiento/segmentar';
 import { numeroQueSeCita } from '../../src/lib/evaluacion/bases/fuentes';
-import { topeSinCuantia } from '../../src/lib/evaluacion/requerimiento/exigibles';
+import { niegaLaModalidadDePago, topeSinCuantia } from '../../src/lib/evaluacion/requerimiento/exigibles';
 import { juntar, parejasPosibles } from '../../src/lib/evaluacion/requerimiento/depurar';
 import type { AuditoriaDeRequerimiento, HallazgoDeAuditoria } from '../../src/lib/evaluacion/auditoria-tdr';
 
 let fallas = 0;
-const ok = (c: unknown, t: string) => {
-  console.log(`${c ? '✅' : '❌'} ${t}`);
+const ok = (c: unknown, t: string, d?: unknown) => {
+  console.log(`${c ? '✅' : '❌'} ${t}${!c && d !== undefined ? ` → ${JSON.stringify(d)}` : ''}`);
   if (!c) fallas++;
 };
 const HOY = new Date('2026-12-14T15:00:00Z');
@@ -110,6 +112,9 @@ const mype = { control: '6.1.2', titulo: 'Monto de experiencia para MYPE excede 
 ok(topeSinCuantia(mype, 'El postor acredita S/ 100,000.00 por servicios similares.'), 'sin la cuantía en el documento no se dice que la experiencia pasa el tope');
 ok(!topeSinCuantia(mype, 'La cuantía de la contratación asciende a S/ 150,000.00.'), 'con la cuantía, sí se observa');
 ok(!topeSinCuantia({ ...mype, titulo: 'Se restringe la experiencia con privados' }, ''), 'y lo demás de la experiencia no cambia');
+const modalidad = { titulo: 'Imprecisión en la clasificación de la modalidad de pago', extracto_literal: '6.1 Modalidad de pago Suma alzada.', descripcion: 'La suma alzada corresponde al sistema de contratación.', recomendacion: 'Cambiar el título del numeral a «Sistema de contratación».' };
+ok(niegaLaModalidadDePago(modalidad), 'la suma alzada sí es una modalidad de pago (artículo 130 del Reglamento): no se observa');
+ok(!niegaLaModalidadDePago({ ...modalidad, recomendacion: 'Distinguir qué se paga a suma alzada y qué a precios unitarios.' }), 'otro problema de la modalidad de pago sí');
 ok(numeroQueSeCita('directiva0001_2025ef5401', 'Directiva N° 0001-2025-EF/54.01', 'directiva') === 'Directiva N° 0001-2025-EF/54.01', 'una directiva se cita por su número y no por su archivo');
 ok(numeroQueSeCita('Texto de la Directiva N° 016-2025-OECE-CD', 'Directiva N° 016-2025-OECE-CD - Retención de Multas Impagas', 'directiva') === 'Directiva N° 016-2025-OECE-CD' && numeroQueSeCita('Directiva primera modificación', 'Directiva N° 003-2025-PERÚ COMPRAS - Gestión', 'directiva') === 'Directiva N° 003-2025-PERÚ COMPRAS', 'también las que se guardaron como «Texto de la…»');
 ok(numeroQueSeCita('Opinión N° 003-2022/DTN', 'Opinión', 'opinion') === 'Opinión N° 003-2022/DTN', 'lo demás se cita igual');
@@ -135,6 +140,8 @@ const respuestas = {
     remisiones_equivocadas: [{ n: r.parejas.findIndex((p) => p.destino === 'numeral 6.14') + 1, donde_esta: '' }, { n: 99 }],
   },
 };
+const [delCosto] = leerPuntos({ puntos: [{ id: 'costo_del_personal', estado: 'observado', hallazgos: [obs(['Monto mensual por la cantidad de personal requerido | x 22'])] }] }, 'personal', DOC, ctx);
+ok(/personal operario y de supervisión que trabaja 8 horas diarias/.test(delCosto?.recomendacion ?? ''), 'el multiplicador de los costos es el personal de 8 horas (César, 14/12/2026)');
 void (async () => {
   const { hallazgos, fallidas } = await leerEnConjunto(DOC, ctx, {
     generar: async (_s, p) => {
@@ -172,6 +179,30 @@ void (async () => {
   ok(parejasPosibles(dos).length === 1, 'la misma contradicción vista por su otra parte se compara para no repetirla');
   ok(final.controles![0].estado === 'con_observacion', 'el control que figuraba conforme pasa a observado');
   ok(final.stats.altos === final.hallazgos.filter((x: HallazgoDeAuditoria) => x.severidad === 'alto').length && final.hallazgos.at(-1)!.severidad === 'medio', 'y se actualizan los conteos y el orden');
+
+  console.log('\n── La acreditación como distribuidor o partner (César, Word del 14/12/2026) ──');
+  const FRASE = 'Certificado o documento de acreditación como distribuidor, reseller o partner reconocido por el fabricante o representante autorizado.';
+  const software = (donde: string) => `[[PÁGINA 1]]\n5.4 Plazo\nDiez días calendario.\n[[PÁGINA 2]]\n${donde}\nLicencias activadas a nombre de la Entidad.\n- ${FRASE}\n5.9 Penalidades\nSegún el Reglamento.`;
+  const critico = { id: 'i1', control: '2.2.5', categoria: 'requisito_no_previsto', severidad: 'critico', titulo: 'Exigencia de acreditación de distribuidor o partner sin respaldo legal sectorial', ubicacion: '', extracto_literal: FRASE, descripcion: 'No hay norma que la exija.', recomendacion: 'Suprimir la acreditación como distribuidor o partner.', origen: 'tema' } as HallazgoDeAuditoria;
+  const plazo = { ...critico, id: 'i2', control: '3.4.1', severidad: 'medio', titulo: 'El plazo no dice desde cuándo corre', recomendacion: 'Precisar el inicio del plazo.' } as HallazgoDeAuditoria;
+  const aud = (regimen: 'seleccion' | 'menor_8uit') =>
+    ({ tipo_documento: 'TDR', objeto_inferido: '', regimen, stats: {}, hallazgos: [critico, plazo], controles: [{ id: '2.2.5', estado: 'con_observacion', motivo: '1 observación.', clausulas: 1 }] }) as unknown as AuditoriaDeRequerimiento;
+  const prec = PRECEDENTES_DE_LA_CARTA.map((p, i) => ({ ...p, documentId: `p${i}` }));
+  const r1 = aplicarAcreditacion(aud('seleccion'), software('5.5 Entregables'), prec);
+  const q = r1.consultas![0];
+  ok(!r1.hallazgos.some((x) => x.id === 'i1') && r1.hallazgos.some((x) => x.id === 'i2'), 'la observación crítica que pedía suprimirla se retira, y las demás se quedan');
+  ok(r1.consultas!.length === 1 && q.tipo === 'consulta' && q.ubicacion_detalle?.numeral === '5.5' && q.ubicacion_detalle.pagina === '2', 'entre los entregables sale como consulta, en su numeral y página', q.ubicacion_detalle);
+  ok(/para perfeccionar el contrato o durante la ejecución, si la justificó/.test(q.descripcion) && /No puede exigirla para admitir, calificar ni evaluar/.test(q.descripcion), 'dice en qué etapa cabe y en cuál no');
+  ok(/subsidiaria local/.test(q.descripcion) && /diploma de partner/.test(q.descripcion) && /portal web oficial/.test(q.descripcion) && /Recomendación:/.test(q.descripcion), 'con las otras pruebas, y la recomendación');
+  ok(/569-2026/.test(q.descripcion) && /386-2026/.test(q.descripcion) && /486-2025/.test(q.descripcion) && /88\.1/.test(q.descripcion) && !/artículo 29/i.test(q.descripcion), 'con los tres pronunciamientos que citó César y el artículo 88, no el 29 de la Ley');
+  ok(r1.controles![0].estado === 'no_verificable' && r1.stats.criticos === 0, 'el control deja de figurar como observado');
+  const r2 = aplicarAcreditacion(aud('seleccion'), software('6. REQUISITOS DE CALIFICACIÓN'), prec);
+  const alto = r2.hallazgos.find((x) => x.id.startsWith('acreditacion'))!;
+  ok(alto?.severidad === 'alto' && /trasladarla a los documentos para perfeccionar/.test(alto.recomendacion) && !r2.consultas?.length, 'como requisito de calificación sí se observa, y se pide trasladarla', alto);
+  const r3 = aplicarAcreditacion(aud('menor_8uit'), software('5.5 Entregables'), prec);
+  ok(r3.consultas!.length === 1 && /no como condición para cotizar/.test(r3.consultas![0].descripcion) && !/postor|estrategia|Pronunciamiento|88/.test(r3.consultas![0].descripcion), 'en un contrato menor, con sus propias reglas', r3.consultas![0].descripcion);
+  const nada = aud('seleccion');
+  ok(aplicarAcreditacion(nada, '5.5 Entregables\nLicencias activadas. La garantía se atiende a través de distribuidores autorizados.', prec) === nada, 'si no se pide la acreditación, no cambia nada');
 
   console.log(fallas ? `\n${fallas} falla(s)` : '\nTodo bien');
   process.exit(fallas ? 1 : 0);
