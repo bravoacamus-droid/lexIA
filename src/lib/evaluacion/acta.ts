@@ -54,7 +54,7 @@ import { aRomano } from '../documentos/numeracion';
 import { piezasAMarkdown } from '../documentos/markdown';
 import { FORMATO_ACTA, piezasADocx } from '../documentos/word';
 import { NOMBRE_ESTADO_BONIFICACION } from './limites-y-bonificaciones';
-import { excluidoPorImpedimento, ID_IMPEDIMENTO } from './impedimento';
+import { excluidoPorImpedimento, ID_IMPEDIMENTO, motivoDeExclusion } from './impedimento';
 import { controlDePlataformas } from './plataformas';
 import { mismoPostor } from './precalificacion';
 import { avisoDeMulta, constanciaDe } from './proveedores-oece';
@@ -114,7 +114,7 @@ function resultadoEnActa(p: ResultadoPostor, e: Etapa): string {
   if (!etapa) return HUECO;
   if (etapa.omitida) return 'No evaluado';
   // En los cuadros sus documentos salen «Cumple»: se dice por qué queda fuera.
-  if (e === 'admision' && excluidoPorImpedimento(p)) return `${ETIQUETA_RESULTADO[e].no_cumple} (impedimento Tipo 4.A)`;
+  if (e === 'admision' && excluidoPorImpedimento(p)) return `${ETIQUETA_RESULTADO[e].no_cumple} (${motivoDeExclusion(p)})`;
   return ETIQUETA_RESULTADO[e][etapa.resultado];
 }
 

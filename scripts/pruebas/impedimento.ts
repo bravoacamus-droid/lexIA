@@ -85,14 +85,30 @@ console.log('\n── Lo que no se decide solo ──');
 const caso = (a: object, extra: Partial<ConsultaDeProveedor> = {}) => aplicarImpedimento(postor('X S.A.C.', 30, 1, [consulta('X S.A.C.', a, extra)]), HOY);
 const enRevision = (p: ResultadoPostor) => p.etapas[0].resultado === 'revision_humana' && !p.etapas[1].omitida && p.puntajeTecnico === 30;
 ok(enRevision(caso({ sanciones: [inhab], medidasCautelares: [{ descripcion: 'SUSPENSION', vigente: true }] })), 'con una medida cautelar vigente, lo ve el comité');
-ok(enRevision(caso({ inhsJudicial: [{ descripcion: 'INHABILITACION', vigente: true }] })), 'la inhabilitación judicial no es Tipo 4.A: lo ve el comité');
 ok(enRevision(caso({ sanciones: [{ ...inhab, fechaFin: '10/12/2026' }] })), 'marcada vigente con la fecha ya cumplida: lo ve el comité');
 ok(!enRevision(caso({ sanciones: [{ ...inhab, fechaFin: '11/12/2026' }] })), 'el último día todavía rige');
 ok(enRevision(caso({ sanciones: [{ ...inhab, vigente: undefined }] })), 'sin dato de vigencia: lo ve el comité');
-const intacto = (p: ResultadoPostor) => p.etapas[0].resultado === 'cumple' && p.etapas[0].fichas.length === 1;
+function intacto(p: ResultadoPostor) {
+  return p.etapas[0].resultado === 'cumple' && p.etapas[0].fichas.length === 1;
+}
 ok(intacto(caso({ sanciones: [{ ...inhab, vigente: false }] })), 'una inhabilitación cumplida no afecta');
 ok(intacto(caso({ sanciones: [inhab] }, { estado: 'otro_proveedor' })), 'lo de otra empresa no se le achaca');
 ok(yaVencio('10/12/2026', HOY) && !yaVencio('11/12/2026', HOY) && !yaVencio(undefined, HOY), 'las fechas se comparan en día de Lima');
+
+console.log('\n── Judicial, de otra autoridad y multa en curso (César, 13/12/2026) ──');
+const primera = (p: ResultadoPostor) => p.etapas[0].fichas[0];
+const judicial = caso({ inhsJudicial: [{ descripcion: 'INHABILITACION', vigente: true }] });
+ok(excluidoPorImpedimento(judicial) && /Impedimento de orden público por inhabilitación judicial vigente \(art\. 30 de la Ley N\.º 32069\)/.test(primera(judicial).hallazgo), 'la judicial vigente: no admitido, con el fundamento de César');
+ok(!/4\.A/.test(primera(judicial).hallazgo + primera(judicial).norma), 'sin llamarla Tipo 4.A, que la Ley reserva al Tribunal');
+ok(excluidoPorImpedimento(caso({ inhsAdministrativa: [{ descripcion: 'INHABILITACION', fechaFin: '31/12/2027', vigente: true }] })), 'la administrativa vigente (Contraloría): no admitido');
+ok(intacto(caso({ inhsJudicial: [{ descripcion: 'INHABILITACION', vigente: false }] })), 'la judicial cumplida no afecta');
+ok(enRevision(caso({ inhsJudicial: [{ descripcion: 'INHABILITACION' }] })) && enRevision(caso({ inhsAdministrativa: [{ descripcion: 'INHABILITACION', fechaFin: '01/12/2026', vigente: true }] })), 'sin dato de vigencia o con la fecha cumplida: lo ve el comité');
+const enCurso = { ...multa, fechaIni: '01/11/2026', fechaFin: '01/02/2027', vigente: true };
+const suspendida = caso({ sanciones: [enCurso] });
+ok(excluidoPorImpedimento(suspendida) && /Suspensión temporal en curso dictada por el Tribunal de Contrataciones Públicas por multa impaga.*\(vigente hasta el 01\/02\/2027\)/.test(primera(suspendida).hallazgo), 'multa impaga con la suspensión en curso: no admitido, con su fecha');
+ok(/No admitida \(suspensión por multa impaga en curso\)/.test(construirActa({ bases: BASES, postores: [suspendida] })), 'y el cuadro del acta dice ese motivo');
+ok(intacto(caso({ sanciones: [{ ...enCurso, indPago: 'PAGADO' }] })), 'si la multa ya está pagada, no afecta');
+ok(enRevision(caso({ sanciones: [{ ...enCurso, fechaFin: '' }] })) && enRevision(caso({ sanciones: [{ ...enCurso, indPago: '' }] })) && enRevision(caso({ sanciones: [enCurso], medidasCautelares: [{ descripcion: 'SUSPENSION', vigente: true }] })), 'sin fecha, sin dato del pago o con una cautelar: lo ve el comité');
 
 console.log('\n── 3. Multa impaga con el periodo cumplido ──');
 const conMulta = caso({ sanciones: [multa] });

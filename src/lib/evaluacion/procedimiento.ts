@@ -187,9 +187,22 @@ export function perfilDelProcedimiento(lectura: LecturaBases, textoBases: string
   let perfil: PerfilProcedimiento;
   switch (clase) {
     case 'bienes': {
-      const pmax = eco?.puntajeMaximo && eco.puntajeMaximo <= 70 ? eco.puntajeMaximo : 40;
+      // El tope legal es 40 (70 en homologados), pero se califica con las
+      // Bases integradas: los evaluadores no pueden cambiar su puntaje. En
+      // la LP Abreviada 003-2026-REDPUQUIO (90 + 5 + 5 = 100) se aplicaban
+      // 40 sin decirlo y el total era sobre 50. Si el número no cuadra con
+      // los demás factores, es una mala lectura y queda el tope legal.
+      const leido = eco?.puntajeMaximo ?? 0;
+      const tecnicos = lectura.factores.reduce((s, f) => s + (f.puntajeMaximo ?? 0), 0);
+      const sobreElTope = leido > 70 && tecnicos > 0 && Math.abs(leido + tecnicos - 100) < 0.01;
+      const pmax = leido > 0 && (leido <= 70 || sobreElTope) ? leido : 40;
+      if (sobreElTope) {
+        avisos.push(
+          `Las Bases dan ${leido} puntos a la oferta económica y el artículo 75 del Reglamento permite hasta 40 (70 en bienes homologados). Se calificó con el puntaje de las Bases integradas, que los evaluadores no pueden modificar; el comité debe evaluar si ese vicio amerita la nulidad del procedimiento antes de otorgar la buena pro.`,
+        );
+      }
       reglas.push(
-        { etapa: 'Evaluación técnica y económica', regla: `Simultáneas: la oferta económica es un factor de evaluación de hasta ${pmax} puntos (hasta 70 en bienes homologados); los factores técnicos completan 100.`, fuente: 'Art. 74.1 a) y 75.1 del Reglamento' },
+        { etapa: 'Evaluación técnica y económica', regla: `Simultáneas: la oferta económica es un factor de evaluación de ${sobreElTope ? `${pmax} puntos según las Bases (el Reglamento permite hasta 40; 70 en bienes homologados)` : `hasta ${pmax} puntos (hasta 70 en bienes homologados)`}; los factores técnicos completan 100.`, fuente: 'Art. 74.1 a) y 75.1 del Reglamento' },
         { etapa: 'Puntaje total', regla: 'Suma de los puntajes de todos los factores (técnicos + económico).', fuente: 'Art. 75.1 del Reglamento' },
       );
       perfil = base({

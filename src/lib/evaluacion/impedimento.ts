@@ -1,18 +1,28 @@
 /**
- * El postor con una inhabilitación vigente no es admitido.
+ * El postor con una inhabilitación o suspensión vigente no es admitido.
  *
  * César (11/12/2026, pregunta 15): «debe figurar como NO ADMITIDO
  * directamente por el sistema, indicando el fundamento legal»: impedimento
  * Tipo 4.A (Ley 32069, art. 30, numeral 30.1, inciso 4). El comité o la DEC
  * lo ratifica en la Pladicop. En un consorcio basta con un integrante.
  *
+ * César (13/12/2026, pregunta 17) añadió dos casos:
+ *   · la inhabilitación judicial o de otra autoridad (Contraloría): «sí,
+ *     debe ser marcado como no admitido directamente por el sistema»;
+ *   · la multa impaga con el periodo de suspensión en curso: «queda fuera de
+ *     la evaluación […] no es un simple antecedente». Con el periodo ya
+ *     vencido sigue siendo solo un antecedente.
+ * Su texto llama «Tipo 4.A» también a la judicial; la Ley reserva ese tipo a
+ * la sanción del Tribunal (la condena penal es el 4.B), así que el acta cita
+ * el inciso 4 sin el tipo.
+ *
  * CUÁNDO NO SE DECIDE SOLO
  *
- * El Tipo 4.A es solo la inhabilitación que impone el Tribunal. La
- * inhabilitación judicial o de otra autoridad, la que coincide con una
- * medida cautelar vigente —que puede haberla suspendido— y la que el
- * buscador marca vigente con la fecha ya cumplida quedan en revisión del
- * comité: dejar fuera a quien no corresponde es peor que preguntar.
+ * La que coincide con una medida cautelar vigente —que puede haberla
+ * suspendido—, la que el buscador marca vigente con la fecha ya cumplida y
+ * la multa de la que no se sabe si está pagada o hasta cuándo rige la
+ * suspensión quedan en revisión del comité: dejar fuera a quien no
+ * corresponde es peor que preguntar.
  *
  * ES REVERSIBLE
  *
@@ -38,7 +48,7 @@ export function yaVencio(hasta: string | undefined, ahora = new Date()): boolean
 interface Motivo {
   consulta: ConsultaDeProveedor;
   hallazgo: HallazgoDelProveedor;
-  /** Por qué no se decide solo; vacío si es el Tipo 4.A sin dudas. */
+  /** Por qué no se decide solo; vacío si no hay dudas. */
   duda: string;
 }
 
@@ -49,17 +59,40 @@ function motivosDe(consultas: ConsultaDeProveedor[], ahora: Date): Motivo[] {
     const cautelar = consulta.hallazgos.some((h) => h.clase === 'medida_cautelar' && h.vigente !== false);
     return consulta.hallazgos.flatMap((hallazgo): Motivo[] => {
       if (hallazgo.vigente === false) return [];
-      if (hallazgo.clase === 'inhabilitacion') {
-        return [{ consulta, hallazgo, duda: 'no la impuso el Tribunal de Contrataciones Públicas, y el Tipo 4.A solo comprende las del Tribunal' }];
-      }
-      if (hallazgo.clase !== 'sancion' || hallazgo.sancion === 'multa') return [];
-      if (!hallazgo.sancion) return [{ consulta, hallazgo, duda: 'el buscador no precisa si la sanción es una inhabilitación' }];
+      if (hallazgo.clase !== 'sancion' && hallazgo.clase !== 'inhabilitacion') return [];
+      const multa = hallazgo.sancion === 'multa';
+      if (multa && hallazgo.pagada) return [];
+      if (hallazgo.clase === 'sancion' && !hallazgo.sancion) return [{ consulta, hallazgo, duda: 'el buscador no precisa si la sanción es una inhabilitación' }];
       if (hallazgo.vigente === null) return [{ consulta, hallazgo, duda: 'el buscador no indica si sigue vigente' }];
       if (yaVencio(hallazgo.hasta, ahora)) return [{ consulta, hallazgo, duda: `el buscador la muestra vigente, pero su plazo terminó el ${hallazgo.hasta}` }];
+      if (multa && !hallazgo.impaga) return [{ consulta, hallazgo, duda: 'el buscador no precisa si la multa está pagada' }];
+      if (multa && !hallazgo.hasta) return [{ consulta, hallazgo, duda: 'el buscador no indica hasta cuándo rige la suspensión por la multa impaga' }];
       if (cautelar) return [{ consulta, hallazgo, duda: 'el buscador también registra una medida cautelar, que puede haberla suspendido' }];
       return [{ consulta, hallazgo, duda: '' }];
     });
   });
+}
+
+const esJudicial = (h: HallazgoDelProveedor) => /mandato judicial/i.test(h.texto);
+
+function normaDe(motivos: Motivo[]): string {
+  const hay = (f: (h: HallazgoDelProveedor) => boolean) => motivos.some((m) => f(m.hallazgo));
+  const delTribunal = hay((h) => h.clase === 'sancion' && h.sancion !== 'multa');
+  const deOtra = hay((h) => h.clase === 'inhabilitacion');
+  return [
+    delTribunal || deOtra ? `Ley N.º 32069, artículo 30, numeral 30.1, inciso 4${deOtra ? '' : ' (Tipo 4.A)'}` : '',
+    hay((h) => h.sancion === 'multa') ? 'artículo 89 de la Ley N.º 32069 y artículo 364 de su Reglamento (sanción de multa)' : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+/** Por qué quedó fuera, en pocas palabras, para los cuadros del acta. */
+export function motivoDeExclusion(p: ResultadoPostor): string {
+  const f = p.etapas.flatMap((e) => e.fichas).find((x) => x.id === ID_IMPEDIMENTO && x.resultado === 'no_cumple');
+  if (!f) return '';
+  if (/Tipo 4\.A/.test(f.hallazgo)) return 'impedimento Tipo 4.A';
+  return /multa impaga/.test(f.hallazgo) ? 'suspensión por multa impaga en curso' : 'inhabilitación vigente';
 }
 
 /** La ficha de admisión por lo que dice el buscador, o null si no hay nada que la impida. */
@@ -72,6 +105,12 @@ export function fichaDeImpedimento(p: ResultadoPostor, ahora = new Date()): Fich
   const decir = (m: Motivo) => {
     const h = m.hallazgo;
     if (m.duda) return `${quien(m)}: ${h.texto}. Corresponde que el comité lo verifique, porque ${m.duda}.`;
+    if (h.clase === 'inhabilitacion') {
+      return `${quien(m)}: Impedimento de orden público por ${esJudicial(h) ? 'inhabilitación judicial' : 'inhabilitación administrativa'} vigente (art. 30 de la Ley N.º 32069). ${h.texto}.`;
+    }
+    if (h.sancion === 'multa') {
+      return `${quien(m)}: Suspensión temporal en curso dictada por el Tribunal de Contrataciones Públicas por multa impaga${h.resolucion ? `, Resolución N.º ${h.resolucion}` : ''} (vigente hasta el ${h.hasta}).`;
+    }
     const definitiva = h.sancion === 'inhabilitacion_definitiva';
     return (
       `${quien(m)}: Impedimento Tipo 4.A por inhabilitación ${definitiva ? 'definitiva' : 'temporal'} vigente dictada por el Tribunal de Contrataciones Públicas` +
@@ -82,7 +121,7 @@ export function fichaDeImpedimento(p: ResultadoPostor, ahora = new Date()): Fich
     id: ID_IMPEDIMENTO,
     requisito: 'No estar impedido para contratar con el Estado (Buscador de Proveedores del OECE)',
     reglaBases: 'El postor, y cada integrante si es consorcio, no debe estar impedido para contratar con el Estado.',
-    norma: 'Ley N.º 32069, artículo 30, numeral 30.1, inciso 4 (Tipo 4.A)',
+    norma: normaDe(usados),
     documentoPresentado: 'Consulta en el Buscador de Proveedores del OECE',
     evidencia: usados.map((m) => ({ documento: 'Buscador de Proveedores del OECE', ubicacion: m.consulta.ruc ? `RUC ${m.consulta.ruc}` : undefined, cita: m.hallazgo.texto })),
     hallazgo: usados.map(decir).join(' ') + (firmes.length ? ' El impedimento no es subsanable. El comité o la DEC ratifica esta decisión en la Pladicop.' : ''),

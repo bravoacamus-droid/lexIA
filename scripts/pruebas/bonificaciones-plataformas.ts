@@ -68,7 +68,8 @@ if (!provincias.length) {
   const en = (prov: string, ejecucion = 'Huamanga') => decidir(con({ bonificacion: bon({ provinciaEjecucion: ejecucion }), proveedores: [ficha('ALFAMAR S.A.C.', prov)] }));
   ok(en('HUANTA').estado === 'otorgada' && /provincia colindante con Huamanga/.test(en('HUANTA').detalle), 'provincia colindante: otorgada');
   ok(en('LIMA').estado === 'no_otorgada' && /denegada \(0 %\).*RNP en LIMA/.test(en('LIMA').detalle), 'domicilio en Lima: denegada, y dice dónde está');
-  ok(en('LIMA', 'Cañete').estado === 'pendiente', 'Lima con ejecución en Cañete, que colinda: lo ve el comité');
+  ok(en('LIMA', 'Cañete').estado === 'otorgada' && /provincia colindante con Cañete/.test(en('LIMA', 'Cañete').detalle), 'Lima con ejecución en Cañete, que colinda: otorgada (César, 13/12/2026)');
+  ok(en('HUANTA', 'Lima').estado === 'no_aplica' && en('LIMA', 'Lima').estado === 'no_aplica', 'si se ejecuta en Lima, no aplica para nadie');
   const consorcio = con({ postor: 'CONSORCIO', consorcio: [{ nombre: 'A' }, { nombre: 'B' }, { nombre: 'C' }], bonificacion: bon({}), proveedores: [ficha('A', 'HUAMANGA'), ficha('B', 'ICA'), ficha('C')] });
   ok(decidir(consorcio).estado === 'no_otorgada' && /B, domicilio en el RNP en ICA/.test(decidir(consorcio).detalle), 'un integrante fuera la descarta, aunque falte el dato de otro');
 }

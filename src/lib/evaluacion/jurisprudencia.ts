@@ -286,6 +286,19 @@ export function contrasteDiscrepa(ficha: Pick<FichaRequisito, 'verificada' | 're
   return ficha.resultado === 'revision_humana' && contraste === 'no_cumple';
 }
 
+/**
+ * «CUMPLE — monto computable S/ 33,000.00 frente a S/ 47,327.36 exigidos»:
+ * un contraste que se desmiente solo no es otra lectura, es un error. Pasó
+ * en la LP Abreviada 003-2026-REDPUQUIO (13/12/2026) y mandaba al comité
+ * una cuenta que ya estaba cerrada.
+ */
+export function contrasteSeDesmiente(hallazgo: string, contraste: Resultado): boolean {
+  const m = hallazgo.match(/monto computable(?: de)? S\/\.?\s*([\d,]+(?:\.\d+)?)\s+frente a S\/\.?\s*([\d,]+(?:\.\d+)?)/i);
+  if (!m) return false;
+  const [tiene, pide] = [m[1], m[2]].map((x) => Number(x.replace(/,/g, '')));
+  return contraste === 'cumple' && tiene < pide;
+}
+
 export async function contrastarFicha(args: {
   cliente: SupabaseClient;
   etapa: Etapa;
@@ -344,7 +357,8 @@ Contrasta la ficha y devuelve el JSON.`;
       abortSignal: AbortSignal.timeout(150_000),
     });
     const o = parseJsonLoose(text) as Record<string, unknown>;
-    const resultado = RESULTADOS.includes(o.resultado as Resultado) ? (o.resultado as Resultado) : ficha.resultado;
+    const leido = RESULTADOS.includes(o.resultado as Resultado) ? (o.resultado as Resultado) : ficha.resultado;
+    const resultado = ficha.verificada && contrasteSeDesmiente(String(o.hallazgo ?? ''), leido) ? ficha.resultado : leido;
     const jurisprudencia = Array.isArray(o.jurisprudencia)
       ? (o.jurisprudencia as Array<Record<string, unknown>>)
           .map((j) => ({

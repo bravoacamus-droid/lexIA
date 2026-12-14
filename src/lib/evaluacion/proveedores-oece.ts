@@ -12,8 +12,9 @@
  *
  * QUÉ SE HACE CON ELLO (César, 11/12/2026, pregunta 15)
  *
- * La inhabilitación vigente del Tribunal deja fuera al postor
- * (`impedimento.ts`), la consulta consta en el acta (`constanciaDe`) y la
+ * La inhabilitación vigente —del Tribunal, judicial o de otra autoridad— y la
+ * multa impaga con la suspensión en curso dejan fuera al postor
+ * (`impedimento.ts`; César, 13/12/2026), la consulta consta en el acta (`constanciaDe`) y la
  * multa impaga con el periodo cumplido es solo un antecedente: no afecta la
  * evaluación, pero obliga a una cláusula en el contrato (`avisoDeMulta`).
  * Nadie se da por limpio cuando el OECE no contesta o contesta a medias.
@@ -41,6 +42,8 @@ export interface HallazgoDelProveedor {
   hasta?: string;
   /** Multa que el buscador muestra como no pagada. */
   impaga?: boolean;
+  /** Multa que el buscador muestra como pagada. */
+  pagada?: boolean;
 }
 
 export interface ConsultaDeProveedor {
@@ -187,6 +190,7 @@ function datosDeLaSancion(o: Objeto): Partial<HallazgoDelProveedor> {
     ...(texto(o.nroRes) ? { resolucion: texto(o.nroRes) } : {}),
     ...(texto(o.fechaFin) ? { hasta: texto(o.fechaFin) } : {}),
     ...(sancion === 'multa' && /^NO\b/.test(plano(texto(o.indPago))) ? { impaga: true } : {}),
+    ...(sancion === 'multa' && /^(?:SI\b|PAGAD|CANCELAD)/.test(plano(texto(o.indPago))) ? { pagada: true } : {}),
   };
 }
 
@@ -214,8 +218,8 @@ export function leerFichaDelOece(json: unknown): Pick<ConsultaDeProveedor, 'razo
   const ant = objeto(raiz.antecedentes);
   const vigencia = (o: Objeto) => (typeof o.vigente === 'boolean' ? o.vigente : null);
   for (const o of lista(ant?.sanciones)) hallazgos.push({ clase: 'sancion', vigente: vigencia(o), texto: describir(o, 'Sanción del Tribunal'), ...datosDeLaSancion(o) });
-  for (const o of lista(ant?.inhsJudicial)) hallazgos.push({ clase: 'inhabilitacion', vigente: vigencia(o), texto: describir(o, 'Inhabilitación por mandato judicial') });
-  for (const o of lista(ant?.inhsAdministrativa)) hallazgos.push({ clase: 'inhabilitacion', vigente: vigencia(o), texto: describir(o, 'Inhabilitación administrativa') });
+  for (const o of lista(ant?.inhsJudicial)) hallazgos.push({ clase: 'inhabilitacion', vigente: vigencia(o), texto: describir(o, 'Inhabilitación por mandato judicial'), ...(texto(o.fechaFin) ? { hasta: texto(o.fechaFin) } : {}) });
+  for (const o of lista(ant?.inhsAdministrativa)) hallazgos.push({ clase: 'inhabilitacion', vigente: vigencia(o), texto: describir(o, 'Inhabilitación administrativa'), ...(texto(o.fechaFin) ? { hasta: texto(o.fechaFin) } : {}) });
   for (const o of lista(ant?.medidasCautelares)) hallazgos.push({ clase: 'medida_cautelar', vigente: vigencia(o), texto: describir(o, 'Medida cautelar') });
   for (const o of lista(ant?.penalidades)) hallazgos.push({ clase: 'penalidad', vigente: vigencia(o), texto: describir(o, 'Penalidad') });
 
@@ -274,7 +278,7 @@ export function constanciaDe(c: ConsultaDeProveedor): string {
     : [c.incompleto ? 'El buscador devolvió la ficha incompleta: verificación pendiente a cargo del comité.' : 'Sin inhabilitaciones vigentes.'];
   for (const h of enCurso) {
     if (h.clase === 'medida_cautelar') partes.push(`Medida cautelar por verificar: ${h.texto}.`);
-    if (h.clase === 'sancion' && h.sancion === 'multa') partes.push(`Multa con periodo de suspensión en curso, por verificar: ${h.texto}.`);
+    if (h.clase === 'sancion' && h.sancion === 'multa') partes.push(`${h.pagada ? 'Multa pagada' : h.impaga ? 'Multa impaga con periodo de suspensión en curso' : 'Multa con periodo de suspensión por verificar'}: ${h.texto}.`);
     if (h.clase === 'impedimento' || h.clase === 'sunat') partes.push(h.texto);
   }
   for (const h of c.hallazgos) if (h.impaga && h.vigente === false) partes.push(`Antecedente: multa impaga con el periodo de suspensión cumplido${h.resolucion ? ` (Resolución N.º ${h.resolucion})` : ''}. No afecta la admisión ni la evaluación.`);
