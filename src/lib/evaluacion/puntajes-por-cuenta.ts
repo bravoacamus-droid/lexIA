@@ -145,6 +145,37 @@ export function factorEnLasBases(textoBases: string, titulo: RegExp): string[] {
   return [...textoBases.matchAll(new RegExp(titulo.source, 'gi'))].map((m) => textoBases.slice(m.index!, m.index! + 4500).replace(/\*\*|__/g, ''));
 }
 const TITULO_PERSONAL = /experiencia\s+(?:espec[íi]fica\s+)?adicional\s+del\s+personal\s+clave/;
+const TITULO_POSTOR = /experiencia\s+(?:espec[íi]fica\s+)?(?:adicional\s+)?del\s+postor(?:\s+en\s+la\s+especialidad)?/;
+
+/**
+ * «Más de 3 años: 35 puntos; Más de 2 hasta 3 años: 25 puntos»: la escala de
+ * los servicios con un profesional. `desde` en meses.
+ */
+export function tramosDeTiempo(regla: string): Tramo[] {
+  const t = regla.replace(/\s+/g, ' ');
+  const n = '(\\d{1,2}|una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\\s*(?:\\(\\d{1,2}\\)\\s*)?';
+  const rx = new RegExp(`m[áa]s\\s+de\\s+${n}(años?|mes(?:es)?)?\\s*(?:(?:y\\s+)?(?:hasta|y\\s+menos\\s+de|a)\\s+${n}(años?|mes(?:es)?)\\s*)?(?:de\\s+experiencia\\s*)?:?\\s*\\[?(\\d{1,3})\\]?\\s*puntos`, 'gi');
+  const valor = (x: string) => NUMERO[x.toLowerCase()] ?? Number(x);
+  return [...t.matchAll(rx)]
+    .map((m) => ({ desde: valor(m[1]) * (/^m/i.test(m[2] ?? m[4] ?? 'años') ? 1 : 12), incluye: false, puntos: Number(m[5]) }))
+    .filter((x) => x.desde > 0)
+    .filter((x, i, todos) => todos.findIndex((y) => y.desde === x.desde) === i)
+    .sort((a, b) => b.desde - a.desde);
+}
+
+/** Solo con un profesional: con varios, las Bases dicen cómo se reparte y cada una lo hace a su modo. */
+export function puntajeDelTiempo(f: FichaRequisito, tramos: Tramo[], personal: PersonalVerificado[]): FichaRequisito {
+  if (tramos.length < 2 || personal.length !== 1 || personal[0].acreditados === null || typeof f.puntaje !== 'number') return f;
+  const { acreditados, profesional, cargo } = personal[0];
+  // Un día de más o de menos en la cuenta de los meses no cambia de tramo.
+  const en = (meses: number) => tramos.find((x) => meses > x.desde)?.puntos ?? 0;
+  const p = en(acreditados);
+  if (p === f.puntaje) return f;
+  if (p > f.puntaje || en(acreditados + 0.2) !== en(acreditados - 0.2)) {
+    return conAviso(f, `${profesional || cargo} acredita ${acreditados} meses en la calificación, a los que corresponderían ${p} puntos: el comité debe comprobar este puntaje.`);
+  }
+  return conPuntaje(f, p, `${profesional || cargo} acredita ${acreditados} meses, contados certificado por certificado en la calificación: en la escala de las Bases le corresponden ${p} puntos.`);
+}
 
 /**
  * Los factores de la etapa de evaluación con los datos que dejó contados la
@@ -172,6 +203,8 @@ export function puntajesPorCuenta(
     if (/personal\s+clave/i.test(f.requisito)) {
       const regla = [...factorEnLasBases(textoBases, TITULO_PERSONAL), ...reglas].map(reglaDePorcentaje).find(Boolean);
       if (regla) return puntajeDelPersonal(f, regla, personal);
+      const escala = [...factorEnLasBases(textoBases, TITULO_PERSONAL), ...reglas].map(tramosDeTiempo).find((x) => x.length >= 2);
+      if (escala) return puntajeDelTiempo(f, escala, personal);
       // Una regla por porcentaje que no se supo leer no se da por buena.
       return personal.length && reglas.some((r) => /\d\s*%/.test(r))
         ? conAviso(f, 'No se pudo comprobar este puntaje con la cuenta de los certificados: el comité debe contar cuántos profesionales superan la experiencia exigida.')
@@ -179,7 +212,10 @@ export function puntajesPorCuenta(
     }
     // Con varios ítems habría más de un monto, y no se sabe cuál es el suyo.
     if (/experiencia/i.test(f.requisito) && /postor/i.test(f.requisito) && montos.length === 1) {
-      return puntajeDelMonto(f, reglas.map(tramosDeMonto).find((x) => x.length) ?? [], montos[0]);
+      // La escala, del texto de las Bases: el resumen de la lectura cambia de
+      // palabras en cada corrida, y a veces el código no lo reconocía.
+      const escala = factorEnLasBases(textoBases, TITULO_POSTOR).map(tramosDeMonto).find((x) => x.length >= 2);
+      return puntajeDelMonto(f, escala ?? reglas.map(tramosDeMonto).find((x) => x.length) ?? [], montos[0]);
     }
     return f;
   });

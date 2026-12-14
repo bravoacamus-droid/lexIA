@@ -750,7 +750,7 @@ Verifica ítem por ítem y devuelve el JSON.`,
       : 'cumple';
   const detalle = items
     .filter((i) => i.resultado !== 'cumple' || i.observaciones.length > 0)
-    .map((i) => `${i.item}: ${i.resultado === 'cumple' ? 'cumple' : i.resultado === 'no_cumple' ? 'NO CUMPLE' : 'para el comité'}${i.observaciones.length ? ` — ${i.observaciones.join('; ')}` : ''}`);
+    .map((i) => `${i.item}: ${i.resultado === 'cumple' ? 'cumple' : i.resultado === 'no_cumple' ? 'NO CUMPLE' : 'para el comité'}${i.observaciones.length ? ` — ${i.observaciones.map((o) => o.trim().replace(/[.;]+$/, '')).join('; ')}` : ''}`);
   // Si el resultado que sale de los ítems no es el que el modelo escribió
   // en su conclusión (porque el código aplicó un criterio), la conclusión
   // va primero y dice el resultado real: el acta no puede decir «queda

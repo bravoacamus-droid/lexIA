@@ -35,7 +35,8 @@ import { generateText } from 'ai';
 import { chatModel } from './gemini';
 import { deleteGeminiFile, uploadFileToGemini } from './gemini-files';
 import { extractPdfText } from './pdf';
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream, type PDFPage } from 'pdf-lib';
+import { hojaIlegible } from '@/lib/ingestion/legibilidad';
 
 /** Páginas por llamada. */
 const TRAMO = 15;
@@ -257,6 +258,7 @@ async function transcribirSubPdf(
   fin: number,
   nombre: string,
   relectura: Relectura = DE_UNA_EN_UNA,
+  soloImagen = false,
 ): Promise<{ texto: string; fallidas: number }> {
   const origen = await PDFDocument.load(buffer, { ignoreEncryption: true });
   const hoja = await PDFDocument.create();
@@ -264,7 +266,10 @@ async function transcribirSubPdf(
     origen,
     Array.from({ length: fin - desde + 1 }, (_, i) => desde - 1 + i),
   );
-  copias.forEach((p) => hoja.addPage(p));
+  copias.forEach((p) => {
+    if (soloImagen) quitarTextoInvisible(p);
+    hoja.addPage(p);
+  });
   const archivo = await uploadFileToGemini(
     Buffer.from(await hoja.save()),
     'application/pdf',
@@ -277,9 +282,12 @@ async function transcribirSubPdf(
       const texto = limpiarArtefactos(
         r.texto.replace(/=== Página (\d+) ===/g, (_, n) => `=== Página ${Number(n) + desde - 1} ===`),
       );
-      return total > 1 ? releerPaginasVacias(buffer, texto, desde, fin, nombre, relectura) : { texto, fallidas: 0 };
+      // Una hoja sola también puede volver hecha un amasijo.
+      return total > 1 || (!soloImagen && hojaIlegible(texto))
+        ? releerPaginasVacias(buffer, texto, desde, fin, nombre, relectura)
+        : { texto, fallidas: 0 };
     }
-    if (r.filtrado) return transcribirPaginaPorPagina(buffer, desde, fin, nombre, relectura);
+    if (r.filtrado) return transcribirPaginaPorPagina(buffer, desde, fin, nombre, relectura, soloImagen);
     return { texto: '', fallidas: 0 };
   } finally {
     await deleteGeminiFile(archivo.name).catch(() => {});
@@ -309,6 +317,55 @@ export function paginaVacia(trozo: string): boolean {
   );
 }
 
+/**
+ * Quita de la hoja el texto invisible que el escáner puso debajo de la
+ * imagen, para que el modelo tenga que leer la imagen. Devuelve false, y no
+ * toca nada, si la hoja no lo tiene: en un PDF digital el texto es lo que
+ * se ve. El que sí se pinta —el folio, un sello digital— se conserva.
+ */
+export function quitarTextoInvisible(hoja: PDFPage): boolean {
+  const { context } = hoja.doc;
+  let crudo: string;
+  try {
+    const contenido = hoja.node.Contents();
+    const partes = (contenido instanceof PDFArray ? contenido.asArray().map((r) => context.lookup(r)) : [contenido]).filter(
+      (s): s is PDFRawStream => s instanceof PDFRawStream,
+    );
+    crudo = partes.map((s) => Buffer.from(decodePDFRawStream(s).decode()).toString('latin1')).join('\n');
+  } catch {
+    // Una compresión que no se sabe abrir: la hoja va como está.
+    return false;
+  }
+  // «3 Tr» es el modo de dibujo que no pinta nada. Vale hasta que se cambia,
+  // y «q» y «Q» guardan y devuelven el anterior.
+  const invisible = (modo: string) => modo === '3';
+  let modo = '0';
+  let quitados = 0;
+  const pila: string[] = [];
+  const limpio = crudo.replace(/(^|\s)(BT\s[\s\S]*?\sET|q|Q|\d\s+Tr)(?=\s|$)/g, (todo, antes: string, orden: string) => {
+    if (orden === 'q') pila.push(modo);
+    else if (orden === 'Q') modo = pila.pop() ?? '0';
+    else if (!orden.startsWith('BT')) modo = orden[0];
+    else {
+      const modos = [...orden.matchAll(/(?<=\s)(\d)\s+Tr(?=\s)/g)].map((m) => m[1]);
+      const previo = modo;
+      modo = modos[modos.length - 1] ?? modo;
+      // Un bloque que pinta algo se queda entero.
+      if (modos.length ? modos.every(invisible) : invisible(previo)) {
+        quitados++;
+        return antes;
+      }
+    }
+    return todo;
+  });
+  if (!quitados) return false;
+  hoja.node.set(PDFName.of('Contents'), context.register(context.flateStream(Buffer.from(limpio, 'latin1'))));
+  return true;
+}
+
+/** Lo que queda en lugar de una hoja que no se pudo leer: que nadie la dé por no presentada. */
+const NO_SE_PUDO_LEER = '[Esta página contiene un documento, pero su texto no se pudo leer: hay que verla en el PDF. No la des por no presentada.]';
+
 async function releerPaginasVacias(
   buffer: Buffer,
   texto: string,
@@ -321,16 +378,36 @@ async function releerPaginasVacias(
   let fallidas = 0;
   await deAPocos([...trozos.keys()], relectura.aLaVez, async (i) => {
     const n = Number(/^=== P[áa]gina (\d+) ===/.exec(trozos[i])?.[1]);
-    if (!Number.isFinite(n) || n < desde || n > fin || !paginaVacia(trozos[i])) return;
+    const amasijo = hojaIlegible(trozos[i]);
+    if (!Number.isFinite(n) || n < desde || n > fin || !(amasijo || paginaVacia(trozos[i]))) return;
     try {
-      const r = await transcribirSubPdf(buffer, n, n, nombre);
+      // Si vino ilegible, sola daría lo mismo: se le quita el texto
+      // invisible para que lea la imagen.
+      const r = await transcribirSubPdf(buffer, n, n, nombre, relectura, amasijo);
       fallidas += r.fallidas;
-      if (r.texto && !paginaVacia(r.texto)) trozos[i] = `${r.texto.trim()}\n\n`;
+      if (r.texto && !paginaVacia(r.texto) && !(amasijo && hojaIlegible(r.texto))) {
+        trozos[i] = `${r.texto.trim()}\n\n`;
+        return;
+      }
     } catch {
       // Queda como vino: vale más el tramo que la página.
     }
+    if (amasijo) trozos[i] = `=== Página ${n} ===\n${NO_SE_PUDO_LEER}\n\n`;
   });
   return { texto: trozos.join('').trim(), fallidas };
+}
+
+/**
+ * Lee una hoja y, si vuelve hecha un amasijo, la relee sin el texto
+ * invisible. La comprobación estaba solo en la lectura por tramos: en la
+ * prueba del 14/12/2026 el filtro bloqueó el tramo de la factura de
+ * S/ 52 104.00, se leyó hoja por hoja y el amasijo pasó otra vez.
+ */
+export async function leerHojaLegible(n: number, leer: (soloImagen: boolean) => Promise<string | null>): Promise<string | null> {
+  const texto = await leer(false);
+  if (texto === null || !hojaIlegible(texto)) return texto;
+  const deLaImagen = await leer(true).catch(() => null);
+  return deLaImagen && !hojaIlegible(deLaImagen) ? deLaImagen : `=== Página ${n} ===\n${NO_SE_PUDO_LEER}`;
 }
 
 /**
@@ -347,17 +424,18 @@ export async function transcribirPaginaPorPagina(
   hasta: number,
   nombre: string,
   relectura: Relectura = DE_UNA_EN_UNA,
+  soloImagen = false,
 ): Promise<{ texto: string; fallidas: number }> {
   const origen = await PDFDocument.load(buffer, { ignoreEncryption: true });
-  const leerHoja = async (n: number): Promise<string | null> => {
-    let texto = await transcribirRecorte(origen, n, 1, 0, nombre, false);
-    if (texto === null) texto = await transcribirRecorte(origen, n, 1, 0, nombre, true);
+  const intentar = async (n: number, deLaImagen: boolean): Promise<string | null> => {
+    let texto = await transcribirRecorte(origen, n, 1, 0, nombre, false, deLaImagen);
+    if (texto === null) texto = await transcribirRecorte(origen, n, 1, 0, nombre, true, deLaImagen);
     for (const franjas of [2, 4]) {
       if (texto !== null) break;
       const trozos: string[] = [];
       let completo = true;
       for (let k = 0; k < franjas; k++) {
-        const t = await transcribirRecorte(origen, n, franjas, k, nombre, true);
+        const t = await transcribirRecorte(origen, n, franjas, k, nombre, true, deLaImagen);
         if (t === null) {
           completo = false;
           break;
@@ -368,6 +446,7 @@ export async function transcribirPaginaPorPagina(
     }
     return texto;
   };
+  const leerHoja = (n: number) => (soloImagen ? intentar(n, true) : leerHojaLegible(n, (deLaImagen) => intentar(n, deLaImagen)));
   const hojas = await deAPocos(
     Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i),
     relectura.aLaVez,
@@ -399,9 +478,11 @@ async function transcribirRecorte(
   indice: number,
   nombre: string,
   marcado: boolean,
+  soloImagen: boolean,
 ): Promise<string | null> {
   const hoja = await PDFDocument.create();
   const [copia] = await hoja.copyPages(origen, [n - 1]);
+  if (soloImagen) quitarTextoInvisible(copia);
   if (franjas > 1) {
     const { x, y, width, height } = copia.getMediaBox();
     const alto = height / franjas;

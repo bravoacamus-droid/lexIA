@@ -38,6 +38,7 @@ import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { CASOS_DEL_TRIBUNAL, SECCIONES_DE_CASOS, type CasoDelTribunal } from './casos-tribunal.generado';
 import { conAvisoDeCuenta, SIN_CUENTA } from './experiencia';
 import type { Etapa, FichaRequisito, Resultado } from './etapas';
+import { recortar } from './recortar';
 
 /** Qué sección de la guía corresponde a un requisito, por su nombre. */
 const SECCIONES: Array<{ etapa: Etapa; id: string; rx: RegExp }> = [
@@ -270,7 +271,8 @@ export interface Contraste {
   cambio: string;
 }
 
-/** Contrasta una ficha. Si algo falla, la devuelve como estaba. */
+const EN_PALABRAS: Record<Resultado, string> = { cumple: 'cumple', no_cumple: 'no cumple', subsanable: 'se subsana', revision_humana: 'queda para el comité' };
+
 /**
  * Si el contraste concluye otra cosa que lo verificado ítem por ítem: la
  * ficha va al comité con las dos lecturas.
@@ -299,6 +301,7 @@ export function contrasteSeDesmiente(hallazgo: string, contraste: Resultado): bo
   return contraste === 'cumple' && tiene < pide;
 }
 
+/** Contrasta una ficha. Si algo falla, la devuelve como estaba. */
 export async function contrastarFicha(args: {
   cliente: SupabaseClient;
   etapa: Etapa;
@@ -386,7 +389,8 @@ Contrasta la ficha y devuelve el JSON.`;
       final = 'revision_humana';
       conflicto = [
         conflicto,
-        `La verificación del requisito concluyó «${ficha.resultado === 'cumple' ? 'cumple' : ficha.resultado === 'revision_humana' ? 'queda para el comité' : 'no cumple'}»: ${ficha.hallazgo.replace(/\s+/g, ' ').slice(0, 900)}. La lectura de la jurisprudencia concluye otra cosa: ${String(o.hallazgo ?? '').slice(0, 600)}`,
+        // Sin copiar el hallazgo entero, que ya está en la ficha.
+        `La verificación del requisito concluyó «${EN_PALABRAS[ficha.resultado]}» y la lectura con la jurisprudencia, «${EN_PALABRAS[resultado]}»: ${recortar(String(o.hallazgo ?? ''), 600)}`,
       ]
         .filter(Boolean)
         .join(' ');
