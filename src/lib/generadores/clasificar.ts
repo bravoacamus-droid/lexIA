@@ -1,0 +1,133 @@
+/**
+ * «Ayúdame a identificarlo»: propone objeto, tipo y vía desde lo que cuenta
+ * el área usuaria (César, propuesta v4, 14/12/2026).
+ *
+ * Va por código y no por el modelo: se pulsa antes de pagar nada, tiene que
+ * contestar al instante y es una hipótesis que la persona confirma en la
+ * pantalla siguiente. Lo que no se reconoce se deja sin marcar: «no
+ * corresponde» nunca sale de no saber.
+ */
+import { tiposDe, topeDeContratoMenor, type Objeto, type Via } from './rutas';
+
+const sinTildes = (s: string) =>
+  s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+export interface Clasificacion {
+  via: Via | null;
+  objeto: Objeto | null;
+  tipo: string | null;
+  /** Por qué se propone, en una frase por cosa propuesta. */
+  razones: string[];
+}
+
+const CONSULTORIA =
+  /supervision de (?:la |una )?obra|consultor|elaboracion (?:de|del) (?:el )?(?:expediente|estudio|perfil|plan)|\bestudio (?:de|para)|diagnostico (?:de|para|situacional)|expediente tecnico|asesoria especializada/;
+const OBRA =
+  /\bconstruccion (?:de|del)|\bconstruir\b|ejecucion de (?:la |una )?obra|edificacion|pavimentacion|rehabilitacion de|reconstruccion|saldo de obra|ampliacion de (?:la )?(?:infraestructura|capacidad instalada)/;
+const COMPRA = /^(?:la |una? )?(?:adquisicion|compra|suministro|dotacion)\b|\b(?:adquirir|comprar|necesitamos comprar)\b/;
+const SERVICIO =
+  /\bservicios?\b|limpieza de|\blimpiar\b|mantenimiento|reparacion|vigilancia|seguridad de (?:la|las|los)|alquiler|arrendamiento|internet|transporte de|capacitacion|locacion|locador|impresion de|catering|asesoria|organizacion de/;
+// «Insumos de limpieza» es una compra aunque diga limpieza (prototipo de César).
+const BIENES_DE_SERVICIO = /(?:insumos|materiales|productos|articulos|utiles) (?:de|para) (?:la )?(?:limpieza|aseo|mantenimiento)/;
+const BIEN =
+  /\b(?:adqui\w*|compra\w*|suministr\w*|equipos?|impresora\w*|uniformes?|papel\w*|sillas?|escritorios?|muebles?|mobiliario|laptops?|computadora\w*|materiales|alimentos?|combustible|gasolina|diesel|petroleo|productos?|insumos?|leche|hojuelas|boligrafos?|lapiceros?|vehiculos?|camionetas?|medicamentos?|cemento|tonner?s?|utiles|repuestos?|herramientas?)\b/;
+
+export function objetoDe(texto: string): Objeto | null {
+  const s = sinTildes(texto);
+  if (!s) return null;
+  if (CONSULTORIA.test(s)) return 'consultoria';
+  if (COMPRA.test(s) || BIENES_DE_SERVICIO.test(s)) return 'bienes';
+  if (OBRA.test(s) && !/^servicio de mantenimiento/.test(s)) return 'obras';
+  if (SERVICIO.test(s)) return 'servicios';
+  if (BIEN.test(s)) return 'bienes';
+  return null;
+}
+
+/** El tipo, solo cuando el texto lo dice; si hay duda lo elige la persona. */
+export function tipoDe(texto: string, via: Via | null, objeto: Objeto | null): string | null {
+  const opciones = tiposDe(via, objeto);
+  if (opciones.length === 0) return null;
+  if (opciones.length === 1) return opciones[0].id;
+  const s = sinTildes(texto);
+  const hay = (id: string) => (opciones.some((o) => o.id === id) ? id : null);
+  if (/vaso de leche/.test(s)) return hay('P03');
+  if (/mantenimiento (?:vial|rutinario|periodico).{0,40}(?:camino|carretera|via|tramo)|mantenimiento vial/.test(s)) return hay('P07');
+  if (/gerente de proyecto|experto(?:s)? (?:para|que|en la evaluacion)/.test(s)) return hay('P08');
+  if (/(?:supervision|consultoria) de (?:la |una )?obra|expediente tecnico/.test(s)) return hay('P10');
+  if (/locador|persona natural|por honorarios/.test(s)) return hay('M03');
+  if (objeto === 'obras') {
+    if (/diseno y construccion|diseno y ejecucion/.test(s)) return hay('P12');
+    if (/expediente (?:tecnico )?aprobado/.test(s)) return hay('P11');
+    return null;
+  }
+  if (objeto === 'consultoria') return hay('P09');
+  if (objeto === 'servicios') return hay('P05') ?? hay('M02');
+  // En bienes, el general: si hay ficha técnica o catálogo, lo dirá la
+  // verificación del paso 3, no el nombre del bien (R26 de César).
+  return hay('P01');
+}
+
+export function clasificar(texto: string, dado: { via?: Via | null; monto?: number | null; anio?: number } = {}): Clasificacion {
+  const razones: string[] = [];
+  let via = dado.via ?? null;
+  const tope = topeDeContratoMenor(dado.anio);
+  if (!via && dado.monto && dado.monto > 0 && tope) {
+    via = dado.monto <= tope ? 'menor' : 'seleccion';
+    const cifra = tope.toLocaleString('es-PE').replace(/\s/g, ' ');
+    razones.push(
+      via === 'menor'
+        ? `El monto no pasa de 8 UIT (S/ ${cifra}): cabe como contrato menor.`
+        : `El monto pasa de 8 UIT (S/ ${cifra}): corresponde un procedimiento de selección.`,
+    );
+  }
+  let objeto = objetoDe(texto);
+  if (via === 'catalogo' && (objeto === 'obras' || objeto === 'consultoria')) {
+    razones.push('Las obras y consultorías no se compran por catálogo: elige otra vía.');
+    via = null;
+  }
+  if (objeto) {
+    razones.push(
+      {
+        bienes: 'Se recibe un bien: es una adquisición.',
+        servicios: 'Alguien realiza una actividad para la Entidad: es un servicio.',
+        consultoria: 'El resultado es un producto intelectual o la supervisión de una obra: es consultoría.',
+        obras: 'Se construye o rehabilita infraestructura: es una obra.',
+      }[objeto],
+    );
+  }
+  if (via && objeto && tiposDe(via, objeto).length === 0) objeto = null;
+  return { via, objeto, tipo: tipoDe(texto, via, objeto), razones };
+}
+
+/**
+ * La pregunta de seguimiento de la necesidad, con sus respuestas rápidas
+ * (prototipo de César). Siempre se puede contestar con otras palabras.
+ */
+export function preguntaDeSeguimiento(texto: string, objeto: Objeto | null): { pregunta: string; opciones: string[] } | null {
+  if (!objeto) return null;
+  const s = sinTildes(texto);
+  if (objeto === 'bienes')
+    return {
+      pregunta: '¿Cómo se entregarán los bienes?',
+      opciones: ['En una sola entrega', 'En entregas periódicas', 'Con instalación y pruebas', 'Aún no lo sé'],
+    };
+  if (objeto === 'obras')
+    return {
+      pregunta: '¿Qué documentación técnica está disponible?',
+      opciones: ['Expediente aprobado', 'Estudios preliminares', 'Ninguna todavía', 'Aún no lo sé'],
+    };
+  if (objeto === 'consultoria')
+    return {
+      pregunta: '¿Qué producto se requiere?',
+      opciones: ['Estudio o diagnóstico', 'Expediente técnico o diseño', 'Supervisión', 'Aún no lo sé'],
+    };
+  if (/limpieza|aseo|fumigacion|desinfeccion/.test(s))
+    return {
+      pregunta: '¿Quién pone los materiales y equipos?',
+      opciones: ['El contratista', 'La Entidad', 'Ambos, según distribución', 'Aún no lo sé'],
+    };
+  return {
+    pregunta: '¿Cómo se prestará el servicio?',
+    opciones: ['Por única vez', 'De forma continua', 'Por entregables', 'Según demanda', 'Aún no lo sé'],
+  };
+}

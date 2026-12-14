@@ -31,7 +31,7 @@ const ICONO: Record<EstadoEntrada, { Icono: typeof Check; clase: string; titulo:
  * fotograma porque el apartado puede acabar de desplegarse: si se mide
  * antes, se salta a donde estaba el elemento, no a donde está.
  */
-function irA(ancla: string) {
+export function irA(ancla: string) {
   requestAnimationFrame(() => {
     const el = document.getElementById(ancla);
     if (!el) return;

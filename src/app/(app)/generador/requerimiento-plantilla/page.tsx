@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { RoleGateBlocked, isRoleAllowed } from '@/components/app/role-gate';
-import { ListadoRequerimientos } from '@/components/app/requerimiento-plantilla/listado';
-import { catalogoPlantillas } from '@/lib/generadores/plantillas';
+import { InicioDeRequerimientos, type FilaDeRequerimiento } from '@/components/app/requerimiento-plantilla/nuevo/inicio';
 import type { ProfileRole } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
@@ -34,15 +33,12 @@ export default async function RequerimientosPlantillaPage() {
 
   const { data } = await supabase
     .from('requerimientos_plantilla')
-    .select('id, plantilla_id, denominacion, status, updated_at')
+    .select('id, plantilla_id, denominacion, status, updated_at, tipo:respuestas->expediente->>tipo')
     .eq('user_id', user.id)
     .order('updated_at', { ascending: false })
     .limit(200);
 
   return (
-    <ListadoRequerimientos
-      requerimientos={(data ?? []) as never}
-      plantillas={catalogoPlantillas()}
-    />
+    <InicioDeRequerimientos usuario={user.id} requerimientos={(data ?? []) as unknown as FilaDeRequerimiento[]} />
   );
 }

@@ -21,7 +21,7 @@
  *
  * No toca nada de lo que ya estaba escrito.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Sparkles,
@@ -64,10 +64,16 @@ export interface CambioDeGeneracion {
 export function Entrevista({
   id,
   respuestas,
+  relatoInicial = '',
+  empezar = false,
   onGenerado,
   onCondicion,
 }: {
   id: string;
+  /** Lo que se contó en el asistente. Sigue a la necesidad hasta que aquí se edite. */
+  relatoInicial?: string;
+  /** Recién creado desde el asistente: genera sin volver a pedirlo. */
+  empezar?: boolean;
   /** Lo que tiene el formulario, guardado o no: se genera sobre esto. */
   respuestas: RespuestasRequerimiento;
   /** Coloca de una vez los interruptores y los textos. */
@@ -75,7 +81,8 @@ export function Entrevista({
   /** Enciende o apaga un apartado desde el resumen. */
   onCondicion: (id: string, valor: boolean) => void;
 }) {
-  const [relato, setRelato] = useState('');
+  const [editado, setRelato] = useState<string | null>(null);
+  const relato = editado ?? relatoInicial;
   const [generando, setGenerando] = useState(false);
   const [resumen, setResumen] = useState<Resumen | null>(null);
   /** Lo que el usuario ya resolvió desde el resumen, para quitarlo de la lista. */
@@ -134,6 +141,17 @@ export function Entrevista({
     }
   }
 
+  // «Generar borrador» ya se pulsó en el asistente (César, propuesta v4,
+  // 14/12/2026). Una sola vez: el recado se borra al leerlo.
+  const empezado = useRef(false);
+  useEffect(() => {
+    if (!empezar || empezado.current) return;
+    empezado.current = true;
+    void generar();
+    // Solo depende del recado: `generar` cambia en cada pintada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empezar]);
+
   const resolver = (idCond: string, valor: boolean) => {
     onCondicion(idCond, valor);
     setResueltos((r) => ({ ...r, [idCond]: valor }));
@@ -151,9 +169,11 @@ export function Entrevista({
       <div className="flex items-start gap-2">
         <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <div>
-          <h3 className="text-sm font-medium">Cuéntame qué necesitas</h3>
+          <h3 className="text-sm font-semibold">{relatoInicial ? 'Generar con A-LexIA' : 'Cuéntame qué necesitas'}</h3>
           <p className="text-xs text-muted-foreground">
-            Qué se va a contratar, para qué, dónde, por cuánto tiempo y con qué personal o equipos.
+            {relatoInicial
+              ? 'Es lo que contaste en los pasos anteriores. Puedes añadir personal, horarios o equipos. '
+              : 'Qué se va a contratar, para qué, dónde, por cuánto tiempo y con qué personal o equipos. '}
             A-LexIA decide qué apartados del formato corresponden, coloca tus datos y redacta lo que
             falta. No toca lo que ya escribiste.
           </p>
@@ -163,7 +183,7 @@ export function Entrevista({
       <Textarea
         value={relato}
         onChange={(e) => setRelato(e.target.value)}
-        rows={4}
+        rows={relatoInicial ? 6 : 4}
         placeholder="Necesitamos el servicio de limpieza de la sede central, en Jr. 28 de Julio 101, por 12 meses, con 6 operarios de lunes a sábado de 7:00 a 15:00. El contratista pone los materiales y equipos. El pago es mensual."
         className="resize-y text-sm"
       />
