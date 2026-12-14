@@ -8,25 +8,11 @@ import {
   normalizarRespuestas,
   type RespuestasRequerimiento,
 } from '@/lib/generadores/ensamblador';
+import { ExpedienteSchema } from '@/lib/generadores/fichas/tipos';
+import { limpiarProfundo, limpiarTexto } from '@/lib/generadores/limpiar-texto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-/**
- * Quita los caracteres de control que llegan al pegar desde Word.
- *
- * PostgreSQL NO admite \u0000 en jsonb: rechaza la fila entera con
- * "unsupported Unicode escape sequence". El resto de controles no
- * rompen la base pero ensucian el Word exportado. Es la misma clase de
- * fallo que ya obligó a limpiar el texto de los PDF en la ingesta.
- *
- * Se conservan el salto de línea y el tabulador, que sí son
- * significativos en los apartados redactados.
- */
-function limpiarTexto(v: string): string {
-  // eslint-disable-next-line no-control-regex
-  return v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
-}
 
 /** Aplica la limpieza a todo lo que escribe el usuario. */
 function limpiarRespuestas(
@@ -70,6 +56,7 @@ function limpiarRespuestas(
       ),
     ordenHijas: r.ordenHijas,
     titulos: mapa(r.titulos),
+    expediente: r.expediente && limpiarProfundo(r.expediente),
   };
 }
 
@@ -128,6 +115,8 @@ const ActualizarSchema = z.object({
       ordenHijas: z.record(z.array(z.string().min(1).max(80)).max(200)).optional(),
       /** Título propio de un numeral que admite renombrarse. */
       titulos: z.record(z.string().max(300)).optional(),
+      /** Lo del asistente y las fichas verificadas: se reemplaza entero. */
+      expediente: ExpedienteSchema.optional(),
     })
     .optional(),
 });
@@ -277,6 +266,9 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
       gruposTabla: { ...previas.gruposTabla, ...(nuevas.gruposTabla ?? {}) },
       ordenHijas: { ...previas.ordenHijas, ...(nuevas.ordenHijas ?? {}) },
       titulos: { ...previas.titulos, ...(nuevas.titulos ?? {}) },
+      ...(nuevas.expediente ?? previas.expediente
+        ? { expediente: nuevas.expediente ?? previas.expediente }
+        : {}),
     };
   }
 

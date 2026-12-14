@@ -39,6 +39,7 @@ import {
 } from '../documentos/piezas';
 import { aRomano } from '../documentos/numeracion';
 import { z } from 'zod';
+import type { Expediente } from './fichas/tipos';
 
 export interface RespuestasRequerimiento {
   /** id de campo → valor que escribió el usuario. */
@@ -111,6 +112,13 @@ export interface RespuestasRequerimiento {
    * ser reubicado en la posición que cada entidad lo crea conveniente".
    */
   orden: string[];
+  /**
+   * Lo que se contestó en el asistente y la verificación de fichas (César,
+   * propuesta v4, 14/12/2026). No sale en el documento: es el expediente del
+   * requerimiento, y va aquí para no abrir otra tabla. Falta en los que se
+   * crearon antes.
+   */
+  expediente?: Expediente;
 }
 
 /** Con qué se marca cada elemento de una lista. */
@@ -363,6 +371,7 @@ export function normalizarRespuestas(
     extras: [...(r?.extras ?? [])],
     orden: [...(r?.orden ?? [])],
     marcadores: { ...(r?.marcadores ?? {}) },
+    ...(r?.expediente ? { expediente: r.expediente } : {}),
   };
 }
 

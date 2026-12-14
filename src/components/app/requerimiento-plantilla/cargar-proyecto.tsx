@@ -12,7 +12,7 @@
  * tienen texto vienen desmarcados: pisarlos es decisión del usuario, no
  * del programa.
  */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Upload,
@@ -68,9 +68,12 @@ const CONFIANZA: Record<Asignacion['confianza'], { badge: 'success' | 'warning' 
 
 export function CargarProyecto({
   id,
+  documento,
   onAplicar,
 }: {
   id: string;
+  /** El que se adjuntó en el asistente: se reparte al abrir, sin aplicarlo. */
+  documento?: { nombre: string; texto: string } | null;
   /** Escribe el reparto aceptado en el formulario, de una sola vez. */
   onAplicar: (
     cambios: Array<{
@@ -122,6 +125,20 @@ export function CargarProyecto({
       setCargando(false);
     }
   }
+
+  const empezado = useRef(false);
+  useEffect(() => {
+    if (!documento || empezado.current) return;
+    empezado.current = true;
+    setAbierto(true);
+    if (documento.texto.trim().length < 200) {
+      setPegado(documento.texto);
+      return;
+    }
+    void analizar(JSON.stringify({ texto: documento.texto }), { 'Content-Type': 'application/json' });
+    // Solo depende del documento: `analizar` cambia en cada pintada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documento]);
 
   async function subir(original: File) {
     // Un Word con las tipografías incrustadas pesa como un vídeo y no
@@ -267,6 +284,13 @@ export function CargarProyecto({
             {cargando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
             Repartir el texto pegado
           </Button>
+
+          {cargando && (
+            <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Leyendo {documento ? `«${documento.nombre}»` : 'el documento'} y repartiéndolo en el formato…
+            </p>
+          )}
 
           {reparto && (
             <div className="mt-5 border-t pt-4">

@@ -43,7 +43,7 @@ export default async function RequerimientoPlantillaPage({
 
   const { data } = await supabase
     .from('requerimientos_plantilla')
-    .select('id, user_id, plantilla_id, denominacion, cuantia, respuestas')
+    .select('id, user_id, plantilla_id, denominacion, cuantia, status, respuestas')
     .eq('id', params.id)
     .maybeSingle();
 
@@ -68,11 +68,13 @@ export default async function RequerimientoPlantillaPage({
   return (
     <FormularioRequerimiento
       id={data.id as string}
+      usuario={user.id}
       plantilla={plantilla}
       inicial={{
         denominacion: data.denominacion as string,
         cuantia: (data.cuantia as number | null) ?? null,
         respuestas,
+        status: (data.status as string | null) ?? 'draft',
       }}
       estadoInicial={{
         faltantes: doc.faltantes,

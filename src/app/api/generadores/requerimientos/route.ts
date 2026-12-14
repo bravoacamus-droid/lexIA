@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
 import { catalogoPlantillas, obtenerPlantilla } from '@/lib/generadores/plantillas';
 import { respuestaDeRechazo, usarHerramienta } from '@/lib/billing/creditos';
-import { MontoSchema } from '@/lib/generadores/ensamblador';
+import { MontoSchema, normalizarRespuestas, type RespuestasRequerimiento } from '@/lib/generadores/ensamblador';
+import { ExpedienteSchema } from '@/lib/generadores/fichas/tipos';
+import { limpiarProfundo } from '@/lib/generadores/limpiar-texto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,6 +25,13 @@ const CrearSchema = z.object({
   // Mismo criterio que en el guardado: se acepta el importe escrito con
   // separadores, que es como llega de un teclado.
   cuantia: MontoSchema.optional(),
+  /** Lo contestado en el asistente y las fichas verificadas. */
+  expediente: ExpedienteSchema.optional(),
+  /**
+   * Duplicar: el requerimiento del que se copia. Es un requerimiento nuevo y
+   * cuesta lo mismo; la pantalla lo dice antes de hacerlo.
+   */
+  desde: z.string().uuid().optional(),
 });
 
 /** GET /api/generadores/requerimientos — listado del usuario + catálogo. */
@@ -74,13 +83,47 @@ export async function POST(req: Request) {
     );
   }
 
+  // La copia se lee antes de cobrar: si no existe o es de otra persona, no
+  // se cobra nada. RLS solo deja ver los propios; el filtro lo repite.
+  let copia: { respuestas: Partial<RespuestasRequerimiento>; cuantia: number | null } | null = null;
+  if (parsed.data.desde) {
+    const { data: origen } = await supabase
+      .from('requerimientos_plantilla')
+      .select('plantilla_id, respuestas, cuantia')
+      .eq('id', parsed.data.desde)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (!origen || origen.plantilla_id !== plantilla.id) {
+      return NextResponse.json({ error: 'not_found', detail: 'No se encontró el requerimiento que quieres duplicar.' }, { status: 404 });
+    }
+    copia = { respuestas: (origen.respuestas ?? {}) as Partial<RespuestasRequerimiento>, cuantia: origen.cuantia as number | null };
+  }
+  const denominacion = limpiarProfundo(parsed.data.denominacion);
+  const respuestas = copia
+    ? normalizarRespuestas(
+        { ...copia.respuestas, campos: { ...(copia.respuestas.campos ?? {}), denominacion } },
+        denominacion,
+        plantilla,
+      )
+    : {
+        // La denominación se escribe UNA vez. El campo homónimo del
+        // formato se siembra aquí para que el cuadro de datos no la vuelva a
+        // pedir. Observación de César del 18/08/2026.
+        campos: { denominacion },
+        redacciones: {},
+        opciones: {},
+        tablas: {},
+        condiciones: {},
+        ...(parsed.data.expediente ? { expediente: limpiarProfundo(parsed.data.expediente) } : {}),
+      };
+
   // Las plantillas de contratos menores (≤ 8 UIT) son del plan Consulta;
   // las de procedimientos de selección, desde Profesional.
   const herramienta = plantilla.familia === 'menor_8_uit' ? 'requerimiento_menor' : 'requerimiento_seleccion';
   // Se cobra antes de crearlo y se devuelve si no se pudo crear. Lo crea
   // el servidor: el navegador ya no puede insertar en esta tabla
   // (migración 0091), así no hay requerimientos sin pagar.
-  const guard = await usarHerramienta(user.id, herramienta, { detalle: parsed.data.denominacion.slice(0, 120) });
+  const guard = await usarHerramienta(user.id, herramienta, { detalle: denominacion.slice(0, 120) });
   if (!guard.ok) return respuestaDeRechazo(guard);
 
   const { data, error } = await createAdminClient()
@@ -88,18 +131,9 @@ export async function POST(req: Request) {
     .insert({
       user_id: user.id,
       plantilla_id: plantilla.id,
-      denominacion: parsed.data.denominacion,
-      cuantia: parsed.data.cuantia ?? null,
-      // La denominación se escribe UNA vez. El campo homónimo del
-      // formato se siembra aquí para que el cuadro de datos no la vuelva a
-      // pedir. Observación de César del 18/08/2026.
-      respuestas: {
-        campos: { denominacion: parsed.data.denominacion },
-        redacciones: {},
-        opciones: {},
-        tablas: {},
-        condiciones: {},
-      },
+      denominacion,
+      cuantia: parsed.data.cuantia ?? copia?.cuantia ?? null,
+      respuestas,
     })
     .select('id')
     .single();

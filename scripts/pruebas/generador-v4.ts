@@ -1,0 +1,193 @@
+/**
+ * La entrada nueva del generador de requerimientos (propuesta v4 de César,
+ * 14/12/2026): vías y tipos, clasificación, búsqueda de fichas y alertas.
+ *
+ * Sin base y sin IA. Con `--red` además consulta de verdad las dos páginas
+ * públicas de Perú Compras (homologación y catálogos).
+ *
+ * Uso: npx tsx scripts/pruebas/generador-v4.ts [--red]
+ */
+import { obtenerPlantilla, catalogoPlantillas } from '../../src/lib/generadores/plantillas';
+import { OBJETOS, TIPOS, VIAS, objetosDe, tiposDe, topeDeContratoMenor } from '../../src/lib/generadores/rutas';
+import { clasificar, objetoDe, preguntaDeSeguimiento } from '../../src/lib/generadores/clasificar';
+import { buscarHomologadas, palabrasClave, type FichaHomologada } from '../../src/lib/generadores/fichas/homologacion';
+import { leerResultados } from '../../src/lib/generadores/fichas/catalogo';
+import { consultarFuentes } from '../../src/lib/generadores/fichas/consultar';
+import { rubroProbable } from '../../src/lib/generadores/fichas/dic';
+import { expedienteVacio } from '../../src/lib/generadores/fichas/expediente';
+import { ExpedienteSchema, type Candidata, type Expediente } from '../../src/lib/generadores/fichas/tipos';
+import {
+  alertasDeRuta,
+  consultaVencida,
+  denominacionDelExpediente,
+  firmaDeItem,
+  fuentesPendientes,
+  ponerConsulta,
+  quitarItem,
+  relatoDelExpediente,
+} from '../../src/lib/generadores/fichas/reglas';
+import { normalizarRespuestas } from '../../src/lib/generadores/ensamblador';
+
+let fallas = 0;
+const ok = (c: unknown, t: string) => {
+  console.log(`${c ? '✅' : '❌'} ${t}`);
+  if (!c) fallas++;
+};
+
+// ── Vías y tipos ──────────────────────────────────────────────────────
+for (const x of TIPOS.filter((y) => y.plantilla)) {
+  const p = obtenerPlantilla(x.plantilla!);
+  ok(p && (p.familia === 'menor_8_uit') === (x.via === 'menor'), `${x.id} ${x.nombre}: su formato existe y es de su vía`);
+}
+const usadas = new Set(TIPOS.map((x) => x.plantilla));
+ok(catalogoPlantillas().every((p) => usadas.has(p.id)), 'ningún formato se queda sin entrada');
+ok(VIAS.every((v) => OBJETOS.filter((o) => tiposDe(v, o).length > 0).length === objetosDe(v).length), 'los objetos de cada vía son los que tienen tipo');
+ok(topeDeContratoMenor(2026) === 44000, '8 UIT de 2026 son S/ 44 000');
+ok(topeDeContratoMenor(2031) === null, 'sin la UIT del año no se inventa el tope');
+
+// ── «Ayúdame a identificarlo» ─────────────────────────────────────────
+const objetos: Array<[string, string | null]> = [
+  ['Necesitamos contratar la limpieza de las oficinas por un año', 'servicios'],
+  ['Adquisición de insumos de limpieza', 'bienes'],
+  ['Compra de uniformes para el personal', 'bienes'],
+  ['Servicio de consultoría para el diagnóstico de procesos', 'consultoria'],
+  ['Supervisión de la obra de saneamiento', 'consultoria'],
+  ['Construcción de un módulo de atención', 'obras'],
+  ['Adquisición de materiales para la construcción de veredas', 'bienes'],
+  ['Servicio de mantenimiento de equipos informáticos', 'servicios'],
+  ['Elaboración del expediente técnico del puente', 'consultoria'],
+  ['Suministro de combustible para los vehículos', 'bienes'],
+  ['Laptops para las brigadas', 'bienes'],
+  ['algo que todavía no definimos', null],
+];
+for (const [texto, o] of objetos) ok(objetoDe(texto) === o, `«${texto}» → ${o ?? 'sin decidir'} (${objetoDe(texto)})`);
+ok(clasificar('Leche para el programa del Vaso de Leche', { via: 'seleccion' }).tipo === 'P03', 'Vaso de Leche lleva a su formato');
+ok(clasificar('Servicio de mantenimiento vial de caminos', { via: 'seleccion' }).tipo === 'P07', 'mantenimiento vial lleva a su formato');
+ok(clasificar('Compra de sillas', { monto: 44000, anio: 2026 }).via === 'menor', '8 UIT exactas caben como contrato menor (el límite es inclusivo)');
+ok(clasificar('Compra de sillas', { monto: 44000.01, anio: 2026 }).via === 'seleccion', 'un céntimo más ya no');
+ok(clasificar('Compra de sillas').via === null, 'sin monto no se propone la vía');
+ok(clasificar('Construcción de un puente', { via: 'catalogo' }).via === null, 'una obra no va por catálogo');
+ok(clasificar('Construcción de un local', { via: 'seleccion' }).tipo === null, 'en obras el tipo lo elige la persona si no dice quién diseña');
+ok(preguntaDeSeguimiento('limpieza de oficinas', 'servicios')?.pregunta.includes('materiales'), 'a la limpieza se le pregunta por los materiales');
+
+// ── Homologación ──────────────────────────────────────────────────────
+const f = (nombre: string, estado = true, codCUBSO = ''): FichaHomologada => ({ nombre, nomTecnico: nombre, estado, codCUBSO, version: '1' });
+const lista = [
+  f('Servicio de limpieza y descolmatación de ríos y quebradas', false),
+  f('Servicio de limpieza de oficinas'),
+  f('Equipo de aire acondicionado tipo split de 24 000 BTU/h', true, '4010170100362840'),
+  f('Equipo de protección respiratoria'),
+  f('Equipo de rayos X'),
+  f('Guante quirúrgico estéril'),
+];
+ok(buscarHomologadas(lista, { nombre: 'Servicio de limpieza de oficinas' })[0]?.nombre === 'Servicio de limpieza de oficinas', 'la más parecida va primero');
+ok(buscarHomologadas(lista, { nombre: 'Equipos de cómputo' }).length === 0, '«equipos» solo no basta para proponer una ficha');
+ok(buscarHomologadas(lista, { nombre: 'Climatizador', cubso: '4010170100362840' })[0]?.cubso === '4010170100362840', 'con el CUBSO se encuentra aunque el nombre no se parezca');
+ok(buscarHomologadas(lista, { nombre: 'Uniformes' }).length === 0, 'lo que no está no sale');
+ok(palabrasClave('Guantes quirúrgicos').join() === palabrasClave('guante quirúrgico').join(), 'singular y plural son lo mismo');
+
+// ── Catálogo: se lee la página del buscador ───────────────────────────
+const pagina = `Se han encontrado <strong>3,703</strong> Fichas
+ <input class="agreement-chk" data-filter="VIGENTE&#x2022;EXT-CE-2024-3 MATERIALES DE LIMPIEZA"> <label>mat (3703)</label>
+ <input class="category-chk" data-filter="PAPEL HIGIENICO"> <label>Papel higienico (3703)</label>`;
+const leida = leerResultados(pagina);
+ok(leida.total === 3703 && leida.candidatas[0]?.nombre === 'Papel higienico' && leida.candidatas[0].cantidad === 3703, 'se lee la categoría y cuántas fichas hay');
+ok(leida.candidatas[0]?.detalle?.includes('EXT-CE-2024-3'), 'con su acuerdo marco');
+ok(leerResultados('<p>nada</p>').candidatas.length === 0, 'sin resultados no se inventa ninguno');
+
+ok(rubroProbable('Leche evaporada')?.numero === 2, 'DIC: la leche es de alimentos');
+ok(rubroProbable('Alimento para animales')?.numero === 10, 'DIC: el alimento para animales no');
+ok(rubroProbable('Silla giratoria') === null, 'DIC: si no se sabe, no se propone');
+
+// ── Alertas ───────────────────────────────────────────────────────────
+const ficha: Candidata = { id: 'x', nombre: 'Servicio de limpieza de oficinas', version: '2', resolucion: 'R.M. N° 1-2026', vigente: true };
+const base = (c: Partial<Expediente> = {}): Expediente => ({
+  ...expedienteVacio('seleccion'),
+  objeto: 'servicios',
+  tipo: 'P05',
+  que: 'Servicio de limpieza de oficinas. Para la sede central',
+  monto: 'S/ 370,000.00',
+  items: [{ id: 'i1', nombre: 'Servicio de limpieza', cantidad: '12', unidad: 'meses', resultados: {}, decisiones: {} }],
+  ...c,
+});
+const controles = (e: Expediente) => alertasDeRuta(e, 2026).map((a) => a.control);
+ok(controles(base({ via: 'menor', tipo: 'M02' })).includes('R01'), 'monto mayor de 8 UIT como contrato menor: R01');
+ok(!controles(base({ via: 'menor', tipo: 'M02', monto: '44 000' })).includes('R01'), '8 UIT exactas no avisan');
+ok(controles(base({ monto: '' })).includes('R03'), 'sin monto: cuantía pendiente');
+ok(controles(base({ monto: 'por definir' })).includes('R03'), 'un monto que no se entiende es pendiente, no cero');
+ok(fuentesPendientes(base(), base().items[0]).join() === 'FH,FT,CEAM', 'el DIC no está pendiente si no hay ficha técnica');
+ok(fuentesPendientes(base({ objeto: 'obras' }), base().items[0]).join() === 'FH', 'en obras solo se busca homologación');
+
+const con = (decisiones: Expediente['items'][0]['decisiones'], c: Partial<Expediente> = {}) =>
+  base({ ...c, items: [{ ...base().items[0], decisiones }] });
+const d = (decision: 'total' | 'parcial' | 'no_corresponde', x: Partial<Candidata> | null = null) => ({
+  decision,
+  fecha: '2026-12-14T12:00:00Z',
+  ...(x ? { ficha: { ...ficha, ...x } } : {}),
+});
+ok(controles(con({ FH: d('total', {}), FT: d('total', {}) })).includes('R39'), 'homologación y ficha técnica sobre lo mismo: R39');
+ok(controles(con({ CEAM: d('total', {}) })).includes('R36'), 'está en catálogo y va por otra vía: R36');
+ok(!controles(con({ CEAM: d('total', {}) }, { via: 'catalogo', tipo: 'C02' })).includes('R36'), 'si ya va por catálogo, no avisa');
+ok(controles(con({ FT: d('total', {}) })).includes('R38'), 'ficha técnica sin su DIC: R38');
+ok(alertasDeRuta(con({ FT: d('total', {}) }, { objeto: 'bienes', tipo: 'P01' }), 2026).some((a) => a.propone?.tipo === 'P02'), 'un bien con ficha técnica propone el formato de subasta inversa');
+ok(controles(con({ FH: d('total', { vigente: false }) })).includes('R34'), 'una ficha en revisión no se puede exigir: R34');
+
+const item = { ...base().items[0] };
+item.consultadoCon = firmaDeItem(item, 'Ayacucho');
+ok(!consultaVencida(item, ' ayacucho '), 'un espacio o una mayúscula no obligan a repetir la consulta');
+ok(consultaVencida({ ...item, cantidad: '24' }, 'Ayacucho') && consultaVencida(item, 'Lima'), 'otra cantidad u otro lugar, sí (R40)');
+
+// ── Lo que va al generador y lo que se guarda ─────────────────────────
+const relato = relatoDelExpediente(con({ FH: d('parcial', {}), CEAM: d('no_corresponde') }));
+ok(relato.includes('versión 2') && relato.includes('no inventar'), 'la ficha confirmada va al relato con su resolución');
+ok(!relato.includes('catálogo aplicable'), 'lo descartado no va');
+ok(!relatoDelExpediente(base({ respuesta: 'Aún no lo sé' })).includes('Aún no lo sé'), '«Aún no lo sé» no se redacta');
+ok(relatoDelExpediente(base({ que: 'x'.repeat(3000), detalle: 'y'.repeat(2000), paraQue: 'z'.repeat(2000), resultado: 'w'.repeat(2000) })).length <= 8000, 'el relato cabe en la ruta');
+ok(denominacionDelExpediente(base()) === 'Servicio de limpieza de oficinas', 'el nombre es la primera frase');
+ok(ExpedienteSchema.safeParse(con({ FH: d('total', {}) })).success, 'el expediente pasa el esquema de la ruta');
+ok(normalizarRespuestas({ expediente: base() }, 'x').expediente?.tipo === 'P05', 'el expediente no se pierde al guardar');
+
+for (const [que, nombre] of [
+  ['Necesitamos contratar el servicio de limpieza de oficinas', 'Servicio de limpieza de oficinas'],
+  ['Se requiere la adquisición de uniformes', 'Adquisición de uniformes'],
+  ['Necesitamos comprar llantas', 'Comprar llantas'],
+  ['Requerimiento de papel bond', 'Requerimiento de papel bond'],
+] as const)
+  ok(denominacionDelExpediente(base({ que })) === nombre, `«${que}» se llama «${nombre}»`);
+{
+  const conEnlace = con({ FH: d('total', { url: 'javascript:alert(1)', resolucionUrl: 'https://www.gob.pe/x' }) });
+  const leida = ExpedienteSchema.parse(conEnlace).items[0].decisiones.FH!.ficha!;
+  ok(leida.url === undefined && leida.resolucionUrl === 'https://www.gob.pe/x', 'solo se guardan enlaces web');
+}
+
+// ── La consulta sobre el ítem ─────────────────────────────────────────
+{
+  const sin = { FH: { estado: 'sin_candidatas' as const, candidatas: [], consultadoEn: '2026-12-14T12:00:00Z', nota: 'No hay.' }, CEAM: { estado: 'sin_candidatas' as const, candidatas: [], consultadoEn: '2026-12-14T12:00:00Z' } };
+  const una = { ...base(), ...ponerConsulta(base(), 'i1', sin) };
+  ok(una.items[0].decisiones.FH?.decision === 'sin_coincidencia', 'sin homologación parecida queda registrado solo');
+  ok(!una.items[0].decisiones.CEAM, 'el catálogo vacío no se da por resuelto (R33)');
+  const decidida = { ...una, items: [{ ...una.items[0], decisiones: { FT: d('total', {}) } }] };
+  const igual = { ...decidida, ...ponerConsulta(decidida, 'i1', sin) };
+  ok(igual.items[0].decisiones.FT && igual.historial.length === 0, 'volver a buscar lo mismo respeta lo decidido');
+  const otra = { ...decidida, items: [{ ...decidida.items[0], cantidad: '24' }] };
+  const vuelta = { ...otra, ...ponerConsulta(otra, 'i1', sin) };
+  ok(!vuelta.items[0].decisiones.FT && vuelta.historial.length === 1, 'si cambió el ítem, lo decidido pasa al historial (R40)');
+  ok(!consultaVencida(vuelta.items[0], vuelta.lugar), 'y la consulta vuelve a estar al día');
+  ok(ExpedienteSchema.safeParse(vuelta).success, 'lo archivado pasa el esquema');
+  ok(Object.keys(quitarItem(decidida, 'i1')).length === 0, 'el único ítem no se quita');
+}
+
+async function red() {
+  for (const nombre of ['Servicio de limpieza de oficinas', 'Papel higiénico para las oficinas del almacén', 'Laptop', 'Geomembrana']) {
+    const r = await consultarFuentes({ nombre });
+    console.log(`\n— ${nombre}`);
+    for (const k of ['FH', 'CEAM', 'DIC'] as const)
+      console.log(`  ${k} ${r[k].estado}: ${r[k].candidatas.map((c) => `${c.nombre.slice(0, 60)}${c.vigente ? '' : ' (en revisión)'}${c.cantidad ? ` ${c.cantidad}` : ''} ${c.detalle?.slice(0, 80) ?? ''}`).join(' | ') || r[k].nota}`);
+    ok(r.FH.estado !== 'error' && r.CEAM.estado !== 'error', 'las dos páginas responden');
+  }
+}
+
+(process.argv.includes('--red') ? red() : Promise.resolve()).then(() => {
+  console.log(fallas ? `\n❌ ${fallas} fallas` : '\n✅ todo bien');
+  process.exit(fallas ? 1 : 0);
+});

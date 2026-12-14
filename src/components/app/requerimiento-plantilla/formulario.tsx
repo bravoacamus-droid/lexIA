@@ -15,10 +15,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
+  ArrowRight,
   FileDown,
   AlertTriangle,
   CircleAlert,
@@ -89,7 +90,18 @@ import { RevisionGlobal } from './revision-global';
 import { CargarProyecto } from './cargar-proyecto';
 import { Entrevista } from './entrevista';
 import { ApartadoPropio } from './apartado-propio';
-import { IndiceDocumento } from './indice-documento';
+import { IndiceDocumento, irA } from './indice-documento';
+import { MigaDePan } from '@/components/app/seccion/piezas';
+import { expedienteVacio } from '@/lib/generadores/fichas/expediente';
+import { relatoDelExpediente } from '@/lib/generadores/fichas/reglas';
+import type { Expediente } from '@/lib/generadores/fichas/tipos';
+import { tipoDePlantilla } from '@/lib/generadores/rutas';
+import { BarraDePasos } from './nuevo/barra-de-pasos';
+import { guardarBorrador, tomarRecado, type Recado } from './nuevo/borradores-locales';
+import { PasoNecesidad } from './nuevo/paso-necesidad';
+import { PasoRevision } from './nuevo/paso-revision';
+import { PasoVerificacion, type Cambio } from './nuevo/paso-verificacion';
+import { RutaDelRequerimiento } from './nuevo/ruta-del-requerimiento';
 
 interface Estado {
   faltantes: Falta[];
@@ -99,23 +111,61 @@ interface Estado {
 
 interface Props {
   id: string;
+  /** De quién es, para el borrador que se empieza con otra vía. */
+  usuario: string;
   plantilla: PlantillaRequerimiento;
   inicial: {
     denominacion: string;
     cuantia: number | null;
     respuestas: RespuestasRequerimiento;
+    status: string;
   };
   estadoInicial: Estado;
 }
 
-export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial }: Props) {
+const BORRADOR = 3;
+const REVISION = 4;
+
+export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estadoInicial }: Props) {
+  const router = useRouter();
   const [denominacion, setDenominacion] = useState(inicial.denominacion);
   const [cuantia, setCuantia] = useState(inicial.cuantia?.toString() ?? '');
   const [r, setR] = useState<RespuestasRequerimiento>(inicial.respuestas);
   const [estado, setEstado] = useState<Estado>(estadoInicial);
   const [guardando, setGuardando] = useState(false);
   const [guardado, setGuardado] = useState(true);
+  /**
+   * En cuál de los cinco pasos se está (prototipo de César, 14/12/2026). Un
+   * requerimiento ya creado abre en el borrador, que es lo que se venía a ver.
+   */
+  const [paso, setPaso] = useState(BORRADOR);
+  const [status, setStatus] = useState(inicial.status);
+  const [cambiandoEstado, setCambiandoEstado] = useState(false);
+  const [vistaPrevia, setVistaPrevia] = useState('');
+  const [descargando, setDescargando] = useState(false);
+  /** Lo que dejó el asistente al crearlo. Se lee una vez y se borra. */
+  const [recado, setRecado] = useState<Recado | null>(null);
+  useEffect(() => {
+    const r = tomarRecado(id);
+    if (r) setRecado(r);
+  }, [id]);
 
+  /** Los que se crearon antes del asistente no tienen expediente: se deduce. */
+  const expediente = useMemo<Expediente>(() => {
+    if (r.expediente) return r.expediente;
+    const tipo = tipoDePlantilla(plantilla.id);
+    const vacio = expedienteVacio(tipo?.via ?? null);
+    return {
+      ...vacio,
+      objeto: tipo?.objeto ?? null,
+      tipo: tipo?.id ?? null,
+      que: inicial.denominacion,
+      monto: inicial.cuantia?.toString() ?? '',
+      items: [{ ...vacio.items[0], nombre: inicial.denominacion.slice(0, 400) }],
+    };
+  }, [inicial.cuantia, inicial.denominacion, plantilla.id, r.expediente]);
+  const expedienteActual = useRef(expediente);
+  expedienteActual.current = expediente;
 
   // ── Guardado ────────────────────────────────────────────────────────
   // Se agrupa el guardado en vez de disparar uno por tecla: escribir un
@@ -125,6 +175,8 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
   ultimo.current = { denominacion, cuantia, r };
 
   const guardar = useCallback(async () => {
+    if (pendiente.current) clearTimeout(pendiente.current);
+    pendiente.current = null;
     setGuardando(true);
     const v = ultimo.current;
     try {
@@ -159,7 +211,8 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
         // dejaba el componente con undefined y la siguiente pintada
         // reventaba en estado.avisos, que es justo la pantalla en blanco
         // sin información que reportó César.
-        const j = (await detalle.json()) as { estado?: Partial<Estado> };
+        const j = (await detalle.json()) as { estado?: Partial<Estado>; vista_previa?: string };
+        setVistaPrevia(j?.vista_previa ?? '');
         if (j?.estado && Array.isArray(j.estado.avisos)) {
           setEstado({
             faltantes: j.estado.faltantes ?? [],
@@ -168,9 +221,12 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
           });
         }
       }
-      setGuardado(true);
+      // Si se siguió escribiendo mientras guardaba, aún queda por guardar.
+      if (ultimo.current.r === v.r && ultimo.current.cuantia === v.cuantia) setGuardado(true);
+      return true;
     } catch (e) {
       toast.error('No se pudo guardar', { description: (e as Error).message });
+      return false;
     } finally {
       setGuardando(false);
     }
@@ -183,10 +239,74 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
   }, [guardar]);
 
   useEffect(() => {
+    // Al salir se guarda lo de los últimos segundos: antes solo se cancelaba
+    // el guardado y lo recién escrito se perdía.
     return () => {
-      if (pendiente.current) clearTimeout(pendiente.current);
+      if (pendiente.current) void guardar();
     };
-  }, []);
+  }, [guardar]);
+
+  const cambiarExpediente = useCallback(
+    (c: Cambio) => {
+      const previo = expedienteActual.current;
+      const cambio = typeof c === 'function' ? c(previo) : c;
+      const nuevo = { ...previo, ...cambio };
+      expedienteActual.current = nuevo;
+      setR((p) => ({ ...p, expediente: nuevo }));
+      // El monto del paso 2 y la cuantía del documento son el mismo dato.
+      if (cambio.monto !== undefined) setCuantia(cambio.monto);
+      marcarSucio();
+    },
+    [marcarSucio],
+  );
+
+  const irAlPaso = (n: number) => {
+    setPaso(n);
+    window.scrollTo({ top: 0 });
+    // La revisión habla de lo guardado: los topes los calcula el servidor.
+    if (n === REVISION) void guardar();
+  };
+
+  /** Otro requerimiento con los mismos datos y, si toca, otra vía. */
+  const empezarOtro = (cambio: Partial<Expediente>) => {
+    const nuevo = crypto.randomUUID();
+    const ok = guardarBorrador(usuario, {
+      id: nuevo,
+      expediente: { ...expediente, ...cambio },
+      paso: 0,
+      documento: null,
+      actualizado: new Date().toISOString(),
+    });
+    if (ok) router.push(`/generador/requerimiento-plantilla/nuevo?b=${nuevo}`);
+    else toast.error('El navegador no permite guardar el borrador');
+  };
+
+  async function cambiarEstado(s: 'draft' | 'review') {
+    setCambiandoEstado(true);
+    try {
+      await guardar();
+      const res = await fetch(`/api/generadores/requerimientos/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: s }),
+      });
+      if (!res.ok) throw new Error('Vuelve a intentarlo en un momento.');
+      setStatus(s);
+      toast.success(s === 'review' ? 'Listo para revisión de la DEC' : 'Vuelve a ser un borrador');
+    } catch (e) {
+      toast.error('No se pudo cambiar el estado', { description: (e as Error).message });
+    } finally {
+      setCambiandoEstado(false);
+    }
+  }
+
+  async function descargar() {
+    setDescargando(true);
+    // El Word sale de lo guardado: sin esto salía sin lo último escrito.
+    const ok = guardado || (await guardar());
+    setDescargando(false);
+    if (ok) window.location.assign(`/api/generadores/requerimientos/${id}/export?format=docx`);
+  }
 
   // ── Mutadores ───────────────────────────────────────────────────────
   const setCampo = (k: string, v: string) => {
@@ -860,10 +980,12 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="text-xs"
+                  // Los títulos del formato son largos: en el teléfono el
+                  // botón ensanchaba la página entera.
+                  className="h-auto whitespace-normal py-1.5 text-left text-xs"
                   onClick={() => anadirExtra(s.id)}
                 >
-                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  <Plus className="mr-1 h-3.5 w-3.5 shrink-0" />
                   Añadir un apartado dentro de &ldquo;{s.titulo.toLowerCase()}&rdquo;
                 </Button>
               )}
@@ -925,7 +1047,8 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
     const el = zona.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const mirar = new ResizeObserver(([entrada]) => {
-      setCabeElIndice(entrada.contentRect.width >= 980);
+      // Escondido en otro paso mide cero: no es que no quepa.
+      if (entrada.contentRect.width > 0) setCabeElIndice(entrada.contentRect.width >= 980);
     });
     mirar.observe(el);
     return () => mirar.disconnect();
@@ -937,50 +1060,113 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
   const errores = estado.avisos.filter((a) => a.nivel === 'error');
   const advertencias = estado.avisos.filter((a) => a.nivel === 'advertencia');
 
+  const guardadoTexto = guardando ? (
+    <>
+      <Loader2 className="h-4 w-4 animate-spin" /> Guardando…
+    </>
+  ) : guardado ? (
+    <>
+      <Check className="h-4 w-4 text-generar-600 dark:text-generar-400" /> Guardado
+    </>
+  ) : (
+    'Sin guardar'
+  );
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className="mx-auto max-w-7xl px-4 py-6 pb-24 md:pb-6">
       {/* Cabecera */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link href="/generador/requerimiento-plantilla">
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="mr-1.5 h-4 w-4" />
-              Requerimientos
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-lg font-semibold">{plantilla.encabezado}</h1>
-            <p className="text-xs text-muted-foreground">{plantilla.subtitulo}</p>
-            {denominacion.trim() && (
-              <p className="mt-0.5 max-w-xl truncate text-xs text-muted-foreground">
-                {denominacion}
-              </p>
-            )}
-          </div>
+      <MigaDePan
+        trozos={[
+          { label: 'Inicio', href: '/app' },
+          { label: 'Generar', href: '/generar' },
+          { label: 'Requerimientos', href: '/generador/requerimiento-plantilla' },
+          { label: 'Documento' },
+        ]}
+      />
+      <div className="mb-5 mt-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-80">
+          <h1 className="line-clamp-2 text-pretty text-xl font-bold tracking-tight sm:text-2xl">
+            {denominacion.trim() || plantilla.encabezado}
+          </h1>
+          <p className="mt-1 text-[13.5px] text-muted-foreground">
+            {tipoDePlantilla(plantilla.id)?.documento ?? plantilla.subtitulo}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {guardando ? (
-              <>
-                <Loader2 className="h-3 w-3 animate-spin" /> Guardando…
-              </>
-            ) : guardado ? (
-              <>
-                <Check className="h-3 w-3" /> Guardado
-              </>
-            ) : (
-              'Sin guardar'
-            )}
+        <div className="flex items-center gap-3">
+          <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground" role="status">
+            {guardadoTexto}
           </span>
-          <a href={`/api/generadores/requerimientos/${id}/export?format=docx`}>
-            <Button size="sm">
-              <FileDown className="mr-1.5 h-4 w-4" />
+          {paso !== REVISION && (
+            <Button size="sm" variant="outline" onClick={() => void descargar()} disabled={descargando}>
+              {descargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
               Descargar Word
             </Button>
-          </a>
+          )}
         </div>
       </div>
 
+      <div className="mb-6">
+        <BarraDePasos
+          actual={paso}
+          alcanzable={() => true}
+          hecho={(i) =>
+            i === 0
+              ? true
+              : i === 1
+                ? !!expediente.que.trim()
+                : i === 2
+                  ? expediente.items.some((x) => x.consultadoCon)
+                  : i === BORRADOR
+                    ? resumen.pendientes === 0
+                    : status === 'review' || status === 'final'
+          }
+          onIr={irAlPaso}
+        />
+      </div>
+
+      {paso === 0 && <RutaDelRequerimiento expediente={expediente} onOtra={empezarOtro} />}
+      {paso === 1 && (
+        <PasoNecesidad
+          expediente={expediente}
+          onCambio={cambiarExpediente}
+          bajada="Si cambias algo aquí, vuelve a generar en el borrador: A-LexIA completa lo que siga en blanco."
+        />
+      )}
+      {paso === 2 && (
+        <PasoVerificacion expediente={expediente} onCambio={cambiarExpediente} onVia={empezarOtro} />
+      )}
+      {paso === REVISION && (
+        <PasoRevision
+          expediente={expediente}
+          indice={indice}
+          resumen={resumen}
+          avisos={estado.avisos}
+          status={status}
+          vistaPrevia={guardando ? '' : vistaPrevia}
+          ocupado={cambiandoEstado}
+          descargando={descargando}
+          onIr={(raiz, ancla) => {
+            setPaso(BORRADOR);
+            desplegar(raiz);
+            // Un respiro para que el borrador vuelva a tener medidas.
+            setTimeout(() => irA(ancla), 60);
+          }}
+          onPaso={irAlPaso}
+          onVer={() => {
+            if (!guardado || !vistaPrevia) void guardar();
+          }}
+          onDescargar={() => void descargar()}
+          onStatus={(s) => void cambiarEstado(s)}
+        />
+      )}
+      {/* Montada siempre: ir a corregir un hallazgo no debe borrar la lista. */}
+      <div className={cn('mt-5', paso !== REVISION && 'hidden')}>
+        <RevisionGlobal id={id} guardarPrimero={async () => void (await guardar())} onAplicar={escribirEn} />
+      </div>
+
+      {/* El borrador tampoco se desmonta: la generación tarda dos minutos y
+          se puede mirar otro paso mientras. */}
+      <div className={cn(paso !== BORRADOR && 'hidden')}>
       {/* `1fr` es en realidad `minmax(auto, 1fr)`: la columna no baja del
           tamaño mínimo de su contenido, así que una tabla ancha o un
           párrafo largo la estiran y el formulario se sale de la
@@ -991,46 +1177,45 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
           columna puede encogerse y el contenido se ajusta. */}
       <div
         ref={zona}
-        className={cn('grid gap-6', cabeElIndice && 'grid-cols-[minmax(0,1fr)_320px]')}
+        className={cn('grid gap-6', cabeElIndice ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)]')}
       >
         {/* Formulario */}
         <div className="space-y-6">
-          <Card className="p-5">
-            <h2 className="text-sm font-semibold">Datos del expediente</h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              La denominación de la contratación se escribe una sola vez, en el cuadro de datos que
-              abre el documento; aquí no se repite.
-            </p>
-            <div className="mt-4 max-w-xs">
-              <Label htmlFor="cuantia" className="text-sm font-medium">
-                Cuantía de la contratación
-              </Label>
-              <Input
-                id="cuantia"
-                value={cuantia}
-                onChange={(e) => {
-                  setCuantia(e.target.value);
-                  marcarSucio();
-                }}
-                inputMode="decimal"
-                placeholder="S/ 100,000.00"
-                className="mt-1.5"
-              />
-              <p className="mt-1 text-xs text-muted-foreground">
-                Sin este dato no se pueden verificar los topes de experiencia. Se admite escribirla
-                con separadores.
-              </p>
-            </div>
-          </Card>
-
           <Entrevista
             id={id}
             respuestas={r}
+            relatoInicial={r.expediente ? relatoDelExpediente(r.expediente) : ''}
+            // Con documento adjunto primero se reparte lo que ya trae.
+            empezar={!!recado && !recado.documento}
             onGenerado={aplicarGeneracion}
             onCondicion={setCondicion}
           />
 
-          <CargarProyecto id={id} onAplicar={aplicarLote} />
+          <CargarProyecto id={id} documento={recado?.documento} onAplicar={aplicarLote} />
+
+          <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5">
+            <div className="min-w-0 flex-1 basis-64">
+              <Label htmlFor="cuantia" className="text-sm font-semibold">
+                Cuantía de la contratación
+              </Label>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Sin este dato no se pueden verificar los topes de experiencia. Se admite con separadores.
+              </p>
+            </div>
+            <Input
+              id="cuantia"
+              value={cuantia}
+              onChange={(e) => {
+                setCuantia(e.target.value);
+                // Es el monto del paso 2: se cambian juntos.
+                if (r.expediente) cambiarExpediente({ monto: e.target.value.slice(0, 60) });
+                else marcarSucio();
+              }}
+              inputMode="decimal"
+              placeholder="S/ 100,000.00"
+              className="w-full sm:w-56"
+            />
+          </Card>
 
           {/* Qué apartados aplican */}
           <Card className="space-y-8 p-5">
@@ -1195,12 +1380,6 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
               </span>
             </div>
           </Card>
-
-          <RevisionGlobal
-            id={id}
-            guardarPrimero={guardar}
-            onAplicar={escribirEn}
-          />
         </div>
 
         {/* Estado del documento
@@ -1271,7 +1450,7 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
           <Button
             type="button"
             onClick={() => setPanelAbierto(true)}
-            className={cn('fixed bottom-6 right-6 z-40 shadow-lg', cabeElIndice && 'hidden')}
+            className={cn('fixed bottom-20 right-4 z-40 shadow-lg md:bottom-6 md:right-6', cabeElIndice && 'hidden')}
             size="sm"
           >
             <ListChecks className="mr-1.5 h-4 w-4" />
@@ -1350,6 +1529,20 @@ export function FormularioRequerimiento({ id, plantilla, inicial, estadoInicial 
             </div>
           </SheetContent>
         </Sheet>
+      </div>
+      </div>
+
+      <div className="mt-6 flex items-center justify-between gap-3">
+        <Button variant="outline" onClick={() => (paso === 0 ? router.push('/generador/requerimiento-plantilla') : irAlPaso(paso - 1))}>
+          <ArrowLeft className="h-4 w-4" />
+          {paso === 0 ? 'Requerimientos' : 'Anterior'}
+        </Button>
+        {paso < REVISION && (
+          <Button onClick={() => irAlPaso(paso + 1)}>
+            {paso === BORRADOR ? 'Revisar el documento' : 'Continuar'}
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        )}
       </div>
     </div>
   );
