@@ -48,6 +48,8 @@ interface Punto {
   norma: 'claridad' | 'costos' | 'penalidades' | 'pago';
   /** Cómo aparecería en una resolución. Sin claves, el documento basta: no se le buscan precedentes. */
   claves?: string[];
+  /** Lo que se pide siempre en este punto, aunque el modelo no lo diga. */
+  pide?: string;
   /** Qué se compara, para el modelo. */
   que: string;
 }
@@ -89,7 +91,11 @@ export const PUNTOS: Punto[] = [
     severidad: 'alto',
     solicitud: 'modificar',
     norma: 'claridad',
-    que: 'NÚMERO DE TRABAJADORES EN LA ESTRUCTURA DE COSTOS. Compara el número con que se multiplica o calcula la estructura de costos con la suma de los cuadros de personal (titulares, volantes y supervisión por separado). Si no coinciden, cita las dos partes y da las dos cuentas.',
+    // César (14/12/2026, respuesta 8), sobre unos costos multiplicados por 22
+    // cuando los cuadros sumaban 12: «Sí es un error, debiendo ser la cantidad
+    // de personal operario y/o supervisor que trabajan 8 horas».
+    pide: 'La cantidad por la que se multiplica debe ser la del personal operario y de supervisión que trabaja 8 horas diarias; el que cumple una jornada menor se costea aparte, según sus horas.',
+    que: 'NÚMERO DE TRABAJADORES EN LA ESTRUCTURA DE COSTOS. Compara el número con que se multiplica o calcula la estructura de costos con la suma de los cuadros de personal (titulares, volantes y supervisión por separado). Di cuántos trabajan 8 horas diarias y cuántos menos. Si no coinciden, cita las dos partes y da las dos cuentas.',
   },
   {
     id: 'sedes',
@@ -320,7 +326,7 @@ export function leerPuntos(
         ubicacion_detalle: u,
         extracto_literal: primera.t,
         descripcion: `${/[.!?]$/.test(descripcion) ? descripcion : `${descripcion}.`}${contraste}`,
-        recomendacion,
+        recomendacion: punto.pide ? `${/[.!?]$/.test(recomendacion) ? recomendacion : `${recomendacion}.`} ${punto.pide}` : recomendacion,
         solicitud: punto.solicitud,
         ...(punto.claves ? { terminos_clave: punto.claves } : { sin_precedentes: true }),
         fundamento_normativo: normasDe(punto.norma, ctx.regimen),

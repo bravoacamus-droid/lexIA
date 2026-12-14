@@ -132,7 +132,7 @@ console.log('— El precio: céntimos, redondeo y bienes que faltan (14/12/2026)
   const f = bienesSinOfertar(pedidos, ofrece, texto);
   ok(f.faltan.length === 1 && /PREDNISOLONA/.test(f.faltan[0].nombre), 'falta la prednisolona; mupirocina es el mupirotrim de 500');
   ok(/PREDNISOLONA[^.]*cantidad requerida: 40/.test(avisoDeBienes(f, 22) ?? ''), 'se dice cuál falta y cuánto');
-  ok(omisionComprobada(pedidos, ofrece, f, 'se adjudica el paquete completo') && /La oferta no se admite/.test(avisoDeBienes(f, 22, true) ?? ''), 'si lo demás cuadra, no se admite (César, 14/12/2026)');
+  ok(omisionComprobada(pedidos, ofrece, f, 'se adjudica el paquete completo') && /La oferta no se admite/.test(avisoDeBienes(f, 22, true) ?? '') && /8242-2026-TCP-S2/.test(avisoDeBienes(f, 22, true) ?? ''), 'si lo demás cuadra, no se admite (César, 14/12/2026)');
   ok(!omisionComprobada(pedidos, ofrece.slice(1), f, '') && !omisionComprobada(pedidos, ofrece, f, 'La contratación es por ítems'), 'si las filas no cuadran o es por ítems, lo ve el comité');
   ok(!esPorItems('En caso de procedimientos según relación de ítems, consignar lo siguiente') && !esPorItems('contratos derivados de procedimientos de selección por relación de ítems') && esPorItems('ÍTEM N° 2: Gasas'), 'las notas de las bases estándar no hacen la convocatoria por ítems');
   ok(avisoDeBienes(bienesSinOfertar(pedidos.filter((p) => p.cantidad !== 40), ofrece, texto)) === null, 'con la lista completa no se dice nada');

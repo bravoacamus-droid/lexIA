@@ -30,6 +30,7 @@ import { leerPaginasDelRequerimiento } from '@/lib/evaluacion/requerimiento/leer
 import { sinDeclararNulidad } from '@/lib/evaluacion/requerimiento/normas';
 import { evaluarIndice, indiceSinEvaluar } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import { leerEnConjunto, sumarConjunto } from '@/lib/evaluacion/requerimiento/lectura-de-conjunto';
+import { conLaAcreditacion } from '@/lib/evaluacion/requerimiento/acreditacion-de-distribuidor';
 import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
 import { GENERATOR_MODEL_ID, generatorModel } from '@/lib/ai/gemini';
 import { borrarSubidas, rutasAjenas, rutasDeEvaluacion } from '@/lib/archivos/borrar-subidas';
@@ -363,7 +364,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         },
         contraste,
       );
-      const auditado = sumarConjunto(fusionado, conjunto.hallazgos);
+      const auditado = await conLaAcreditacion(supabase, sumarConjunto(fusionado, conjunto.hallazgos), paraElModelo);
       // La biblioteca (Tribunal, Sala Plena, OECE) para cada hallazgo y el
       // control de obras como servicios similares (documento 14 de César).
       // Si algo falla, queda la auditoría tal como vino.

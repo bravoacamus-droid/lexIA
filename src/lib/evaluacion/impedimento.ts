@@ -9,26 +9,38 @@
  * César (13/12/2026, pregunta 17) añadió dos casos:
  *   · la inhabilitación judicial o de otra autoridad (Contraloría): «sí,
  *     debe ser marcado como no admitido directamente por el sistema»;
- *   · la multa impaga con el periodo de suspensión en curso: «queda fuera de
- *     la evaluación […] no es un simple antecedente». Con el periodo ya
- *     vencido sigue siendo solo un antecedente.
+ *   · la multa impaga con el periodo de suspensión en curso (sin efecto desde
+ *     el 14/12/2026; ver abajo).
  * César (14/12/2026, respuesta 6): la judicial es el Tipo 4.B y la de la
  * Contraloría (RNSSC), el 4.D; el 4.A es solo del Tribunal.
  *
- * César (14/12/2026, respuesta 7) cambió lo de la multa: la Ley 32069 no
- * prevé la suspensión por multa impaga, sino la retención de hasta el 10 %
- * del contrato (art. 365 del Reglamento y Directiva N° 016-2025-OECE-CD), y
- * no se debe fundar la actuación en la suspensión del régimen derogado. Ya
- * no excluye. Como el buscador todavía muestra suspensiones con fecha —las
- * que el Tribunal impuso con la Ley 30225—, esas las ve el comité.
+ * LA MULTA IMPAGA YA NO CUENTA AQUÍ
+ *
+ * César (14/12/2026, dos respuestas) dejó sin efecto lo del 13/12: la Ley
+ * 32069 no prevé la suspensión por multa impaga, sino la retención de hasta
+ * el 10 % del contrato (art. 365 del Reglamento y Directiva
+ * N° 016-2025-OECE-CD). Y no lo decide el comité: «evalúa y admite la oferta
+ * normalmente; no puede descalificar al postor por tener multas impagas».
+ * Ni excluye ni abre una duda, aunque el buscador muestre una suspensión en
+ * curso: queda el aviso para el contrato (`avisoDeMulta`).
+ *
+ * EL TIPO 4.D ES DE PERSONAS NATURALES
+ *
+ * César (14/12/2026): la inscripción en el RNSSC «recae sobre el individuo y
+ * no convierte automáticamente a la empresa en una entidad inhabilitada»; lo
+ * que impide es que esa persona la represente, y si firmó la oferta, los
+ * anexos o el contrato, la propuesta no vale. Lo mismo dice la Opinión
+ * N° D000011-2025-OECE-DTN: personas naturales, y solo por infracciones
+ * vinculadas con su actuación en contrataciones. Por eso deja fuera de plano
+ * a la persona natural que postula; si el registro es de una empresa, el
+ * comité ve quién es el inscrito y si firma.
  *
  * CUÁNDO NO SE DECIDE SOLO
  *
  * La que coincide con una medida cautelar vigente —que puede haberla
- * suspendido—, la que el buscador marca vigente con la fecha ya cumplida y
- * la multa de la que no se sabe si está pagada o hasta cuándo rige la
- * suspensión quedan en revisión del comité: dejar fuera a quien no
- * corresponde es peor que preguntar.
+ * suspendido— y la que el buscador marca vigente con la fecha ya cumplida
+ * quedan en revisión del comité: dejar fuera a quien no corresponde es peor
+ * que preguntar.
  *
  * ES REVERSIBLE
  *
@@ -66,21 +78,12 @@ function motivosDe(consultas: ConsultaDeProveedor[], ahora: Date): Motivo[] {
     return consulta.hallazgos.flatMap((hallazgo): Motivo[] => {
       if (hallazgo.vigente === false) return [];
       if (hallazgo.clase !== 'sancion' && hallazgo.clase !== 'inhabilitacion') return [];
-      const multa = hallazgo.sancion === 'multa';
-      if (multa && hallazgo.pagada) return [];
+      if (hallazgo.sancion === 'multa') return [];
       if (hallazgo.clase === 'sancion' && !hallazgo.sancion) return [{ consulta, hallazgo, duda: 'el buscador no precisa si la sanción es una inhabilitación' }];
       if (hallazgo.vigente === null) return [{ consulta, hallazgo, duda: 'el buscador no indica si sigue vigente' }];
       if (yaVencio(hallazgo.hasta, ahora)) return [{ consulta, hallazgo, duda: `el buscador la muestra vigente, pero su plazo terminó el ${hallazgo.hasta}` }];
-      if (multa && !hallazgo.impaga) return [{ consulta, hallazgo, duda: 'el buscador no precisa si la multa está pagada' }];
-      if (multa && !hallazgo.hasta) return [{ consulta, hallazgo, duda: 'el buscador no indica hasta cuándo rige la suspensión por la multa impaga' }];
-      if (multa) {
-        return [{
-          consulta,
-          hallazgo,
-          duda: `el buscador muestra hasta el ${hallazgo.hasta} un periodo de suspensión por multa impaga, que la Ley N.º 32069 no prevé: la multa impaga se cobra con la retención de hasta el 10 % del contrato, con la Cláusula de Compromiso de Pago de Multa, y por sí sola no impide participar. Solo cabría si la resolución se dictó con la Ley N.º 30225 y esa medida sigue surtiendo efectos`,
-        }];
-      }
       if (cautelar) return [{ consulta, hallazgo, duda: 'el buscador también registra una medida cautelar, que puede haberla suspendido' }];
+      if (hallazgo.clase === 'inhabilitacion' && !esJudicial(hallazgo) && !esPersonaNatural(consulta.ruc)) return [{ consulta, hallazgo, duda: DUDA_DEL_4D }];
       return [{ consulta, hallazgo, duda: '' }];
     });
   });
@@ -88,18 +91,21 @@ function motivosDe(consultas: ConsultaDeProveedor[], ahora: Date): Motivo[] {
 
 const esJudicial = (h: HallazgoDelProveedor) => /mandato judicial/i.test(h.texto);
 
+/** El RUC de una empresa empieza por 20; el de una persona, por 10, 15, 16 o 17. */
+const esPersonaNatural = (ruc: string | undefined) => /^1[0567]/.test(ruc ?? '');
+
+/** Lo que el comité comprueba cuando el inscrito no es la empresa sino quien la representa. */
+const DUDA_DEL_4D =
+  'el impedimento Tipo 4.D alcanza a las personas naturales inscritas en el RNSSC por infracciones vinculadas con contrataciones, y no a la empresa por sí misma (Opinión N.º D000011-2025-OECE-DTN). Si la persona inscrita firmó la oferta o sus anexos, la oferta no es válida; si no los firmó, la empresa sigue en el procedimiento, con otro representante para firmar el contrato';
+
 function normaDe(motivos: Motivo[]): string {
   const hay = (f: (h: HallazgoDelProveedor) => boolean) => motivos.some((m) => f(m.hallazgo));
-  const delTribunal = hay((h) => h.clase === 'sancion' && h.sancion !== 'multa');
-  const deOtra = hay((h) => h.clase === 'inhabilitacion');
-  return [
-    delTribunal || deOtra
-      ? `Ley N.º 32069, artículo 30, numeral 30.1, inciso 4 (${[delTribunal ? 'Tipo 4.A' : '', hay((h) => h.clase === 'inhabilitacion' && esJudicial(h)) ? 'Tipo 4.B' : '', hay((h) => h.clase === 'inhabilitacion' && !esJudicial(h)) ? 'Tipo 4.D' : ''].filter(Boolean).join(', ')})`
-      : '',
-    hay((h) => h.sancion === 'multa') ? 'artículo 365 del Reglamento de la Ley N.º 32069 y Directiva N.º 016-2025-OECE-CD (retención de multas impagas)' : '',
-  ]
-    .filter(Boolean)
-    .join('; ');
+  const tipos = [
+    hay((h) => h.clase === 'sancion') ? 'Tipo 4.A' : '',
+    hay((h) => h.clase === 'inhabilitacion' && esJudicial(h)) ? 'Tipo 4.B' : '',
+    hay((h) => h.clase === 'inhabilitacion' && !esJudicial(h)) ? 'Tipo 4.D' : '',
+  ].filter(Boolean);
+  return `Ley N.º 32069, artículo 30, numeral 30.1, inciso 4 (${tipos.join(', ')})`;
 }
 
 /** Por qué quedó fuera, en pocas palabras, para los cuadros del acta. */

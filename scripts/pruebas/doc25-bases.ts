@@ -8,7 +8,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { analisisParaWord, bloquesDelAnalisis, separarHechosYDerecho } from '../../src/lib/evaluacion/bases/analisis-en-bloques';
-import { cartasDelFabricante } from '../../src/lib/evaluacion/bases/carta-del-fabricante';
+import { PRECEDENTES_DE_LA_CARTA, cartasDelFabricante } from '../../src/lib/evaluacion/bases/carta-del-fabricante';
 import type { CapituloDeLasBases } from '../../src/lib/evaluacion/bases/capitulos';
 import { prepararBases } from '../../src/lib/evaluacion/bases/cotejo';
 import { aplicarDesarrollo, citasAjenas, comillasComprobadas, desarrollarObservaciones, lineasDelEstandar } from '../../src/lib/evaluacion/bases/desarrollo';
@@ -68,8 +68,14 @@ async function main() {
   ok(momento(REQUERIMIENTO) === 'perfeccionamiento', 'en «Documentos para la suscripción del contrato» es para perfeccionar el contrato', momento(REQUERIMIENTO));
   ok(momento('2.2.1.1 Documentos para la admisión de la oferta a) Declaración jurada. g) Presentar Carta de autorización del fabricante del bien ofertado. h) Otro documento.') === 'admision', 'entre los documentos para la admisión');
   ok(momento('3.4.13 Requisitos del proveedor - Tener RUC habilitado. - Contar con carta de autorización del fabricante con referencia al procedimiento. - RNP.') === 'sin_momento', 'si no dice cuándo, se pide precisarlo (Pronunciamiento 490-2026)');
-  for (const t of ['La garantía del fabricante es de doce meses.', 'Nombre y dirección del fabricante', 'la ficha técnica del fabricante, el catálogo del equipo', 'No se exigirá carta de autorización del fabricante.', 'En cada entrega se adjunta la carta de autorización del fabricante en cada entrega.'])
+  for (const t of ['La garantía del fabricante es de doce meses.', 'Nombre y dirección del fabricante', 'la ficha técnica del fabricante, el catálogo del equipo', 'No se exigirá carta de autorización del fabricante.', 'La garantía se atiende a través de distribuidores autorizados.', 'Presentar certificado de garantía emitido por el distribuidor autorizado.', 'El certificado de calibración lo expide un canal autorizado.'])
     ok(momento(t) === '', `no salta con «${t.slice(0, 50)}»`, momento(t));
+
+  const PARTNER = 'Certificado o documento de acreditación como distribuidor, reseller o partner reconocido por el fabricante o representante autorizado.';
+  ok(momento(`5.4 Plazo Diez días. 5.5 Entregables Licencias activadas. ${PARTNER}`) === 'ejecucion', 'la acreditación de partner entre los entregables es para la ejecución (César, 14/12/2026)', momento(`5.4 Plazo Diez días. 5.5 Entregables Licencias activadas. ${PARTNER}`));
+  ok(momento('En cada entrega se adjunta la carta de autorización del fabricante.') === 'ejecucion' && momento('El contratista acreditará ser partner oficial de la marca.') === 'ejecucion', 'y lo que presenta el contratista o va con la entrega');
+  ok(momento(`5.5 Entregables Licencias activadas. 5.6 Perfil del proveedor ${PARTNER}`) === 'sin_momento', 'otro numeral cierra el de los entregables');
+  ok(momento(`2.2.1.1 Documentos para la admisión de la oferta a) Declaración jurada. b) ${PARTNER}`) === 'admision', 'en la admisión sigue siendo de la admisión');
 
   const b = prepararBases(REQUERIMIENTO);
   const estandar = (await capitulosDe('be-3')).map((c) => c.texto).join('\n');
@@ -77,14 +83,22 @@ async function main() {
   const enBiblioteca = cliente(['Pronunciamiento N° 490-2026/OECE-DSAT', 'Pronunciamiento N° 344-2024/OSCE-DGR', 'Pronunciamiento N° 236-2026/OECE-DSAT']);
   const [carta] = await controlDeLaCartaDelFabricante(b, capitulos, undefined, enBiblioteca);
   ok(carta.hallazgo.paraElProveedor.tipo === 'consulta' && carta.hallazgo.severidad === 'medio', 'para perfeccionar el contrato es una consulta, no un pedido de eliminarla');
-  ok(/sí puede pedir esta carta al postor ganador/.test(carta.hallazgo.analisis) && !/no se encuentra previst/i.test(carta.hallazgo.analisis), 'dice que sí puede exigirse, con su condición');
+  ok(/sí puede pedir la carta al postor ganador/.test(carta.hallazgo.analisis) && !/no se encuentra previst/i.test(carta.hallazgo.analisis), 'dice que sí puede exigirse, con su condición');
   for (const s of ['¿Qué se contrata?', '¿Para qué se exige?', '¿Qué prestación garantiza?', '¿Hay un medio menos restrictivo?', '¿Cómo afecta a la competencia?', 'Qué dice la norma', 'Qué han resuelto el OECE y el Tribunal'])
     ok(bloquesDelAnalisis(carta.hallazgo.analisis).some((x) => x.subtitulo === s), `el análisis trae «${s}»`);
   ok(/Artículo 5/.test(carta.hallazgo.analisis) && /88\.1/.test(carta.hallazgo.norma) && /55\.3/.test(carta.hallazgo.norma), 'cita los artículos 5, 55 y 88 que indicó César');
   ok(carta.hallazgo.fuentes!.length === 2 && !/236-2025|10099/.test(carta.hallazgo.analisis), 'solo cita lo que está en la biblioteca', carta.hallazgo.fuentes);
+  ok(/Pronunciamientos N° 490-2026\/OECE-DSAT y N° 344-2024\/OSCE-DGR/.test(carta.hallazgo.analisis) && !/en cambio/.test(carta.hallazgo.analisis), 'los que dicen lo mismo van juntos, como un solo criterio (César, 14/12/2026)');
+  const [conTodos] = await controlDeLaCartaDelFabricante(b, capitulos, undefined, cliente(PRECEDENTES_DE_LA_CARTA.map((x) => x.numero)));
+  ok(/no acredita ninguna característica técnica de lo que se contrata: Pronunciamientos N° 569-2026[^•]*N° 386-2026[^•]*N° 486-2025[^•]*N° 236-2025[^•]*N° 344-2024/.test(conTodos.hallazgo.analisis) && /N° 236-2025\/OECE-DSAT, en cambio, la suprimió/.test(conTodos.hallazgo.analisis), 'y el que resuelve distinto se muestra aparte');
   ok(carta.hallazgo.numeral.startsWith('8'), 'la ubica en el numeral 8', carta.hallazgo.numeral);
   const bAdm = prepararBases('2.2.1.1 Documentos para la admisión de la oferta g) Carta de autorización del fabricante del bien ofertado. h) Otro documento.');
   const [enAdmision] = await controlDeLaCartaDelFabricante(bAdm, capitulos, undefined, enBiblioteca);
+  const [deEntrega] = await controlDeLaCartaDelFabricante(prepararBases(`5.5 Entregables Licencias activadas. ${PARTNER}`), capitulos, undefined, cliente(PRECEDENTES_DE_LA_CARTA.map((x) => x.numero)));
+  ok(deEntrega.hallazgo.paraElProveedor.tipo === 'consulta' && deEntrega.hallazgo.severidad === 'medio' && !/^Carta/.test(deEntrega.hallazgo.titulo), 'la de partner en la ejecución también es consulta, con su nombre', deEntrega.hallazgo.titulo);
+  ok(/subsidiaria local/.test(deEntrega.hallazgo.paraElProveedor.solicitud) && /portal web oficial/.test(deEntrega.hallazgo.paraElProveedor.solicitud) && /partner o distribuidor/.test(deEntrega.hallazgo.paraElProveedor.solicitud), 'con las otras pruebas que admite César');
+  ok(/otra evidencia verificable/.test(deEntrega.hallazgo.analisis) && /dirigida a la entidad/.test(deEntrega.hallazgo.analisis), 'y lo que el OECE dijo de los formatos cerrados');
+  ok(!/artículo 29/i.test(`${deEntrega.hallazgo.norma} ${deEntrega.hallazgo.analisis}`), 'no cita el artículo 29 de la Ley, que trata del RNP');
   ok(enAdmision.hallazgo.paraElProveedor.tipo === 'observacion' && /Suprimir/.test(enAdmision.hallazgo.paraElProveedor.solicitud), 'en la admisión sí se pide suprimirla');
 
   console.log('\n── 2. El procedimiento de las otras penalidades ──');

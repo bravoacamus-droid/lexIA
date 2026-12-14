@@ -40,6 +40,7 @@ import { bloqueDeIdentificacion, FIRMA_YA_OBSERVADA, firmaObservadaEnAdmision, i
 import { contrastarFicha, fichasAContrastar } from './jurisprudencia';
 import { claseDeVerificacion, tieneFactorDePersonal, verificarFicha } from './verificacion';
 import { revisarCertificaciones } from './certificaciones';
+import { fechaDelPacto, fueraDeLaAcreditacion } from './lo-que-dice-el-documento';
 import { etapasFinales, leerOfertaEconomica, type EtapasFinales, type OfertaEconomica } from './economica';
 import {
   NOMBRE_TIPO_RONDA,
@@ -68,6 +69,7 @@ import type { LectorDePaginas } from './lectura-visual';
 import { esFichaDePrecio, ofertaRectificada, precioSinRequisito, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
+import { revisarComponentesNacionales } from './componentes-nacionales';
 import { entrevistaParaElComite, revisarFactor, sinPuntajePorDesempeno, sinSubsanarLoOmitido } from './factores';
 import { puntajesPorCuenta } from './puntajes-por-cuenta';
 import { perfilDelProcedimiento } from './procedimiento';
@@ -460,7 +462,10 @@ function descargarUnaVez(cliente: SupabaseClient, path: string): Promise<Buffer>
  *     (`representacion.ts`) y las erratas confirmadas en la imagen
  *     (`erratas.ts`);
  *   · evaluación: el inicio del cómputo del plazo ofertado (`plazo.ts`) y
- *     los documentos de cada factor que exige varios (`factores.ts`).
+ *     los documentos de cada factor que exige varios (`factores.ts`), y las
+ *     constancias de siembra por insumo (`componentes-nacionales.ts`).
+ * En las dos, lo que un certificado advierte de sí mismo y la fecha del
+ * pacto (`lo-que-dice-el-documento.ts`).
  * Si alguno falla, la ficha queda como estaba.
  */
 export async function controlesFinales(
@@ -474,7 +479,9 @@ export async function controlesFinales(
   sujetos: Sujeto[] = [{ nombre }],
 ): Promise<FichaRequisito[]> {
   if (etapa === 'admision') {
-    const conPoder = fichas.map((f) => revisarRepresentacion(f, textoOferta, textoBases, sujetos));
+    const conPoder = fichas
+      .map((f) => revisarRepresentacion(f, textoOferta, textoBases, sujetos))
+      .map((f) => fechaDelPacto(fueraDeLaAcreditacion(f, textoOferta, etapa), textoOferta));
     const conPrecio = await Promise.all(
       conPoder.map((f) => (esFichaDePrecio(f) ? revisarPrecio(f, textoOferta, lector, nombre, textoBases).catch(() => f) : f)),
     );
@@ -487,10 +494,10 @@ export async function controlesFinales(
   if (etapa === 'evaluacion') {
     // El plazo (inicio del cómputo) y los factores cuya acreditación pide
     // varios documentos (`factores.ts`: la Mejora 1 de AGUILAR HUAYLLA).
-    const conPlazo = fichas.map((f) => revisarPlazo(f, textoOferta, textoBases));
+    const conPlazo = fichas.map((f) => revisarComponentesNacionales(revisarPlazo(f, textoOferta, textoBases), textoOferta));
     const revisadas = await Promise.all(conPlazo.map((f) => revisarFactor(f, textoOferta, textoBases).catch(() => f)));
     // «Desempeño del proveedor» no puntúa todavía (César, pregunta 13).
-    return revisadas.map(sinPuntajePorDesempeno).map(entrevistaParaElComite).map(sinSubsanarLoOmitido);
+    return revisadas.map(sinPuntajePorDesempeno).map(entrevistaParaElComite).map(sinSubsanarLoOmitido).map((f) => fueraDeLaAcreditacion(f, textoOferta, etapa));
   }
   return fichas;
 }

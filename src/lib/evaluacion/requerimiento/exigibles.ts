@@ -376,6 +376,22 @@ export function topeSinCuantia(h: { control?: string; titulo: string; descripcio
   return /cuant[íi]a/i.test(h.descripcion) && /exced|supera|tope|l[íi]mite|mayor (?:a|al|que)|m[áa]ximo/i.test(h.titulo) && /monto|factura|25\s*%|veces/i.test(`${h.titulo} ${h.descripcion}`);
 }
 
+/**
+ * ¿Dice que la suma alzada, los precios unitarios o las tarifas no son una
+ * modalidad de pago, sino un «sistema de contratación» o de entrega? Así se
+ * llamaban con la Ley N° 30225. Los artículos 130 y 161 del Reglamento
+ * vigente los llaman modalidades de pago, y A-LexIA pidió corregir un
+ * requerimiento que lo decía bien (14/12/2026).
+ */
+export function niegaLaModalidadDePago(h: { titulo: string; extracto_literal: string; descripcion: string; recomendacion: string }): boolean {
+  const modalidad = /suma\s+alzada|precios\s+unitarios|esquema\s+mixto|tarifas/i;
+  return (
+    /modalidad\s+de\s+pago/i.test(`${h.titulo} ${h.extracto_literal}`) &&
+    modalidad.test(`${h.extracto_literal} ${h.descripcion}`) &&
+    /sistema\s+de\s+(?:entrega|contrataci[óo]n)/i.test(h.recomendacion)
+  );
+}
+
 /** El problema está en lo que la cláusula dice, no en lo que le falta. */
 const ESTA_MAL_LO_QUE_DICE =
   /contradic|incoheren|inconsisten|contrari|contravien|indebid|ilegal|improceden|incorrect|err[óo]ne|exced|excesiv|desproporcion|restri[cn]|exclu|supera|mayor (?:a|al|que)|ajen[oa]|distint[oa]|direcciona/i;

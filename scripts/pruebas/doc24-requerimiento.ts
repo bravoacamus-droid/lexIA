@@ -203,16 +203,16 @@ async function main() {
   const t = JSON.stringify(informe);
   ok(t.includes('INFORME N.° [correlativo]-[año]-[siglas de la entidad y de la DEC]'), 'lo que falta queda entre corchetes, como en el modelo');
   for (const frase of [
-    'Remisión de observaciones y propuestas de modificación al requerimiento de servicio de limpieza',
+    'Remisión de observaciones al requerimiento de servicio de limpieza',
     'la DEC identificó aspectos que requieren corrección, precisión o sustento técnico',
     'se recomienda disponer su traslado a [denominación del área usuaria]',
     'deberá consignar el sustento técnico de su decisión',
     'contenido en los términos de referencia',
-    'Adjunto Anexo N.° 1 – Observaciones y propuestas de modificación al requerimiento ([número] páginas).',
+    'Adjunto Anexo N.° 1 – Observaciones al requerimiento ([número] páginas).',
   ])
     ok(t.includes(frase), `dice «${frase.slice(0, 70)}…»`);
   ok(!/consulta/i.test(t), 'sin consultas, el informe es el del modelo');
-  ok(t.includes('Agregar el procedimiento de verificación.') && t.includes('Pronunciamiento N° 242-2026'), 'el anexo trae el sustento y la modificación propuesta');
+  ok(t.includes('Pronunciamiento N° 242-2026') && !t.includes('Agregar el procedimiento de verificación.') && !/modificaci[óo]n propuesta|propuestas? de modificaci/i.test(t), 'el anexo trae el sustento, y ya no la modificación propuesta (César, 14/12/2026)');
   const datos = { numero: '045', siglas: 'MDX/GM-DEC', dirigidoA: 'Nombre de Prueba', cargoDelDestinatario: 'Gerente Municipal', remitente: 'Otra Persona de Prueba', cargoDelRemitente: 'Jefe de Abastecimiento', entidad: 'Entidad de Prueba', areaUsuaria: 'Departamento de Servicios', referencia: 'Memorando N.° 120-2026-OS', ciudad: 'Lima', fecha: '2026-12-14' };
   ok(DatosDelInformeZ.safeParse(datos).success && !DatosDelInformeZ.safeParse({ fecha: 'hoy' }).success, 'los datos del informe se validan');
   ok(JSON.stringify(piezasDelInforme({ denominacion: 'x', observaciones: [con], datos })).includes('INFORME N.° 045-2026-MDX/GM-DEC'), 'con los datos, el número sale completo');

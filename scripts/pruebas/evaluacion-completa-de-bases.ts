@@ -61,7 +61,7 @@ void (async () => {
   console.log(`Resumen: ${r.resumen}`);
   ok(total <= RUTA_MS / 1000, `termina dentro del límite de la ruta (${total.toFixed(0)} s de ${RUTA_MS / 1000})`);
   ok(!leidas.ilegibles?.length, 'se leyeron todas las páginas');
-  ok(!/No se pudo revisar con el modelo/.test(r.resumen), 'se revisaron todos los capítulos');
+  ok(!/No se pudo revisar con el modelo|No se enc(?:ontró|ontraron) en las bases/.test(r.resumen), 'se encontraron y revisaron todos los capítulos');
   ok(r.hallazgos.length > 0, `${r.hallazgos.length} hallazgos`);
   const conPrecedentes = r.hallazgos.filter((h) => h.fuentes?.length).length;
   console.log(`Con precedentes: ${conPrecedentes}/${r.hallazgos.length}`);

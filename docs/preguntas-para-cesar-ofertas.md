@@ -297,6 +297,15 @@ automática. **Aplicado** (`impedimento.ts`).
 > **personas naturales** inscritas en el RNSSC. ¿Se aplica igual si el postor
 > es una empresa y el inscrito es su representante?
 
+**César (14/12/2026):** 1) La multa impaga no la decide el comité: la oferta se
+admite y se evalúa normalmente, y el contrato lleva la cláusula de retención
+(hasta 10 %). 2) El 4.D es de la persona y no inhabilita a la empresa; pero el
+inscrito no puede representarla, y si firmó la oferta o los anexos, la
+propuesta no vale. **Aplicado** (`impedimento.ts`, `proveedores-oece.ts`): la
+multa solo avisa; el 4.D excluye a la persona natural que postula y, si es una
+empresa, el comité ve quién es el inscrito y si firmó. Coincide con el art.
+365.1 del Reglamento y la Opinión N° D000011-2025-OECE-DTN.
+
 ## 18 · Consideraciones para bonificaciones (tu documento del 11/12/2026)
 
 **Aplicado:** el 10 % se decide con el domicilio del RNP y la matriz de
@@ -400,3 +409,31 @@ no está en ninguna fila. Si solo lo dice una lectura, lo ve el comité.
 > La Resolución N° 8559-2026-TCP-S3 que citas trata de una temperatura de
 > almacenamiento contradictoria: sirve como principio (el comité no
 > interpreta la oferta), no como caso de un bien omitido. ¿Tienes otra?
+
+**César (14/12/2026)** pidió replantear lo de las tres citas. Replanteado:
+
+> En tus respuestas citaste tres documentos para sustentar una regla. Los
+> abrimos en la biblioteca y tratan de otra cosa. La regla ya está aplicada;
+> solo falta el documento correcto para citarlo en el acta:
+>
+> | Tu regla | Documento que citaste | De qué trata |
+> | --- | --- | --- |
+> | Si la factura mezcla productos y el monto es global, no se computa | Resolución N° 9380-2026-TCP-S2 | El Tribunal sí computó el monto global |
+> | Las tabletas no son similares a los líquidos y semisólidos | Informe N° 232-2026/OECE-DSAT | Antisepsia y dispositivos médicos |
+> | Si falta un bien en el Anexo N° 6, la oferta no se admite | Resolución N° 8559-2026-TCP-S3 | Una temperatura de almacenamiento contradictoria |
+>
+> ¿Puede ser que el número sea otro? Si no tienes el correcto, dejamos la
+> regla sin citar ese documento.
+
+**César (14/12/2026):** se pueden citar otras de la biblioteca que traten de la
+regla. Las tabletas, confirmado, no son similares a los semisólidos y líquidos.
+**Aplicado**, con lo que cada una resolvió de verdad:
+
+| Regla | Se cita | Qué resolvió |
+| --- | --- | --- |
+| Factura mixta con monto global | Resolución N° 8323-2026-TCP-S1 | No computó un monto que no permitía separar lo similar |
+| Bienes fuera de la definición de similares | Resolución N° 8872-2026-TCP-S4 | No reconoció «total ni parcialmente» una factura de bienes que no estaban en la definición de las Bases. No trata de tabletas |
+| Bien que falta en el Anexo N° 6 | Resolución N° 8242-2026-TCP-S2 | Confirmó el rechazo de una oferta que omitía una prestación. Era una oferta muy baja: se cita como caso cercano |
+
+La Resolución N° 6965-2025-TCP-S2 marca el límite de la última: si la fila está
+y solo falta la descripción, es un error material y la oferta se admite.

@@ -17,7 +17,7 @@ import { solesEnLetras } from '../../src/lib/evaluacion/letras';
 import { resultadoDelActa } from '../../src/lib/evaluacion/monto-pactado';
 import { nombreDelRequisito } from '../../src/lib/evaluacion/nombre-de-requisito';
 import { piezasDeLaSolicitud } from '../../src/lib/evaluacion/solicitudes';
-import { mesesSinTraslape, observacionDeCargo, segunElCargo, sinParalizaciones } from '../../src/lib/evaluacion/personal';
+import { mesesSinTraslape, observacionDeCargo, paginasDeLaPrestacion, segunElCargo, sinParalizaciones } from '../../src/lib/evaluacion/personal';
 
 let fallos = 0;
 const ok = (c: boolean, t: string) => {
@@ -95,6 +95,22 @@ console.log('\n── Lo que dice el acta ──');
 const r = { cargo: 'RESIDENTE', profesional: 'A', exigidos: 24, conObra: 12, delTipo: 12, total: 36, sinObra: [], otroTipo: [], otroCargo: [{ empleador: 'Empresa X', folio: '30', meses: 24, cargo: 'Ingeniero de campo' }] } as never as Parameters<typeof observacionDeCargo>[0];
 ok(observacionDeCargo(r)?.noCumple === true && /no hay prueba/.test(observacionDeCargo(r)!.observacion), 'C · no cumple por falta de prueba, y lo explica');
 ok(observacionDeCargo({ ...r, delTipo: 30, conObra: 30, total: 54 })?.noCumple === false, 'si llega con los demás, solo se informa');
+
+console.log('\n── El certificado que no nombra la obra: revisión integral (César, 14/12/2026) ──');
+const hoja = (n: number, t: string) => `=== Página ${n} ===\n${t}`;
+const OFERTA = [
+  hoja(3, 'ANEXO N° 16 RELACIÓN DEL PERSONAL CLAVE. Constructora Alfamar S.A.C., contrato de la obra Mejoramiento del colegio.'),
+  hoja(10, 'CERTIFICADO DE TRABAJO. Constructora Alfamar S.A.C. certifica que la persona trabajó como residente, según contrato.'),
+  hoja(11, 'CONTRATO DE EJECUCIÓN DE OBRA N° 5. Constructora Alfamar S.A.C. y la entidad, para el mejoramiento del colegio.'),
+  hoja(12, 'CONTRATO N° 8. Constructora Betasur E.I.R.L.'),
+  hoja(13, 'Catálogo de productos de Alfamar.'),
+];
+ok(paginasDeLaPrestacion(OFERTA, 'Constructora Alfamar S.A.C.').join() === OFERTA[2], 'encuentra el contrato de ese empleador, no el anexo del postor, ni el certificado mismo, ni el de otra empresa');
+ok(paginasDeLaPrestacion(OFERTA, 'Gamarra Ingenieros').length === 0 && paginasDeLaPrestacion(OFERTA, '').length === 0, 'si no hay otro documento, no se busca más');
+const callado = { ...r, otroCargo: undefined, delTipo: 36, conObra: 36, seguros: 12, enDuda: [{ empleador: 'Empresa X', folio: '10', meses: 24, motivo: 'el certificado no nombra la obra o servicio, pero la oferta trae otros documentos de ese empleador (pág. 11)' }] };
+ok(observacionDeCargo(callado)?.alComite === true && observacionDeCargo(callado)?.noCumple === false && /pág\. 11/.test(observacionDeCargo(callado)!.observacion), 'con otros documentos de esa prestación, lo ve el comité y dice en qué página');
+const solo = { ...r, otroCargo: undefined, sinObra: [{ empleador: 'Empresa X', folio: '10', meses: 24 }] };
+ok(observacionDeCargo(solo)?.noCumple === true && /ningún otro documento de la oferta permite saberlo/.test(observacionDeCargo(solo)!.observacion), 'sin ellos, no se computa y lo dice');
 
 console.log('\n── Separado por persona, equipo y local ──');
 const ev = (documento: string, ubicacion = '', cita = '') => ({ documento, ubicacion: ubicacion || undefined, cita });

@@ -25,7 +25,7 @@ const base = (h: Partial<HallazgoBases> & Pick<HallazgoBases, 'id' | 'titulo' | 
 });
 
 // Los dos casos del documento 25 de César (14/12/2026), con sus textos reales.
-const CARTA = { inicio: 0, fin: 0, frase: 'Carta de autorización del fabricante.', momento: 'perfeccionamiento' as const, conAlternativa: false };
+const CARTA = { inicio: 0, fin: 0, frase: 'Carta de autorización del fabricante.', momento: 'perfeccionamiento' as const, clase: 'carta' as const, conAlternativa: false };
 const PENALIDADES = { inicio: 0, fin: 0, frase: '', falta: ['notificacion' as const, 'descargos' as const, 'decision' as const], procedimiento: 'Según informe del responsable del programa', repetido: [] };
 const conId = (l: typeof PRECEDENTES_DE_LA_CARTA) => l.map((p, i) => ({ ...p, documentId: `p${i}` }));
 
@@ -48,7 +48,7 @@ const HALLAZGOS: HallazgoBases[] = [
   }),
   base({
     id: 'control-carta-del-fabricante-1',
-    titulo: tituloDeLaCarta(CARTA.momento),
+    titulo: tituloDeLaCarta(CARTA),
     severidad: 'medio',
     tipo: 'por_sustentar',
     numeral: '8',

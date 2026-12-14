@@ -337,6 +337,17 @@ export function sinLoQueMandaElEstandar(hallazgos: HallazgoBases[], estandarId: 
   );
 }
 
+/** Los capítulos del estándar que no aparecen en las bases, con su título. */
+export function capitulosSinEncontrar(estandar: CapituloEstandar[], enLasBases: CapituloDeLasBases[]): string[] {
+  const hay = new Set(enLasBases.map((c) => c.rotulo));
+  const faltan = new Map<string, string>();
+  for (const c of estandar) {
+    const rotulo = c.rotulo.trim().toUpperCase();
+    if (/^CAP[IÍ]TULO\s+[IVX]+$/.test(rotulo) && !hay.has(rotulo.replace('CAPITULO', 'CAPÍTULO')) && !faltan.has(rotulo)) faltan.set(rotulo, `el ${c.rotulo.trim()} (${c.titulo.trim()})`);
+  }
+  return [...faltan.values()];
+}
+
 /** Un tramo de las bases que ya cubre un control propio, y de qué trata. */
 export interface ControlPropio {
   tramo: [number, number];
@@ -370,7 +381,7 @@ export async function controlDeLaCartaDelFabricante(
         id: `control-carta-del-fabricante-${i + 1}`,
         tipo: enLaOferta ? 'restriccion_injustificada' : 'por_sustentar',
         severidad: enLaOferta ? 'alto' : 'medio',
-        titulo: tituloDeLaCarta(c.momento),
+        titulo: tituloDeLaCarta(c),
         seccion: 'Específica',
         enLasBases: c.frase,
         ...(conOtros
@@ -608,7 +619,10 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   const general = cotejo.filter((r) => r.fijo.s === 'general');
   const deLaGeneral = hallazgosDeLaSeccionGeneral(cotejo, { b, paginas });
 
-  const capitulos = partirEnCapitulos(b, cotejo, await capitulosDe(estandar.id));
+  const delEstandar = await capitulosDe(estandar.id);
+  const capitulos = partirEnCapitulos(b, cotejo, delEstandar);
+  // Un capítulo que no se encuentra no se revisa, y hay que decirlo.
+  const sinEncontrar = capitulosSinEncontrar(delEstandar, capitulos);
   // El Capítulo I son los datos del procedimiento: se revisa, pero no
   // hace falta un modelo para cada uno si viene vacío.
   const aRevisar = capitulos.filter((c) => c.bases.length > 400);
@@ -740,6 +754,9 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     (hallazgos.length
       ? `, con ${hallazgos.length} ${hallazgos.length === 1 ? 'hallazgo' : 'hallazgos'} en total${criticos ? ` (${criticos} ${criticos === 1 ? 'crítico' : 'críticos'})` : ''}.`
       : ' sin hallazgos.') +
+    (sinEncontrar.length
+      ? ` No se ${sinEncontrar.length === 1 ? 'encontró' : 'encontraron'} en las bases ${sinEncontrar.join(' ni ')}: no se ${sinEncontrar.length === 1 ? 'revisó' : 'revisaron'}.`
+      : '') +
     (sinRevisar.length
       ? ` No se pudo revisar con el modelo: ${sinRevisar.join(', ')}. Vuelve a evaluar para completarlo.`
       : '');

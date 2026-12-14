@@ -9,9 +9,11 @@
  * su modelo, palabra por palabra; los datos que no se conocen quedan entre
  * corchetes, como en él.
  *
- * El Anexo N.° 1 va en el mismo archivo. El informe dice qué contiene:
- * «para cada observación, la sección o numeral revisado, el sustento de la
- * observación y la modificación propuesta para atenderla».
+ * El Anexo N.° 1 va en el mismo archivo, con la sección o numeral revisado
+ * y el sustento de cada observación. El modelo añadía «la modificación
+ * propuesta para atenderla»; César la quitó después (14/12/2026): «se tiene
+ * que quitar a fin de que no se introduzca otra información o contradecir».
+ * Con ella salen las frases del modelo que la anunciaban.
  */
 import type { CeldaCuadro, Pieza } from '@/lib/documentos/piezas';
 import { FORMATO_DOCUMENTO, piezasADocx } from '@/lib/documentos/word';
@@ -20,7 +22,7 @@ import { esConsulta } from './consultas';
 import { NOTA_DE_PAGINAS, cuadroDeConsultas, sustentoCompleto } from './informe-observaciones';
 import type { DatosDelInforme } from './observaciones';
 
-const ANEXO = 'Anexo N.° 1 – Observaciones y propuestas de modificación al requerimiento';
+const ANEXO = 'Anexo N.° 1 – Observaciones al requerimiento';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -93,7 +95,7 @@ export function piezasDelInforme(d: DatosDelProyecto): Pieza[] {
     { clase: 'titulo', rol: 'encabezado', nivel: 0, texto: `INFORME N.° ${o(x.numero, 'correlativo')}-${anio}-${o(x.siglas, 'siglas de la entidad y de la DEC')}` },
     { clase: 'rotulo', etiqueta: 'A', lineas: [`**${o(x.dirigidoA, 'Nombre y apellidos del jefe inmediato superior')}**`, o(x.cargoDelDestinatario, 'Jefe de la Unidad de Administración / Gerente Municipal / cargo que corresponda')] },
     { clase: 'rotulo', etiqueta: 'DE', lineas: [`**${o(x.remitente, 'Nombre y apellidos')}**`, o(x.cargoDelRemitente, 'Cargo del responsable de la Dependencia Encargada de las Contrataciones')] },
-    { clase: 'rotulo', etiqueta: 'ASUNTO', lineas: [`Remisión de observaciones y propuestas de modificación al requerimiento de ${contratacion}`] },
+    { clase: 'rotulo', etiqueta: 'ASUNTO', lineas: [`Remisión de observaciones al requerimiento de ${contratacion}`] },
     { clase: 'rotulo', etiqueta: 'REFERENCIA', lineas: [o(x.referencia, 'Tipo y número del documento mediante el cual el área usuaria remitió el requerimiento')] },
     { clase: 'rotulo', etiqueta: 'FECHA', lineas: [`${o(x.ciudad, 'Ciudad')}, ${fecha ? `${fecha[2]} de ${MESES[fecha[1] - 1]} de ${fecha[0]}` : '[día] de [mes] de [año]'}`] },
     { clase: 'raya' },
@@ -103,10 +105,10 @@ export function piezasDelInforme(d: DatosDelProyecto): Pieza[] {
     ),
     titulo('2.', 'Resultado de la revisión'),
     p(
-      `De la revisión del requerimiento, la DEC identificó aspectos que requieren corrección, precisión o sustento técnico. El ${ANEXO} identifica, para cada observación, la sección o numeral revisado, el sustento de la observación y la modificación propuesta para atenderla.`,
+      `De la revisión del requerimiento, la DEC identificó aspectos que requieren corrección, precisión o sustento técnico. El ${ANEXO} identifica, para cada observación, la sección o numeral revisado y el sustento de la observación.`,
     ),
     p(
-      'Corresponde que el área usuaria evalúe las propuestas, incorpore los ajustes que resulten aplicables y sustente técnicamente las condiciones que considere necesario mantener o las soluciones alternativas que adopte. Los cambios deberán reflejarse en el requerimiento y en los anexos vinculados, según corresponda.',
+      'Corresponde que el área usuaria evalúe las observaciones, incorpore los ajustes que resulten aplicables y sustente técnicamente las condiciones que considere necesario mantener o las soluciones alternativas que adopte. Los cambios deberán reflejarse en el requerimiento y en los anexos vinculados, según corresponda.',
     ),
     titulo('3.', 'Conclusión y recomendación'),
     p(
@@ -117,7 +119,7 @@ export function piezasDelInforme(d: DatosDelProyecto): Pieza[] {
       marca: 'vineta',
       elementos: [
         'El requerimiento actualizado, con los ajustes incorporados en el documento y sus anexos, cuando corresponda.',
-        'La respuesta a cada observación, con indicación del numeral modificado y del ajuste efectuado. Si el área usuaria mantiene la condición observada o adopta una solución distinta de la propuesta, deberá consignar el sustento técnico de su decisión.',
+        'La respuesta a cada observación, con indicación del numeral modificado y del ajuste efectuado. Si el área usuaria mantiene la condición observada, deberá consignar el sustento técnico de su decisión.',
         // El modelo no trae consultas: solo se añade si se eligió alguna.
         ...(consultas.length ? ['La aclaración o la información que se solicita en cada consulta del Anexo N.° 1.'] : []),
       ],
@@ -130,22 +132,21 @@ export function piezasDelInforme(d: DatosDelProyecto): Pieza[] {
 
     { clase: 'seccion', orientacion: 'horizontal' },
     { clase: 'titulo', rol: 'encabezado', nivel: 0, texto: 'ANEXO N.° 1' },
-    { clase: 'titulo', rol: 'subtitulo', nivel: 0, texto: 'OBSERVACIONES Y PROPUESTAS DE MODIFICACIÓN AL REQUERIMIENTO' },
+    { clase: 'titulo', rol: 'subtitulo', nivel: 0, texto: 'OBSERVACIONES AL REQUERIMIENTO' },
     { clase: 'parrafo', texto: `**Contratación:** ${d.denominacion}`, alineacion: 'izquierda' },
     ...(observaciones.length
       ? [
           {
             clase: 'cuadro' as const,
-            proporciones: [4, 18, 46, 32],
+            proporciones: [5, 23, 72],
             partible: true,
             repetirCabecera: true,
             filas: [
-              ['N.°', 'Sección o numeral revisado', 'Sustento de la observación', 'Modificación propuesta'].map((t) => celda(t, { gris: true })),
+              ['N.°', 'Sección o numeral revisado', 'Sustento de la observación'].map((t) => celda(t, { gris: true })),
               ...observaciones.map((h, i) => [
                 celda(String(i + 1)),
                 celda(dondeSeReviso(h)),
                 celda(`**${h.titulo.replace(/[.\s]+$/, '')}.**\n${textoObservado(h)}\n${sustentoCompleto(h)}`),
-                celda(h.recomendacion),
               ]),
             ],
           },

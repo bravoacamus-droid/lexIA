@@ -13,8 +13,8 @@
  * precedentes van ahí y ya no en una ventana aparte («Ver fuentes y estado
  * de revisión»). Una consulta dice «texto materia de consulta» y «detalle
  * de la consulta», sin prioridad ni propuesta. En las observaciones la
- * modificación propuesta se queda: el informe de la DEC, que pidió en ese
- * mismo documento, la lleva en su Anexo N.° 1.
+ * modificación propuesta se queda en pantalla; del informe de la DEC la
+ * quitó él mismo (14/12/2026).
  */
 import { BookOpen, ChevronRight, Gavel, History, MapPin, Pencil, RotateCcw, Trash2, UserRound, Users } from 'lucide-react';
 import { Card } from '@/components/ui/card';

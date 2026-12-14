@@ -12,6 +12,15 @@
  * «afecta el contenido esencial de la propuesta, lo cual es insubsanable»,
  * y rectificar la suma no la salva.
  *
+ * César (14/12/2026) pidió citar resoluciones de la biblioteca que traten de
+ * esto. Las dos que hay, leídas ese día:
+ *   · 8242-2026-TCP-S2: confirmó el rechazo de una oferta cuya estructura de
+ *     costos omitía una de las prestaciones requeridas (oferta muy por debajo
+ *     de la cuantía, art. 132 del Reglamento). Apoya la regla, no es el mismo
+ *     caso, y así se dice.
+ *   · 6965-2025-TCP-S2: el límite. La fila estaba, con cantidad y precio, y
+ *     solo faltaba la descripción: error material, la oferta se admite.
+ *
  * El modelo solo copia la lista del requerimiento y compara el código. Solo
  * se aplica esa regla cuando las dos listas cuadran salvo por lo que falta
  * (`omisionComprobada`): los nombres comerciales y las denominaciones
@@ -141,7 +150,7 @@ export function avisoDeBienes(r: ReturnType<typeof bienesSinOfertar>, pagina?: n
     r.conOtraCantidad.length ? `cambia la cantidad de ${r.conOtraCantidad.map((b) => `«${b.nombre}» (se piden ${cantidad(b.cantidad!)} y ofrece ${cantidad(b.ofertada)})`).join('; ')}` : '',
   ].filter(Boolean);
   if (comprobada) {
-    return `En la lista de bienes del Anexo N° 6${pagina ? ` (página ${pagina})` : ''} ${partes.join(', y ')}; los demás bienes del requerimiento sí están. La oferta no comprende todo lo requerido: incumple las especificaciones técnicas en su contenido esencial, que no se puede subsanar (artículo 78 del Reglamento). La oferta no se admite.`;
+    return `En la lista de bienes del Anexo N° 6${pagina ? ` (página ${pagina})` : ''} ${partes.join(', y ')}; los demás bienes del requerimiento sí están. La oferta no comprende todo lo requerido: incumple las especificaciones técnicas en su contenido esencial, que no se puede subsanar (artículo 78 del Reglamento). La oferta no se admite. En un caso cercano, la Resolución N° 8242-2026-TCP-S2 confirmó el rechazo de una oferta que omitía una de las prestaciones requeridas. Sería distinto si la fila estuviera y solo le faltara la descripción (Resolución N° 6965-2025-TCP-S2).`;
   }
   return `En la lista de bienes del Anexo N° 6${pagina ? ` (página ${pagina})` : ''} ${partes.join(', y ')}. El comité lo coteja con el requerimiento: si la convocatoria no es por ítems, una oferta que no comprende todo lo requerido no cumple con él.`;
 }

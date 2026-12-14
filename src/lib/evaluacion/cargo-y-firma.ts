@@ -88,6 +88,10 @@ export function cargoCoincide(delCertificado: string, cargo: string, exigencia =
  * Resolución N° 08305-2026-TCP-S2 no se pudo comprobar que la experiencia
  * fuera en las obras similares que pedían las Bases. Si solo piden el cargo,
  * los datos mínimos del certificado no incluyen la obra (César, 14/12/2026).
+ * Y aun entonces no tiene que decirlo el certificado mismo: si la oferta trae
+ * el contrato, la conformidad, los términos de referencia o la resolución de
+ * esa prestación, «el evaluador está obligado a validar la experiencia
+ * mediante una revisión integral» (`paginasDeLaPrestacion`, en `personal.ts`).
  */
 export function pideTipoDeObra(exigencia: string): boolean {
   const t = plano(exigencia);

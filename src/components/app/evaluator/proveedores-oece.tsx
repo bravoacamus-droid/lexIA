@@ -2,9 +2,8 @@
 
 /**
  * Lo que dice el Buscador de Proveedores del OECE de cada postor, para
- * comprobar la veracidad del Anexo N° 3 (César, 11/12/2026). La
- * inhabilitación vigente del Tribunal lo deja no admitido
- * (`lib/evaluacion/impedimento.ts`); lo demás informa.
+ * comprobar la veracidad del Anexo N° 3 (César, 11/12/2026). Qué lo deja no
+ * admitido está en `lib/evaluacion/impedimento.ts`; lo demás informa.
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -19,7 +18,7 @@ import { avisoDeMulta, nivelDe, URL_DEL_BUSCADOR, type ConsultaDeProveedor } fro
 const ASPECTO = {
   alerta: { icono: AlertTriangle, clase: 'text-red-700 dark:text-red-400', rotulo: 'Por revisar' },
   pendiente: { icono: HelpCircle, clase: 'text-amber-700 dark:text-amber-400', rotulo: 'Sin comprobar' },
-  antecedentes: { icono: History, clase: 'text-foreground/90', rotulo: 'Antecedentes no vigentes' },
+  antecedentes: { icono: History, clase: 'text-foreground/90', rotulo: 'Solo antecedentes' },
   sin_registros: { icono: CheckCircle2, clase: 'text-emerald-700 dark:text-emerald-400', rotulo: 'Sin registros' },
 } as const;
 
@@ -131,7 +130,7 @@ export function ProveedoresOece({ id, postores, soloLectura = false }: { id: str
         </ul>
       )}
       <p className="border-t px-5 py-3.5 text-xs text-muted-foreground">
-        Una inhabilitación vigente (del Tribunal, judicial o de otra autoridad) o una multa impaga con la suspensión en curso dejan al postor no admitido (art. 30 de la Ley); el comité lo ratifica en la Pladicop. Lo demás no cambia su resultado: lo valora el comité.{' '}
+        Una inhabilitación vigente del Tribunal o judicial deja al postor no admitido (art. 30 de la Ley); el comité lo ratifica en la Pladicop. La administrativa (Tipo 4.D) solo excluye a la persona natural que postula: si es una empresa, el comité ve si el inscrito firmó la oferta. Una multa impaga no impide admitir ni evaluar: obliga a una cláusula en el contrato.{' '}
         <a href={URL_DEL_BUSCADOR} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-foreground/90 underline">
           Abrir el buscador del OECE <ExternalLink className="h-3 w-3" />
         </a>

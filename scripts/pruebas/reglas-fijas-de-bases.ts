@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { leerBases } from '@/lib/evaluacion/bases/leer';
 import { cotejarBases, identificarEstandar, perdonarLaTranscripcion, prepararBases, type BasesEstandar } from '@/lib/evaluacion/bases/cotejo';
 import { partirEnCapitulos } from '@/lib/evaluacion/bases/capitulos';
-import { capitulosDe, sinLoQueCubrenLosControles, sinLoQueMandaElEstandar } from '@/lib/evaluacion/bases/evaluar';
+import { capitulosDe, capitulosSinEncontrar, sinLoQueCubrenLosControles, sinLoQueMandaElEstandar } from '@/lib/evaluacion/bases/evaluar';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
 import { numeralAntes, paginasDeLasBases, ubicarEnCapitulo } from '@/lib/evaluacion/bases/ubicacion';
 import { aplicarReglasFijas, leerCuadroResumen } from '@/lib/evaluacion/bases/reglas-fijas';
@@ -23,6 +23,7 @@ import { comprobacionesDelDoc19, parteDelCapitulo, reglasDeLosFactores } from '@
 import { horasDeCapacitacion, topesDeHoras } from '@/lib/evaluacion/bases/capacitacion';
 import type { CapituloDeLasBases } from '@/lib/evaluacion/bases/capitulos';
 import { sinDocumentosAjenos } from '@/lib/evaluacion/bases/contraste-de-las-bases';
+import { sinMarcado } from '@/lib/ai/sin-marcado';
 import estandaresJson from '@/lib/evaluacion/bases/estandar.generado.json';
 
 const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
@@ -235,6 +236,20 @@ function basesEscaneadas() {
   ok(u.numeral === '3.3', '«CLÁUSULA ANTICORRUPCIÓN» en el requerimiento no es una cláusula de la proforma', u.numeral);
 }
 
+/** El Capítulo II no se revisó y la proforma pasó por Capítulo IV: sus títulos venían en negrita (14/12/2026). */
+async function negritasDeLaTranscripcion() {
+  console.log('\n— Títulos en negrita de la transcripción —');
+  const relleno = 'Texto del capítulo que sigue con sus reglas. '.repeat(15);
+  const texto = `CAPÍTULO I GENERALIDADES ${relleno} **CAPÍTULO II** **DEL PROCEDIMIENTO DE SELECCIÓN** ${relleno} CAPÍTULO III REQUERIMIENTO ${relleno} ## CAPÍTULO IV EVALUACIÓN ${relleno} **CAPÍTULO V** **PROFORMA DEL CONTRATO** ${relleno} [CONSIGNAR EL NOMBRE DE LA ENTIDAD CONTRATANTE]`;
+  const b = prepararBases(texto);
+  const delEstandar = await capitulosDe('be-4');
+  const caps = partirEnCapitulos(b, [], delEstandar);
+  ok(caps.map((c) => c.numero).join() === '1,2,3,4,5', 'se encuentran los cinco capítulos', caps.map((c) => c.rotulo));
+  ok(aplicarReglasFijas({ texto: b.texto, capitulos: caps, estandarId: 'be-4' }).hallazgos.every((h) => !/CAPÍTULO IV/.test(h.titulo)), 'los corchetes de la proforma no se le atribuyen al Capítulo IV');
+  ok(capitulosSinEncontrar(delEstandar, caps).length === 0 && /CAPÍTULO II \(/.test(capitulosSinEncontrar(delEstandar, caps.filter((c) => c.numero !== 2)).join()), 'si falta un capítulo, se dice cuál no se revisó');
+  ok(sinMarcado('**A. OFERTA** | 40 puntos <br><br>Po = <math>Mb x Pmax</math> / Mo') === 'A. OFERTA | 40 puntos   Po = Mb x Pmax / Mo' && sinMarcado('Mayor a 5 * 2 < 11 y > 3') === 'Mayor a 5 * 2 < 11 y > 3', 'se quitan las marcas de formato y no las cifras', sinMarcado('**A. OFERTA** | 40 puntos <br><br>Po = <math>Mb x Pmax</math> / Mo'));
+}
+
 /**
  * Los repetidos entre la revisión y los 60 controles (`bases/repetidos.ts`),
  * sin el modelo: qué parejas se preguntan y cómo se juntan.
@@ -340,6 +355,7 @@ void (async () => {
   casos();
   documentosAjenos();
   await capacitacion();
+  await negritasDeLaTranscripcion();
   repetidos();
   basesEscaneadas();
   await reales();

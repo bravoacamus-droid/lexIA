@@ -14,10 +14,10 @@
  *
  * La inhabilitación vigente —del Tribunal, judicial o de otra autoridad— deja
  * fuera al postor (`impedimento.ts`; César, 13/12/2026) y la consulta consta
- * en el acta (`constanciaDe`). La multa impaga con la suspensión en curso la
- * ve el comité, porque la Ley N° 32069 no prevé esa suspensión (César,
- * 14/12/2026); con el periodo cumplido es solo un antecedente: no afecta la
- * evaluación, pero obliga a una cláusula en el contrato (`avisoDeMulta`).
+ * en el acta (`constanciaDe`). La multa impaga no afecta la admisión ni la
+ * evaluación, aunque el buscador muestre una suspensión en curso, que la Ley
+ * N° 32069 no prevé (César, 14/12/2026): obliga a una cláusula en el contrato
+ * (`avisoDeMulta`).
  * Nadie se da por limpio cuando el OECE no contesta o contesta a medias.
  *
  * Del buscador solo se guarda lo del proveedor. Los socios, representantes y
@@ -208,6 +208,15 @@ const IMPEDIMENTOS: Array<[clave: string, lista: string, nombre: string]> = [
   ['famFuncionariosCgr', 'famfuncionarios', 'Familiares de funcionarios con declaración jurada de intereses'],
 ];
 
+/**
+ * El Tipo 4.D es de la persona inscrita, no de la empresa, pero quien está
+ * inscrito no puede representarla (César, 14/12/2026). El nombre no se
+ * guarda: lo compara el comité con quien firma.
+ */
+const DE_LA_PERSONA = new Set(['servidoresSancionados', 'inhabsAD']);
+const QUE_MIRAR_DEL_INSCRITO =
+  'Revise en el buscador de quién se trata. Si la sanción viene de su actuación en contrataciones (Tipo 4.D), no impide por sí sola que la empresa participe, pero esa persona no puede representarla: si firmó la oferta o los anexos, la oferta no es válida; para el contrato debe firmar otro representante acreditado.';
+
 /** La respuesta del servicio, sin los datos de personas. null si no trae al proveedor. */
 export function leerFichaDelOece(json: unknown): Pick<ConsultaDeProveedor, 'razonSocial' | 'incompleto' | 'hallazgos' | 'domicilio'> | null {
   const raiz = objeto(json);
@@ -236,7 +245,7 @@ export function leerFichaDelOece(json: unknown): Pick<ConsultaDeProveedor, 'razo
       hallazgos.push({
         clase: 'impedimento',
         vigente: null,
-        texto: `Posible impedimento — ${nombre}: ${n} ${n === 1 ? 'coincidencia' : 'coincidencias'} entre el proveedor y sus vinculados. Revise en el buscador de quién se trata y si el impedimento alcanza a esta contratación.`,
+        texto: `Posible impedimento — ${nombre}: ${n} ${n === 1 ? 'coincidencia' : 'coincidencias'} entre el proveedor y sus vinculados. ${DE_LA_PERSONA.has(clave) ? QUE_MIRAR_DEL_INSCRITO : 'Revise en el buscador de quién se trata y si el impedimento alcanza a esta contratación.'}`,
       });
     }
   }
@@ -258,7 +267,7 @@ export function leerFichaDelOece(json: unknown): Pick<ConsultaDeProveedor, 'razo
  * «pendiente»: no se pudo consultar, o no del todo.
  */
 export function nivelDe(c: ConsultaDeProveedor): 'alerta' | 'pendiente' | 'antecedentes' | 'sin_registros' {
-  if (c.hallazgos.some((h) => h.vigente !== false && h.clase !== 'penalidad')) return 'alerta';
+  if (c.hallazgos.some((h) => h.vigente !== false && h.clase !== 'penalidad' && h.sancion !== 'multa')) return 'alerta';
   if (c.estado !== 'consultado' || c.incompleto) return 'pendiente';
   return c.hallazgos.length ? 'antecedentes' : 'sin_registros';
 }
@@ -279,25 +288,37 @@ export function constanciaDe(c: ConsultaDeProveedor): string {
     : [c.incompleto ? 'El buscador devolvió la ficha incompleta: verificación pendiente a cargo del comité.' : 'Sin inhabilitaciones vigentes.'];
   for (const h of enCurso) {
     if (h.clase === 'medida_cautelar') partes.push(`Medida cautelar por verificar: ${h.texto}.`);
-    if (h.clase === 'sancion' && h.sancion === 'multa') partes.push(`${h.pagada ? 'Multa pagada' : h.impaga ? 'Multa impaga con periodo de suspensión en curso' : 'Multa con periodo de suspensión por verificar'}: ${h.texto}.`);
     if (h.clase === 'impedimento' || h.clase === 'sunat') partes.push(h.texto);
   }
-  for (const h of c.hallazgos) if (h.impaga && h.vigente === false) partes.push(`Antecedente: multa impaga con el periodo de suspensión cumplido${h.resolucion ? ` (Resolución N.º ${h.resolucion})` : ''}. No afecta la admisión ni la evaluación.`);
+  for (const h of c.hallazgos) {
+    if (h.sancion !== 'multa' || (h.vigente === false && !h.impaga)) continue;
+    const pago = h.pagada ? 'Multa pagada' : h.impaga ? 'Multa impaga' : 'Multa sin dato de pago en el buscador';
+    partes.push(`${pago}${h.resolucion ? ` (Resolución N.º ${h.resolucion})` : ''}: no afecta la admisión ni la evaluación.`);
+  }
   return partes.join(' ');
 }
 
 /**
- * Para el contrato, si gana (César, 11/12/2026). La cláusula la mandan el
- * art. 58.3 de la Ley y el 365.1 del Reglamento, que exceptúa la multa ya
- * en cobranza coactiva; el buscador no dice si lo está.
+ * Para el contrato, si gana (César, 11 y 14/12/2026). La cláusula la mandan
+ * el art. 58.3 de la Ley y el 365.1 del Reglamento, que exceptúa la multa ya
+ * en cobranza coactiva; el buscador no dice si lo está, así que la entidad
+ * lo verifica en la Ficha Única del Proveedor antes de firmar.
  */
 export function avisoDeMulta(consultas: ConsultaDeProveedor[] | undefined): string | null {
-  const con = (consultas ?? []).filter((c) => c.estado === 'consultado' && c.hallazgos.some((h) => h.impaga));
-  if (!con.length) return null;
-  return (
-    `Atención: ${con.map((c) => c.nombre).join(' y ')} registra multa impaga en el OECE. De resultar adjudicatario, se debe incorporar en el contrato la Cláusula de Compromiso de Pago de Multa (retención de hasta el 10 % del monto del contrato), ` +
-    'salvo que la multa ya esté en procedimiento coactivo (art. 58.3 de la Ley y 365.1 del Reglamento).'
-  );
+  const con = (que: (h: HallazgoDelProveedor) => boolean) => (consultas ?? []).filter((c) => c.estado === 'consultado' && c.hallazgos.some(que));
+  const impagas = con((h) => !!h.impaga);
+  // Sin dato del pago no se afirma que la deba, pero tampoco se calla.
+  const sinDato = con((h) => h.sancion === 'multa' && h.vigente !== false && !h.pagada && !h.impaga).filter((c) => !impagas.includes(c));
+  if (!impagas.length && !sinDato.length) return null;
+  const nombres = (cs: ConsultaDeProveedor[]) => cs.map((c) => c.nombre).join(' y ');
+  return [
+    impagas.length ? `Atención: ${nombres(impagas)} registra multa impaga en el OECE. No impide admitir ni evaluar la oferta.` : '',
+    sinDato.length ? `Atención: ${nombres(sinDato)} registra una multa y el buscador no dice si está pagada. No impide admitir ni evaluar la oferta.` : '',
+    `De resultar adjudicatario, antes de firmar la entidad lo verifica en la Ficha Única del Proveedor y ${impagas.length ? '' : 'si sigue impaga '}se debe incorporar en el contrato la Cláusula de Compromiso de Pago de Multa (retención prorrateada de hasta el 10 % del monto del contrato), ` +
+      'salvo que la multa ya esté en procedimiento coactivo (art. 58.3 de la Ley y 365.1 del Reglamento).',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /** Lo nuevo, salvo donde el OECE no contestó y ya había una consulta buena: un corte del servicio no borra lo comprobado. */
