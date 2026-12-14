@@ -34,6 +34,7 @@ import {
   transcribirTramo,
   ultimaPaginaMarcada,
 } from '@/lib/ai/ocr-pdf';
+import { revisarRepresentacion, type Sujeto } from './representacion';
 import { cerrarEtapa, cerrarPostor, evaluarEtapa, leerBases, type LecturaBases } from './motor';
 import { bloqueDeIdentificacion, FIRMA_YA_OBSERVADA, firmaObservadaEnAdmision, identificarPostor, sinReglasDeConsorcio, type IdentificacionPostor } from './identificacion';
 import { contrastarFicha, fichasAContrastar } from './jurisprudencia';
@@ -455,7 +456,9 @@ function descargarUnaVez(cliente: SupabaseClient, path: string): Promise<Buffer>
  * la jurisprudencia, porque deciden con cuentas o con la imagen de la
  * página (documento 15 de César, 17/10/2026):
  *   · admisión: el precio del Anexo N° 6 cuadrado por código
- *     (`precio.ts`) y las erratas confirmadas en la imagen (`erratas.ts`);
+ *     (`precio.ts`), el certificado de vigencia de poder buscado en el texto
+ *     (`representacion.ts`) y las erratas confirmadas en la imagen
+ *     (`erratas.ts`);
  *   · evaluación: el inicio del cómputo del plazo ofertado (`plazo.ts`) y
  *     los documentos de cada factor que exige varios (`factores.ts`).
  * Si alguno falla, la ficha queda como estaba.
@@ -467,10 +470,13 @@ export async function controlesFinales(
   textoBases: string,
   lector: LectorDePaginas | undefined,
   nombre: string,
+  /** El postor o, en consorcio, cada integrante. */
+  sujetos: Sujeto[] = [{ nombre }],
 ): Promise<FichaRequisito[]> {
   if (etapa === 'admision') {
+    const conPoder = fichas.map((f) => revisarRepresentacion(f, textoOferta, textoBases, sujetos));
     const conPrecio = await Promise.all(
-      fichas.map((f) => (esFichaDePrecio(f) ? revisarPrecio(f, textoOferta, lector, nombre, textoBases).catch(() => f) : f)),
+      conPoder.map((f) => (esFichaDePrecio(f) ? revisarPrecio(f, textoOferta, lector, nombre, textoBases).catch(() => f) : f)),
     );
     // Si las Bases no listan el Anexo N° 6 entre los documentos de admisión
     // (obras: la económica es posterior), nadie cuadraba el precio.
@@ -1012,7 +1018,11 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
           // Los tramos de monto y de porcentaje del personal los saca el
           // código con lo que contó la calificación (puntajes-por-cuenta.ts).
           const contadas = etapa === 'evaluacion' ? puntajesPorCuenta(certificadas, hechas[1]?.fichas ?? [], lectura.factores, bases.texto ?? '') : certificadas;
-          const fichas = await controlesFinales(etapa, contadas, d.texto!, bases.texto ?? '', lector, d.postor!);
+          const id = d.identificacion;
+          const sujetos = id?.esConsorcio && id.integrantes.length
+            ? id.integrantes.map((x) => ({ nombre: x.nombre, ruc: x.ruc ?? undefined }))
+            : [{ nombre: d.postor!, ruc: id?.ruc ?? undefined }];
+          const fichas = await controlesFinales(etapa, contadas, d.texto!, bases.texto ?? '', lector, d.postor!, sujetos);
           const r = cerrarEtapa({ ...provisional, fichas });
           if (hechas.length !== ETAPAS.indexOf(etapa)) return;
           hechas.push(r);
