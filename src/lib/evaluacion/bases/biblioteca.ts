@@ -36,7 +36,7 @@ import { generatorModel } from '@/lib/ai/gemini';
 import { embedOne } from '@/lib/ai/embeddings';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { partesDeLaNorma, ROTULO_PARTE, type ParteDeLaNorma } from '@/lib/normativa/ley-o-reglamento';
-import { JERARQUIA, NOMBRE_DE_FUENTE, ordenar, type FuenteCitada, type TipoDeFuente } from './fuentes';
+import { JERARQUIA, NOMBRE_DE_FUENTE, numeroQueSeCita, ordenar, rangoDe, type FuenteCitada, type TipoDeFuente } from './fuentes';
 
 export { JERARQUIA, NOMBRE_DE_FUENTE, ordenar, type FuenteCitada, type TipoDeFuente };
 
@@ -63,6 +63,10 @@ const CAPAS: Array<{ tipo: string; cupo: number }> = [
   { tipo: 'dictamen', cupo: 1 },
   { tipo: 'directiva', cupo: 1 },
 ];
+
+/** Lo que no es la Ley ni el Reglamento: decisiones y criterios sobre casos. */
+const CAPAS_CASUISTICAS = CAPAS.filter((c) => c.tipo !== 'ley').map((c) => ({ ...c, cupo: c.cupo + 2 }));
+const esNorma = (tipo: string) => tipo === 'ley' || tipo === 'reglamento' || tipo === 'bases_estandar';
 
 /** El problema que hay que fundamentar: una observación a las bases o al requerimiento. */
 export interface ProblemaAFundamentar {
@@ -115,6 +119,8 @@ async function fragmentosDe(
   consulta: string,
   dep: Dependencias,
   palabras?: string,
+  /** En la segunda búsqueda: solo casos, sin los documentos que ya se leyeron. */
+  otraVez?: { vistos: Set<string> },
 ): Promise<Fragmento[]> {
   const texto = consulta.replace(/\s+/g, ' ').slice(0, 700);
   const lexico = palabras?.replace(/\s+/g, ' ').trim() || texto;
@@ -126,7 +132,7 @@ async function fragmentosDe(
     return [];
   }
   const capas = await Promise.all(
-    CAPAS.map(async (capa) => {
+    (otraVez ? CAPAS_CASUISTICAS : CAPAS).map(async (capa) => {
       // Con muchas búsquedas a la vez, la de resoluciones (diecisiete mil
       // documentos) se pasa del tiempo de la base y vuelve con error. Se
       // reintenta una vez, ya sin la cola.
@@ -135,7 +141,7 @@ async function fragmentosDe(
         const r = await cliente.rpc('hybrid_search', {
           query_text: lexico,
           query_embedding: emb,
-          match_count: capa.cupo * 3,
+          match_count: capa.cupo * 3 + (otraVez ? 10 : 0),
           filter_type: capa.tipo,
         });
         if (!r.error) data = (r.data ?? []) as unknown[];
@@ -143,7 +149,7 @@ async function fragmentosDe(
         else await new Promise((ok) => setTimeout(ok, 800));
       }
       if (data === null) return [] as Fragmento[];
-      const vistos = new Set<string>();
+      const vistos = new Set<string>(otraVez?.vistos);
       return ((data ?? []) as Fragmento[])
         .filter((f) => !vistos.has(f.document_id) && (vistos.add(f.document_id), true))
         .slice(0, capa.cupo);
@@ -154,7 +160,7 @@ async function fragmentosDe(
 
 /** «Resolución N° 05325-2026-TCP-S6» → tal cual; el número es el de la fila. */
 function numeroDe(f: Fragmento): string {
-  return (f.doc_number || f.doc_title || '').replace(/\s+\(Tribunal de Contrataciones\)$/, '').trim();
+  return numeroQueSeCita(f.doc_number, f.doc_title, f.doc_type);
 }
 
 /** Solo con `exigirCita` (la evaluación del requerimiento): ver `cita-textual.ts`. */
@@ -194,6 +200,43 @@ function articuloEnElFragmento(articulo: string, contenido: string): boolean {
 /** Observaciones por llamada. Con cinco, la respuesta salía cortada o mal formada. */
 const TAMANO_TANDA = 3;
 
+export interface OpcionesDeFundamentar {
+  contexto?: string;
+  alUsar?: (uso: { entrada: number; salida: number }) => void;
+  dependencias?: Dependencias;
+  /**
+   * Cuánto puede tardar. Al acabarse devuelve lo que tenga: los
+   * problemas van por orden, así que los primeros (los más graves) son
+   * los que alcanzan a tener fuentes.
+   */
+  limiteMs?: number;
+  /** Cada fuente con una frase textual comprobada en su fragmento. */
+  exigirCita?: boolean;
+  /**
+   * Una segunda búsqueda, con otras palabras, para lo que se quedó solo
+   * con la Ley o el Reglamento. César, documento 24 (14/12/2026): la
+   * columna de la norma que se vulnera «solo hace referencia a los
+   * artículo de la Ley 32069 y su Reglamento, sin traer a colación otras
+   * normas» de la biblioteca. En la evaluación que se revisó, tres de
+   * ocho observaciones no tenían ningún precedente.
+   */
+  insistir?: boolean;
+  /** Con `exigirCita`: los criterios que se contradicen sobre un problema. */
+  alDiscrepar?: (id: string, discrepancia: Discrepancia) => void;
+  /**
+   * Se llena con el texto de lo que sirve a cada problema: los fragmentos
+   * elegidos y los de la Ley y el Reglamento. Con eso `desarrollo.ts`
+   * explica cada norma sin escribir de memoria.
+   */
+  textos?: Map<string, TextoLeido[]>;
+}
+
+/** Un fragmento de la biblioteca, con el nombre con que se cita. */
+export interface TextoLeido {
+  nombre: string;
+  texto: string;
+}
+
 /**
  * Fuentes de la biblioteca para cada problema, ya en el orden de César.
  * Si la biblioteca o el modelo fallan, devuelve lo que tenga: el
@@ -202,168 +245,214 @@ const TAMANO_TANDA = 3;
 export async function fundamentarConLaBiblioteca(
   cliente: SupabaseClient,
   problemas: ProblemaAFundamentar[],
-  opciones: {
-    contexto?: string;
-    alUsar?: (uso: { entrada: number; salida: number }) => void;
-    dependencias?: Dependencias;
-    /**
-     * Cuánto puede tardar. Al acabarse devuelve lo que tenga: los
-     * problemas van por orden, así que los primeros (los más graves) son
-     * los que alcanzan a tener fuentes.
-     */
-    limiteMs?: number;
-    /** Cada fuente con una frase textual comprobada en su fragmento. */
-    exigirCita?: boolean;
-    /** Con `exigirCita`: los criterios que se contradicen sobre un problema. */
-    alDiscrepar?: (id: string, discrepancia: Discrepancia) => void;
-  } = {},
+  opciones: OpcionesDeFundamentar = {},
 ): Promise<Map<string, FuenteCitada[]>> {
-  const fin = opciones.limiteMs !== undefined ? Date.now() + opciones.limiteMs : Infinity;
-  // Casi la mitad del tiempo es para que el modelo elija.
-  const finDeLaBusqueda = opciones.limiteMs !== undefined ? Date.now() + opciones.limiteMs * 0.6 : Infinity;
-  const dep = opciones.dependencias ?? DEPENDENCIAS;
+  const limite = opciones.limiteMs;
+  const fin = limite !== undefined ? Date.now() + limite : Infinity;
+  // Después de esto ya no se busca: lo que queda es para que el modelo elija.
+  const finDeLaBusqueda = limite !== undefined ? fin - Math.min(PARA_ELEGIR, limite * 0.4) : Infinity;
   const salida = new Map<string, FuenteCitada[]>();
   if (problemas.length === 0) return salida;
-
-  // 1. Fragmentos de cada problema, de a dos problemas a la vez (cada uno
-  //    con sus seis capas en paralelo): con seis a la vez, la base cortaba
-  //    las búsquedas de resoluciones por tiempo.
-  const fragmentos = new Map<string, Fragmento[]>();
-  for (let i = 0; i < problemas.length; i += 2) {
-    if (Date.now() > finDeLaBusqueda) {
-      console.warn(`[bases] biblioteca: sin tiempo para ${problemas.length - i} de ${problemas.length} problemas`);
-      break;
-    }
-    await Promise.all(
-      problemas.slice(i, i + 2).map(async (p) => {
-        const consulta = `${p.titulo}. ${p.texto.slice(0, 300)} ${p.analisis.slice(0, 300)}`;
-        fragmentos.set(p.id, await fragmentosDe(cliente, consulta, dep, p.claves?.[0]));
-      }),
-    );
-  }
-  const todos = [...fragmentos.values()].flat();
-  let partes = new Map<string, ParteDeLaNorma>();
-  try {
-    partes = await partesDeLaNorma(cliente, todos);
-  } catch {
-    /* sin rótulo de parte, la Ley y el Reglamento no se citan por artículo */
-  }
-
-  // 2. El modelo elige, por tandas.
-  const conFragmentos = problemas.filter((p) => fragmentos.has(p.id));
+  const t: Tarea = {
+    cliente,
+    opciones,
+    dep: opciones.dependencias ?? DEPENDENCIAS,
+    // De a dos problemas a la vez (cada uno con sus capas en paralelo): con
+    // seis, la base cortaba las búsquedas de resoluciones por tiempo.
+    turno: deATantos(2),
+    finDeLaBusqueda,
+    leidos: new Map(),
+    salida,
+    sinTiempo: 0,
+  };
+  // Cada tanda elige apenas tiene sus fragmentos. Antes elegían todas al
+  // final: con veinte observaciones y la segunda búsqueda, el tiempo se
+  // acababa sin ninguna elección y 24 de 26 quedaron sin precedentes
+  // (requerimiento de limpieza, 14/12/2026).
   const tandas: ProblemaAFundamentar[][] = [];
-  for (let i = 0; i < conFragmentos.length; i += TAMANO_TANDA) tandas.push(conFragmentos.slice(i, i + TAMANO_TANDA));
-  const eleccion = Promise.all(
+  for (let i = 0; i < problemas.length; i += TAMANO_TANDA) tandas.push(problemas.slice(i, i + TAMANO_TANDA));
+  const todo = Promise.all(
     tandas.map(async (tanda) => {
-      const bloques = tanda.map((p) => {
-        const fs = fragmentos.get(p.id) ?? [];
-        const lista = fs
-          .map((f, k) => {
-            const parte = partes.get(f.chunk_id);
-            const rotulo = parte ? ` · PARTE: ${parte.toUpperCase()}` : '';
-            return `[F${k + 1}] ${f.doc_type} — ${numeroDe(f)}${rotulo}\n${f.content.replace(/\s+/g, ' ').slice(0, 1300)}`;
-          })
-          .join('\n');
-        return `=== OBSERVACIÓN ${p.id}\nTítulo: ${p.titulo}\nTexto observado: ${p.texto.slice(0, 600) || '(omisión)'}\nAnálisis: ${p.analisis.slice(0, 900)}\nNorma que ya cita: ${p.norma || '(ninguna)'}\nFRAGMENTOS:\n${lista || '(ninguno)'}`;
-      });
-      try {
-        // El modelo a veces contesta en viñetas en vez de JSON, o lo deja
-        // mal cerrado: un segundo intento casi siempre sale bien.
-        let crudo: { observaciones?: Array<{ id?: string; fuentes?: Array<Record<string, unknown>>; discrepancia?: unknown }> } | null = null;
-        for (let intento = 1; intento <= 2 && !crudo; intento++) {
-          const r = await dep.elegir(
-            opciones.exigirCita ? SISTEMA + REGLA_DE_LA_CITA : SISTEMA,
-            `${opciones.contexto ? `PROCEDIMIENTO: ${opciones.contexto}\n\n` : ''}${bloques.join('\n\n')}\n\nResponde SOLO con el JSON, empezando por {.`,
-          );
-          opciones.alUsar?.({ entrada: r.entrada, salida: r.salida });
-          try {
-            crudo = parseJsonLoose(r.texto);
-          } catch (e) {
-            if (intento === 2) throw e;
-          }
-        }
-        if (!crudo) return;
-        for (const o of crudo.observaciones ?? []) {
-          const p = tanda.find((x) => x.id === o.id);
-          if (!p) continue;
-          const fs = fragmentos.get(p.id) ?? [];
-          const elegidas: FuenteCitada[] = [];
-          for (const e of (o.fuentes ?? []).slice(0, 4)) {
-            const k = Number(String(e.f ?? '').replace(/\D/g, ''));
-            const f = fs[k - 1];
-            let criterio = typeof e.criterio === 'string' ? e.criterio.trim() : '';
-            if (!f || !criterio) continue;
-            if (opciones.exigirCita) {
-              // Contra lo que leyó el modelo, no contra el fragmento entero.
-              const cita = citaEnElFragmento(e.cita, f.content.replace(/\s+/g, ' ').slice(0, 1300));
-              if (!cita) continue;
-              const antecedente = typeof e.antecedente === 'string' ? e.antecedente.replace(/\s+/g, ' ').trim() : '';
-              criterio = `${conCitaTextual(criterio, cita)}${antecedente.length > 15 ? ` Pertinencia como antecedente: ${antecedente}` : ''}`;
-            }
-            if (elegidas.some((x) => x.documentId === f.document_id && f.doc_type !== 'ley')) continue;
-            if (f.doc_type === 'ley') {
-              const parte = partes.get(f.chunk_id);
-              const articulo = typeof e.articulo === 'string' ? e.articulo.trim() : '';
-              // Sin parte o sin artículo comprobable, la Ley no se cita: ya
-              // la cita el hallazgo, y un numeral atribuido a la norma
-              // equivocada es el error que más se ha repetido.
-              if (!parte || !articulo || !articuloEnElFragmento(articulo, f.content)) continue;
-              elegidas.push({
-                tipo: parte,
-                numero: `${articulo.replace(/\s+de\s+la\s+Ley.*$|\s+del\s+Reglamento.*$/i, '')} ${parte === 'ley' ? 'de la' : 'del'} ${ROTULO_PARTE[parte]}`,
-                documentId: f.document_id,
-                criterio,
-              });
-              continue;
-            }
-            if (!JERARQUIA.includes(f.doc_type as TipoDeFuente)) continue;
-            elegidas.push({ tipo: f.doc_type as TipoDeFuente, numero: numeroDe(f), documentId: f.document_id, criterio });
-          }
-          salida.set(p.id, ordenar(elegidas));
-          if (opciones.exigirCita && opciones.alDiscrepar) {
-            const discrepancia = leerDiscrepancia(o.discrepancia, (codigo) => {
-              const f = fs[Number(codigo.replace(/\D/g, '')) - 1];
-              return f && { tipo: f.doc_type, numero: numeroDe(f), documentId: f.document_id, texto: f.content.replace(/\s+/g, ' ').slice(0, 1300) };
-            });
-            if (discrepancia) opciones.alDiscrepar(p.id, discrepancia);
-          }
-        }
-      } catch (e) {
-        console.error('[bases] biblioteca: la selección falló:', (e as Error).message);
-      }
-    }),
+      await fundamentarTanda(t, tanda, false);
+      if (!opciones.insistir) return;
+      const sinCasos = tanda.filter((p) => !YA_CITA_CASOS.test(p.norma) && !(salida.get(p.id) ?? []).some((f) => !esNorma(f.tipo)));
+      // La cola es por orden de llegada: la segunda búsqueda espera a que
+      // todos tengan la primera.
+      if (sinCasos.length) await fundamentarTanda(t, sinCasos, true);
+    }).map((p) => p.catch((e) => console.error('[bases] biblioteca: una tanda falló:', (e as Error).message))),
   );
-  if (fin === Infinity) {
-    await eleccion;
-    return salida;
+  if (fin === Infinity) await todo;
+  else {
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      todo,
+      new Promise<void>((ok) => {
+        reloj = setTimeout(ok, Math.max(0, fin - Date.now()));
+      }),
+    ]);
+    clearTimeout(reloj);
   }
-  let reloj: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    eleccion,
-    new Promise<void>((ok) => {
-      reloj = setTimeout(ok, Math.max(0, fin - Date.now()));
-    }),
-  ]);
-  clearTimeout(reloj);
+  if (t.sinTiempo) console.warn(`[bases] biblioteca: sin tiempo para ${t.sinTiempo} de ${problemas.length} problemas`);
   // Una copia: una tanda que llegue tarde ya no cambia lo devuelto.
   return new Map(salida);
 }
 
+/** El juez del grupo ya pudo traerle un precedente. */
+const YA_CITA_CASOS = /resoluci[óo]n\s+n|opini[óo]n|pronunciamiento|sala plena|dictamen|\bIVN\b/i;
 
-/** De qué rango es un trozo de la norma que escribió el modelo. */
-function rangoDe(trozo: string): number {
-  if (/reglamento|decreto supremo n[°º]?\s*0?09-2025/i.test(trozo)) return JERARQUIA.indexOf('reglamento');
-  if (/\bley\b/i.test(trozo)) return JERARQUIA.indexOf('ley');
-  if (/bases? est[áa]ndar/i.test(trozo)) return JERARQUIA.indexOf('bases_estandar');
-  if (/resoluci[óo]n/i.test(trozo)) return JERARQUIA.indexOf('resolucion_tce');
-  if (/sala plena/i.test(trozo)) return JERARQUIA.indexOf('acuerdo_sala_plena');
-  if (/opini[óo]n/i.test(trozo)) return JERARQUIA.indexOf('opinion');
-  if (/pronunciamiento/i.test(trozo)) return JERARQUIA.indexOf('pronunciamiento');
-  if (/\bIVN\b|vicio de nulidad/i.test(trozo)) return JERARQUIA.indexOf('informe_vicio_nulidad');
-  if (/dictamen/i.test(trozo)) return JERARQUIA.indexOf('dictamen');
-  if (/directiva/i.test(trozo)) return JERARQUIA.indexOf('directiva');
-  return JERARQUIA.indexOf('bases_estandar');
+/** Lo que tarda el modelo en elegir las fuentes de una tanda, con margen. */
+const PARA_ELEGIR = 35_000;
+
+/** Deja correr `n` tareas a la vez; las demás esperan por orden de llegada. */
+function deATantos(n: number): <T>(tarea: () => Promise<T>) => Promise<T> {
+  let libres = n;
+  const cola: Array<() => void> = [];
+  return async (tarea) => {
+    if (libres > 0) libres--;
+    else await new Promise<void>((ok) => cola.push(ok));
+    try {
+      return await tarea();
+    } finally {
+      const otra = cola.shift();
+      if (otra) otra();
+      else libres++;
+    }
+  };
 }
+
+interface Tarea {
+  cliente: SupabaseClient;
+  opciones: OpcionesDeFundamentar;
+  dep: Dependencias;
+  turno: <T>(tarea: () => Promise<T>) => Promise<T>;
+  finDeLaBusqueda: number;
+  /** Los documentos que se leyeron de cada problema. */
+  leidos: Map<string, Set<string>>;
+  salida: Map<string, FuenteCitada[]>;
+  sinTiempo: number;
+}
+
+async function fundamentarTanda(t: Tarea, problemas: ProblemaAFundamentar[], otraVez: boolean): Promise<void> {
+  const { cliente, opciones, dep, leidos, salida } = t;
+  // 1. Fragmentos de cada problema.
+  const fragmentos = new Map<string, Fragmento[]>();
+  await Promise.all(
+    problemas.map((p) =>
+      t.turno(async () => {
+        if (Date.now() > t.finDeLaBusqueda) {
+          if (!otraVez) t.sinTiempo++;
+          return;
+        }
+        // La segunda vez se busca el problema y no el texto del documento:
+        // sus nombres propios alejaban los casos parecidos.
+        const consulta = otraVez
+          ? [p.titulo, ...(p.claves ?? [])].join('. ')
+          : `${p.titulo}. ${p.texto.slice(0, 300)} ${p.analisis.slice(0, 300)}`;
+        const palabras = otraVez ? (p.claves?.[1] ?? p.claves?.[0]) : p.claves?.[0];
+        const vistos = leidos.get(p.id) ?? new Set<string>();
+        const fs = await fragmentosDe(cliente, consulta, dep, palabras, otraVez ? { vistos } : undefined);
+        for (const f of fs) vistos.add(f.document_id);
+        leidos.set(p.id, vistos);
+        if (fs.length || !otraVez) fragmentos.set(p.id, fs);
+      }),
+    ),
+  );
+  const tanda = problemas.filter((p) => fragmentos.has(p.id));
+  if (tanda.length === 0) return;
+  let partes = new Map<string, ParteDeLaNorma>();
+  try {
+    partes = await partesDeLaNorma(cliente, [...fragmentos.values()].flat());
+  } catch {
+    /* sin rótulo de parte, la Ley y el Reglamento no se citan por artículo */
+  }
+
+  // 2. El modelo elige.
+  const bloques = tanda.map((p) => {
+    const fs = fragmentos.get(p.id) ?? [];
+    const lista = fs
+      .map((f, k) => {
+        const parte = partes.get(f.chunk_id);
+        const rotulo = parte ? ` · PARTE: ${parte.toUpperCase()}` : '';
+        return `[F${k + 1}] ${f.doc_type} — ${numeroDe(f)}${rotulo}\n${f.content.replace(/\s+/g, ' ').slice(0, 1300)}`;
+      })
+      .join('\n');
+    return `=== OBSERVACIÓN ${p.id}\nTítulo: ${p.titulo}\nTexto observado: ${p.texto.slice(0, 600) || '(omisión)'}\nAnálisis: ${p.analisis.slice(0, 900)}\nNorma que ya cita: ${p.norma || '(ninguna)'}\nFRAGMENTOS:\n${lista || '(ninguno)'}`;
+  });
+  try {
+    // El modelo a veces contesta en viñetas en vez de JSON, o lo deja
+    // mal cerrado: un segundo intento casi siempre sale bien.
+    let crudo: { observaciones?: Array<{ id?: string; fuentes?: Array<Record<string, unknown>>; discrepancia?: unknown }> } | null = null;
+    for (let intento = 1; intento <= 2 && !crudo; intento++) {
+      const r = await dep.elegir(
+        opciones.exigirCita ? SISTEMA + REGLA_DE_LA_CITA : SISTEMA,
+        `${opciones.contexto ? `PROCEDIMIENTO: ${opciones.contexto}\n\n` : ''}${bloques.join('\n\n')}\n\nResponde SOLO con el JSON, empezando por {.`,
+      );
+      opciones.alUsar?.({ entrada: r.entrada, salida: r.salida });
+      try {
+        crudo = parseJsonLoose(r.texto);
+      } catch (e) {
+        if (intento === 2) throw e;
+      }
+    }
+    if (!crudo) return;
+    for (const o of crudo.observaciones ?? []) {
+      const p = tanda.find((x) => x.id === o.id);
+      if (!p) continue;
+      const fs = fragmentos.get(p.id) ?? [];
+      const elegidas: FuenteCitada[] = [];
+      for (const e of (o.fuentes ?? []).slice(0, 4)) {
+        const k = Number(String(e.f ?? '').replace(/\D/g, ''));
+        const f = fs[k - 1];
+        let criterio = typeof e.criterio === 'string' ? e.criterio.trim() : '';
+        if (!f || !criterio) continue;
+        if (opciones.exigirCita) {
+          // Contra lo que leyó el modelo, no contra el fragmento entero.
+          const cita = citaEnElFragmento(e.cita, f.content.replace(/\s+/g, ' ').slice(0, 1300));
+          if (!cita) continue;
+          const antecedente = typeof e.antecedente === 'string' ? e.antecedente.replace(/\s+/g, ' ').trim() : '';
+          criterio = `${conCitaTextual(criterio, cita)}${antecedente.length > 15 ? ` Pertinencia como antecedente: ${antecedente}` : ''}`;
+        }
+        if (elegidas.some((x) => x.documentId === f.document_id && f.doc_type !== 'ley')) continue;
+        if (f.doc_type === 'ley') {
+          const parte = partes.get(f.chunk_id);
+          const articulo = typeof e.articulo === 'string' ? e.articulo.trim() : '';
+          // Sin parte o sin artículo comprobable, la Ley no se cita: ya
+          // la cita el hallazgo, y un numeral atribuido a la norma
+          // equivocada es el error que más se ha repetido.
+          if (!parte || !articulo || !articuloEnElFragmento(articulo, f.content)) continue;
+          elegidas.push({
+            tipo: parte,
+            numero: `${articulo.replace(/\s+de\s+la\s+Ley.*$|\s+del\s+Reglamento.*$/i, '')} ${parte === 'ley' ? 'de la' : 'del'} ${ROTULO_PARTE[parte]}`,
+            documentId: f.document_id,
+            criterio,
+          });
+          continue;
+        }
+        if (!JERARQUIA.includes(f.doc_type as TipoDeFuente)) continue;
+        elegidas.push({ tipo: f.doc_type as TipoDeFuente, numero: numeroDe(f), documentId: f.document_id, criterio });
+      }
+      // La segunda búsqueda se suma a la Ley y el Reglamento de la primera.
+      salida.set(p.id, otraVez ? ordenar([...(salida.get(p.id) ?? []), ...elegidas]).slice(0, 5) : ordenar(elegidas));
+      if (opciones.textos) {
+        const citados = new Set(elegidas.map((x) => x.documentId));
+        const utiles = fs
+          .filter((f) => (f.doc_type === 'ley' ? partes.has(f.chunk_id) : citados.has(f.document_id)))
+          .map((f) => ({ nombre: f.doc_type === 'ley' ? ROTULO_PARTE[partes.get(f.chunk_id)!] : numeroDe(f), texto: f.content.replace(/\s+/g, ' ') }));
+        opciones.textos.set(p.id, [...(opciones.textos.get(p.id) ?? []), ...utiles]);
+      }
+      if (opciones.exigirCita && opciones.alDiscrepar) {
+        const discrepancia = leerDiscrepancia(o.discrepancia, (codigo) => {
+          const f = fs[Number(codigo.replace(/\D/g, '')) - 1];
+          return f && { tipo: f.doc_type, numero: numeroDe(f), documentId: f.document_id, texto: f.content.replace(/\s+/g, ' ').slice(0, 1300) };
+        });
+        if (discrepancia) opciones.alDiscrepar(p.id, discrepancia);
+      }
+    }
+  } catch (e) {
+    console.error('[bases] biblioteca: la selección falló:', (e as Error).message);
+  }
+}
+
 
 const plegar = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
 

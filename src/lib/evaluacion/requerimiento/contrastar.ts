@@ -36,11 +36,11 @@ import {
   type DocumentoDelTema,
 } from '@/lib/ai/fuentes-del-tema';
 import { embedOne } from '@/lib/ai/embeddings';
-import { NOMBRE_DE_FUENTE, type FuenteCitada, type TipoDeFuente } from '@/lib/evaluacion/bases/fuentes';
+import { NOMBRE_DE_FUENTE, numeroQueSeCita, type FuenteCitada, type TipoDeFuente } from '@/lib/evaluacion/bases/fuentes';
 import { deAPocos } from '@/lib/evaluacion/de-a-pocos';
 import { dependeDeLoNoLeido, soloFaltaDetalle } from './exigibles';
 import type { HallazgoDeAuditoria, Solicitud } from '@/lib/evaluacion/auditoria-tdr';
-import { segmentarRequerimiento, dondeEsta, type Clausula } from './segmentar';
+import { segmentarRequerimiento, dondeEsta, ubicacionDe, type Clausula } from './segmentar';
 import {
   esObligatorio,
   temasPara,
@@ -234,7 +234,7 @@ export async function precedentesParaTexto(
   }
   const elegidos = elegirParaElModelo([...documentos.values()], DOCUMENTOS_POR_TEMA, new Set());
   const literales: Precedente[] = (await fragmentosParaElModelo(db, elegidos, [...args.expresiones.flat(), ...objeto], 2).catch(() => [])).map(
-    (f) => ({ id: f.id, document_id: f.document_id, tipo: f.doc.tipo, numero: f.doc.numero ?? f.doc.titulo, content: f.content }),
+    (f) => ({ id: f.id, document_id: f.document_id, tipo: f.doc.tipo, numero: numeroQueSeCita(f.doc.numero, f.doc.titulo, f.doc.tipo), content: f.content }),
   );
 
   // ── Por parecido ──
@@ -268,7 +268,7 @@ export async function precedentesParaTexto(
       return ((r.data ?? []) as Array<{ chunk_id: string; document_id: string; content: string; doc_type: string; doc_number: string | null; doc_title: string }>)
         .filter((f) => !vistos.has(f.document_id) && (vistos.add(f.document_id), true))
         .slice(0, POR_TIPO_SEMANTICO[tipo])
-        .map((f) => ({ id: f.chunk_id, document_id: f.document_id, tipo: f.doc_type, numero: f.doc_number ?? f.doc_title, content: f.content }));
+        .map((f) => ({ id: f.chunk_id, document_id: f.document_id, tipo: f.doc_type, numero: numeroQueSeCita(f.doc_number, f.doc_title, f.doc_type), content: f.content }));
     });
     semanticos.push(...porTipo.flat());
   } catch (e) {
@@ -386,7 +386,7 @@ async function juzgarTema(
       : 'medio';
     const solicitud = SOLICITUDES.includes(h.solicitud as Solicitud) ? (h.solicitud as Solicitud) : undefined;
     const detalle = c
-      ? { pagina: c.pagina, capitulo: c.rotulo || tema.nombre, numeral: c.numeral, literal: c.literal }
+      ? ubicacionDe(c, tema.nombre)
       : { pagina: 'No corresponde', capitulo: tema.nombre, numeral: 'No corresponde', literal: 'No corresponde' };
     hallazgos.push({
       id: `tema_${tema.id}_${i + 1}`,

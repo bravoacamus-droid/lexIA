@@ -77,24 +77,39 @@ ok(r.finales!.negociacion?.estado === 'cubierta' && !tiene(r, 'cuantia-superada'
 ok(/confirmada por la oficina de presupuesto \(Informe 12-2026-OPP\)/.test(r.finales!.buenaPro.fundamento), 'y la buena pro lo dice con el documento');
 r = hacer(caro(), { accion: 'presupuesto', postor: 'ALFAMAR', confirmado: false });
 ok(r.finales!.negociacion?.estado === 'por_negociar', 'sin recursos: toca negociar');
-rechaza(() => hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'acepta', monto: 120_000 }), /menor que S\/ 110,000\.00/, 'un monto mayor que la oferta no es una reducción');
-rechaza(() => hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'acepta', monto: 99_000, prestaciones: true }), /no objeción/, 'reducir prestaciones exige la no objeción del área usuaria');
-const acordada = hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'acepta', monto: 99_500, documento: 'el Acta de negociación 01' });
+rechaza(() => hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'sobre_cuantia', monto: 120_000 }), /menor que S\/ 110,000\.00/, 'un monto mayor que la oferta no es una reducción');
+rechaza(() => hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'a_cuantia', monto: 105_000 }), /supera la cuantía/, 'el monto tiene que coincidir con la respuesta elegida (César, doc 23)');
+const acordada = hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'a_cuantia', monto: 99_500, documento: 'el Acta de negociación 01' });
 ok(acordada.finales!.negociacion?.estado === 'acordada' && acordada.finales!.buenaPro.postor === 'ALFAMAR', 'acepta dentro de la cuantía: se mantiene la buena pro');
 ok(el(acordada, 'ALFAMAR').puntajeTotal === total, 'y el puntaje no cambia con el monto negociado');
 ok(/99,500\.00/.test(acordada.acta!), 'el acta adjudica el monto negociado');
-let corta = hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'acepta', monto: 105_000 });
+let corta = hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'sobre_cuantia', monto: 105_000 });
 ok(corta.finales!.negociacion?.estado === 'insuficiente', 'reduce pero sigue por encima: nueva consulta a presupuesto (132.3)');
 corta = hacer(corta, { accion: 'presupuesto', postor: 'ALFAMAR', confirmado: false });
-ok(corta.finales!.negociacion?.estado === 'sin_recursos', 'tampoco hay recursos para el monto reducido');
+ok(corta.finales!.negociacion?.estado === 'por_revisar', 'tampoco hay recursos para el monto reducido: toca revisar las prestaciones (132.1 b)');
+rechaza(() => hacer(corta, { accion: 'siguiente', postor: 'ALFAMAR' }), /agotar la negociación/, 'no se salta al siguiente sin esa revisión');
+const noAcepta = hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'no_acepta', documento: 'Carta 8-2026' });
+ok(noAcepta.finales!.negociacion?.estado === 'por_revisar' && noAcepta.finales!.negociacion.postor === 'ALFAMAR', 'que no acepte el precio no cierra la negociación');
+const revisar = (monto: number | null, x: object = {}) => ({ accion: 'prestaciones', postor: 'ALFAMAR', noObjecion: true, puntajeIntacto: true, acta: 'el Acta de negociación 02', monto, ...x }) as Actuacion;
+rechaza(() => hacer(r, revisar(99_000)), /Primero se registra la respuesta/, 'las prestaciones van después del precio');
+rechaza(() => hacer(noAcepta, revisar(99_000, { noObjecion: false })), /no objeción/, 'reducir prestaciones exige la no objeción del área usuaria');
+rechaza(() => hacer(noAcepta, revisar(99_000, { puntajeIntacto: false })), /puntaje técnico/, 'y no tocar lo que dio puntaje');
+const pactada = hacer(noAcepta, revisar(99_000));
+ok(pactada.finales!.negociacion?.estado === 'acordada' && pactada.finales!.buenaPro.postor === 'ALFAMAR' && /sin alterar los aspectos que otorgaron puntaje técnico/.test(pactada.acta!), 'con acuerdo dentro de la cuantía se le adjudica');
+const cara = hacer(noAcepta, revisar(104_000));
+ok(cara.finales!.negociacion?.estado === 'insuficiente', 'pactado por encima de la cuantía: otra consulta a presupuesto');
+const sinFondos = hacer(cara, { accion: 'presupuesto', postor: 'ALFAMAR', confirmado: false });
+ok(sinFondos.finales!.negociacion?.estado === 'sin_recursos', 'y si no hay recursos, se puede pasar al siguiente');
 for (const [nombre, x] of [
-  ['no acepta', hacer(r, { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'no_acepta' })],
-  ['no hay recursos y se pasa al siguiente', hacer(corta, { accion: 'siguiente', postor: 'ALFAMAR' })],
+  ['no acepta ni hay acuerdo en las prestaciones', hacer(noAcepta, revisar(null))],
+  ['redujo sin alcanzar y no hay acuerdo', hacer(corta, revisar(null, { noObjecion: false }))],
+  ['no hay recursos y se pasa al siguiente', hacer(sinFondos, { accion: 'siguiente', postor: 'ALFAMAR' })],
 ] as const) {
+  ok(/\*\*ALFAMAR\*\*: (?:no aceptó reducir su precio|redujo su oferta)/.test(x.acta!) && /Acta de negociación 02/.test(x.acta!), 'el acta dice qué se negoció');
   ok(x.finales!.buenaPro.postor === 'BETASUR' && el(x, 'ALFAMAR').prelacion === 1 && el(x, 'BETASUR').prelacion === 2, `${nombre}: sigue BETASUR y la prelación se conserva (132.2)`);
   ok(/El lugar 2 del orden de prelación corresponde a \*\*BETASUR\*\*/.test(x.acta!) && /No se llegó a un acuerdo con ALFAMAR/.test(x.acta!), 'el acta adjudica a BETASUR y dice por qué');
 }
-const agotada = hacer(expediente([postor('ALFAMAR', 60)], { ALFAMAR: 110_000 }, 100_000), { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'no_contesta' });
+const agotada = hacer(expediente([postor('ALFAMAR', 60)], { ALFAMAR: 110_000 }, 100_000), { accion: 'negociacion', postor: 'ALFAMAR', respuesta: 'no_contesta' }, revisar(null));
 ok(agotada.finales!.buenaPro.postor === null && /desierto/.test(agotada.finales!.desierto ?? ''), 'sin más postores con quien negociar: desierto (132.3)');
 ok(hacer(agotada, { accion: 'rehacer_cuantia' }).finales!.negociacion?.estado === 'por_cubrir', 'lo registrado se puede deshacer');
 rechaza(() => hacer(r, { accion: 'presupuesto', postor: 'BETASUR', confirmado: true }), /no está pendiente/, 'no se registra presupuesto de quien no corresponde');

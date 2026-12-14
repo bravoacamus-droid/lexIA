@@ -5,6 +5,7 @@ import { respuestaDeRechazo, usarHerramienta, type Herramienta } from '@/lib/bil
 import { BUCKET_DE_SUBIDAS } from '@/lib/archivos/borrar-subidas';
 import { EsquemaExpediente, type DatosDelExpediente } from '@/lib/evaluacion/expediente';
 import { basesDeLaPrecalificacion } from '@/lib/evaluacion/ofertas-definitivas';
+import { MAX_NOMBRE } from '@/lib/evaluacion/limite-del-nombre';
 import { rutaDe } from '@/lib/evaluacion/rutas-de-evaluacion';
 
 /**
@@ -41,7 +42,7 @@ export const dynamic = 'force-dynamic';
 
 const createSchema = z
   .object({
-    title: z.string().min(2).max(160),
+    title: z.string().min(2).max(MAX_NOMBRE),
     bases_file_path: z.string().min(1).optional(),
     /** Las Bases partidas por el navegador para poder subirlas (Storage: 50 MB). */
     bases_partes: z.array(z.string().min(1)).max(20).optional(),

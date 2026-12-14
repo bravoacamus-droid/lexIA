@@ -12,10 +12,11 @@ import { ChevronDown, Gavel, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { ETIQUETA_RESULTADO, type Etapa, type FichaRequisito, type ResultadoPostor } from '@/lib/evaluacion/etapas';
+import { ETIQUETA_RESULTADO, type Etapa, type Evidencia, type FichaRequisito, type ResultadoPostor } from '@/lib/evaluacion/etapas';
+import { porPersonaOEquipo, tituloDelDesglose } from '@/lib/evaluacion/items-de-ficha';
 import { cn } from '@/lib/utils';
 import { Campo } from './datos-del-expediente';
-import { Integrantes, Opciones, puntos, ResultadoDeEtapa, ResultadoDeFicha, useExpediente } from './piezas';
+import { Integrantes, Opciones, Pastilla, puntos, ResultadoDeEtapa, ResultadoDeFicha, useExpediente } from './piezas';
 import type { ResultadoEtapas } from './tipos';
 
 const ENCABEZADO: Record<Etapa, { titulo: string; bajada: string }> = {
@@ -150,11 +151,91 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
   );
 }
 
+/** «Folio 53» y «53» se muestran igual. */
+const enFolio = (u: string) => (/^\s*\d+(?:\s*[-–y,]\s*\d+)*\s*$/.test(u) ? `Folio ${u.trim()}` : u);
+
+function Documentos({ lista }: { lista: Evidencia[] }) {
+  return (
+    <ul className="space-y-2">
+      {lista.map((x, i) => (
+        <li key={i} className="rounded-lg bg-secondary/50 px-3.5 py-2.5">
+          <span className="font-semibold">{x.ubicacion ? enFolio(x.ubicacion) : x.documento}</span>
+          {x.ubicacion && <span className="text-muted-foreground"> · {x.documento}</span>}
+          {x.cita && <span className="mt-0.5 block text-[13.5px] text-foreground/80">«{x.cita}»</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const MARCA_DEL_ITEM = { cumple: 'Acredita', subsanable: 'Subsanable', no_cumple: 'No acredita', revision_humana: 'Por decidir' } as const;
+
+/**
+ * Cada persona, equipo o local en su tarjeta, con sus documentos (César, doc
+ * 23, 14/12/2026): en una sola lista no se distinguía la evaluación de la
+ * nutricionista de la del jefe de cocina.
+ */
+function Desglose({ titulo, items }: { titulo: string; items: ReturnType<typeof porPersonaOEquipo>['items'] }) {
+  return (
+    <section aria-label={titulo}>
+      <h4 className="text-[13px] font-semibold text-muted-foreground">
+        {titulo} <span className="font-normal">({items.length})</span>
+      </h4>
+      <ol className="mt-2 space-y-3">
+        {items.map((x, i) => (
+          <li key={i} className="overflow-hidden rounded-xl border border-border bg-card">
+            <details open={items.length <= 4 || x.resultado !== 'cumple'} className="group">
+              <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3 hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                <span aria-hidden className="mt-px inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-evaluar-50 text-[12px] font-bold tabular-nums text-evaluar-700 dark:bg-evaluar-900/50 dark:text-evaluar-400">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-pretty text-[14.5px] font-semibold leading-snug">{x.item}</span>
+                  {x.persona && <span className="block text-[13.5px] leading-snug text-muted-foreground">{x.persona}</span>}
+                </span>
+                {x.resultado && <Pastilla tono={x.resultado}>{MARCA_DEL_ITEM[x.resultado]}</Pastilla>}
+                <ChevronDown aria-hidden className="mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+              </summary>
+              <div className="space-y-4 border-t border-border px-4 py-4">
+                {(x.exigido || x.acreditado) && (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {x.exigido && <Dato etiqueta="Lo que exigen las Bases">{x.exigido}</Dato>}
+                    {x.acreditado && <Dato etiqueta="Lo que acredita">{x.acreditado}</Dato>}
+                  </div>
+                )}
+                {x.observaciones.length > 0 && (
+                  <Dato etiqueta="Observaciones">
+                    <ul className="list-disc space-y-1 pl-5">
+                      {x.observaciones.map((o, k) => (
+                        <li key={k}>{o}</li>
+                      ))}
+                    </ul>
+                  </Dato>
+                )}
+                {x.documentos.length > 0 ? (
+                  <Dato etiqueta="Dónde consta">
+                    <Documentos lista={x.documentos} />
+                  </Dato>
+                ) : (
+                  <p className="text-[13.5px] text-muted-foreground">No se citó ningún documento de la oferta para este ítem.</p>
+                )}
+              </div>
+            </details>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; ficha: FichaRequisito; etapa: Etapa; postor: ResultadoPostor }) {
   const decision = postor.decisiones?.[f.id];
   const porDecidir = f.resultado === 'revision_humana' && f.id !== 'impedimento_oece';
   const [abierta, setAbierta] = useState(f.resultado !== 'cumple');
   const id = `ficha-${postor.postor}-${f.id}`.replace(/[^\w-]/g, '_');
+  const { items, comunes } = porPersonaOEquipo(f);
+  // Cada ítem ya dice lo suyo: el bloque general repetiría todo junto.
+  const separado = items.length > 1 && items.every((x) => x.exigido && x.acreditado);
   return (
     <li>
       <button type="button" aria-expanded={abierta} aria-controls={id} onClick={() => setAbierta((v) => !v)} className="flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
@@ -177,21 +258,16 @@ function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; ficha: Fic
       {abierta && (
         <div id={id} className="space-y-4 px-5 pb-5 sm:pl-14">
           <Dato etiqueta="Sustento de la evaluación">{f.hallazgo || 'Sin observaciones.'}</Dato>
-          <div className="grid gap-4 md:grid-cols-2">
-            {f.reglaBases && <Dato etiqueta="Lo que exigen las Bases">{f.reglaBases}</Dato>}
-            {f.documentoPresentado && <Dato etiqueta="Lo que presentó">{f.documentoPresentado}</Dato>}
-          </div>
-          {f.evidencia.length > 0 && (
-            <Dato etiqueta="Dónde consta">
-              <ul className="space-y-2">
-                {f.evidencia.map((x, i) => (
-                  <li key={i} className="rounded-lg bg-secondary/50 px-3.5 py-2.5">
-                    <span className="font-semibold">{x.ubicacion ?? x.documento}</span>
-                    {x.ubicacion && <span className="text-muted-foreground"> · {x.documento}</span>}
-                    {x.cita && <span className="mt-0.5 block text-[13.5px] text-foreground/80">«{x.cita}»</span>}
-                  </li>
-                ))}
-              </ul>
+          {!separado && (
+            <div className="grid gap-4 md:grid-cols-2">
+              {f.reglaBases && <Dato etiqueta="Lo que exigen las Bases">{f.reglaBases}</Dato>}
+              {f.documentoPresentado && <Dato etiqueta="Lo que presentó">{f.documentoPresentado}</Dato>}
+            </div>
+          )}
+          {items.length > 0 && <Desglose titulo={tituloDelDesglose(f.requisito)} items={items} />}
+          {comunes.length > 0 && (
+            <Dato etiqueta={items.length ? 'Documentos que tratan de varios' : 'Dónde consta'}>
+              <Documentos lista={comunes} />
             </Dato>
           )}
           {f.jurisprudencia.length > 0 && (

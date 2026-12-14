@@ -98,20 +98,54 @@ function rotuloDelNumeral(texto: string, numeral: string, hasta: number): number
   return ultimo;
 }
 
+/**
+ * «62.5 Zinc», «42.24 Hierro»: un número de dos partes que no empieza una
+ * serie, sin ningún hermano anterior (62.1 a 62.4) y sin un título en
+ * mayúsculas detrás, es una cantidad.
+ */
+function sinHermanos(texto: string, numeral: string, en: number, detras: number): boolean {
+  const partes = numeral.split('.').map(Number);
+  if (partes.length !== 2 || partes[1] <= 1) return false;
+  if (/^[A-ZÁÉÍÓÚÑ]{4,}/.test(texto.slice(detras, detras + 12))) return false;
+  const re = new RegExp(`(?<![\\d.,])${partes[0]}\\.(\\d{1,2})\\.?\\s+(?=[A-ZÁÉÍÓÚÑ])`, 'g');
+  for (const m of texto.slice(0, en).matchAll(re)) if (Number(m[1]) >= 1 && Number(m[1]) < partes[1]) return false;
+  return true;
+}
+
+/** Antes de «8. DOCUMENTOS…» hubo otro rótulo menor: «4. CONDICIONES». */
+function empezoLaLista(texto: string, numero: number, en: number): boolean {
+  for (const m of texto.slice(0, en).matchAll(/(?<![\d.,\p{L}])([1-9]\d?)\.\s+(?=[A-ZÁÉÍÓÚÑ]{4,})/gu)) if (Number(m[1]) < numero) return true;
+  return false;
+}
+
 /** El último rótulo numerado («3.5.1 », «2.3. ») antes de `hasta`. */
 export function numeralAntes(texto: string, hasta: number, desde = 0): string {
   // El primer número no empieza en cero: «0.40 x monto» es una fórmula.
-  const re = /(?<![\d.,\p{L}])([1-9]\d?(?:\.\d{1,2}){1,4})\.?\s+(?=[A-ZÁÉÍÓÚÑ])/gu;
+  // Un número solo es un rótulo si le siguen dos palabras en mayúsculas:
+  // «8. DOCUMENTOS REQUERIDOS PARA LA SUSCRIPCIÓN…», el numeral 8 del
+  // documento 25 de César, que salía como el 5.2.8 de más arriba.
+  const re =
+    /(?<![\d.,\p{L}])(?:([1-9]\d?(?:\.\d{1,2}){1,4})\.?\s+(?=[A-ZÁÉÍÓÚÑ])|([1-9]\d?)\.\s+(?=[A-ZÁÉÍÓÚÑ]{4,}\s+(?:[A-ZÁÉÍÓÚÑ]{1,3}\s+)*[A-ZÁÉÍÓÚÑ]{4,}))/gu;
   let ultimo = '';
   for (const m of texto.slice(desde, hasta).matchAll(re)) {
     const i = desde + (m.index ?? 0);
     if (CITA_PREVIA.test(texto.slice(Math.max(0, i - 14), i))) continue;
     // Un monto o una fecha no son un numeral: «1.500 Soles», «20.10».
-    if (/^\d{1,2}\.\d{3}$/.test(m[1])) continue;
-    ultimo = m[1];
+    if (m[1] && /^\d{1,2}\.\d{3}$/.test(m[1])) continue;
+    // Ni una cifra de una tabla: «Fosfato Tricálcico | 5.02% | 2.12 Mix
+    // Vitamínico» y «Mín. 6.0 Se obtendrá…» salían como los numerales 2.12
+    // y 6.0 de unas bases de Vaso de Leche (14/12/2026).
+    if (m[1] && (/\.0\d?$/.test(m[1]) || /(?:[\d%]\s*\||\b(?:m[íi]n|m[áa]x)\.?)\s*$/i.test(texto.slice(Math.max(0, i - 14), i)) || sinHermanos(texto, m[1], i, i + m[0].length))) continue;
+    // Y un «2. CUADRO COMPARATIVO…» suelto, dentro de un estudio nutricional
+    // pegado al requerimiento, no inicia la numeración de lo que sigue.
+    if (m[2] && Number(m[2]) > 1 && !empezoLaLista(texto, Number(m[2]), i)) continue;
+    ultimo = m[1] ?? m[2];
   }
   return ultimo;
 }
+
+/** «PRIMERA», «DECIMOSEGUNDA», «VIGÉSIMA»… */
+const ORDINAL = /^(?:PRIMER|SEGUND|TERCER|CUART|QUINT|SEXT|S[ÉE]PTIM|OCTAV|NOVEN|D[ÉE]CIM|UND[ÉE]CIM|DUOD[ÉE]CIM|VIG[ÉE]SIM)/;
 
 /**
  * En la proforma del contrato no hay numerales sino cláusulas: «CLÁUSULA
@@ -129,6 +163,9 @@ function clausulaAntes(texto: string, hasta: number): { nombre: string; posicion
       .toLowerCase()
       .replace(/^./, (c) => c.toUpperCase());
     if (m[1].startsWith('[') && !titulo) continue;
+    // «CLÁUSULA ANTICORRUPCIÓN» suelta en el requerimiento no es una
+    // cláusula de la proforma: todo lo que venía detrás salía en ella.
+    if (!m[1].startsWith('[') && !ORDINAL.test(m[1])) continue;
     const nombre = m[1].startsWith('[') ? `Cláusula «${titulo}»` : `Cláusula ${m[1].toLowerCase()}`;
     ultima = { nombre, posicion: m.index ?? 0 };
   }

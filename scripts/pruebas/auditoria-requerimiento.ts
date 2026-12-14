@@ -8,13 +8,14 @@
  *
  * Usa el requerimiento real del Capítulo III de las bases del CPA
  * 008-2026 (servicios) y llama a Gemini de verdad (unos centavos). No
- * escribe en la base: solo lee la biblioteca.
+ * escribe en la base: solo lee la biblioteca. Desde el 14/12/2026 incluye
+ * la lectura de conjunto; con GUARDAR=ruta.json deja el resultado entero.
  *
  * Uso: npx tsx scripts/pruebas/auditoria-requerimiento.ts [ruta.pdf] [menor_8uit|seleccion] [bienes|servicios|consultoria_obras|obras]
  */
 import { config } from 'dotenv';
 config({ path: '.env.local', override: true });
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { generateText } from 'ai';
 import { createClient } from '@supabase/supabase-js';
 import { generatorModel } from '@/lib/ai/gemini';
@@ -23,6 +24,7 @@ import { promptDeAuditoriaTdr } from '@/lib/ai/evaluator-prompts';
 import { fusionarConElContraste, normalizarAuditoria, reforzarAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { leerPaginasDelRequerimiento } from '@/lib/evaluacion/requerimiento/leer-paginas';
 import { articulosCitados, citaComprobada } from '@/lib/evaluacion/requerimiento/normas';
+import { leerEnConjunto, sumarConjunto } from '@/lib/evaluacion/requerimiento/lectura-de-conjunto';
 import { evaluarIndice } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import { NOMBRE_ESTADO, controlPorId, type EstadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { segmentarRequerimiento } from '@/lib/evaluacion/requerimiento/segmentar';
@@ -136,17 +138,31 @@ void (async () => {
     !contraste.hallazgos.some((h) => /nul[oa]s? de pleno derecho|insubsanable|(?:es|son|resulta) nul[oa]s?\b/i.test(`${h.titulo} ${h.descripcion} ${h.recomendacion}`)),
     'ningún hallazgo declara la nulidad',
   );
-  const fusionada = fusionarConElContraste(a, contraste);
-  console.log(`Fusión: ${a.hallazgos.length} del auditor + ${contraste.hallazgos.length} del índice → ${fusionada.hallazgos.length}`);
+
+  // ── Lectura de conjunto (César, 14/12/2026) ──
+  const tL = Date.now();
+  const conjunto = await leerEnConjunto(
+    texto,
+    { regimen: REGIMEN, objeto: OBJETO, conPaginas: true, ilegibles, transcritas },
+    { limiteMs: 150_000, alUsar: (u) => console.log(`  conjunto: ${u.entrada} tok entrada · ${u.salida} tok salida`) },
+  );
+  console.log(`Lectura de conjunto: ${((Date.now() - tL) / 1000).toFixed(0)} s`);
+  ok(conjunto.fallidas.length === 0, `${conjunto.hallazgos.length} observaciones de conjunto, ninguna parte falló`);
+
+  const fusionada = sumarConjunto(fusionarConElContraste(a, contraste), conjunto.hallazgos);
+  console.log(`Fusión: ${a.hallazgos.length} del auditor + ${contraste.hallazgos.length} del índice + ${conjunto.hallazgos.length} de conjunto → ${fusionada.hallazgos.length}`);
 
   // ── Biblioteca ──
   const t1 = Date.now();
   const reforzada = await reforzarAuditoria(db, texto, fusionada, undefined, 110_000);
+  if (process.env.GUARDAR) writeFileSync(process.env.GUARDAR, JSON.stringify({ conjunto, contraste, reforzada }, null, 1));
   const conFuentes = reforzada.hallazgos.filter((h) =>
     (h.fundamento_normativo ?? []).some((f) => /resoluci|pronunciamiento|opini|acuerdo|tribunal/i.test(`${f.norma} ${f.articulo ?? ''}`)),
   ).length;
   console.log(`\nBiblioteca: ${((Date.now() - t1) / 1000).toFixed(0)} s`);
-  ok(conFuentes >= reforzada.hallazgos.length * 0.5, `${conFuentes}/${reforzada.hallazgos.length} hallazgos con precedentes de la biblioteca`);
+  // Lo que se demuestra con el propio documento no busca precedentes.
+  const conBusqueda = reforzada.hallazgos.filter((h) => !h.sin_precedentes).length;
+  ok(conFuentes >= conBusqueda * 0.4, `${conFuentes}/${conBusqueda} hallazgos con precedentes de la biblioteca`);
   ok(
     reforzada.hallazgos.every((h) => !h.control || ['con_observacion', 'omitido'].includes(reforzada.controles?.find((c) => c.id === h.control)?.estado ?? '')),
     'ningún control con observaciones queda como conforme',

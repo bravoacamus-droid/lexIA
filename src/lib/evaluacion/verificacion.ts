@@ -23,8 +23,9 @@
 import { generateText } from 'ai';
 import { chatModel, fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
-import type { FichaRequisito, Resultado } from './etapas';
+import type { FichaRequisito, ItemDeFicha, Resultado } from './etapas';
 import { TOPE_OFERTA } from './motor';
+import { conItems } from './items-de-ficha';
 import { contarUnidades, plano, revisarLocales, revisarUnidades, tablaDeEquipos, tipoDeEquipo } from './equipos';
 import { cargosDeBases, comprobarPersonal, observacionDeCargo, personalVerificado } from './personal';
 import { verificarExperiencia } from './experiencia';
@@ -60,10 +61,10 @@ export function claseDeVerificacion(requisito: string, regla: string): Clase | n
 }
 
 const COMUN = `Devuelve SOLO este JSON, sin markdown:
-{"items": [{"item": "", "exigido": "lo que piden las Bases para este ítem, con cifras", "documentos": [{"documento": "", "folio": "", "cita": "texto literal breve"}], "acreditado": "lo que efectivamente acreditan los documentos", "observaciones": ["cada problema concreto, con folio"], "resultado": "cumple"|"no_cumple"|"revision_humana"}], "resultado": "cumple"|"no_cumple"|"revision_humana", "hallazgo": "conclusión de la ficha en 3 a 6 oraciones, nombrando cada ítem que no cumple o que queda para el comité y por qué"}
+{"items": [{"item": "el cargo, el equipo o el local, tal como lo nombran las Bases", "persona": "nombres y apellidos del profesional propuesto, si el ítem es un cargo", "exigido": "lo que piden las Bases para este ítem, con cifras", "documentos": [{"documento": "", "folio": "", "cita": "texto literal breve"}], "acreditado": "lo que efectivamente acreditan los documentos", "observaciones": ["cada problema concreto, con folio"], "resultado": "cumple"|"no_cumple"|"revision_humana"}], "resultado": "cumple"|"no_cumple"|"revision_humana", "hallazgo": "conclusión de la ficha en 3 a 6 oraciones, nombrando cada ítem que no cumple o que queda para el comité y por qué"}
 
 Reglas comunes:
-· Un ítem por cada elemento que exigen las Bases. Ninguno se omite.
+· Un ítem por cada elemento que exigen las Bases. Ninguno se omite. Cada documento va en el ítem de la persona, el equipo o el local que acredita: no los mezcles.
 · Cada afirmación, con el documento y el folio o página («=== Página N ===») donde consta. Lo que no encuentres, dilo: no lo des por acreditado.
 · "no_cumple" cuando lo exigido no está acreditado; "revision_humana" cuando hay una incongruencia cuya consecuencia no es clara (el comité decide); "cumple" solo si todo lo exigido consta.
 · En "observaciones" van TODOS los problemas de cada ítem, no solo el primero que encuentres: un compromiso puede ser condicionado Y no acreditar un accesorio, y el comité necesita saber las dos cosas.
@@ -86,8 +87,13 @@ Para cada equipo:
 Para cada profesional:
 1. Lo exigido: cargo, tiempo (meses o años) y TIPO de experiencia (en qué obras o servicios, en qué cargos).
 2. Cada certificado o constancia: empleador, OBRA O SERVICIO de la que proviene la experiencia, cargo, fechas de inicio y fin, meses que computa.
-3. Si un certificado no dice de qué obra o servicio proviene la experiencia —solo el cargo y el tiempo—, anótalo: la Resolución N° 08305-2026-TCP-S2 exige que la experiencia del personal clave se acredite objetivamente detallando de qué obras o servicios proviene, sin que baste consignar el plazo.
-4. Suma los meses computables sin traslapes y compáralos con lo exigido. Muestra la cuenta.`,
+3. EL CARGO no se compara de forma literal: se valora de manera integral, como mandan las Bases estándar.
+   · Si el cargo coincide, es uno de los que admiten las Bases o lo contiene con un prefijo jerárquico o profesional («Jefe Responsable de Calidad»), vale SIN exigir que detalle las funciones (Resolución N° 05569-2026-TCP-S1).
+   · Si es otro cargo o uno genérico, busca las funciones en el certificado y en el resto de la oferta (contrato, conformidad, términos de referencia, acta de recepción): si son las del cargo exigido, vale.
+   · Solo si el cargo es otro Y las funciones no constan en ningún documento, no se computa, por falta de prueba.
+4. LA OBRA O SERVICIO: si las Bases piden experiencia en cierto tipo de obras o servicios y el certificado no dice de cuál proviene, anótalo (Resolución N° 08305-2026-TCP-S2). Si las Bases solo piden el cargo, no exijas que la nombre.
+5. LA FIRMA: un trazo poco nítido no invalida el certificado si el nombre y el cargo de quien lo emite constan en el texto, el sello o el membrete; tampoco una firma escaneada, ni que firme el representante de un integrante del consorcio emisor en vez de su representante común (Resolución N° 8100-2026-TCP-S1). No se computa el que no tiene firma o el que no permite saber quién lo emite. Si dudas de que sea auténtico, rige la presunción de veracidad: anótalo para la fiscalización posterior.
+6. Suma los meses computables sin traslapes y sin los períodos de paralización o suspensión, y compáralos con lo exigido. Muestra la cuenta.`,
   infraestructura: `Verificas la INFRAESTRUCTURA ESTRATÉGICA de una oferta, LOCAL POR LOCAL: un ítem por cada local o instalación exigida.
 
 Para cada local:
@@ -560,7 +566,7 @@ export async function verificarFicha(args: {
   const cargos = clase === 'personal' && extracto ? cargosDeLaFicha(cargosDeBases(extracto), ficha) : [];
   const delPersonal =
     cargos.length
-      ? comprobarPersonal(args.textoOferta, cargos).catch((e) => {
+      ? comprobarPersonal(args.textoOferta, cargos, args.lector).catch((e) => {
           console.warn('[evaluacion] los meses del personal clave no se contaron:', (e as Error).message.slice(0, 160));
           return [];
         })
@@ -629,8 +635,12 @@ Verifica ítem por ítem y devuelve el JSON.`,
       console.warn(`[evaluacion] verificación de «${ficha.requisito.slice(0, 60)}», intento ${intento}:`, (e as Error).message.slice(0, 120));
     }
   }
-  const items = (o.items ?? []).map((x) => ({
+  type Item = { item: string; persona?: string; exigido?: string; acreditado?: string; resultado: Resultado; observaciones: string[]; documentos: Array<Record<string, unknown>> };
+  const items: Item[] = (o.items ?? []).map((x) => ({
     item: String(x.item ?? '').trim(),
+    persona: String(x.persona ?? '').trim() || undefined,
+    exigido: String(x.exigido ?? '').trim() || undefined,
+    acreditado: String(x.acreditado ?? '').trim() || undefined,
     resultado: (['cumple', 'no_cumple', 'revision_humana'].includes(String(x.resultado))
       ? String(x.resultado)
       : 'revision_humana') as Resultado,
@@ -663,7 +673,7 @@ Verifica ítem por ítem y devuelve el JSON.`,
         }
         if (!it.observaciones.some((x) => /08305/.test(x) && /meses/.test(x))) it.observaciones.push(obs.observacion);
       } else {
-        items.push({ item: r.cargo, resultado: obs.noCumple ? 'no_cumple' : obs.alComite ? 'revision_humana' : 'cumple', observaciones: [obs.observacion], documentos: [] });
+        items.push({ item: r.cargo, persona: r.profesional || undefined, resultado: obs.noCumple ? 'no_cumple' : obs.alComite ? 'revision_humana' : 'cumple', observaciones: [obs.observacion], documentos: [] });
         corregido = corregido || obs.noCumple || obs.alComite;
       }
     }
@@ -789,8 +799,19 @@ Verifica ítem por ítem y devuelve el JSON.`,
     .filter(Boolean)
     .join(' ');
 
+  const porItem: ItemDeFicha[] = items.map((i) => ({
+    item: i.item,
+    persona: i.persona,
+    exigido: i.exigido,
+    acreditado: i.acreditado,
+    resultado: i.resultado,
+    observaciones: i.observaciones,
+    documentos: i.documentos.map((d) => ({ documento: String(d.documento ?? '').slice(0, 200), ubicacion: d.folio ? String(d.folio) : undefined, cita: String(d.cita ?? '').slice(0, 300) })),
+  }));
   return {
     ...ficha,
+    // Los documentos de la lectura general van con el suyo, no en un montón.
+    items: conItems({ ...ficha, items: porItem }),
     ...(cargos.length ? { personalVerificado: personalVerificado(cargos, await delPersonal) } : {}),
     resultado: peor,
     subsanable: peor === 'no_cumple' ? false : ficha.subsanable,

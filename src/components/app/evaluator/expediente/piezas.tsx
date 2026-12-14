@@ -14,8 +14,10 @@ import { cn } from '@/lib/utils';
 
 interface Contexto {
   id: string;
-  /** El expediente de ejemplo: datos ficticios y nada se guarda. */
+  /** El expediente de ejemplo: datos ficticios; responde a lo que se registra, pero no se guarda. */
   ejemplo: boolean;
+  /** En el ejemplo, da por leídas las subsanaciones presentadas. */
+  reevaluar: () => Promise<boolean>;
   /** Guarda la actuación y recarga el expediente. Devuelve si se pudo. */
   registrar: (a: Actuacion, aviso: string) => Promise<boolean>;
   enviando: boolean;

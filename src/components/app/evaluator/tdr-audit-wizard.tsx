@@ -6,13 +6,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, FileText, Loader2, Wand2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { PdfDropzone } from '@/components/app/evaluator/pdf-dropzone';
 import { Processing } from '@/components/app/evaluator/processing';
 import { LineaDeConsumo } from '@/components/app/billing/consumo-estimado';
 import { avisoDePlan, creditosCambiaron } from '@/lib/billing/aviso-de-plan';
+import { MAX_NOMBRE } from '@/lib/evaluacion/limite-del-nombre';
 import { cn } from '@/lib/utils';
 
 /**
@@ -48,6 +49,10 @@ interface UploadedFile {
  * denominación se completa sola («me debería detectar ya de este
  * título»); después se eligen objeto y régimen, y se evalúa. Antes había
  * que escribir un nombre antes de subir nada.
+ *
+ * Documento 24 (14/12/2026): el objeto y el tipo de contratación también se
+ * detectan. El tipo no se supone: si el documento no lo dice, se pide, porque
+ * cambia las reglas con las que se revisa.
  */
 export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = {}) {
   const router = useRouter();
@@ -58,8 +63,13 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
   const [detectada, setDetectada] = useState(false);
   const [tdr, setTdr] = useState<UploadedFile | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [regimen, setRegimen] = useState<Regimen>('menor_8uit');
+  const [regimen, setRegimen] = useState<Regimen | null>(null);
   const [objeto, setObjeto] = useState<Objeto | null>(null);
+  // Lo que eligió el usuario no lo pisa la lectura de otro archivo.
+  const [elegidos, setElegidos] = useState({ objeto: false, regimen: false });
+  // Puede elegirlos mientras se lee: la lectura mira lo último, no lo que había al empezar.
+  const yaElegidos = useRef(elegidos);
+  yaElegidos.current = elegidos;
   const lectura = useRef(0);
 
   async function alSubir(f: UploadedFile | null) {
@@ -72,15 +82,17 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
       const r = await fetch('/api/evaluations/denominacion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: f.path }),
+        body: JSON.stringify({ path: f.path, tipo: 'requerimiento' }),
       });
-      const j = (await r.json().catch(() => ({}))) as { denominacion?: string | null };
+      const j = (await r.json().catch(() => ({}))) as { denominacion?: string | null; objetoDelRequerimiento?: Objeto; regimen?: Regimen };
       if (turno !== lectura.current) return;
+      if (!yaElegidos.current.objeto) setObjeto(j.objetoDelRequerimiento ?? null);
+      if (!yaElegidos.current.regimen) setRegimen(j.regimen ?? null);
       if (j.denominacion && !tituloEditado) {
-        setTitle(j.denominacion.slice(0, 160));
+        setTitle(j.denominacion.slice(0, MAX_NOMBRE));
         setDetectada(true);
       } else if (!title.trim()) {
-        setTitle(f.name.replace(/\.(pdf|docx)$/i, '').slice(0, 160));
+        setTitle(f.name.replace(/\.(pdf|docx)$/i, '').slice(0, MAX_NOMBRE));
       }
     } finally {
       if (turno === lectura.current) setLeyendo(false);
@@ -88,7 +100,7 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
   }
 
   async function startAudit() {
-    if (!tdr || title.trim().length < 3) return;
+    if (!tdr || !regimen || title.trim().length < 3) return;
     setSubmitting(true);
     try {
       const createRes = await fetch('/api/evaluations', {
@@ -181,26 +193,27 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
               Denominación de la contratación
             </Label>
             <div className="relative mt-1.5">
-              <Input
+              <Textarea
+                rows={2}
                 id="denominacion"
                 value={title}
                 onChange={(e) => {
-                  setTitle(e.target.value);
+                  setTitle(e.target.value.replace(/\s*\n\s*/g, ' '));
                   setTituloEditado(true);
                   setDetectada(false);
                 }}
                 placeholder={tdr ? '' : 'Se completa sola al subir el documento'}
-                maxLength={160}
-                className="h-11 pr-10"
+                maxLength={MAX_NOMBRE}
+                className="min-h-11 pr-10"
                 aria-describedby="denominacion-ayuda"
               />
               {leyendo && (
-                <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+                <Loader2 className="absolute right-3 top-3 h-4 w-4 animate-spin text-muted-foreground" />
               )}
             </div>
             <p id="denominacion-ayuda" className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground" aria-live="polite">
               {leyendo ? (
-                'Leyendo la denominación del documento…'
+                'Leyendo la denominación, el objeto y el tipo de contratación…'
               ) : detectada ? (
                 <>
                   <Wand2 className="h-3 w-3" /> Detectada del documento. Puedes corregirla.
@@ -220,7 +233,10 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
                   type="button"
                   role="radio"
                   aria-checked={objeto === o.id}
-                  onClick={() => setObjeto(o.id)}
+                  onClick={() => {
+                    setObjeto(o.id);
+                    setElegidos((x) => ({ ...x, objeto: true }));
+                  }}
                   className={cn(
                     'min-h-11 rounded-lg border bg-card px-3 py-2 text-sm font-medium transition-all',
                     objeto === o.id ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-border hover:border-brand-400',
@@ -241,7 +257,10 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
                   type="button"
                   role="radio"
                   aria-checked={regimen === r.id}
-                  onClick={() => setRegimen(r.id)}
+                  onClick={() => {
+                    setRegimen(r.id);
+                    setElegidos((x) => ({ ...x, regimen: true }));
+                  }}
                   className={cn(
                     'rounded-xl border bg-card p-4 text-left transition-all',
                     regimen === r.id ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-border hover:border-brand-400',
@@ -252,6 +271,18 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
                 </button>
               ))}
             </div>
+
+            {tdr && !leyendo && (
+              <p className="mt-2 flex items-center gap-1 text-[12px] text-muted-foreground" aria-live="polite">
+                {!regimen ? (
+                  <span className="font-medium text-amber-800 dark:text-amber-300">El documento no dice si es un contrato menor o un procedimiento de selección. Elígelo para continuar.</span>
+                ) : elegidos.regimen ? null : (
+                  <>
+                    <Wand2 className="h-3 w-3 shrink-0" aria-hidden /> {objeto && !elegidos.objeto ? 'El objeto y el tipo de contratación se detectaron' : 'El tipo de contratación se detectó'} en el documento. Puedes corregirlos.
+                  </>
+                )}
+              </p>
+            )}
 
             {tdr && (
               <div className="mt-5 flex items-start gap-3 rounded-lg border border-border bg-secondary/30 p-4">
@@ -264,6 +295,7 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
               </div>
             )}
 
+            {/* Las dos modalidades cuestan lo mismo; la que se elige decide si el plan la incluye. */}
             <LineaDeConsumo
               className="mt-4"
               estimacion={{
@@ -272,11 +304,13 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
                 que: 'Esta revisión',
               }}
             />
+            {/* César, documento 24: «¿es un costo fijo, independientemente de la cantidad de páginas?». Sí. */}
+            <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">Es un costo fijo por requerimiento: no depende de sus páginas. Se descuenta al pulsar «Evaluar».</p>
 
             <div className="mt-7 flex justify-end">
               <Button
                 onClick={startAudit}
-                disabled={!tdr || leyendo || submitting || title.trim().length < 3}
+                disabled={!tdr || !regimen || leyendo || submitting || title.trim().length < 3}
                 loading={submitting}
                 size="lg"
                 variant="glow"

@@ -170,6 +170,12 @@ REGLAS QUE NO SE NEGOCIAN
    absolutorio no forman parte de esta revisión: no los pidas ni digas
    que faltan. Si una exigencia solo vale con sustento en la estrategia,
    puedes formular una "consulta" pidiendo confirmar ese sustento.
+9. Antes de decir que una exigencia «no está prevista» en el estándar,
+   busca si el ESTÁNDAR permite añadirla con una condición: por ejemplo,
+   «otros documentos, en caso se haya sustentado en la estrategia de
+   contratación» entre los requisitos para perfeccionar el contrato. Si
+   la permite, es una "consulta" sobre esa condición, no un pedido de
+   eliminarla. Un mismo defecto se reporta una sola vez.
 ${
     desdePdf
       ? `9. El texto de las BASES se extrajo de un PDF: las tablas pierden su

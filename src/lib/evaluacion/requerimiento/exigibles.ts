@@ -361,6 +361,21 @@ export function confundeLosDiasDePago(h: {
   return /d[íi]as\s+calendario/i.test(h.recomendacion) && !/d[íi]as\s+h[áa]biles/i.test(h.recomendacion);
 }
 
+/** «La cuantía de la contratación asciende a S/ 250,000.00». */
+const DICE_LA_CUANTIA = /(?:cuant[íi]a|valor (?:estimado|referencial))[^.;]{0,120}?S\/\.?\s*\d/i;
+
+/**
+ * ¿Dice que el monto de la experiencia pasa el tope (3 veces la cuantía, o
+ * el 25 % para las MYPE) sin que el documento traiga la cuantía? En un TDR
+ * de traslado de valores (14/12/2026) observó que S/ 50,000.00 para las MYPE
+ * era «el 50 % de la cuantía», y S/ 100,000.00 no era la cuantía, sino la
+ * experiencia que se pide a los demás.
+ */
+export function topeSinCuantia(h: { control?: string; titulo: string; descripcion: string }, documento: string): boolean {
+  if (h.control !== '6.1.2' || DICE_LA_CUANTIA.test(documento)) return false;
+  return /cuant[íi]a/i.test(h.descripcion) && /exced|supera|tope|l[íi]mite|mayor (?:a|al|que)|m[áa]ximo/i.test(h.titulo) && /monto|factura|25\s*%|veces/i.test(`${h.titulo} ${h.descripcion}`);
+}
+
 /** El problema está en lo que la cláusula dice, no en lo que le falta. */
 const ESTA_MAL_LO_QUE_DICE =
   /contradic|incoheren|inconsisten|contrari|contravien|indebid|ilegal|improceden|incorrect|err[óo]ne|exced|excesiv|desproporcion|restri[cn]|exclu|supera|mayor (?:a|al|que)|ajen[oa]|distint[oa]|direcciona/i;

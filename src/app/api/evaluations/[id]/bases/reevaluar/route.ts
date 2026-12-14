@@ -19,7 +19,9 @@ import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
 import { cargarEvaluacionDeBases } from '@/lib/evaluacion/bases/cargar';
 
 export const runtime = 'nodejs';
-export const maxDuration = 300;
+// Como en `process`: la búsqueda y el desarrollo de cada observación.
+export const maxDuration = 800;
+const LIMITE_MS = 560_000;
 
 // be-N: serie vigente; pe-20 a pe-28: formatos del proyecto 2027 (`proyecto-2027.ts`).
 const Pedido = z.object({ estandarId: z.string().regex(/^(?:be|pe)-\d{1,2}$/) });
@@ -45,7 +47,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   }
   const resultado = await evaluarBases({
     ...camposDeLaLectura(leidas),
-    limiteMs: maxDuration * 1_000 - 15_000 - (Date.now() - inicio),
+    limiteMs: LIMITE_MS - (Date.now() - inicio),
     estandarId: pedido.data.estandarId,
     buscarSustento: buscadorDeSustento(c.supabase),
     cliente: c.supabase,

@@ -9,7 +9,8 @@ const texto = (max: number) => z.string().max(max);
 export const CamposEditablesZ = z.object({
   titulo: texto(300).refine((t) => t.trim().length >= 3, 'El título es muy corto.'),
   severidad: z.enum(['critico', 'alto', 'medio', 'bajo']),
-  analisis: texto(6_000),
+  // El análisis por partes de los controles propios pasa de 4 000 (documento 25).
+  analisis: texto(12_000),
   paraLaEntidad: texto(6_000),
   tipoDeSolicitud: z.enum(['consulta', 'observacion']),
   solicitud: texto(6_000),

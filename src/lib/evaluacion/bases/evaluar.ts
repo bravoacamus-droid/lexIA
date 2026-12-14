@@ -25,7 +25,7 @@ import estandaresJson from './estandar.generado.json';
 import {
   cotejarBases,
   identificarEstandar,
-  prepararBases,
+  perdonarLaTranscripcion, prepararBases,
   type BasesEstandar,
   type BasesPreparadas,
   type ResultadoTexto,
@@ -33,8 +33,35 @@ import {
 import { partirEnCapitulos, type CapituloDeLasBases, type CapituloEstandar } from './capitulos';
 import { revisarCapitulo } from './revision';
 import { nombrarPaginas } from '@/lib/evaluacion/requerimiento/nombrar-paginas';
-import { paginasDeLasBases, ubicarEnCapitulo, type PaginasDeLasBases } from './ubicacion';
-import { fundamentarConLaBiblioteca, normaEnJerarquia, ordenar, type FuenteCitada } from './biblioteca';
+import { paginaEn, paginasDeLasBases, ubicarEnCapitulo, type PaginasDeLasBases } from './ubicacion';
+import { fundamentarConLaBiblioteca, normaEnJerarquia, ordenar, type FuenteCitada, type TextoLeido } from './biblioteca';
+import { desarrollarObservaciones } from './desarrollo';
+import { precedentesPorNumero } from './precedentes-fijos';
+import { unirBloques } from './analisis-en-bloques';
+import {
+  OTROS_DOCUMENTOS,
+  PRECEDENTES_DE_LA_CARTA,
+  TEMA_CARTA,
+  analisisDeLaCarta,
+  cartasDelFabricante,
+  correccionDeLaCarta,
+  esParaLaOferta,
+  normaDeLaCarta,
+  solicitudDeLaCarta,
+  tituloDeLaCarta,
+} from './carta-del-fabricante';
+import {
+  ADEMAS_DE_DESCARGOS,
+  ESTANDAR_DE_PENALIDADES,
+  NORMA_DE_PENALIDADES,
+  PRECEDENTES_DE_PENALIDADES,
+  TEMA_DESCARGOS,
+  analisisDePenalidades,
+  correccionDePenalidades,
+  penalidadesSinProcedimiento,
+  solicitudDePenalidades,
+  tituloDePenalidades,
+} from './otras-penalidades';
 import {
   ESTANDARES_DE_SERVICIOS,
   NORMA_OBRAS_COMO_SIMILARES,
@@ -142,13 +169,31 @@ export function hallazgosDeLaSeccionGeneral(
       numeral: numeralDe(apartado),
       enLasBases: modificado?.enLasBases ?? '',
       enElEstandar: estandar.length > 900 ? `${estandar.slice(0, 900)}…` : estandar,
-      analisis: modificado
-        ? 'Las bases estándar disponen que la Sección General «no debe ser modificada en ningún extremo, bajo sanción de nulidad». En las bases este texto figura con cambios respecto del estándar.'
-        : 'Las bases estándar disponen que la Sección General «no debe ser modificada en ningún extremo, bajo sanción de nulidad». Este texto del estándar no figura en las bases.',
-      norma: 'Bases estándar aprobadas por el OECE — Sección General',
+      // Con el porqué, para quien no conoce la diferencia entre las dos
+      // secciones (César, documento 25, 14/12/2026).
+      analisis: unirBloques([
+        {
+          subtitulo: 'Qué dicen las bases',
+          texto: modificado
+            ? 'Este texto de la Sección General no coincide con el de las bases estándar: se cambió, se añadió o se quitó una parte.'
+            : 'Este texto de las bases estándar no figura en la Sección General de las bases.',
+        },
+        {
+          subtitulo: 'Qué dice la norma',
+          texto:
+            'Las bases tienen dos partes. La Sección Específica la llena la Entidad con los datos de cada contratación. La Sección General contiene las reglas comunes a todos los procedimientos de ese tipo, y las bases estándar disponen que «no debe ser modificada en ningún extremo, bajo sanción de nulidad». Además, las bases estándar son de uso obligatorio (numeral 55.3 del artículo 55 del Reglamento).',
+        },
+        {
+          subtitulo: 'Qué puede pasar si queda así',
+          texto:
+            'Los postores se rigen por una regla distinta de la que aprobó el órgano competente. Si el cambio afecta el resultado, puede llevar a que se declare la nulidad y se retroceda a la etapa en que se elaboraron las bases.',
+        },
+      ]),
+      norma: 'Numeral 55.3 del artículo 55 del Reglamento aprobado por Decreto Supremo N° 009-2025-EF (uso obligatorio de las bases estándar); bases estándar aprobadas por el OECE — Sección General',
       paraElProveedor: {
         tipo: 'observacion',
-        solicitud: 'Se solicita que la Sección General de las bases recoja el texto de las bases estándar en su redacción original.',
+        solicitud:
+          'Se solicita al comité restituir, en la Sección General de las bases, el texto de las bases estándar en su redacción original. El pedido se sustenta en que esa sección no admite cambios y en que las bases estándar son de uso obligatorio (numeral 55.3 del artículo 55 del Reglamento). Si la Entidad necesita una regla propia, corresponde ponerla en la Sección Específica, dentro de lo que el formato permite.',
       },
       paraLaEntidad: 'Restituir el texto de la Sección General tal como figura en las bases estándar.',
       origen: 'cotejo',
@@ -256,17 +301,166 @@ export async function controlDeObrasComoSimilares(
  */
 export function sinLoQueCubrenLosControles(
   hallazgos: HallazgoBases[],
-  controles: Array<{ tramo: [number, number]; tema: RegExp }>,
+  controles: ControlPropio[],
   texto: string,
 ): HallazgoBases[] {
   return hallazgos.filter((h) => {
-    if (!h.enLasBases) return true;
+    const dicho = `${h.titulo} ${h.analisis}`;
+    // Una omisión no tiene texto que ubicar: se reconoce por lo que falta.
+    if (!h.enLasBases) return !controles.some((c) => c.omision?.test(h.titulo) && !c.salvo?.test(dicho));
     const o = texto.indexOf(h.enLasBases.slice(0, 80));
     if (o < 0) return true;
     return !controles.some(
-      (c) => c.tema.test(`${h.enLasBases} ${h.titulo} ${h.analisis}`) && solapan(c.tramo, [o, o + h.enLasBases.length]),
+      (c) => c.tema.test(`${h.enLasBases} ${dicho}`) && !c.salvo?.test(dicho) && solapan(c.tramo, [o, o + h.enLasBases.length]),
     );
   });
+}
+
+/**
+ * La prueba de aceptabilidad del Vaso de Leche antes de las ofertas no es
+ * una exigencia de la Entidad: la ordena el Anexo N° 18 de las bases
+ * estándar, con la certificadora contratada por el participante y entre la
+ * integración y un día antes de las ofertas. La revisión del Capítulo III
+ * no ve ese anexo y la observaba como crítica (14/12/2026). Una
+ * contradicción dentro de la propia prueba sí se conserva.
+ */
+export function sinLoQueMandaElEstandar(hallazgos: HallazgoBases[], estandarId: string): HallazgoBases[] {
+  if (!['be-3', 'be-4'].includes(estandarId)) return hallazgos;
+  return hallazgos.filter(
+    (h) =>
+      !(
+        h.origen === 'revision' &&
+        h.tipo !== 'inconsistencia' &&
+        /prueba\s+de\s+aceptabilidad/i.test(h.titulo) &&
+        /desproporcionad|excesiv|previ[ao]|costo|onerosa|restrict|indebid|anticipad/i.test(h.titulo)
+      ),
+  );
+}
+
+/** Un tramo de las bases que ya cubre un control propio, y de qué trata. */
+export interface ControlPropio {
+  tramo: [number, number];
+  tema: RegExp;
+  /** Si lo dicho trata además de otro defecto, se conserva. */
+  salvo?: RegExp;
+  /** El título de una omisión sobre lo mismo, que no trae cita. */
+  omision?: RegExp;
+}
+
+/**
+ * La carta de autorización del fabricante (`carta-del-fabricante.ts`,
+ * documento 25 de César).
+ */
+export async function controlDeLaCartaDelFabricante(
+  b: BasesPreparadas,
+  capitulos: CapituloDeLasBases[],
+  paginas: PaginasDeLasBases | undefined,
+  cliente: SupabaseClient | undefined,
+): Promise<Array<{ hallazgo: HallazgoBases; control: ControlPropio }>> {
+  const halladas = cartasDelFabricante(b.texto);
+  if (halladas.length === 0) return [];
+  const precedentes = cliente ? await precedentesPorNumero(cliente, PRECEDENTES_DE_LA_CARTA).catch(() => [] as FuenteCitada[]) : [];
+  const estandar = capitulos.map((c) => c.estandar).join('\n');
+  const conOtros = estandar.replace(/\s+/g, ' ').includes(OTROS_DOCUMENTOS);
+  return halladas.map((c, i) => {
+    const enLaOferta = esParaLaOferta(c.momento);
+    return {
+      hallazgo: {
+        ...lugarDelControl(b, capitulos, paginas, c.inicio, c.frase),
+        id: `control-carta-del-fabricante-${i + 1}`,
+        tipo: enLaOferta ? 'restriccion_injustificada' : 'por_sustentar',
+        severidad: enLaOferta ? 'alto' : 'medio',
+        titulo: tituloDeLaCarta(c.momento),
+        seccion: 'Específica',
+        enLasBases: c.frase,
+        ...(conOtros
+          ? { enElEstandar: `Requisitos para perfeccionar el contrato: «[REQUERIR LA PRESENTACIÓN DE ${OTROS_DOCUMENTOS}]».` }
+          : {}),
+        analisis: analisisDeLaCarta(c, precedentes, conOtros),
+        norma: normaDeLaCarta(conOtros),
+        fuentes: ordenar(precedentes),
+        paraElProveedor: { tipo: enLaOferta ? 'observacion' : 'consulta', solicitud: solicitudDeLaCarta(c) },
+        paraLaEntidad: correccionDeLaCarta(c),
+        origen: 'control',
+        avisos: [],
+      },
+      control: { tramo: [c.inicio, c.fin], tema: TEMA_CARTA },
+    };
+  });
+}
+
+/**
+ * El procedimiento de las otras penalidades (`otras-penalidades.ts`,
+ * documento 25 de César). Solo si el formato lo pide y si se pudieron leer
+ * todas las páginas del capítulo: si no, puede estar en las que faltan.
+ */
+export async function controlDeOtrasPenalidades(
+  b: BasesPreparadas,
+  capitulos: CapituloDeLasBases[],
+  paginas: PaginasDeLasBases | undefined,
+  cliente: SupabaseClient | undefined,
+  ilegibles?: number[],
+): Promise<{ hallazgos: HallazgoBases[]; controles: ControlPropio[] }> {
+  const nada = { hallazgos: [], controles: [] };
+  if (!capitulos.some((c) => /descargos?/i.test(c.estandar))) return nada;
+  const [p] = penalidadesSinProcedimiento(b.texto);
+  if (!p) return nada;
+  const cap = capituloEn(capitulos, p.inicio);
+  if (cap && sinLeerEnElCapitulo(cap, ilegibles, paginas)) return nada;
+  const precedentes = cliente ? await precedentesPorNumero(cliente, PRECEDENTES_DE_PENALIDADES).catch(() => [] as FuenteCitada[]) : [];
+  return {
+    hallazgos: [
+      {
+        ...lugarDelControl(b, capitulos, paginas, p.inicio, p.frase),
+        id: 'control-otras-penalidades-1',
+        control: '3.7.2',
+        tipo: 'omision',
+        severidad: 'alto',
+        titulo: tituloDePenalidades(p.falta),
+        seccion: 'Específica',
+        enLasBases: p.frase,
+        enElEstandar: ESTANDAR_DE_PENALIDADES,
+        analisis: analisisDePenalidades(p, precedentes, p.repetido.length > 0),
+        norma: NORMA_DE_PENALIDADES,
+        fuentes: ordenar(precedentes),
+        paraElProveedor: { tipo: 'observacion', solicitud: solicitudDePenalidades(p.falta) },
+        paraLaEntidad: correccionDePenalidades(),
+        origen: 'control',
+        avisos: [],
+      },
+    ],
+    controles: [[p.inicio, p.fin] as [number, number], ...p.repetido].map((tramo) => ({
+      tramo,
+      tema: TEMA_DESCARGOS,
+      salvo: ADEMAS_DE_DESCARGOS,
+      omision: TEMA_DESCARGOS,
+    })),
+  };
+}
+
+/** Capítulo, numeral, literal y página de lo que halló un control propio. */
+function lugarDelControl(
+  b: BasesPreparadas,
+  capitulos: CapituloDeLasBases[],
+  paginas: PaginasDeLasBases | undefined,
+  inicio: number,
+  frase: string,
+): Pick<HallazgoBases, 'capitulo' | 'numeral' | 'literal' | 'pagina' | 'paginaArchivo'> {
+  const cap = capituloEn(capitulos, inicio);
+  const u = ubicarEnCapitulo({
+    hallazgo: { numeral: '', enLasBases: frase, titulo: '', analisis: '' },
+    capitulo: cap?.bases ?? b.texto,
+    desde: cap?.desde ?? 0,
+    paginas,
+    posicion: inicio - (cap?.desde ?? 0),
+  });
+  return {
+    capitulo: cap ? `${cap.rotulo} — ${cap.titulo}` : 'Sección Específica',
+    numeral: u.numeral,
+    ...(u.literal ? { literal: u.literal } : {}),
+    ...(u.pagina ? { pagina: u.pagina } : {}),
+    ...(u.paginaArchivo ? { paginaArchivo: u.paginaArchivo } : {}),
+  };
 }
 
 /** Bases estándar de bienes: ahí el objeto del contrato es siempre un bien. */
@@ -352,8 +546,12 @@ export async function controlDeDisponibilidadDelBien(
   });
 }
 
-/** Lo que se reserva para buscar los precedentes, al final. */
-const PARA_LA_BIBLIOTECA = 50_000;
+/**
+ * Lo que se reserva al final: para desarrollar cada observación y, antes,
+ * para buscarle precedentes.
+ */
+const PARA_EL_DESARROLLO = 90_000;
+const PARA_LA_BIBLIOTECA = 80_000 + PARA_EL_DESARROLLO;
 
 /** Las páginas de la lista que caen en un capítulo. */
 export function paginasDelCapitulo(
@@ -405,7 +603,8 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
       ? paginasDeLasBases(p.textoPaginas, p.folios)
       : undefined;
 
-  const cotejo = cotejarBases(b, estandar);
+  const transcritas = new Set(p.transcritas ?? []);
+  const cotejo = perdonarLaTranscripcion(b, cotejarBases(b, estandar), (caracter) => !!paginas && transcritas.has(paginaEn(paginas, caracter).archivo));
   const general = cotejo.filter((r) => r.fijo.s === 'general');
   const deLaGeneral = hallazgosDeLaSeccionGeneral(cotejo, { b, paginas });
 
@@ -477,8 +676,12 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   const deDisponibilidad = contrataUnBien(reglas, b.texto)
     ? await controlDeDisponibilidadDelBien(b, capitulos, paginas, p.cliente, estandar.titulo)
     : [];
-  const controles: Array<{ tramo: [number, number]; tema: RegExp }> = [
+  const deLaCarta = await controlDeLaCartaDelFabricante(b, capitulos, paginas, p.cliente);
+  const dePenalidades = await controlDeOtrasPenalidades(b, capitulos, paginas, p.cliente, p.ilegibles);
+  const controles: ControlPropio[] = [
     ...fijas.tramos,
+    ...deLaCarta.map((x) => x.control),
+    ...dePenalidades.controles,
     ...deObras
       .map((h) => {
         const o = b.texto.indexOf(h.enLasBases.slice(0, 80));
@@ -488,7 +691,10 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     ...deDisponibilidad.map((h) => ({ tramo: h.tramo, tema: TEMA_DISPONIBILIDAD })),
   ];
   const delContraste = await contraste;
-  const sumados = sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto);
+  const sumados = sinLoQueMandaElEstandar(
+    sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto),
+    reglas,
+  );
   // Lo que la revisión y los 60 controles dicen con otras palabras se junta
   // antes de buscarle biblioteca dos veces (`repetidos.ts`).
   const deLaRevision = await juntarRepetidosDeLasBases(sumados, {
@@ -498,13 +704,32 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     console.error('[bases] no se juntaron los repetidos:', (e as Error).message);
     return sumados;
   });
-  const deControl: HallazgoBases[] = [...fijas.hallazgos, ...deObras, ...deDisponibilidad.map(({ tramo: _tramo, ...h }) => h)];
+  const deControl: HallazgoBases[] = [
+    ...fijas.hallazgos,
+    ...deObras,
+    ...deDisponibilidad.map(({ tramo: _tramo, ...h }) => h),
+    ...deLaCarta.map((x) => x.hallazgo),
+    ...dePenalidades.hallazgos,
+  ];
 
-  const hallazgos = [...deLaGeneral, ...deControl, ...deLaRevision].sort(
-    (x, y) => (ORDEN[x.severidad] ?? 9) - (ORDEN[y.severidad] ?? 9),
-  );
+  const porGravedad = (x: HallazgoBases, y: HallazgoBases) => (ORDEN[x.severidad] ?? 9) - (ORDEN[y.severidad] ?? 9);
+  const sinDesarrollar = [...deLaGeneral, ...deControl, ...deLaRevision].sort(porGravedad);
 
-  if (p.cliente) await conLaBiblioteca(p.cliente, hallazgos, estandar.titulo, p.alUsar, quedan());
+  // Primero la biblioteca y después el desarrollo, que explica cada norma
+  // con su texto delante (`desarrollo.ts`, documento 25 de César).
+  const textos = new Map<string, TextoLeido[]>();
+  if (p.cliente) await conLaBiblioteca(p.cliente, sinDesarrollar, estandar.titulo, p.alUsar, quedan(PARA_EL_DESARROLLO), textos);
+  for (const h of sinDesarrollar) h.norma = sinDocumentosInternos(h.norma);
+  const hallazgos = (
+    await desarrollarObservaciones(sinDesarrollar, {
+      procedimiento: estandar.titulo,
+      bases: b.texto,
+      estandar: capitulos.map((c) => c.estandar).join('\n'),
+      textos,
+      alUsar: p.alUsar,
+      limiteMs: quedan(),
+    })
+  ).sort(porGravedad);
   const criticos = hallazgos.filter((h) => h.severidad === 'critico').length;
   const resumen =
     `Se cotejaron ${general.length} textos de la Sección General con las bases estándar de ${estandar.titulo}: ` +
@@ -553,6 +778,16 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
         ? { formatoDelProyecto: false, novedades: novedadesDelProyecto(estandar.id) }
         : undefined,
   };
+}
+
+/**
+ * Los documentos de revisión de César guían la evaluación, pero no son una
+ * norma que se pueda invocar ante un comité: salen de la columna de la
+ * norma si queda otra cosa que citar.
+ */
+export function sinDocumentosInternos(norma: string): string {
+  const partes = norma.split(/\s*;\s*/).filter((t) => t && !/\bC[ée]sar\b|A-LexIA/i.test(t));
+  return partes.length ? partes.join('; ') : 'Bases estándar aprobadas por el OECE para el procedimiento; numeral 55.3 del artículo 55 del Reglamento de la Ley N° 32069 (uso obligatorio de las bases estándar)';
 }
 
 /**
@@ -620,12 +855,16 @@ async function conLaBiblioteca(
   procedimiento: string,
   alUsar?: (uso: { entrada: number; salida: number }) => void,
   limiteMs?: number,
+  textos?: Map<string, TextoLeido[]>,
 ): Promise<void> {
-  const observaciones = hallazgos.filter((h) => h.paraElProveedor.tipo === 'observacion');
+  // También las consultas: César pide «mayor bases legal» en cada resultado
+  // (documento 25, 14/12/2026), y antes solo la tenían las observaciones.
+  const observaciones = hallazgos;
   const generales = observaciones.filter((h) => h.origen === 'cotejo');
   const problemas = observaciones
-    // Lo que trajo el contraste por tema ya viene con sus precedentes.
-    .filter((h) => h.origen !== 'cotejo' && !(h.id.startsWith('tema-') && h.fuentes?.length))
+    // Lo que trajo el contraste por tema, y los dos controles del documento
+    // 25, ya vienen con sus precedentes.
+    .filter((h) => h.origen !== 'cotejo' && !(/^(?:tema-|control-carta|control-otras-penalidades)/.test(h.id) && h.fuentes?.length))
     .map((h) => ({
       id: h.id,
       titulo: h.titulo,
@@ -649,7 +888,9 @@ async function conLaBiblioteca(
       norma: generales[0].norma,
     });
   }
-  const fuentes = await fundamentarConLaBiblioteca(cliente, problemas, { contexto: procedimiento, alUsar, limiteMs });
+  // Con la frase textual de cada fuente comprobada y una segunda búsqueda
+  // para lo que se quede solo con la Ley, como en el requerimiento.
+  const fuentes = await fundamentarConLaBiblioteca(cliente, problemas, { contexto: procedimiento, alUsar, limiteMs, textos, exigirCita: true, insistir: true });
   for (const h of observaciones) {
     const nuevas = fuentes.get(h.origen === 'cotejo' ? 'seccion-general' : h.id) ?? [];
     const ya = new Set((h.fuentes ?? []).map((f) => f.numero));

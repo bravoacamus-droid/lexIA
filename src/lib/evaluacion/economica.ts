@@ -148,7 +148,7 @@ export interface EtapasFinales {
   metodo: string;
   rechazo: Array<{ postor: string; estado: 'por_revisar'; fundamento: string }>;
   /** `estado` falta en las evaluaciones anteriores al 12/12/2026. */
-  negociacion: { postor: string; fundamento: string; estado?: 'por_cubrir' | 'por_negociar' | 'insuficiente' | 'sin_recursos' | 'cubierta' | 'acordada' } | null;
+  negociacion: { postor: string; fundamento: string; estado?: 'por_cubrir' | 'por_negociar' | 'insuficiente' | 'por_revisar' | 'sin_recursos' | 'cubierta' | 'acordada' } | null;
   buenaPro: { postor: string | null; fundamento: string; empate?: string[] };
   /** El procedimiento que se aplicó (`procedimiento.ts`). Las evaluaciones anteriores no lo tienen. */
   perfil?: PerfilProcedimiento;
@@ -427,11 +427,17 @@ export function etapasFinales(
         ? ('cubierta' as const)
         : negociado
           ? respuesta
-            ? ('sin_recursos' as const)
+            ? // El precio no alcanzó: antes de pasar al siguiente se revisan las
+              // prestaciones (art. 132.1 b; prototipo de César y doc 23).
+              primero.prestaciones
+              ? ('sin_recursos' as const)
+              : ('por_revisar' as const)
             : ('insuficiente' as const)
-          : respuesta
-            ? ('por_negociar' as const)
-            : ('por_cubrir' as const);
+          : primero?.reduccion
+            ? ('por_revisar' as const)
+            : respuesta
+              ? ('por_negociar' as const)
+              : ('por_cubrir' as const);
   const titular = primero?.prelacion === 1 ? 'del mejor puntaje total' : 'del siguiente postor en el orden de prelación';
   const negociacion =
     primero && cuantia && !precioFijo && tipo !== 'lances' && primero.ofertaEconomica && primero.ofertaEconomica.monto > cuantia
@@ -443,6 +449,8 @@ export function etapasFinales(
             ? `${negociado ? `El monto reducido (${soles(negociado.monto)})` : `La oferta ${titular} (${soles(primero.ofertaEconomica.monto)})`} supera la cuantía (${soles(cuantia)}) y la oficina de presupuesto confirmó la ampliación de la certificación o previsión${documento}: corresponde adjudicar por ese monto (art. ${art}.${negociado ? '3' : '1'} del Reglamento).`
             : estadoDeNegociacion === 'por_negociar'
               ? `La oferta ${titular} (${soles(primero.ofertaEconomica.monto)}) supera la cuantía (${soles(cuantia)}) y la oficina de presupuesto informó que no hay recursos${documento}: se negocia con este postor primero la reducción del precio y luego, con la no objeción del área usuaria, la de prestaciones, sin afectar las condiciones que dieron puntaje (art. ${art}.1 del Reglamento).`
+              : estadoDeNegociacion === 'por_revisar'
+                ? `${negociado ? `El postor redujo su oferta a ${soles(negociado.monto)}, que aún supera la cuantía (${soles(cuantia)}), y la oficina de presupuesto informó que no hay recursos para ese monto${documento}` : `El postor ${primero.reduccion?.respuesta === 'no_contesta' ? 'no contestó la solicitud de reducción' : 'no aceptó reducir su precio'}${primero.reduccion?.documento ? ` (${primero.reduccion.documento})` : ''}`}: antes de pasar al siguiente se revisa con este postor la reducción de prestaciones o condiciones del requerimiento, con la no objeción del área usuaria y sin afectar los aspectos que dieron puntaje técnico (art. ${art}.1${art === '132' ? ' b)' : ''} del Reglamento).`
               : estadoDeNegociacion === 'sin_recursos' && negociado
                 ? `El postor ${titular === 'del mejor puntaje total' ? titular : 'siguiente en el orden de prelación'} redujo su oferta a ${soles(negociado.monto)}, que aún supera la cuantía (${soles(cuantia)}), y la oficina de presupuesto informó que tampoco hay recursos para ese monto${documento}: se puede negociar con el siguiente postor en el orden de prelación o declarar desierto (art. ${art}.3 del Reglamento).`
           : negociado
@@ -466,6 +474,8 @@ export function etapasFinales(
   const lugar = primero && sinAcuerdo.length ? `Lugar ${primero.prelacion} del orden de prelación` : 'Primer lugar del orden de prelación';
   const buenaPro = desierto
     ? { postor: null, fundamento: desierto }
+    : perfil?.nulidad
+    ? { postor: null, fundamento: perfil.nulidad }
     : !primero
       ? {
           postor: null,

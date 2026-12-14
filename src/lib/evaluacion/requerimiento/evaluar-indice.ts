@@ -38,7 +38,7 @@ import { confirmarOmisiones } from './confirmar-omisiones';
 import { precedentesParaTexto, type Precedente } from './contrastar';
 import { controlSegunRegimen, reglasDelRegimen } from './contratos-menores';
 import { leerDiscrepancia, reglaDeDiscrepancias, unirDiscrepancias, type Discrepancia } from './discrepancias';
-import { DICE_QUE_FALTA, confundeLosDiasDePago, dependeDeLoNoLeido, detallePorCompletar, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle, type ContenidoExigible } from './exigibles';
+import { DICE_QUE_FALTA, confundeLosDiasDePago, dependeDeLoNoLeido, detallePorCompletar, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle, topeSinCuantia, type ContenidoExigible } from './exigibles';
 import {
   CONTROLES,
   GRUPOS,
@@ -51,7 +51,9 @@ import {
 import { citaEnElFragmento, conCitaTextual, sinCodigos } from './cita-textual';
 import { nombrarPaginas } from './nombrar-paginas';
 import { citaComprobada, marcoGeneral, normaComprobada, sinDeclararNulidad } from './normas';
-import { dondeEsta, segmentarRequerimiento, type Clausula } from './segmentar';
+import { leerConsultas } from './consultas';
+import { parteObservada } from './parte-observada';
+import { dondeEsta, segmentarRequerimiento, ubicacionDe, type Clausula } from './segmentar';
 
 export interface ContextoDelIndice {
   regimen?: Regimen | null;
@@ -73,6 +75,8 @@ export interface ContextoDelIndice {
 }
 
 export interface ResultadoDelIndice {
+  /** Lo que conviene preguntar al área usuaria (`consultas.ts`). */
+  consultas?: HallazgoDeAuditoria[];
   hallazgos: HallazgoDeAuditoria[];
   cobertura: CoberturaDeLaRevision[];
   controles: ResultadoDelControl[];
@@ -276,7 +280,7 @@ HALLAZGOS
 - No menciones los códigos [C1] ni [F1] en los textos: son solo para el JSON.
 - "terminos_clave": 1 a 3 expresiones cortas y literales del problema concreto, como aparecerían en una resolución (p. ej., «radio de ubicación del taller»), para buscar más precedentes.
 - Solo problemas reales que se comprueben en el texto. No repitas el mismo problema en dos controles: elige el más específico.
-- Di el efecto concreto en la cotización, la competencia o la ejecución.
+- "extracto_literal" es solo la frase observada, y "descripcion" es solo el fundamento: no vuelvas a transcribir ahí la cláusula. Explica qué exige la norma, qué decidieron los precedentes que citas en "fuentes" sobre ese punto, por qué lo escrito se aparta de ello y qué consecuencia tiene en la cotización, la competencia o la ejecución.
 - "competencia": si restringe la participación, qué proveedor apto quedaría fuera y qué exigencia lo produce. Si no, vacío.
 - "recomendacion": la redacción corregida. Si depende de un dato que solo define el área usuaria (cantidad, plazo, tolerancia, monto), escribe [DATO POR CONFIRMAR]. Nunca inventes ese valor.
 ${
@@ -297,7 +301,16 @@ CRITERIOS QUE SE CONTRADICEN
 Van en "discrepancias", haya o no un hallazgo, con el "control" y la "clausula" a la que se refieren (o null). Si no hay, lista vacía.
 ${reglaDeDiscrepancias('codigo')}
 
-Responde SOLO JSON:
+${
+    ctx.enBases
+      ? ''
+      : `CONSULTAS
+Una observación sostiene que el texto contraviene la norma, restringe o se contradice. Una CONSULTA solo pide al área usuaria una aclaración o un dato: el texto admite dos lecturas razonables, o un punto "no_verificable" depende de lo que ella responda. Si ya es un hallazgo, no la repitas como consulta. Si no hay, lista vacía.
+- "extracto_literal": el texto materia de la consulta, LITERAL, o "" si el documento no dice nada.
+- "detalle": qué no queda claro o qué dato falta, para qué se necesita y, al final, la pregunta concreta (máx. 600 caracteres). No pidas modificar nada.
+
+`
+  }Responde SOLO JSON:
 {"controles": [{"id": "3.7.2", "estado": "conforme", "motivo": "por qué, en una oración", "falta": "", "cita": ""}],
 "hallazgos": [{
   "control": "3.7.2",
@@ -306,8 +319,8 @@ Responde SOLO JSON:
   "condicion_cita": "",
   "titulo": "máx. 90 caracteres",
   "severidad": "critico" | "alto" | "medio" | "bajo",
-  "extracto_literal": "cita LITERAL de la cláusula (máx. 300 caracteres), o '(omisión) …'",
-  "descripcion": "fundamento y riesgo concreto (máx. 600 caracteres)",
+  "extracto_literal": "SOLO la parte de la cláusula que se observa, LITERAL (máx. 300 caracteres), o '(omisión) …'",
+  "descripcion": "por qué se observa y su consecuencia (máx. 900 caracteres)",
   "competencia": "",
   "solicitud": "modificar" | "suprimir" | "ampliar" | "precisar" | "incorporar",
   "recomendacion": "máx. 600 caracteres",
@@ -316,7 +329,8 @@ Responde SOLO JSON:
   "terminos_clave": ["…"],
   "fuentes": [{"codigo": "F3", "criterio": "qué decidió sobre este punto", "cita": "frase exacta del precedente", "aplicabilidad": "por qué se aplica a este caso"}]
 }],
-"discrepancias": [{"control": "6.1.1", "clausula": "C2" | null, "punto": "…", "criterios": [], "aplicable": null, "razon": null, "explicacion": "…"}]}
+"discrepancias": [{"control": "6.1.1", "clausula": "C2" | null, "punto": "…", "criterios": [], "aplicable": null, "razon": null, "explicacion": "…"}]${ctx.enBases ? '' : `,
+"consultas": [{"control": "1.1.3", "clausula": "C2" | null, "titulo": "máx. 90 caracteres", "extracto_literal": "", "detalle": "…"}]`}}
 Severidad: critico = ${menor ? 'impide o restringe gravemente la competencia, o contraviene la norma' : 'puede causar nulidad o suspensión, o restringe la competencia'}; alto = falta algo importante o es muy ambiguo; medio = falta detalle; bajo = redacción.`;
 }
 
@@ -376,7 +390,7 @@ export function leerNulidad(v: unknown, regimen?: Regimen | null): PosibleNulida
 
 /** Lo que dijo el juez de un grupo, comprobado. Sin red, para poder probarlo. */
 export function leerRespuestaDelJuez(
-  crudo: { controles?: unknown; hallazgos?: unknown; discrepancias?: unknown },
+  crudo: { controles?: unknown; hallazgos?: unknown; discrepancias?: unknown; consultas?: unknown },
   d: {
     grupo: string;
     items: ControlPorRevisar[];
@@ -387,12 +401,13 @@ export function leerRespuestaDelJuez(
     regimen?: Regimen | null;
     objeto?: ObjetoDeContratacion | null;
   },
-): { hallazgos: HallazgoDeAuditoria[]; controles: ResultadoDelControl[] } {
+): { hallazgos: HallazgoDeAuditoria[]; controles: ResultadoDelControl[]; consultas: HallazgoDeAuditoria[] } {
   const porId = new Map(d.items.map((i) => [i.control.id, i]));
   const hallazgos: HallazgoDeAuditoria[] = [];
   const indiceDe = (v: unknown) => (typeof v === 'string' ? Number(v.replace(/\D/g, '') || '0') - 1 : -1);
   const todoElTexto = d.clausulas.map((c) => c.texto).join('\n');
   const porCompletar = new Set<string>();
+  const sinCuantia = new Set<string>();
   const sinComprobar = new Set<string>();
   /** De qué cláusula es cada hallazgo, para sus discrepancias. */
   const clausulaDe = new Map<string, number>();
@@ -417,6 +432,10 @@ export function leerRespuestaDelJuez(
     // «Falta X» colgado de una cláusula que trata otra cosa es una omisión
     // disfrazada. Si la cláusula sí lo regula, pero a medias, se observa.
     if (c && DICE_QUE_FALTA.test(titulo) && !control.reconocer.test(c.texto) && !control.reconocer.test(c.rotulo)) continue;
+    if (topeSinCuantia({ control: control.id, titulo, descripcion: texto(h.descripcion) }, todoElTexto)) {
+      sinCuantia.add(control.id);
+      continue;
+    }
     if (confundeLosDiasDePago({ control: control.id, titulo, extracto_literal: texto(h.extracto_literal), descripcion: texto(h.descripcion), recomendacion: texto(h.recomendacion) })) continue;
     if (exigible && hallazgos.some((x) => x.omision?.id === exigible.id)) continue;
     // Si depende de una condición, tiene que verse en el requerimiento.
@@ -432,7 +451,7 @@ export function leerRespuestaDelJuez(
     if (c) {
       // Una omisión dentro de una cláusula se muestra con esa cláusula.
       const cita = normalizar(extracto.replace(/…$/, '')).slice(0, 50);
-      if (!cita || !normalizar(c.texto).includes(cita)) extracto = c.texto.replace(/\s+/g, ' ').slice(0, 300);
+      if (!cita || !normalizar(c.texto).includes(cita)) extracto = parteObservada(c.texto, `${extracto} ${titulo} ${texto(h.descripcion)}`);
     } else {
       extracto = `(omisión) ${extracto.replace(/^\(omisi[óo]n\)\s*/i, '')}`.trim();
     }
@@ -466,7 +485,7 @@ export function leerRespuestaDelJuez(
     }
 
     const detalle = c
-      ? { pagina: c.pagina, capitulo: c.rotulo || control.nombre, numeral: c.numeral, literal: c.literal }
+      ? ubicacionDe(c, control.nombre)
       : { pagina: 'No corresponde', capitulo: control.nombre, numeral: 'No corresponde', literal: 'No corresponde' };
     const competencia = sinCodigos(sinDeclararNulidad(texto(h.competencia), d.regimen));
     const propios = (Array.isArray(h.terminos_clave) ? h.terminos_clave : [])
@@ -540,6 +559,9 @@ export function leerRespuestaDelJuez(
         falta: d.sinLeer,
       };
     }
+    if (sinCuantia.has(control.id)) {
+      return { ...base, estado: 'no_verificable', motivo: 'El tope del monto de la experiencia depende de la cuantía, que no consta en el requerimiento.', falta: 'la cuantía de la contratación' };
+    }
     if (porCompletar.has(control.id)) return { ...base, ...detallePorCompletar(control.id, d.regimen, d.objeto) };
     const estado = texto(r?.estado) as EstadoDelControl | '';
     // Sin cláusulas reconocidas, «Cumple» necesita una frase del texto.
@@ -557,7 +579,8 @@ export function leerRespuestaDelJuez(
     // mostrarlo: no se sabe, y no se disfraza de conforme.
     return { ...base, estado: 'no_evaluado', motivo: 'No se pudo concluir la revisión de este control. Revísalo manualmente.' };
   });
-  return { hallazgos, controles };
+  const consultas = leerConsultas(crudo.consultas, { controles: d.items.map((i) => i.control), clausulas: d.clausulas, hallazgos });
+  return { hallazgos, controles, consultas };
 }
 
 /**
@@ -759,7 +782,7 @@ export async function evaluarIndice(
   // En obras, la inversión, el expediente y el terreno van primero.
   const primero = ctx.objeto === 'obras' || ctx.objeto === 'consultoria_obras' ? 'inversion' : '';
   const tareas = GRUPOS.filter((g) => porGrupo.has(g.id)).sort((a, b) => Number(b.id === primero) - Number(a.id === primero));
-  const resultados: Array<{ hallazgos: HallazgoDeAuditoria[]; controles: ResultadoDelControl[]; cobertura: CoberturaDeLaRevision }> = new Array(tareas.length);
+  const resultados: Array<{ hallazgos: HallazgoDeAuditoria[]; consultas?: HallazgoDeAuditoria[]; controles: ResultadoDelControl[]; cobertura: CoberturaDeLaRevision }> = new Array(tareas.length);
   let siguiente = 0;
   await Promise.all(
     Array.from({ length: Math.min(opciones.concurrencia ?? GRUPOS.length, tareas.length) }, async () => {
@@ -816,6 +839,7 @@ export async function evaluarIndice(
   return {
     hallazgos: unirHallazgos(confirmado.hallazgos, calculados),
     cobertura: resultados.map((r) => r.cobertura),
+    consultas: resultados.flatMap((r) => r.consultas ?? []),
     // En el orden del índice. Los estados se cierran al final de la
     // evaluación, con lo que observen también el auditor y los controles.
     controles: CONTROLES.map((c) => estados.get(c.id)!),

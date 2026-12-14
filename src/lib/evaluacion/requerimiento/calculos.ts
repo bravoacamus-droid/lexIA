@@ -18,7 +18,7 @@
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import type { ObjetoDeContratacion, Regimen } from './comprobaciones';
 import { controlPorId } from './indice-maestro';
-import type { Clausula } from './segmentar';
+import { ubicacionDe, type Clausula } from './segmentar';
 
 const plano = (t: string) => t.replace(/\s+/g, ' ').trim();
 
@@ -65,7 +65,7 @@ type Datos = Pick<HallazgoDeAuditoria, 'severidad' | 'titulo' | 'descripcion' | 
 function hallazgo(control: string, clave: string, e: Encontrado, d: Datos): HallazgoDeAuditoria {
   const { c, oracion } = e;
   const def = controlPorId(control)!;
-  const detalle = { pagina: c.pagina, capitulo: c.rotulo || def.nombre, numeral: c.numeral, literal: c.literal };
+  const detalle = ubicacionDe(c, def.nombre);
   return {
     id: `calculo_${clave}`,
     control,

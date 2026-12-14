@@ -12,12 +12,13 @@ import { Sparkles, FileText, Loader2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { PdfDropzone } from '@/components/app/evaluator/pdf-dropzone';
 import { Processing } from '@/components/app/evaluator/processing';
 import { useConfirmarConsumo } from '@/components/app/billing/consumo-estimado';
 import { avisoDePlan, creditosCambiaron } from '@/lib/billing/aviso-de-plan';
+import { MAX_NOMBRE } from '@/lib/evaluacion/limite-del-nombre';
 
 interface Subido {
   name: string;
@@ -29,7 +30,9 @@ const ETAPAS = [
   { label: 'Leyendo las bases', duration: 5 },
   { label: 'Identificando la bases estándar que corresponde', duration: 3 },
   { label: 'Cotejando la Sección General texto por texto', duration: 4 },
-  { label: 'Revisando la sección específica, capítulo por capítulo', duration: 40 },
+  { label: 'Revisando la sección específica, capítulo por capítulo', duration: 70 },
+  { label: 'Buscando el sustento de cada observación en la biblioteca', duration: 60 },
+  { label: 'Explicando cada observación', duration: 50 },
   { label: 'Armando el informe', duration: 4 },
 ];
 
@@ -55,15 +58,15 @@ export function BasesWizard({ enDialogo = false }: { enDialogo?: boolean } = {})
       const r = await fetch('/api/evaluations/denominacion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: f.path }),
+        body: JSON.stringify({ path: f.path, tipo: 'bases' }),
       });
       const j = (await r.json().catch(() => ({}))) as { denominacion?: string | null };
       if (turno !== lectura.current) return;
       if (j.denominacion && !editado) {
-        setTitulo(j.denominacion.slice(0, 160));
+        setTitulo(j.denominacion.slice(0, MAX_NOMBRE));
         setDetectada(true);
       } else if (!titulo.trim()) {
-        setTitulo(f.name.replace(/\.(pdf|docx)$/i, '').slice(0, 160));
+        setTitulo(f.name.replace(/\.(pdf|docx)$/i, '').slice(0, MAX_NOMBRE));
       }
     } finally {
       if (turno === lectura.current) setLeyendo(false);
@@ -116,7 +119,7 @@ export function BasesWizard({ enDialogo = false }: { enDialogo?: boolean } = {})
     <AnimatePresence mode="wait">
       {procesando ? (
         <motion.div key="procesando" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <Processing etapas={ETAPAS} />
+          <Processing etapas={ETAPAS} espera="Suele tardar entre 3 y 6 minutos, según las páginas y las observaciones. No cierres esta pestaña." minutos={10} />
         </motion.div>
       ) : (
         <motion.div key="formulario" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
@@ -145,19 +148,20 @@ export function BasesWizard({ enDialogo = false }: { enDialogo?: boolean } = {})
                 Denominación de la contratación
               </Label>
               <div className="relative mt-1.5">
-                <Input
+                <Textarea
+                  rows={2}
                   id="denominacion-bases"
                   value={titulo}
                   onChange={(e) => {
-                    setTitulo(e.target.value);
+                    setTitulo(e.target.value.replace(/\s*\n\s*/g, ' '));
                     setEditado(true);
                     setDetectada(false);
                   }}
                   placeholder={archivo ? '' : 'Se completa sola al subir las bases'}
-                  maxLength={160}
-                  className="h-11 pr-10"
+                  maxLength={MAX_NOMBRE}
+                  className="min-h-11 pr-10"
                 />
-                {leyendo && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+                {leyendo && <Loader2 className="absolute right-3 top-3 h-4 w-4 animate-spin text-muted-foreground" />}
               </div>
               <p className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground" aria-live="polite">
                 {leyendo ? 'Leyendo la denominación de las bases…' : detectada ? (<><Wand2 className="h-3 w-3" /> Detectada de las bases. Puedes corregirla.</>) : 'Puedes editarla.'}

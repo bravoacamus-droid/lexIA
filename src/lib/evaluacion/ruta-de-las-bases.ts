@@ -2,10 +2,7 @@
  * La ruta y el objeto que se reconocen en la carátula de las Bases, para
  * adelantar «Confirma los datos» (prototipo de César, 12/12/2026). Sin IA:
  * quien evalúa los confirma o los cambia.
- *
- * La nomenclatura no se adelanta: la que escriba el usuario manda sobre la
- * leída, y la carátula casi siempre la parte en dos líneas («CP SER-SM-6-2026-
- * GRA-DRTCA/CS-1»). La lectura completa de las Bases la trae entera.
+ * La nomenclatura se lee en `caratula.ts`.
  */
 import type { DatosDelExpediente } from './expediente';
 import { claseDeLasBases, type ClaseDeProcedimiento } from './procedimiento';

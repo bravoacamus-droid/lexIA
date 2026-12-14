@@ -8,11 +8,13 @@
  * Llama a Gemini (una evaluación completa) y solo LEE la base: el archivo
  * se lee del disco y la transcripción no se guarda.
  *
+ * Con GUARDAR=ruta.json deja el resultado y el texto leído.
+ *
  * Uso: npx tsx scripts/pruebas/evaluacion-completa-de-bases.ts [ruta.pdf] [objeto esperado]
  */
 import { config } from 'dotenv';
 config({ path: '.env.local', override: true });
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { leerBases, camposDeLaLectura } from '@/lib/evaluacion/bases/leer';
 import { evaluarBases } from '@/lib/evaluacion/bases/evaluar';
@@ -21,8 +23,8 @@ import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
 const RUTA =
   process.argv[2] ??
   '2. DOCUMENTOS PARA PROCEDIMIENTOS DE SELECCIÓN/2. BASES LLENADAS/MODELO DE EJECUCIÓN DE OBRAS/9.+basesintegradaslicitacionpublicaabreviadadeobras+SEGUNDA+CONVOCATORIA_20260420_183112_651.pdf';
-/** Lo mismo que la ruta: 300 s menos 15 de margen para guardar. */
-const RUTA_MS = 300_000 - 15_000;
+/** Lo mismo que la ruta (`LIMITE_DE_LAS_BASES_MS`). */
+const RUTA_MS = 560_000;
 
 let fallas = 0;
 const ok = (c: unknown, t: string) => {
@@ -52,11 +54,12 @@ void (async () => {
     },
   });
   const total = (Date.now() - inicio) / 1000;
+  if (process.env.GUARDAR) writeFileSync(process.env.GUARDAR, JSON.stringify({ resultado: r, leidas }, null, 1));
   console.log(`Evaluación: ${(total - lectura).toFixed(0)} s · ${uso.llamadas} llamadas · ${uso.entrada} tok entrada · ${uso.salida} tok salida (sin contar la transcripción)`);
   console.log(`Estándar: ${r.estandar.id} ${r.estandar.titulo} (${r.estandar.parecido.toFixed(3)})`);
   console.log(`Capítulos revisados: ${r.capitulosRevisados.join(' | ')}`);
   console.log(`Resumen: ${r.resumen}`);
-  ok(total <= 285, `termina dentro del límite de la ruta (${total.toFixed(0)} s de 285)`);
+  ok(total <= RUTA_MS / 1000, `termina dentro del límite de la ruta (${total.toFixed(0)} s de ${RUTA_MS / 1000})`);
   ok(!leidas.ilegibles?.length, 'se leyeron todas las páginas');
   ok(!/No se pudo revisar con el modelo/.test(r.resumen), 'se revisaron todos los capítulos');
   ok(r.hallazgos.length > 0, `${r.hallazgos.length} hallazgos`);

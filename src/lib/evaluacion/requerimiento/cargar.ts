@@ -19,7 +19,7 @@ export interface EvaluacionDeRequerimiento {
   bases_file_path: string;
   regimen: 'menor_8uit' | 'seleccion' | null;
   objeto_contratacion: 'bienes' | 'servicios' | 'consultoria_obras' | 'obras' | null;
-  result: ResultadoConObservaciones & { denominacion?: string };
+  result: ResultadoConObservaciones & { denominacion?: string; tipo_documento?: 'TDR' | 'EETT' | 'MIXTO'; paginas_estimadas?: boolean };
 }
 
 export async function cargarEvaluacionDeRequerimiento(

@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
+import { MAX_NOMBRE } from '@/lib/evaluacion/limite-del-nombre';
 import { toast } from 'sonner';
 import { PdfDropzone } from '@/components/app/evaluator/pdf-dropzone';
 import { Processing } from '@/components/app/evaluator/processing';
@@ -214,7 +215,7 @@ export function EvaluatorWizard({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Licitación Pública Carretera Sur 2025"
-                    maxLength={160}
+                    maxLength={MAX_NOMBRE}
                     className="mt-1.5 h-11"
                     autoFocus
                   />

@@ -16,16 +16,48 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { CaratulaDelWord } from '@/lib/evaluacion/requerimiento/observaciones';
 import { BLOQUES, type IdDeBloque } from './bloques';
 
+/** Pide el .docx y lo guarda con el nombre que le puso el servidor. */
+export async function descargarWord(ruta: string, cuerpo: unknown, siNoTrae: string): Promise<void> {
+  const res = await fetch(ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+    throw new Error(j.message || j.error || 'No se pudo generar el Word');
+  }
+  const blob = await res.blob();
+  const nombre = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')?.[1];
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre ? decodeURIComponent(nombre) : siNoTrae;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** «3 observaciones y 1 consulta». */
+export function cuantas(observaciones: number, consultas: number): string {
+  return [
+    observaciones || !consultas ? `${observaciones} ${observaciones === 1 ? 'observación' : 'observaciones'}` : '',
+    consultas ? `${consultas} ${consultas === 1 ? 'consulta' : 'consultas'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' y ');
+}
+
 export function DialogoWord({
   abierto,
   evaluacionId,
   ids,
+  consultas = 0,
   porBloque,
   onCerrar,
 }: {
   abierto: boolean;
   evaluacionId: string;
   ids: string[];
+  /** Cuántas de las elegidas son consultas. */
+  consultas?: number;
   porBloque: Record<IdDeBloque, number>;
   onCerrar: () => void;
 }) {
@@ -37,25 +69,7 @@ export function DialogoWord({
   async function descargar() {
     setBajando(true);
     try {
-      const res = await fetch(`/api/evaluations/${evaluacionId}/observaciones/word`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids, caratula: c }),
-      });
-      if (!res.ok) {
-        const j = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
-        throw new Error(j.message || j.error || 'No se pudo generar el Word');
-      }
-      const blob = await res.blob();
-      const nombre = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')?.[1];
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = nombre ? decodeURIComponent(nombre) : 'Observaciones_al_requerimiento.docx';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      await descargarWord(`/api/evaluations/${evaluacionId}/observaciones/word`, { ids, caratula: c }, 'Observaciones_al_requerimiento.docx');
       onCerrar();
     } catch (e) {
       toast.error((e as Error).message);
@@ -70,8 +84,7 @@ export function DialogoWord({
         <DialogHeader>
           <DialogTitle>Descargar en Word</DialogTitle>
           <DialogDescription>
-            {ids.length} {ids.length === 1 ? 'observación' : 'observaciones'} seleccionada{ids.length === 1 ? '' : 's'}. Los datos de la carátula
-            son opcionales.
+            Elegiste {cuantas(ids.length - consultas, consultas)}. Los datos de la carátula son opcionales.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">

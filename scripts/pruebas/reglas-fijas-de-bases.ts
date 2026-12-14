@@ -12,13 +12,13 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { leerBases } from '@/lib/evaluacion/bases/leer';
-import { cotejarBases, identificarEstandar, prepararBases, type BasesEstandar } from '@/lib/evaluacion/bases/cotejo';
+import { cotejarBases, identificarEstandar, perdonarLaTranscripcion, prepararBases, type BasesEstandar } from '@/lib/evaluacion/bases/cotejo';
 import { partirEnCapitulos } from '@/lib/evaluacion/bases/capitulos';
-import { capitulosDe, sinLoQueCubrenLosControles } from '@/lib/evaluacion/bases/evaluar';
+import { capitulosDe, sinLoQueCubrenLosControles, sinLoQueMandaElEstandar } from '@/lib/evaluacion/bases/evaluar';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
-import { paginasDeLasBases } from '@/lib/evaluacion/bases/ubicacion';
+import { numeralAntes, paginasDeLasBases, ubicarEnCapitulo } from '@/lib/evaluacion/bases/ubicacion';
 import { aplicarReglasFijas, leerCuadroResumen } from '@/lib/evaluacion/bases/reglas-fijas';
-import { juntarParejas, parejasPorPreguntar } from '@/lib/evaluacion/bases/repetidos';
+import { juntarContradicciones, juntarParejas, parejasPorPreguntar } from '@/lib/evaluacion/bases/repetidos';
 import { comprobacionesDelDoc19, parteDelCapitulo, reglasDeLosFactores } from '@/lib/evaluacion/bases/doc19';
 import { horasDeCapacitacion, topesDeHoras } from '@/lib/evaluacion/bases/capacitacion';
 import type { CapituloDeLasBases } from '@/lib/evaluacion/bases/capitulos';
@@ -28,8 +28,8 @@ import estandaresJson from '@/lib/evaluacion/bases/estandar.generado.json';
 const ESTANDARES = estandaresJson as unknown as BasesEstandar[];
 
 let fallas = 0;
-const ok = (c: unknown, t: string) => {
-  console.log(`${c ? '✅' : '❌'} ${t}`);
+const ok = (c: unknown, t: string, detalle?: unknown) => {
+  console.log(`${c ? '✅' : '❌'} ${t}`, c || detalle === undefined ? '' : detalle);
   if (!c) fallas++;
 };
 
@@ -164,6 +164,78 @@ async function reales() {
 }
 
 /**
+ * Unas bases de Vaso de Leche escaneadas enteras (14/12/2026): cuatro
+ * críticas de la Sección General y una de los factores que no eran, una
+ * prueba que manda el propio estándar, y numerales sacados de una tabla.
+ */
+function basesEscaneadas() {
+  console.log('\n— Bases escaneadas del Vaso de Leche —');
+
+  // El puntaje por ítem.
+  const fila = (nutri: string) =>
+    `OBLIGATORIOS | PUNTAJE A. OFERTA ECONÓMICA | 40 puntos B. VALORES NUTRICIONALES | ${nutri} C. CONDICIONES DE PROCESAMIENTO | 15 puntos D. PORCENTAJES DE COMPONENTES NACIONALES | Ítem 2: 10 puntos E. PREFERENCIA DE LOS CONSUMIDORES BENEFICIARIOS | 15 puntos G. SOSTENIBILIDAD AMBIENTAL | 5 puntos H. INTEGRIDAD EN LA CONTRATACIÓN PÚBLICA | 5 puntos PUNTAJE TOTAL | 100 puntos¹⁸`;
+  const bien = conCuadro('be-4', fila('Ítem 1: 20 puntos / Ítem 2: 10 puntos'));
+  ok(bien.cuadro?.completo && bien.cuadro.total === 100 && bien.cuadro.factores.length === 7, 'el cuadro con columnas transcritas y puntaje por ítem se lee completo');
+  ok(!ids(bien).includes('regla-factores-vaso-de-leche'), 'los factores de la Ley N° 27470 están: no se observa que falten');
+  ok(!ids(bien).includes('regla-suma-del-cuadro'), 'cada ítem suma sus 100 puntos');
+  const mal = conCuadro('be-4', fila('Ítem 1: 20 puntos / Ítem 2: 15 puntos'));
+  ok(/suman 105 en el ítem 2/.test(mal.hallazgos.find((h) => h.id === 'regla-suma-del-cuadro')?.titulo ?? ''), 'si un ítem no suma 100, se dice cuál');
+  const falta = conCuadro('be-4', 'A. OFERTA ECONÓMICA 40 puntos B. CONDICIONES DE PROCESAMIENTO 30 puntos C. PORCENTAJES DE COMPONENTES NACIONALES 10 puntos D. PREFERENCIA DE LOS CONSUMIDORES BENEFICIARIOS 20 puntos PUNTAJE TOTAL 100 puntos');
+  ok(ids(falta).includes('regla-factores-vaso-de-leche'), 'si un factor obligatorio falta de verdad, se observa');
+
+  // La Sección General transcrita: columnas alternadas, pie en medio y un título que se saltó.
+  const regla = 'La presentación de consultas y observaciones se realiza en un plazo no menor a tres días hábiles contabilizados desde el día siguiente de la convocatoria.';
+  const propia: BasesEstandar = {
+    id: 'x',
+    titulo: 'x',
+    archivo: 'x',
+    fijos: [
+      'Las disposiciones de la sección general son comunes a todos los procedimientos de selección del mismo tipo.',
+      'ETAPAS DEL PROCEDIMIENTO PARA EL SUMINISTRO DE INSUMOS',
+      'Evaluación de ofertas técnicas y económicas',
+      regla,
+      'El contrato de consorcio debe contener la información indicada en el numeral 2.3.3 del Capítulo II de la Sección General de las presentes bases.',
+    ].map((t, p) => ({ t, a: 'CAPÍTULO II', p, s: 'general' as const })),
+  };
+  const escaneo = (plazo: string) =>
+    prepararBases(
+      `Las disposiciones de la sección general son comunes a todos los procedimientos de selección del mismo tipo. d) Evaluación de | 1. La presentación de ofertas se realiza a través | Artículos 68 y 70 ofertas técnicas y | del SEACE de la Pladicop desde las 00:01 | del Reglamento económicas | hasta las 23:59 horas. La presentación de consultas y observaciones se realiza en un plazo no menor a ${plazo} hábiles contabilizados desde el día siguiente de la convocatoria. El contrato de consorcio debe contener la información indicada en el | Literal b) del numeral 88.1 del artículo 88 y el artículo 89 del Reglamento. LICITACIÓN PÚBLICA ABREVIADA PARA BIENES 11 numeral 2.3.3 del Capítulo II de la Sección General de las presentes bases.`,
+    );
+  const fuera = (b: ReturnType<typeof prepararBases>, escaneada: boolean) => perdonarLaTranscripcion(b, cotejarBases(b, propia), () => escaneada).filter((r) => r.estado !== 'esta');
+  ok(fuera(escaneo('tres días'), true).length === 0, 'hoja escaneada con todo su texto: nada modificado ni omitido', fuera(escaneo('tres días'), true).map((r) => r.fijo.t));
+  const cambiado = fuera(escaneo('un día'), true);
+  ok(cambiado.length === 1 && cambiado[0].fijo.t === regla, 'un plazo cambiado en una hoja escaneada sí se observa');
+  ok(fuera(escaneo('tres días'), false).length > 0, 'con capa de texto propia, el cotejo sigue igual de estricto');
+
+  // La prueba de aceptabilidad la manda el Anexo N° 18.
+  const h = (x: Partial<HallazgoBases>): HallazgoBases => ({ id: 'h', tipo: 'exigencia_no_prevista', severidad: 'alto', titulo: '', seccion: 'Específica', capitulo: 'CAPÍTULO III — REQUERIMIENTO', numeral: '3.3', enLasBases: '', analisis: '', norma: '', paraElProveedor: { tipo: 'observacion', solicitud: '' }, paraLaEntidad: '', origen: 'revision', avisos: [], ...x }) as HallazgoBases;
+  const prueba = h({ titulo: 'Exigencia desproporcionada de prueba de aceptabilidad previa a la presentación de ofertas' });
+  const contradice = h({ tipo: 'inconsistencia', titulo: 'Contradicción en la fecha de la prueba de aceptabilidad previa' });
+  ok(sinLoQueMandaElEstandar([prueba, contradice], 'be-4').length === 1, 'la prueba de aceptabilidad previa no se observa; una contradicción en ella, sí');
+  ok(sinLoQueMandaElEstandar([prueba], 'be-1').length === 1, 'fuera del Vaso de Leche, la regla no se aplica');
+
+  // Las tres versiones del plazo, en una sola observación.
+  const contrato = 'el plazo será de cinco (05) días calendario contados del día siguiente de suscrito el contrato';
+  const orden = 'en un plazo máximo de CINCO (05) días hábiles luego de recibida la orden de compra respectiva';
+  const plazos = juntarContradicciones([
+    h({ id: 'a', tipo: 'inconsistencia', enLasBases: `Respecto de la primera remesa ${contrato}, para las siguientes se establecerá un cronograma.` }),
+    h({ id: 'b', tipo: 'inconsistencia', severidad: 'critico', enLasBases: `Los bienes se entregarán en los almacenes ${orden}.` }),
+    h({ id: 'c', tipo: 'inconsistencia', enLasBases: `${contrato}... ${orden}` }),
+    h({ id: 'd', tipo: 'inconsistencia', enLasBases: 'Se requiere una garantía comercial de dos (2) meses por defectos de fabricación' }),
+  ]);
+  ok(plazos.map((x) => x.id).join() === 'c,d' && plazos[0].severidad === 'critico', 'tres observaciones del mismo plazo quedan en una, con la severidad mayor', plazos.map((x) => x.id));
+  const cita = 'Los bienes se entregan en [INDICAR DIRECCIÓN EXACTA DEL LUGAR DE ENTREGA]';
+  const tema = /corchete|consignar|sin\s+llenar|campo|\[(?:indicar|incluir|detallar|precisar|especificar|señalar)/i;
+  ok(sinLoQueCubrenLosControles([h({ titulo: 'Nota de instrucción sin adaptar', enLasBases: cita })], [{ tramo: [25, 200], tema }], cita).length === 0, 'el corchete sin llenar no se repite con otro nombre');
+
+  // Las cifras de una tabla no son numerales.
+  const tabla = '3.1 FINALIDAD PÚBLICA Atender a los beneficiarios. 3.3 CONDICIONES DE CONTRATACIÓN a) Lugar. 2. CUADRO COMPARATIVO DE LA DISTRIBUCIÓN Hierro - mg | Min. 10.00 Yodo | Mín. 62.5 Energía Total | Fosfato Tricálcico | 5.02% | 2.12 Mix Vitamínico | Proteína Mín. 6.0 Se obtendrá por diferencia. CLÁUSULA ANTICORRUPCIÓN A la suscripción del contrato. El rotulado dirá Producto Peruano.';
+  ok(numeralAntes(tabla, tabla.length) === '3.3', 'una cifra de la tabla nutricional no sale como numeral', numeralAntes(tabla, tabla.length));
+  const u = ubicarEnCapitulo({ hallazgo: h({ numeral: '', enLasBases: 'El rotulado dirá Producto Peruano.' }), capitulo: tabla, desde: 0 });
+  ok(u.numeral === '3.3', '«CLÁUSULA ANTICORRUPCIÓN» en el requerimiento no es una cláusula de la proforma', u.numeral);
+}
+
+/**
  * Los repetidos entre la revisión y los 60 controles (`bases/repetidos.ts`),
  * sin el modelo: qué parejas se preguntan y cómo se juntan.
  */
@@ -269,6 +341,7 @@ void (async () => {
   documentosAjenos();
   await capacitacion();
   repetidos();
+  basesEscaneadas();
   await reales();
   console.log(fallas ? `\n${fallas} fallas` : '\nTodo bien');
   process.exit(fallas ? 1 : 0);

@@ -39,7 +39,7 @@
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
-import { avisoDeBienes, bienesSinOfertar, leerListaDeBienes } from './bienes-de-la-oferta';
+import { avisoDeBienes, bienesSinOfertar, leerListaDeBienes, omisionComprobada } from './bienes-de-la-oferta';
 import type { FichaRequisito, ResultadoPostor } from './etapas';
 import { paginasDonde, preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
 
@@ -651,17 +651,20 @@ export async function revisarPrecio(ficha: FichaRequisito, texto: string, lector
   const cuentas = revisarCuentas(ficha, leidos, !!lector, textoBases);
   const aviso = await bienesQueFaltan(leidos, texto, textoBases).catch(() => null);
   if (!aviso) return cuentas;
-  // Solo se agrega: lo que falta en la lista lo decide el comité, y una
-  // oferta ya no admitida por sus cuentas lo sigue estando.
+  // Omitir un bien no se subsana, y rectificar la suma no salva la oferta
+  // (César, 14/12/2026, respuesta 8). Si las listas no cuadran del todo, lo
+  // decide el comité; una oferta ya no admitida por sus cuentas lo sigue.
   const sinObservar = cuentas.resultado === 'cumple' && typeof cuentas.montoRectificado !== 'number';
   return {
     ...cuentas,
-    resultado: cuentas.resultado === 'no_cumple' ? 'no_cumple' : 'revision_humana',
+    resultado: cuentas.resultado === 'no_cumple' || aviso.comprobada ? 'no_cumple' : 'revision_humana',
     subsanable: false,
     naturalezaDefecto: 'sustancial',
-    confianza: 'media',
+    confianza: aviso.comprobada ? 'alta' : 'media',
     verificada: true,
-    hallazgo: sinObservar ? aviso : `${aviso} ${cuentas.hallazgo}`,
+    hallazgo: sinObservar
+      ? aviso.texto
+      : `${aviso.texto} ${aviso.comprobada ? cuentas.hallazgo.replace('; la oferta se admite y se evalúa con ese total', ', pero no cambia la decisión') : cuentas.hallazgo}`,
   };
 }
 
@@ -689,12 +692,15 @@ export async function precioSinRequisito(texto: string, lector: LectorDePaginas 
 }
 
 /** Los bienes del requerimiento que el anexo del precio no lista (`bienes-de-la-oferta.ts`). */
-async function bienesQueFaltan(leidos: AnexoDePrecio[], texto: string, textoBases: string): Promise<string | null> {
+async function bienesQueFaltan(leidos: AnexoDePrecio[], texto: string, textoBases: string): Promise<{ texto: string; comprobada: boolean } | null> {
   const a = leidos.find((x) => !x.presupuesto && x.corroborado !== false && x.items.length >= 3 && x.items.every((i) => i.cantidad !== null && i.descripcion));
   if (!a) return null;
   const ofertados = a.items.map((i) => ({ nombre: i.descripcion!, cantidad: i.cantidad }));
   const pedidos = await leerListaDeBienes(textoBases, ofertados);
-  return avisoDeBienes(bienesSinOfertar(pedidos, ofertados, ofertados.map((o) => o.nombre).join('\n')), a.pagina);
+  const r = bienesSinOfertar(pedidos, ofertados, ofertados.map((o) => o.nombre).join('\n'));
+  const comprobada = omisionComprobada(pedidos, ofertados, r, textoBases);
+  const aviso = avisoDeBienes(r, a.pagina, comprobada);
+  return aviso ? { texto: aviso, comprobada } : null;
 }
 
 function revisarCuentas(ficha: FichaRequisito, leidos: AnexoDePrecio[], deLaImagen: boolean, textoBases: string): FichaRequisito {

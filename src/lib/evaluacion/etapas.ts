@@ -98,6 +98,21 @@ export interface Evidencia {
   cita: string;
 }
 
+export type RespuestaALaReduccion = 'a_cuantia' | 'sobre_cuantia' | 'no_acepta' | 'no_contesta';
+
+/** La parte de un requisito que le toca a una persona, un equipo o un local (`items-de-ficha.ts`). */
+export interface ItemDeFicha {
+  /** «Nutricionista», «02 cocinas industriales de 4 hornillas», «Local principal». */
+  item: string;
+  /** La persona propuesta, si el ítem es un cargo. */
+  persona?: string;
+  resultado: Resultado;
+  exigido?: string;
+  acreditado?: string;
+  observaciones: string[];
+  documentos: Evidencia[];
+}
+
 /**
  * La ficha que el prompt de César exige por cada requisito (apartado XX).
  *
@@ -118,6 +133,12 @@ export interface FichaRequisito {
   /** Qué presentó el postor. */
   documentoPresentado: string;
   evidencia: Evidencia[];
+  /**
+   * El resultado separado por persona, equipo o local, cuando el requisito
+   * tiene varios. César, doc 23 (14/12/2026): con dos profesionales salía
+   * todo combinado y no se distinguía la evaluación de uno y de otro.
+   */
+  items?: ItemDeFicha[];
   /** Lo hallado al comparar lo exigido con lo presentado. */
   hallazgo: string;
   /** Formal o sustancial. La distinción decide casi todo. */
@@ -210,11 +231,27 @@ export interface ResultadoPostor {
    * 12/12/2026; `actuaciones.ts`). No llama a la IA.
    */
   /** La carta de subsanación: cuándo se notificó. El plazo corre desde el día siguiente (art. 78.4). */
-  subsanacion?: { notificada?: string };
+  subsanacion?: {
+    notificada?: string;
+    /** Nombre o número del cargo de notificación; el archivo no se guarda. */
+    notificacion?: string;
+    respuesta?: 'presento' | 'no_presento';
+    /** Fuera de plazo o por otro medio que el SEACE vale como no presentada (prototipo de César). */
+    enPlazo?: boolean;
+    porSeace?: boolean;
+  };
   /** Oferta por debajo de la cuantía: si se le pide el detalle de su composición, por qué supuesto y cuándo se le notificó (art. 132.5). */
-  composicion?: { decision: 'solicitar' | 'no_solicitar'; supuesto?: SupuestoDeComposicion; notificada?: string };
+  composicion?: { decision: 'solicitar' | 'no_solicitar'; supuesto?: SupuestoDeComposicion; notificada?: string; notificacion?: string };
   /** La respuesta de la oficina de presupuesto sobre ese monto (arts. 132.1, 132.3 y 167). */
   presupuesto?: { monto: number; confirmado: boolean; documento?: string };
+  /** Qué respondió a la solicitud de reducción, con las cuatro alternativas de César (doc 23, 14/12/2026). */
+  reduccion?: { respuesta: RespuestaALaReduccion; documento?: string; notificacion?: string };
+  /**
+   * La revisión de prestaciones o condiciones del requerimiento (arts. 132.1
+   * b y 167.1), que se hace antes de pasar al siguiente postor cuando el
+   * precio no alcanza. Sin `monto`, no hubo acuerdo.
+   */
+  prestaciones?: { noObjecion: boolean; puntajeIntacto: boolean; sustento?: string; acta: string; monto?: number; publicacion?: string };
   /** Se cerró la negociación sin acuerdo: se sigue con el siguiente en el orden de prelación (arts. 132.2 y 167.2). */
   negociacionCerrada?: { motivo: 'no_acepta' | 'no_contesta' | 'sin_recursos' };
   /** Ganó el desempate por los criterios que no salen de la oferta (art. 81). */

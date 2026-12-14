@@ -285,6 +285,18 @@ término o sin saber si la multa se pagó, lo ve el comité.
 > ni el 364 del Reglamento mencionan un periodo de suspensión por multa
 > impaga. ¿Qué norma citamos para esa suspensión?
 
+**César (14/12/2026):** la judicial es el Tipo 4.B y la de la Contraloría, el
+4.D. Para la multa impaga no se citan el art. 89 ni el 364, sino el art. 365
+y la Directiva N° 016-2025-OECE-CD; la ley actual no prevé una suspensión
+automática. **Aplicado** (`impedimento.ts`).
+
+> Dos efectos por confirmar contigo: (1) como la ley actual no prevé esa
+> suspensión, la multa impaga con el periodo en curso ya no deja fuera al
+> postor por sí sola: lo ve el comité, con el origen de la sanción (Ley
+> N° 30225 o N° 32069) a la vista. (2) En la Ley, el 4.D comprende a las
+> **personas naturales** inscritas en el RNSSC. ¿Se aplica igual si el postor
+> es una empresa y el inscrito es su representante?
+
 ## 18 · Consideraciones para bonificaciones (tu documento del 11/12/2026)
 
 **Aplicado:** el 10 % se decide con el domicilio del RNP y la matriz de
@@ -320,18 +332,30 @@ ofertas que nos mandaste.
 >    hasta 40. ¿El comité califica con lo que dicen las Bases integradas, o
 >    debe declararse la nulidad antes de calificar?
 
-**Mientras tanto:** se califica con los 90 de las Bases y el acta advierte
-del vicio (`procedimiento.ts`).
+**César (14/12/2026):** corresponde la nulidad. **Aplicado**: por encima de
+los topes del art. 75 no se otorga la buena pro; el acta dice que corresponde
+declarar la nulidad y deja el orden de las ofertas solo como referencia
+(`procedimiento.ts`, `economica.ts`, `acta.ts`).
 
 > 2. Las Bases definen como similar la «venta de medicamentos semisólidas y
 >    líquidas en general». ¿Vale una factura de **tabletas**? ¿Y una factura
 >    que **mezcla** tabletas con jarabes y cremas: se cuenta entera, solo la
 >    parte similar, o nada?
 
-**Mientras tanto:** solo tabletas, no se computa; mezclada, lo decide el
-comité (`experiencia.ts`).
+**César (14/12/2026):** las tabletas no son similares. De una factura
+mezclada cuenta solo la parte similar, si se puede individualizar; si el monto
+es global, no se computa. **Aplicado** (`experiencia.ts`): se suman los
+renglones similares y cada factura dice qué se contó y qué no.
 
-De esta respuesta depende quién gana (calculado el 14/12/2026 con las
+> De los tres precedentes que citas, la Resolución N° 8323-2026-TCP-S1 dice
+> eso mismo y es la que se cita. Las otras dos no, según el texto de la
+> biblioteca: en la **N° 9380-2026-TCP-S2** el Tribunal sí computó el monto
+> global, porque era un solo servicio similar (la regla de no computar la
+> toma de la N° 00845-2021-TCE-S2, que no tenemos); y el informe
+> **N° 232-2026/OECE-DSAT** trata de antisepsia y dispositivos médicos, no de
+> la forma farmacéutica. ¿Puedes revisar los números?
+
+De esta respuesta dependía quién gana (calculado el 14/12/2026 con las
 facturas, que cuadran al céntimo). Exigido a una MYPE: S/ 47,327.36.
 
 | Cómo se cuenta | Postor con facturas mezcladas | Postor con facturas de tabletas |
@@ -345,25 +369,34 @@ facturas, que cuadran al céntimo). Exigido a una MYPE: S/ 47,327.36.
 >    no aplica tu regla de la ejecución parcial ni la de quién firma la
 >    conformidad?
 
-**Mientras tanto:** se computa si lo pagado cubre la factura (salvo la
-retención o la detracción).
+**César (14/12/2026):** confirmado, el estado de cuenta basta. Ya estaba así:
+se computa si lo pagado cubre la factura (salvo la retención o la detracción).
 
 > 4. Las Bases no dicen **desde cuándo corre** el plazo de entrega («se
 >    entregan en el plazo de 30 DIAS») y un postor puso «desde la suscripción
 >    del contrato y/o la notificación de la orden de compra». ¿Pierde el
 >    puntaje?
 
-**Mientras tanto:** lo conserva y lo confirma el comité (`plazo.ts`). Si las
-Bases fijan el inicio y el postor lo cambia, 0 puntos, como dijiste.
+**César (14/12/2026):** pierde el puntaje. Si las Bases no fijan el inicio,
+el plazo corre desde el día siguiente del perfeccionamiento del contrato.
+**Aplicado** (`plazo.ts`), con las Resoluciones N° 520-2026-TCP-S1 y
+N° 7895-2026-TCP-S3.
 
 > 5. ¿Cómo terminó ese procedimiento? Nos sirve para comparar.
+
+**César (14/12/2026):** correspondía la nulidad. Si llegas a saber qué se
+decidió de verdad, nos sirve.
 
 > 6. El requerimiento pide **35 medicamentos** y el Anexo N° 6 de un postor
 >    trae 34: falta la prednisolona oftálmica (40 unidades) y las filas suman
 >    S/ 1,400.00 menos que el total ofertado. ¿No se admite, se descalifica o
 >    se pide aclarar?
 
-**Mientras tanto:** lo decide el comité, con el bien que falta y la
-diferencia a la vista (`bienes-de-la-oferta.ts`, `precio.ts`). Si además las
-Bases fijan la suma alzada, no se admite, por tu regla del doc 15. Sale del
-14/12/2026: no iba en el mensaje del 13.
+**César (14/12/2026):** no se admite, y no es subsanable. A precios unitarios
+la suma se corrige de oficio, pero eso no salva la oferta. **Aplicado**
+(`bienes-de-la-oferta.ts`, `precio.ts`) cuando el código comprueba que el bien
+no está en ninguna fila. Si solo lo dice una lectura, lo ve el comité.
+
+> La Resolución N° 8559-2026-TCP-S3 que citas trata de una temperatura de
+> almacenamiento contradictoria: sirve como principio (el comité no
+> interpreta la oferta), no como caso de un bien omitido. ¿Tienes otra?

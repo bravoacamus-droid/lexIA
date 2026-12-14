@@ -27,26 +27,52 @@ const fecha = z
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((f) => !Number.isNaN(Date.parse(f)));
 
+/**
+ * El nombre o número del documento que sustenta lo registrado. El archivo no
+ * se sube: «los documentos que se cargan no se almacenan» (César, 18/10/2026).
+ */
+const documento = z.string().trim().max(200).optional();
+
 export const EsquemaActuacion = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('datos'), datos: EsquemaExpediente }),
-  z.object({ accion: z.literal('subsanacion'), postor, notificada: fecha.nullable() }),
+  z.object({
+    accion: z.literal('subsanacion'),
+    postor,
+    /** null: borra todo lo registrado de la subsanación. */
+    notificada: fecha.nullish(),
+    notificacion: documento,
+    respuesta: z.enum(['presento', 'no_presento']).optional(),
+    enPlazo: z.boolean().optional(),
+    porSeace: z.boolean().optional(),
+  }),
   z.object({
     accion: z.literal('composicion'),
     postor,
     decision: z.enum(['solicitar', 'no_solicitar']).nullable(),
     supuesto: z.enum(['sustancialmente_baja', 'prestacion_omitida', 'prestacion_insuficiente']).optional(),
     notificada: fecha.optional(),
+    notificacion: documento,
   }),
   z.object({ accion: z.literal('presupuesto'), postor, confirmado: z.boolean(), documento: z.string().trim().max(200).optional() }),
   z.object({
     accion: z.literal('negociacion'),
     postor,
-    respuesta: z.enum(['acepta', 'no_acepta', 'no_contesta']),
+    respuesta: z.enum(['a_cuantia', 'sobre_cuantia', 'no_acepta', 'no_contesta']),
     monto: z.number().positive().max(1e12).optional(),
-    documento: z.string().trim().max(200).optional(),
-    /** Si también se redujeron prestaciones: exige la no objeción del área usuaria (art. 132.1 b). */
-    prestaciones: z.boolean().optional(),
-    noObjecion: z.string().trim().max(200).optional(),
+    documento,
+    notificacion: documento,
+  }),
+  /** La revisión de prestaciones o condiciones del requerimiento (arts. 132.1 b y 167.1). */
+  z.object({
+    accion: z.literal('prestaciones'),
+    postor,
+    noObjecion: z.boolean(),
+    puntajeIntacto: z.boolean(),
+    sustento: documento,
+    acta: z.string().trim().min(1).max(200),
+    /** null: no hubo acuerdo. */
+    monto: z.number().positive().max(1e12).nullable(),
+    publicacion: documento,
   }),
   z.object({ accion: z.literal('siguiente'), postor }),
   /** Deshace lo registrado sobre la cuantía: presupuesto y negociación. */
@@ -145,6 +171,7 @@ function conDecisiones(p: ResultadoPostor, decisiones: Record<string, DecisionDe
     fichas[f.id] = {
       ...f,
       resultado: d.resultado,
+      items: f.items?.map((i) => (i.resultado === 'revision_humana' ? { ...i, resultado: d.resultado } : i)),
       subsanable: d.resultado === 'subsanable',
       ...(typeof d.puntaje === 'number' ? { puntaje: d.puntaje } : {}),
       confianza: 'alta',
@@ -171,6 +198,7 @@ export function aplicarActuacion(previo: ResultadoDelExpediente, a: Actuacion, a
     postores = postores.map((p) => (p.postor === nombre ? f(p) : p));
   };
   const negociacion = previo.finales?.negociacion;
+  const cuantia = basesDelExpediente(previo.bases, expediente).procedimiento.cuantiaMonto;
   const conCuantiaSuperada = (nombre: string) => {
     if (negociacion?.postor !== nombre) throw new ActuacionRechazada('La oferta de ese postor no está pendiente por superar la cuantía.');
   };
@@ -181,14 +209,18 @@ export function aplicarActuacion(previo: ResultadoDelExpediente, a: Actuacion, a
       expediente = { ...a.datos, pliegoDesde: expediente?.pliegoDesde, subetapa: expediente?.subetapa, precalificacion: expediente?.precalificacion };
       break;
     case 'subsanacion':
-      cambiar(a.postor, (p) => ({ ...p, subsanacion: a.notificada ? { notificada: a.notificada } : undefined }));
+      cambiar(a.postor, (p) => {
+        if (a.notificada === null) return { ...p, subsanacion: undefined };
+        const { accion: _a, postor: _p, ...s } = a;
+        return { ...p, subsanacion: { ...s, notificada: a.notificada ?? undefined, notificacion: a.notificacion || undefined } };
+      });
       break;
     case 'composicion':
       if (!previo.finales?.rechazo.some((r) => r.postor === a.postor)) throw new ActuacionRechazada('La oferta de ese postor no está por debajo de la cuantía.');
       if (a.decision === 'solicitar' && !a.supuesto) throw new ActuacionRechazada('Indica por qué supuesto del numeral 132.5 se pide el detalle.');
       cambiar(a.postor, (p) => ({
         ...p,
-        composicion: a.decision ? { decision: a.decision, ...(a.decision === 'solicitar' ? { supuesto: a.supuesto, notificada: a.notificada } : {}) } : undefined,
+        composicion: a.decision ? { decision: a.decision, ...(a.decision === 'solicitar' ? { supuesto: a.supuesto, notificada: a.notificada, notificacion: a.notificacion || undefined } : {}) } : undefined,
       }));
       break;
     case 'presupuesto':
@@ -200,32 +232,48 @@ export function aplicarActuacion(previo: ResultadoDelExpediente, a: Actuacion, a
       break;
     case 'negociacion':
       conCuantiaSuperada(a.postor);
-      if (a.respuesta !== 'acepta') {
-        cambiar(a.postor, (p) => ({ ...p, montoNegociado: undefined, negociacionCerrada: { motivo: a.respuesta as 'no_acepta' | 'no_contesta' } }));
-        break;
-      }
       cambiar(a.postor, (p) => {
+        const reduccion = { respuesta: a.respuesta, documento: a.documento || undefined, notificacion: a.notificacion || undefined };
+        // Que no acepte no cierra la negociación: falta revisar las prestaciones.
+        if (a.respuesta === 'no_acepta' || a.respuesta === 'no_contesta') return { ...p, reduccion, montoNegociado: undefined, prestaciones: undefined };
         const ofertado = p.ofertaEconomica!.monto;
-        if (!a.monto) throw new ActuacionRechazada('Escribe el monto que aceptó el postor.');
-        if (a.monto >= (p.montoNegociado?.monto ?? ofertado)) throw new ActuacionRechazada(`El monto reducido tiene que ser menor que ${enSoles(p.montoNegociado?.monto ?? ofertado)}.`);
-        if (a.prestaciones && !a.noObjecion) throw new ActuacionRechazada('La reducción de prestaciones exige la no objeción del área usuaria: escribe el documento.');
+        if (!a.monto) throw new ActuacionRechazada('Escribe el nuevo monto de la oferta.');
+        if (a.monto >= ofertado) throw new ActuacionRechazada(`El monto reducido tiene que ser menor que ${enSoles(ofertado)}.`);
+        if (cuantia && a.monto > cuantia !== (a.respuesta === 'sobre_cuantia'))
+          throw new ActuacionRechazada(`${enSoles(a.monto)} ${a.monto > cuantia ? 'supera' : 'no supera'} la cuantía (${enSoles(cuantia)}): no coincide con la respuesta elegida.`);
+        return { ...p, reduccion, prestaciones: undefined, montoNegociado: { monto: a.monto, fundamento: `La reducción consta en ${a.documento || 'el documento que presentó el postor'}.` } };
+      });
+      break;
+    case 'prestaciones':
+      conCuantiaSuperada(a.postor);
+      if (negociacion?.estado !== 'por_revisar') throw new ActuacionRechazada('Primero se registra la respuesta del postor a la reducción de su precio.');
+      cambiar(a.postor, (p) => {
+        const prestaciones = { noObjecion: a.noObjecion, puntajeIntacto: a.puntajeIntacto, sustento: a.sustento || undefined, acta: a.acta, monto: a.monto ?? undefined, publicacion: a.publicacion || undefined };
+        if (a.monto === null) {
+          const motivo = p.montoNegociado ? ('sin_recursos' as const) : p.reduccion?.respuesta === 'no_contesta' ? ('no_contesta' as const) : ('no_acepta' as const);
+          return { ...p, prestaciones, negociacionCerrada: { motivo } };
+        }
+        if (!a.noObjecion) throw new ActuacionRechazada('Sin la no objeción del área usuaria no se pueden reducir prestaciones ni condiciones.');
+        if (!a.puntajeIntacto) throw new ActuacionRechazada('No se puede acordar una reducción que altere los aspectos que otorgaron puntaje técnico.');
+        const previo = p.montoNegociado?.monto ?? p.ofertaEconomica!.monto;
+        if (a.monto >= previo) throw new ActuacionRechazada(`El monto pactado tiene que ser menor que ${enSoles(previo)}.`);
         return {
           ...p,
+          prestaciones,
           montoNegociado: {
             monto: a.monto,
-            fundamento:
-              `La reducción consta en ${a.documento || 'el acta de negociación'}.` +
-              (a.prestaciones ? ` También se redujeron prestaciones o condiciones del requerimiento, con la no objeción del área usuaria (${a.noObjecion}), sin afectar las que dieron puntaje.` : ''),
+            fundamento: `Se redujeron prestaciones o condiciones del requerimiento, con la no objeción del área usuaria${a.sustento ? ` (${a.sustento})` : ''} y sin alterar los aspectos que otorgaron puntaje técnico. Consta en ${a.acta}.`,
           },
         };
       });
       break;
     case 'siguiente':
       conCuantiaSuperada(a.postor);
+      if (negociacion?.estado !== 'sin_recursos') throw new ActuacionRechazada('Antes de pasar al siguiente postor hay que agotar la negociación con este.');
       cambiar(a.postor, (p) => ({ ...p, negociacionCerrada: { motivo: 'sin_recursos' } }));
       break;
     case 'rehacer_cuantia':
-      postores = postores.map(({ presupuesto: _p, montoNegociado: _m, negociacionCerrada: _n, ...p }) => p);
+      postores = postores.map(({ presupuesto: _p, montoNegociado: _m, negociacionCerrada: _n, reduccion: _r, prestaciones: _s, ...p }) => p);
       break;
     case 'desempate':
       postores = postores.map(({ desempate: _d, ...p }) => p);

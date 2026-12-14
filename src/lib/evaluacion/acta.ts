@@ -56,6 +56,7 @@ import { FORMATO_ACTA, piezasADocx } from '../documentos/word';
 import { NOMBRE_ESTADO_BONIFICACION } from './limites-y-bonificaciones';
 import { excluidoPorImpedimento, ID_IMPEDIMENTO, motivoDeExclusion } from './impedimento';
 import { controlDePlataformas } from './plataformas';
+import { nombreDelRequisito } from './nombre-de-requisito';
 import { mismoPostor } from './precalificacion';
 import { recortar } from './recortar';
 import { avisoDeMulta, constanciaDe } from './proveedores-oece';
@@ -122,6 +123,28 @@ const sinDetalle = (hallazgo: string) => hallazgo.replace(/\s*(?:Contrataciones 
  * buena pro. El acta del caso de medicamentos (14/12/2026) decía «se otorga
  * la buena pro» a una oferta cuya experiencia quedaba para el comité.
  */
+/** Qué se negoció con un postor con quien no hubo acuerdo. */
+function loNegociado(p: ResultadoPostor): string {
+  const r = p.reduccion;
+  const doc = (d?: string) => (d ? ` (${d})` : '');
+  const precio = !r
+    ? ''
+    : r.respuesta === 'no_contesta'
+      ? `no contestó la solicitud de reducción de su oferta${doc(r.documento)}.`
+      : r.respuesta === 'no_acepta'
+        ? `no aceptó reducir su precio${doc(r.documento)}.`
+        : `redujo su oferta, pero el monto siguió por encima de la cuantía y sin recursos para cubrirlo${doc(r.documento)}.`;
+  const s = p.prestaciones;
+  const prestaciones = !s
+    ? ''
+    : s.monto
+      ? `Con la no objeción del área usuaria se acordó reducir prestaciones o condiciones del requerimiento por ${enSoles(s.monto)}, monto para el que tampoco hubo recursos. Consta en ${s.acta}.`
+      : s.noObjecion
+        ? `Con la no objeción del área usuaria${doc(s.sustento)} se negoció la reducción de prestaciones o condiciones del requerimiento, sin llegar a un acuerdo. Consta en ${s.acta}.`
+        : `El área usuaria no dio su no objeción a la reducción de prestaciones o condiciones del requerimiento${doc(s.sustento)}. Consta en ${s.acta}.`;
+  return [precio, prestaciones].filter(Boolean).join(' ');
+}
+
 const conDecisionPendiente = (postores: ResultadoPostor[]) => postores.filter((p) => fichasPorDecidir(p).length > 0);
 
 const etapaDe = (p: ResultadoPostor, e: Etapa) => p.etapas.find((x) => x.etapa === e);
@@ -766,6 +789,13 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
       apartado('NEGOCIACIÓN');
       parrafo(finales.negociacion.fundamento);
     }
+    // Con quien no hubo acuerdo, qué se negoció: sin esto el acta pasaba al
+    // siguiente postor sin decir que también se revisaron las prestaciones.
+    const agotados = postores.filter((x) => x.negociacionCerrada && (x.reduccion || x.prestaciones));
+    if (agotados.length) {
+      if (!finales?.negociacion) apartado('NEGOCIACIÓN');
+      piezas.push({ clase: 'lista', marca: 'vineta', elementos: agotados.map((x) => `**${x.postor}**: ${loNegociado(x)}`) });
+    }
   }
 
   // ── Segunda evaluación ── Lo que llegó después de la primera acta
@@ -890,6 +920,11 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
     const lugar = ganador?.prelacion && ganador.prelacion > 1 ? `El lugar ${ganador.prelacion}` : 'El primer lugar';
     if (finales?.desierto) {
       parrafo(finales.desierto);
+    } else if (perfil?.nulidad) {
+      parrafo(perfil.nulidad);
+      if (ganador && empatados.length === 1) {
+        parrafo(`Como referencia, con el puntaje de las Bases el primer lugar corresponde a **${ganador.postor}**${typeof ganador.puntajeTotal === 'number' ? `, con ${ganador.puntajeTotal} puntos totales` : ''}.`);
+      }
     } else if (!ganador) {
       parrafo(
         'Ningún postor alcanzó la etapa de evaluación técnica con puntaje, por lo que no corresponde otorgar la buena pro en este acto.',
@@ -1103,7 +1138,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
               esTecnica
                 ? `${String.fromCharCode(65 + i)}. ${e.requisito}${e.puntajeMaximo != null ? ` (${e.puntajeMaximo} pts.)` : ''}`
                 : etapa === 'calificacion'
-                  ? `${String.fromCharCode(65 + i)}. ${e.requisito}`
+                  ? `${String.fromCharCode(65 + i)}. ${nombreDelRequisito(e.requisito)}`
                   : e.requisito,
             ),
           ),

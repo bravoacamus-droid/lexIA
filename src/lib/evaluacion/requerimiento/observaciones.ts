@@ -34,6 +34,8 @@ export const NOMBRE_VEREDICTO: Record<Veredicto, string> = {
 
 /** Lo que el usuario escribe o corrige de una observación. */
 export interface CamposDeObservacion {
+  /** Sin tipo, una observación. */
+  tipo?: 'observacion' | 'consulta';
   titulo: string;
   severidad: HallazgoDeAuditoria['severidad'];
   categoria: string;
@@ -89,6 +91,27 @@ export type ObservacionManual = HallazgoDeAuditoria & {
 export interface ObservacionesDelUsuario {
   ediciones?: Record<string, EdicionDeHallazgo>;
   manuales?: ObservacionManual[];
+}
+
+/**
+ * El informe con que la DEC remite las observaciones a su jefatura (César,
+ * doc 24, 14/12/2026). Lo que falte sale entre corchetes en el Word.
+ */
+export interface DatosDelInforme {
+  numero?: string;
+  /** «siglas de la entidad y de la DEC». */
+  siglas?: string;
+  dirigidoA?: string;
+  cargoDelDestinatario?: string;
+  remitente?: string;
+  cargoDelRemitente?: string;
+  entidad?: string;
+  areaUsuaria?: string;
+  /** El documento con que el área usuaria remitió el requerimiento. */
+  referencia?: string;
+  ciudad?: string;
+  /** YYYY-MM-DD */
+  fecha?: string;
 }
 
 /** Los datos de la carátula del Word (prototipo de César). */

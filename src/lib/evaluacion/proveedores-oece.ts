@@ -12,10 +12,11 @@
  *
  * QUÉ SE HACE CON ELLO (César, 11/12/2026, pregunta 15)
  *
- * La inhabilitación vigente —del Tribunal, judicial o de otra autoridad— y la
- * multa impaga con la suspensión en curso dejan fuera al postor
- * (`impedimento.ts`; César, 13/12/2026), la consulta consta en el acta (`constanciaDe`) y la
- * multa impaga con el periodo cumplido es solo un antecedente: no afecta la
+ * La inhabilitación vigente —del Tribunal, judicial o de otra autoridad— deja
+ * fuera al postor (`impedimento.ts`; César, 13/12/2026) y la consulta consta
+ * en el acta (`constanciaDe`). La multa impaga con la suspensión en curso la
+ * ve el comité, porque la Ley N° 32069 no prevé esa suspensión (César,
+ * 14/12/2026); con el periodo cumplido es solo un antecedente: no afecta la
  * evaluación, pero obliga a una cláusula en el contrato (`avisoDeMulta`).
  * Nadie se da por limpio cuando el OECE no contesta o contesta a medias.
  *

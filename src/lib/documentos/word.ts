@@ -756,7 +756,8 @@ class Compositor {
     return [
       linea('___________________________', {}, 1000),
       linea(nombre, { bold: true }),
-      ...(cargo ? [linea(cargo, {})] : []),
+      // «[Cargo]» y, debajo, la dependencia: el informe de la DEC lleva dos renglones.
+      ...(cargo ? cargo.split('\n').map((c) => linea(c, {})) : []),
       ...(entidad ? [linea(entidad, { bold: true })] : []),
     ];
   }

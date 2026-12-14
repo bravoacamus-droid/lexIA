@@ -13,10 +13,9 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { cabeceraDescarga, nombreDeArchivo } from '@/lib/descargas/nombre-archivo';
 import { cargarEvaluacionDeRequerimiento } from '@/lib/evaluacion/requerimiento/cargar';
+import { elegidasParaElWord } from '@/lib/evaluacion/requerimiento/elegidas';
 import { CaratulaZ } from '@/lib/evaluacion/requerimiento/esquemas';
 import { observacionesADocx } from '@/lib/evaluacion/requerimiento/informe-observaciones';
-import { conEdicion } from '@/lib/evaluacion/requerimiento/observaciones';
-import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,22 +32,12 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   const p = Cuerpo.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: 'invalid_payload', message: 'Selecciona al menos una observación.' }, { status: 400 });
 
-  const r = c.ev.result;
-  const porId = new Map<string, HallazgoDeAuditoria>();
-  for (const h of r.hallazgos ?? []) {
-    const contraste = r.ediciones?.[h.id]?.contraste;
-    porId.set(h.id, { ...conEdicion(h, r.ediciones?.[h.id]), ...(contraste ? { contraste } : {}) });
-  }
-  for (const m of r.manuales ?? []) porId.set(m.id, m);
-  const elegidas = Array.from(new Set(p.data.ids))
-    .map((id) => porId.get(id))
-    .filter((h): h is HallazgoDeAuditoria => !!h);
-  if (elegidas.length === 0) {
+  const { observaciones, denominacion, paginasEstimadas } = await elegidasParaElWord(c.ev, p.data.ids);
+  if (observaciones.length === 0) {
     return NextResponse.json({ error: 'sin_seleccion', message: 'Ninguna de las observaciones seleccionadas existe.' }, { status: 400 });
   }
 
-  const denominacion = (r.denominacion?.trim() || c.ev.title).trim();
-  const buffer = await observacionesADocx({ denominacion, observaciones: elegidas, caratula: p.data.caratula });
+  const buffer = await observacionesADocx({ denominacion, observaciones, caratula: p.data.caratula, paginasEstimadas });
   const nombre = `${nombreDeArchivo(`Observaciones — ${denominacion}`, 'Observaciones al requerimiento', 80)}.docx`;
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

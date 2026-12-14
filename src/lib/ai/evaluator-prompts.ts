@@ -252,7 +252,7 @@ export function promptDeAuditoriaTdr(ctx: ContextoDeAuditoriaTdr): string {
   const objeto = ctx.objeto ? OBJETO_LEGIBLE[ctx.objeto] : 'No indicado: infiérelo del documento.';
   const paginas = ctx.conPaginas
     ? 'El texto trae marcas [[PÁGINA n]] al inicio de cada página: úsalas para indicar la página exacta.'
-    : 'El documento es un Word sin paginación: en "pagina" escribe "Sin paginación (Word)".';
+    : 'No se pudo leer por páginas: en "pagina" escribe "Sin paginación".';
 
   const indice = CONTROLES.filter((c) => aplicaAlObjeto(c, ctx.objeto))
     .map((c) => `${c.id} ${c.nombre}`)
@@ -326,8 +326,8 @@ Devuelve EXCLUSIVAMENTE JSON válido, empezando con { y terminando con }:
       "severidad": "critico" | "alto" | "medio" | "bajo",
       "titulo": "Título corto (máx. 90 caracteres).",
       "ubicacion_detalle": { "pagina": "7", "capitulo": "III. Alcance", "numeral": "3.2.1", "literal": "b)" },
-      "extracto_literal": "Cita LITERAL del texto observado (máx. 300 caracteres).",
-      "descripcion": "Fundamento: por qué es un problema y qué riesgo concreto genera (máx. 500 caracteres).",
+      "extracto_literal": "SOLO la parte del texto que se observa, LITERAL (máx. 300 caracteres).",
+      "descripcion": "Fundamento y consecuencia: qué exige la norma, por qué lo escrito se aparta de ella y qué riesgo concreto genera. No vuelvas a transcribir el texto observado (máx. 700 caracteres).",
       "competencia": "Si restringe la participación: qué proveedor apto quedaría fuera y qué exigencia lo produce. Si no, vacío.",
       "posible_nulidad": null | { "disposicion": "la disposición contravenida", "acto": "el acto afectado", "incidencia": "su incidencia concreta" },
       "solicitud": "modificar" | "suprimir" | "ampliar" | "precisar" | "incorporar",

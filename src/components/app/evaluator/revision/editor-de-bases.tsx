@@ -177,12 +177,13 @@ export function EditorDeBases({ evaluacionId, modo, secciones, onCerrar, onGuard
 
           <div className="space-y-1.5">
             <Label htmlFor="eb-analisis">Por qué importa</Label>
-            <Textarea id="eb-analisis" rows={3} value={d.analisis} onChange={(e) => pon('analisis', e.target.value)} maxLength={6_000} />
+            <Textarea id="eb-analisis" rows={anadiendo ? 4 : 10} value={d.analisis} onChange={(e) => pon('analisis', e.target.value)} maxLength={12_000} />
+            <p className="text-[11.5px] text-muted-foreground">Deja una línea en blanco entre las partes. Un renglón corto al inicio de una parte sale como subtítulo.</p>
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="eb-solicitud">{d.tipoDeSolicitud === 'consulta' ? 'Pregunta al comité' : 'Solicitud al comité'}</Label>
-            <Textarea id="eb-solicitud" rows={3} value={d.solicitud} onChange={(e) => pon('solicitud', e.target.value)} maxLength={6_000} />
+            <Textarea id="eb-solicitud" rows={anadiendo ? 3 : 6} value={d.solicitud} onChange={(e) => pon('solicitud', e.target.value)} maxLength={6_000} />
           </div>
 
           <div className="space-y-1.5">

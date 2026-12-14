@@ -11,12 +11,12 @@
  */
 import type { FichaRequisito } from '../../src/lib/evaluacion/etapas';
 import type { LecturaBases } from '../../src/lib/evaluacion/motor';
-import { descarteDeCesar, pagoPorElBanco, similarEnDuda } from '../../src/lib/evaluacion/experiencia';
+import { descarteDeCesar, pagoPorElBanco, parteSimilar, similarEnDuda } from '../../src/lib/evaluacion/experiencia';
 import { contrasteSeDesmiente } from '../../src/lib/evaluacion/jurisprudencia';
 import { PDFDocument, PDFName, decodePDFRawStream, type PDFRawStream } from 'pdf-lib';
 import { leerHojaLegible, quitarTextoInvisible } from '../../src/lib/ai/ocr-pdf';
 import { construirActa } from '../../src/lib/evaluacion/acta';
-import { avisoDeBienes, bienesSinOfertar } from '../../src/lib/evaluacion/bienes-de-la-oferta';
+import { avisoDeBienes, bienesSinOfertar, esPorItems, omisionComprobada } from '../../src/lib/evaluacion/bienes-de-la-oferta';
 import { conCorroboracion, juzgarPrecio, modalidadDePago, numeroEnLetras } from '../../src/lib/evaluacion/precio';
 import { puntajesPorCuenta, tramosDeTiempo } from '../../src/lib/evaluacion/puntajes-por-cuenta';
 import { oraciones, recortar } from '../../src/lib/evaluacion/recortar';
@@ -37,7 +37,9 @@ const lectura = (eco: number, tecnicos: number[]) =>
 const TITULO = 'LICITACIÓN PÚBLICA ABREVIADA PARA BIENES N° 1';
 const p90 = perfilDelProcedimiento(lectura(90, [5, 5]), TITULO);
 ok(p90.economica.puntajeMaximo === 90, 'las Bases dan 90 y los factores suman 10: se califica sobre 90');
-ok(p90.avisos.some((a) => /90 puntos/.test(a) && /nulidad/.test(a)), 'se advierte que el Reglamento permite hasta 40');
+ok(p90.avisos.some((a) => /90 puntos/.test(a) && /nulidad/.test(a)) && /autoridad competente/.test(p90.nulidad ?? ''), 'el Reglamento permite hasta 40: corresponde la nulidad (César, 14/12/2026)');
+const p60 = perfilDelProcedimiento(lectura(60, [40]), TITULO);
+ok(!p60.nulidad && p60.avisos.some((a) => /no están homologados/.test(a)), '60 puntos: se advierte, porque en homologados se permiten 70');
 const p100 = perfilDelProcedimiento(lectura(100, [30, 30]), TITULO);
 ok(p100.economica.puntajeMaximo === 40 && p100.avisos.length === 0, '100 con 60 puntos técnicos es una mala lectura: 40, sin aviso');
 const p40 = perfilDelProcedimiento(lectura(40, [60]), TITULO);
@@ -77,6 +79,20 @@ ok(/mezcla/.test(similarEnDuda([nulo, nulo], DEF)), 'ninguna lo puede decir: se 
 ok(similarEnDuda([si, si], DEF) === '' && similarEnDuda([si, nulo], DEF) === '', 'sin una negativa no hay duda');
 ok(similarEnDuda([si, no], '') === '', 'si las Bases no definen lo similar, no');
 
+console.log('— Facturas de otra clase y mezcladas (César, 14/12/2026)');
+{
+  const doc = 'JARABE 100 UND 5.00 500.00\nCREMA 50 UND 10.00 500.00\nTABLETA 1,000 UND 1.00 1,000.00\nTOTAL 2,000.00';
+  const renglones = [{ bien: 'JARABE', importe: 500, similar: true }, { bien: 'CREMA', importe: '500.00', similar: true }, { bien: 'TABLETA', importe: '1,000.00', similar: false }];
+  const mezcla = { esSimilar: false, similar: 'mezcla', motivoSimilar: 'hay tabletas', renglones };
+  const p = parteSimilar(mezcla, 2000, doc);
+  ok(p?.monto === 1000 && p.cuadra, 'con el importe de cada bien se computa solo lo similar');
+  ok(parteSimilar(mezcla, 2360, doc)?.monto === 1180, 'si los renglones van sin IGV, la parte similar lo lleva');
+  const g = parteSimilar({ ...mezcla, renglones: [] }, 2000, 'JARABES Y TABLETAS TOTAL 2,000.00');
+  ok(g?.monto === 0 && !g.cuadra && /8323-2026-TCP-S1/.test(g.nota) && !/9380/.test(g.nota), 'monto global: no se computa, con la resolución que lo dice');
+  ok(parteSimilar({ ...mezcla, renglones: [{ ...renglones[0], importe: 700 }, { ...renglones[1], importe: 300 }, renglones[2]] }, 2000, doc)?.cuadra === false, 'un importe que no está en el documento no sirve para la cuenta');
+  ok(parteSimilar({ esSimilar: false, similar: 'no', motivoSimilar: 'tabletas' }, 2000, doc)?.monto === 0 && parteSimilar({ esSimilar: true }, 2000, doc) === null, 'solo tabletas: nada; todo similar: entera');
+}
+
 console.log('— El contraste que se desmiente');
 ok(contrasteSeDesmiente('Conclusión: CUMPLE — monto computable S/ 33,000.00 frente a S/ 47,327.36 exigidos', 'cumple'), '«cumple» con 33 000 de 47 327');
 ok(!contrasteSeDesmiente('Conclusión: CUMPLE — monto computable S/ 66,011.00 frente a S/ 47,327.36 exigidos', 'cumple'), 'con 66 011 sí es otra lectura');
@@ -86,8 +102,9 @@ console.log('— El plazo sin inicio en las Bases');
 const ficha = { requisito: 'Plazo de entrega', resultado: 'cumple', puntaje: 5, puntajeMaximo: 5, hallazgo: '', evidencia: [] } as unknown as FichaRequisito;
 const oferta = '=== Página 18 ===\nANEXO N° 12\nDECLARACIÓN JURADA DE PLAZO DE ENTREGA\nme comprometo a entregar los bienes en el plazo de VEINTINUEVE (29) días calendario, contados a partir del día siguiente de la suscripción del contrato y/o la notificación de la orden de compra.\n\n';
 const sin = revisarPlazo(ficha, oferta, 'c. PLAZO DE ENTREGA Los bienes se entregan en el plazo de 30 DIAS: d. LUGAR');
-ok(sin.resultado === 'revision_humana' && sin.puntaje === 5, 'conserva el puntaje y va al comité');
-ok(!/que las Bases no prevén/.test(sin.hallazgo), 'no acusa al postor de alterar las Bases');
+ok(sin.puntaje === 0 && sin.resultado === 'no_cumple' && /520-2026-TCP-S1/.test(sin.hallazgo), '«y/o» sin inicio en las Bases: 0 puntos (César, 14/12/2026)');
+ok(!/que las Bases no prevén/.test(sin.hallazgo) && /perfeccionamiento del contrato/.test(sin.hallazgo), 'no acusa al postor de alterar las Bases y dice desde cuándo corre');
+ok(revisarPlazo(ficha, oferta.replace(' y/o la notificación de la orden de compra', ''), 'se entregan en el plazo de 30 DIAS: d. LUGAR').puntaje === 5, 'con un solo inicio conserva su puntaje');
 const con = revisarPlazo(ficha, oferta, 'PLAZO DE ENTREGA de 30 días calendario, computado a partir del día siguiente de la suscripción del contrato.');
 ok(con.puntaje === 0 && /Las Bases computan/.test(con.hallazgo), 'con el inicio fijado en las Bases, 0 puntos como pidió César');
 
@@ -115,6 +132,9 @@ console.log('— El precio: céntimos, redondeo y bienes que faltan (14/12/2026)
   const f = bienesSinOfertar(pedidos, ofrece, texto);
   ok(f.faltan.length === 1 && /PREDNISOLONA/.test(f.faltan[0].nombre), 'falta la prednisolona; mupirocina es el mupirotrim de 500');
   ok(/PREDNISOLONA[^.]*cantidad requerida: 40/.test(avisoDeBienes(f, 22) ?? ''), 'se dice cuál falta y cuánto');
+  ok(omisionComprobada(pedidos, ofrece, f, 'se adjudica el paquete completo') && /La oferta no se admite/.test(avisoDeBienes(f, 22, true) ?? ''), 'si lo demás cuadra, no se admite (César, 14/12/2026)');
+  ok(!omisionComprobada(pedidos, ofrece.slice(1), f, '') && !omisionComprobada(pedidos, ofrece, f, 'La contratación es por ítems'), 'si las filas no cuadran o es por ítems, lo ve el comité');
+  ok(!esPorItems('En caso de procedimientos según relación de ítems, consignar lo siguiente') && !esPorItems('contratos derivados de procedimientos de selección por relación de ítems') && esPorItems('ÍTEM N° 2: Gasas'), 'las notas de las bases estándar no hacen la convocatoria por ítems');
   ok(avisoDeBienes(bienesSinOfertar(pedidos.filter((p) => p.cantidad !== 40), ofrece, texto)) === null, 'con la lista completa no se dice nada');
   ok(bienesSinOfertar(pedidos, ofrece.map((o) => (o.cantidad === 300 ? { ...o, cantidad: 200 } : o)), texto).conOtraCantidad[0]?.ofertada === 200, 'y si cambia la cantidad, también');
   ok(bienesSinOfertar(pedidos, [['Laptop', 3], ['Impresora', 2], ['Monitor', 4]].map(([n, c]) => ({ nombre: String(n), cantidad: Number(c) })), 'Laptop Impresora Monitor').faltan.length === 0, 'dos listas que no se parecen no se comparan');

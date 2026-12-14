@@ -1,23 +1,26 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
-import { extractPdfText } from '@/lib/ai/pdf';
+import { textoConPaginas, textoPorPagina } from '@/lib/ai/pdf';
 import { textoDelWord } from '@/lib/evaluacion/mejora/control-de-cambios';
 import { origenDe } from '@/lib/evaluacion/mejora/fuente';
 import { leerDenominacion } from '@/lib/evaluacion/denominacion';
-import { rutaDeLasBases } from '@/lib/evaluacion/ruta-de-las-bases';
+import { caratulaPorCodigo, type DatosDeCaratula } from '@/lib/evaluacion/caratula';
+import { caratulaDeLaImagen } from '@/lib/evaluacion/caratula-con-ia';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /**
- * La denominación del documento recién subido, para llenar el título de
- * la evaluación (reunión con César, 27/11/2026). No cobra: es una lectura
- * del inicio del archivo con el modelo rápido, y solo si el rótulo
- * «Denominación de la contratación» no está.
+ * Los datos del documento recién subido, para que el formulario se llene
+ * solo: el nombre (reunión con César, 27/11/2026) y, desde sus documentos
+ * 23 y 24 (14/12/2026), la nomenclatura, la ruta, el objeto y el tipo de
+ * contratación. No cobra: casi todo sale del texto por código; el modelo
+ * rápido lee el nombre cuando no está rotulado y las primeras hojas cuando
+ * es un escaneo.
  */
-const Cuerpo = z.object({ path: z.string().min(3).max(500) });
+const Cuerpo = z.object({ path: z.string().min(3).max(500), tipo: z.enum(['bases', 'requerimiento']).optional() });
 
 export async function POST(req: Request) {
   const supabase = createClient();
@@ -35,16 +38,25 @@ export async function POST(req: Request) {
   const { data, error } = await createAdminClient().storage.from('uploads').download(p.data.path);
   if (error || !data) return NextResponse.json({ denominacion: null });
   try {
-    const buffer = await data.arrayBuffer();
-    const texto =
-      origenDe(p.data.path) === 'docx'
-        ? await textoDelWord(Buffer.from(buffer))
-        : (await extractPdfText(buffer, { detectScanned: false })).text;
+    // Una copia: pdf.js se queda con la memoria que recibe.
+    const archivo = Buffer.from(await data.arrayBuffer());
+    const esWord = origenDe(p.data.path) === 'docx';
+    const paginas = esWord ? [] : await textoPorPagina(archivo);
+    const texto = esWord ? await textoDelWord(archivo) : textoConPaginas(paginas);
     const r = await leerDenominacion(texto);
-    // La ruta y el objeto adelantan «Confirma los datos» del evaluador de ofertas.
-    return NextResponse.json({ ...r, ...rutaDeLasBases(texto) });
+    const leido = caratulaPorCodigo(texto, r.denominacion);
+    const { tipo } = p.data;
+    const falta = tipo === 'bases' ? !leido.denominacion || !leido.nomenclatura || !leido.ruta || !leido.objeto : !leido.denominacion || !leido.objetoDelRequerimiento || !leido.regimen;
+    // Se mira la imagen solo cuando el documento es un escaneo: en uno con
+    // texto, lo que el código no encontró es porque no lo dice.
+    const escaneado = !esWord && paginas.slice(0, 6).join('').replace(/\s+/g, '').length < 600;
+    const visto = tipo && falta && escaneado ? await caratulaDeLaImagen(archivo, tipo) : null;
+    const junto = { ...quitarVacios(visto), ...quitarVacios(leido) };
+    return NextResponse.json({ denominacion: null, ...junto });
   } catch {
-    // Un escaneo o un archivo raro: el usuario escribe el título.
+    // Un archivo raro: el usuario escribe los datos.
     return NextResponse.json({ denominacion: null });
   }
 }
+
+const quitarVacios = (d: DatosDeCaratula | null) => Object.fromEntries(Object.entries(d ?? {}).filter(([, v]) => v != null));

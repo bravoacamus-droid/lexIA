@@ -12,9 +12,15 @@
  *   · la multa impaga con el periodo de suspensión en curso: «queda fuera de
  *     la evaluación […] no es un simple antecedente». Con el periodo ya
  *     vencido sigue siendo solo un antecedente.
- * Su texto llama «Tipo 4.A» también a la judicial; la Ley reserva ese tipo a
- * la sanción del Tribunal (la condena penal es el 4.B), así que el acta cita
- * el inciso 4 sin el tipo.
+ * César (14/12/2026, respuesta 6): la judicial es el Tipo 4.B y la de la
+ * Contraloría (RNSSC), el 4.D; el 4.A es solo del Tribunal.
+ *
+ * César (14/12/2026, respuesta 7) cambió lo de la multa: la Ley 32069 no
+ * prevé la suspensión por multa impaga, sino la retención de hasta el 10 %
+ * del contrato (art. 365 del Reglamento y Directiva N° 016-2025-OECE-CD), y
+ * no se debe fundar la actuación en la suspensión del régimen derogado. Ya
+ * no excluye. Como el buscador todavía muestra suspensiones con fecha —las
+ * que el Tribunal impuso con la Ley 30225—, esas las ve el comité.
  *
  * CUÁNDO NO SE DECIDE SOLO
  *
@@ -67,6 +73,13 @@ function motivosDe(consultas: ConsultaDeProveedor[], ahora: Date): Motivo[] {
       if (yaVencio(hallazgo.hasta, ahora)) return [{ consulta, hallazgo, duda: `el buscador la muestra vigente, pero su plazo terminó el ${hallazgo.hasta}` }];
       if (multa && !hallazgo.impaga) return [{ consulta, hallazgo, duda: 'el buscador no precisa si la multa está pagada' }];
       if (multa && !hallazgo.hasta) return [{ consulta, hallazgo, duda: 'el buscador no indica hasta cuándo rige la suspensión por la multa impaga' }];
+      if (multa) {
+        return [{
+          consulta,
+          hallazgo,
+          duda: `el buscador muestra hasta el ${hallazgo.hasta} un periodo de suspensión por multa impaga, que la Ley N.º 32069 no prevé: la multa impaga se cobra con la retención de hasta el 10 % del contrato, con la Cláusula de Compromiso de Pago de Multa, y por sí sola no impide participar. Solo cabría si la resolución se dictó con la Ley N.º 30225 y esa medida sigue surtiendo efectos`,
+        }];
+      }
       if (cautelar) return [{ consulta, hallazgo, duda: 'el buscador también registra una medida cautelar, que puede haberla suspendido' }];
       return [{ consulta, hallazgo, duda: '' }];
     });
@@ -80,8 +93,10 @@ function normaDe(motivos: Motivo[]): string {
   const delTribunal = hay((h) => h.clase === 'sancion' && h.sancion !== 'multa');
   const deOtra = hay((h) => h.clase === 'inhabilitacion');
   return [
-    delTribunal || deOtra ? `Ley N.º 32069, artículo 30, numeral 30.1, inciso 4${deOtra ? '' : ' (Tipo 4.A)'}` : '',
-    hay((h) => h.sancion === 'multa') ? 'artículo 89 de la Ley N.º 32069 y artículo 364 de su Reglamento (sanción de multa)' : '',
+    delTribunal || deOtra
+      ? `Ley N.º 32069, artículo 30, numeral 30.1, inciso 4 (${[delTribunal ? 'Tipo 4.A' : '', hay((h) => h.clase === 'inhabilitacion' && esJudicial(h)) ? 'Tipo 4.B' : '', hay((h) => h.clase === 'inhabilitacion' && !esJudicial(h)) ? 'Tipo 4.D' : ''].filter(Boolean).join(', ')})`
+      : '',
+    hay((h) => h.sancion === 'multa') ? 'artículo 365 del Reglamento de la Ley N.º 32069 y Directiva N.º 016-2025-OECE-CD (retención de multas impagas)' : '',
   ]
     .filter(Boolean)
     .join('; ');
@@ -91,8 +106,8 @@ function normaDe(motivos: Motivo[]): string {
 export function motivoDeExclusion(p: ResultadoPostor): string {
   const f = p.etapas.flatMap((e) => e.fichas).find((x) => x.id === ID_IMPEDIMENTO && x.resultado === 'no_cumple');
   if (!f) return '';
-  if (/Tipo 4\.A/.test(f.hallazgo)) return 'impedimento Tipo 4.A';
-  return /multa impaga/.test(f.hallazgo) ? 'suspensión por multa impaga en curso' : 'inhabilitación vigente';
+  const tipo = f.hallazgo.match(/Impedimento Tipo (4\.[ABD])/)?.[1];
+  return tipo ? `impedimento Tipo ${tipo}` : 'inhabilitación vigente';
 }
 
 /** La ficha de admisión por lo que dice el buscador, o null si no hay nada que la impida. */
@@ -106,10 +121,7 @@ export function fichaDeImpedimento(p: ResultadoPostor, ahora = new Date()): Fich
     const h = m.hallazgo;
     if (m.duda) return `${quien(m)}: ${h.texto}. Corresponde que el comité lo verifique, porque ${m.duda}.`;
     if (h.clase === 'inhabilitacion') {
-      return `${quien(m)}: Impedimento de orden público por ${esJudicial(h) ? 'inhabilitación judicial' : 'inhabilitación administrativa'} vigente (art. 30 de la Ley N.º 32069). ${h.texto}.`;
-    }
-    if (h.sancion === 'multa') {
-      return `${quien(m)}: Suspensión temporal en curso dictada por el Tribunal de Contrataciones Públicas por multa impaga${h.resolucion ? `, Resolución N.º ${h.resolucion}` : ''} (vigente hasta el ${h.hasta}).`;
+      return `${quien(m)}: Impedimento Tipo ${esJudicial(h) ? '4.B por inhabilitación judicial' : '4.D por inhabilitación administrativa'} vigente (art. 30 de la Ley N.º 32069). ${h.texto}.`;
     }
     const definitiva = h.sancion === 'inhabilitacion_definitiva';
     return (
