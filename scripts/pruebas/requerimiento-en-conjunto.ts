@@ -12,6 +12,8 @@ import { comprobarConjunto, leerEnConjunto, sumarConjunto } from '../../src/lib/
 import { revisarReferencias } from '../../src/lib/evaluacion/requerimiento/referencias';
 import { rmvDesactualizada } from '../../src/lib/evaluacion/requerimiento/remuneracion-minima';
 import { segmentarRequerimiento } from '../../src/lib/evaluacion/requerimiento/segmentar';
+import { numeroQueSeCita } from '../../src/lib/evaluacion/bases/fuentes';
+import { topeSinCuantia } from '../../src/lib/evaluacion/requerimiento/exigibles';
 import { juntar, parejasPosibles } from '../../src/lib/evaluacion/requerimiento/depurar';
 import type { AuditoriaDeRequerimiento, HallazgoDeAuditoria } from '../../src/lib/evaluacion/auditoria-tdr';
 
@@ -100,6 +102,17 @@ ok(segmentarRequerimiento('5.1 Anexo\nRecogedor de\n31.7 cm ancho x 76.5 cm altu
 
 const conLista = segmentarRequerimiento('5.8 Documentos para el contrato\nb) Del personal:\n1. Copia del documento de identidad.\n2. Certificado de salud vigente.\n6. CONDICIONES DE CONTRATACIÓN\nLas que siguen a continuación.\n6.1 Modalidad de pago\nSuma alzada para todo el servicio.', { conPaginas: false });
 ok(conLista.some((c) => c.numeral === '5.8' && c.literal === 'b), ítem 2') && conLista.some((c) => c.capitulo.startsWith('6. CONDICIONES') && c.numeral === '6.1'), 'el segundo documento de una lista no es el capítulo 2');
+
+ok(segmentarRequerimiento('5.1 Equipos\nDe acuerdo con lo respondido.\n12. (EMPRESA)\nSe acoge la consulta formulada.', { conPaginas: false }).every((c) => c.numeral === '5.1'), 'el nombre entre paréntesis de quien consultó no es un capítulo');
+
+console.log('\n── Lo que salió con un TDR de traslado de valores ──');
+const mype = { control: '6.1.2', titulo: 'Monto de experiencia para MYPE excede el tope legal del 25 % de la cuantía', descripcion: 'S/ 50,000.00 es el 50 % de la cuantía exigida.' };
+ok(topeSinCuantia(mype, 'El postor acredita S/ 100,000.00 por servicios similares.'), 'sin la cuantía en el documento no se dice que la experiencia pasa el tope');
+ok(!topeSinCuantia(mype, 'La cuantía de la contratación asciende a S/ 150,000.00.'), 'con la cuantía, sí se observa');
+ok(!topeSinCuantia({ ...mype, titulo: 'Se restringe la experiencia con privados' }, ''), 'y lo demás de la experiencia no cambia');
+ok(numeroQueSeCita('directiva0001_2025ef5401', 'Directiva N° 0001-2025-EF/54.01', 'directiva') === 'Directiva N° 0001-2025-EF/54.01', 'una directiva se cita por su número y no por su archivo');
+ok(numeroQueSeCita('Texto de la Directiva N° 016-2025-OECE-CD', 'Directiva N° 016-2025-OECE-CD - Retención de Multas Impagas', 'directiva') === 'Directiva N° 016-2025-OECE-CD' && numeroQueSeCita('Directiva primera modificación', 'Directiva N° 003-2025-PERÚ COMPRAS - Gestión', 'directiva') === 'Directiva N° 003-2025-PERÚ COMPRAS', 'también las que se guardaron como «Texto de la…»');
+ok(numeroQueSeCita('Opinión N° 003-2022/DTN', 'Opinión', 'opinion') === 'Opinión N° 003-2022/DTN', 'lo demás se cita igual');
 
 console.log('\n── Lo que compara el modelo, comprobado ──');
 const obs = (citas: string[], mas = {}) => ({ titulo: 'Problema concreto', citas, descripcion: 'El cuadro y la nota dicen cosas distintas y no se puede cotizar con certeza.', recomendacion: 'Consolidar los turnos en un solo cuadro.', ...mas });

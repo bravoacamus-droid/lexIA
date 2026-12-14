@@ -25,7 +25,7 @@ import estandaresJson from './estandar.generado.json';
 import {
   cotejarBases,
   identificarEstandar,
-  prepararBases,
+  perdonarLaTranscripcion, prepararBases,
   type BasesEstandar,
   type BasesPreparadas,
   type ResultadoTexto,
@@ -33,7 +33,7 @@ import {
 import { partirEnCapitulos, type CapituloDeLasBases, type CapituloEstandar } from './capitulos';
 import { revisarCapitulo } from './revision';
 import { nombrarPaginas } from '@/lib/evaluacion/requerimiento/nombrar-paginas';
-import { paginasDeLasBases, ubicarEnCapitulo, type PaginasDeLasBases } from './ubicacion';
+import { paginaEn, paginasDeLasBases, ubicarEnCapitulo, type PaginasDeLasBases } from './ubicacion';
 import { fundamentarConLaBiblioteca, normaEnJerarquia, ordenar, type FuenteCitada, type TextoLeido } from './biblioteca';
 import { desarrollarObservaciones } from './desarrollo';
 import { precedentesPorNumero } from './precedentes-fijos';
@@ -316,6 +316,27 @@ export function sinLoQueCubrenLosControles(
   });
 }
 
+/**
+ * La prueba de aceptabilidad del Vaso de Leche antes de las ofertas no es
+ * una exigencia de la Entidad: la ordena el Anexo N° 18 de las bases
+ * estándar, con la certificadora contratada por el participante y entre la
+ * integración y un día antes de las ofertas. La revisión del Capítulo III
+ * no ve ese anexo y la observaba como crítica (14/12/2026). Una
+ * contradicción dentro de la propia prueba sí se conserva.
+ */
+export function sinLoQueMandaElEstandar(hallazgos: HallazgoBases[], estandarId: string): HallazgoBases[] {
+  if (!['be-3', 'be-4'].includes(estandarId)) return hallazgos;
+  return hallazgos.filter(
+    (h) =>
+      !(
+        h.origen === 'revision' &&
+        h.tipo !== 'inconsistencia' &&
+        /prueba\s+de\s+aceptabilidad/i.test(h.titulo) &&
+        /desproporcionad|excesiv|previ[ao]|costo|onerosa|restrict|indebid|anticipad/i.test(h.titulo)
+      ),
+  );
+}
+
 /** Un tramo de las bases que ya cubre un control propio, y de qué trata. */
 export interface ControlPropio {
   tramo: [number, number];
@@ -582,7 +603,8 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
       ? paginasDeLasBases(p.textoPaginas, p.folios)
       : undefined;
 
-  const cotejo = cotejarBases(b, estandar);
+  const transcritas = new Set(p.transcritas ?? []);
+  const cotejo = perdonarLaTranscripcion(b, cotejarBases(b, estandar), (caracter) => !!paginas && transcritas.has(paginaEn(paginas, caracter).archivo));
   const general = cotejo.filter((r) => r.fijo.s === 'general');
   const deLaGeneral = hallazgosDeLaSeccionGeneral(cotejo, { b, paginas });
 
@@ -669,7 +691,10 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     ...deDisponibilidad.map((h) => ({ tramo: h.tramo, tema: TEMA_DISPONIBILIDAD })),
   ];
   const delContraste = await contraste;
-  const sumados = sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto);
+  const sumados = sinLoQueMandaElEstandar(
+    sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto),
+    reglas,
+  );
   // Lo que la revisión y los 60 controles dicen con otras palabras se junta
   // antes de buscarle biblioteca dos veces (`repetidos.ts`).
   const deLaRevision = await juntarRepetidosDeLasBases(sumados, {

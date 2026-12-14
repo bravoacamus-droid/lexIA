@@ -147,7 +147,7 @@ export function segmentarRequerimiento(texto: string, opciones: { conPaginas: bo
     // Un entero sin punto («2 Guantes de nitrilo») solo es numeral si lo que
     // sigue es un título.
     const sinPunto = n && /^\d+$/.test(n[1]);
-    if (n && /[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}/.test(n[2]) && !CANTIDAD.test(`${n[1]} ${n[2]}`) && !MEDIDA.test(`${n[1]} ${n[2]}`) && (!sinPunto || ES_TITULO.test(n[2]))) {
+    if (n && /[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}/.test(n[2]) && !CANTIDAD.test(`${n[1]} ${n[2]}`) && !MEDIDA.test(`${n[1]} ${n[2]}`) && (!sinPunto || ES_TITULO.test(n[2])) && !(/^\d+\.?$/.test(n[1]) && n[2].startsWith('('))) {
       cerrar();
       // «6. Documentación que acredite…» es el sexto documento del numeral
       // 5.8, literal b), y no el capítulo 6 (14/12/2026). Los capítulos que

@@ -36,7 +36,7 @@ import { generatorModel } from '@/lib/ai/gemini';
 import { embedOne } from '@/lib/ai/embeddings';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { partesDeLaNorma, ROTULO_PARTE, type ParteDeLaNorma } from '@/lib/normativa/ley-o-reglamento';
-import { JERARQUIA, NOMBRE_DE_FUENTE, ordenar, rangoDe, type FuenteCitada, type TipoDeFuente } from './fuentes';
+import { JERARQUIA, NOMBRE_DE_FUENTE, numeroQueSeCita, ordenar, rangoDe, type FuenteCitada, type TipoDeFuente } from './fuentes';
 
 export { JERARQUIA, NOMBRE_DE_FUENTE, ordenar, type FuenteCitada, type TipoDeFuente };
 
@@ -160,7 +160,7 @@ async function fragmentosDe(
 
 /** «Resolución N° 05325-2026-TCP-S6» → tal cual; el número es el de la fila. */
 function numeroDe(f: Fragmento): string {
-  return (f.doc_number || f.doc_title || '').replace(/\s+\(Tribunal de Contrataciones\)$/, '').trim();
+  return numeroQueSeCita(f.doc_number, f.doc_title, f.doc_type);
 }
 
 /** Solo con `exigirCita` (la evaluación del requerimiento): ver `cita-textual.ts`. */

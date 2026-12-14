@@ -38,7 +38,7 @@ import { confirmarOmisiones } from './confirmar-omisiones';
 import { precedentesParaTexto, type Precedente } from './contrastar';
 import { controlSegunRegimen, reglasDelRegimen } from './contratos-menores';
 import { leerDiscrepancia, reglaDeDiscrepancias, unirDiscrepancias, type Discrepancia } from './discrepancias';
-import { DICE_QUE_FALTA, confundeLosDiasDePago, dependeDeLoNoLeido, detallePorCompletar, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle, type ContenidoExigible } from './exigibles';
+import { DICE_QUE_FALTA, confundeLosDiasDePago, dependeDeLoNoLeido, detallePorCompletar, estaSinCompletar, exigiblesDe, siNoLoTrata, soloFaltaDetalle, topeSinCuantia, type ContenidoExigible } from './exigibles';
 import {
   CONTROLES,
   GRUPOS,
@@ -407,6 +407,7 @@ export function leerRespuestaDelJuez(
   const indiceDe = (v: unknown) => (typeof v === 'string' ? Number(v.replace(/\D/g, '') || '0') - 1 : -1);
   const todoElTexto = d.clausulas.map((c) => c.texto).join('\n');
   const porCompletar = new Set<string>();
+  const sinCuantia = new Set<string>();
   const sinComprobar = new Set<string>();
   /** De qué cláusula es cada hallazgo, para sus discrepancias. */
   const clausulaDe = new Map<string, number>();
@@ -431,6 +432,10 @@ export function leerRespuestaDelJuez(
     // «Falta X» colgado de una cláusula que trata otra cosa es una omisión
     // disfrazada. Si la cláusula sí lo regula, pero a medias, se observa.
     if (c && DICE_QUE_FALTA.test(titulo) && !control.reconocer.test(c.texto) && !control.reconocer.test(c.rotulo)) continue;
+    if (topeSinCuantia({ control: control.id, titulo, descripcion: texto(h.descripcion) }, todoElTexto)) {
+      sinCuantia.add(control.id);
+      continue;
+    }
     if (confundeLosDiasDePago({ control: control.id, titulo, extracto_literal: texto(h.extracto_literal), descripcion: texto(h.descripcion), recomendacion: texto(h.recomendacion) })) continue;
     if (exigible && hallazgos.some((x) => x.omision?.id === exigible.id)) continue;
     // Si depende de una condición, tiene que verse en el requerimiento.
@@ -553,6 +558,9 @@ export function leerRespuestaDelJuez(
         motivo: 'Lo que parece faltar puede estar en las páginas que no se pudieron leer.',
         falta: d.sinLeer,
       };
+    }
+    if (sinCuantia.has(control.id)) {
+      return { ...base, estado: 'no_verificable', motivo: 'El tope del monto de la experiencia depende de la cuantía, que no consta en el requerimiento.', falta: 'la cuantía de la contratación' };
     }
     if (porCompletar.has(control.id)) return { ...base, ...detallePorCompletar(control.id, d.regimen, d.objeto) };
     const estado = texto(r?.estado) as EstadoDelControl | '';

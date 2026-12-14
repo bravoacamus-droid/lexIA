@@ -85,7 +85,7 @@ const DEL_FORMATO: Record<string, Partial<Record<Parte, string[]>>> = {
     evaluacion: ['Preferencia de los consumidores: debe exigirse el certificado de aceptabilidad conforme a la ISO 4121 o la NTP-ISO 4121; su omisión es posible vicio de nulidad (Ley N° 27470, art. 4.1).'],
   },
   'be-4': {
-    requerimiento: ['Cuadro de entregas periódicas con plazos, cantidades y lugares definidos. Ración, composición, procesamiento, origen y prueba de aceptabilidad; tratamiento del producto 100 % nacional cuando proceda.'],
+    requerimiento: ['Cuadro de entregas periódicas con plazos, cantidades y lugares definidos. Ración, composición, procesamiento, origen y prueba de aceptabilidad (antes de las ofertas y a cargo del participante: lo ordena el Anexo N° 18, no se observa); tratamiento del producto 100 % nacional cuando proceda.'],
     evaluacion: ['Preferencia de los consumidores: certificado de aceptabilidad conforme a la ISO 4121 o la NTP-ISO 4121 (Ley N° 27470, art. 4.1). Tramos de puntaje de la abreviada.'],
   },
   'be-5': {
@@ -228,7 +228,7 @@ const FACTORES: Array<{ nombre: RegExp; regla: string }> = [
   },
   {
     nombre: /PREFERENCIA\s+DE\s+LOS\s+CONSUMIDORES/i,
-    regla: 'Preferencia de los consumidores (Vaso de Leche): factor obligatorio. Puntúa con el certificado de aceptabilidad (ISO 4121:2003 o NTP-ISO 4121), con emisor acreditado; el acta documenta, el certificado acredita. Prueba entre la integración y un día antes de las ofertas, con beneficiarios del programa, anonimato y sin intervención de los proveedores.',
+    regla: 'Preferencia de los consumidores (Vaso de Leche): factor obligatorio. Puntúa con el certificado de aceptabilidad (ISO 4121:2003 o NTP-ISO 4121), con emisor acreditado; el acta documenta, el certificado acredita. Prueba entre la integración y un día antes de las ofertas, con beneficiarios del programa, anonimato y sin intervención de los proveedores. Que la prueba sea antes de las ofertas y que el participante contrate a la certificadora lo ordena el Anexo N° 18 de las bases estándar: no lo observes.',
   },
   {
     nombre: /EXPERIENCIA\s+(?:ADICIONAL\s+)?DEL\s+POSTOR|EXPERIENCIA\s+EN\s+LA\s+ESPECIALIDAD/i,

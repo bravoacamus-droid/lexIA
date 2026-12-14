@@ -324,3 +324,43 @@ export function identificarEstandar(
 export function cotejarBases(b: BasesPreparadas, estandar: BasesEstandar): ResultadoTexto[] {
   return estandar.fijos.map((f) => cotejarTexto(b, f));
 }
+
+/** Un título o la celda de una tabla: corto, sin plazos ni cifras y sin punto final. */
+function esRotulo(t: string): boolean {
+  const w = palabras(t);
+  return w.length <= 20 && !/[.;]\s*$/.test(t) && !w.some(esCritica);
+}
+
+/**
+ * La Sección General leída de hojas escaneadas.
+ *
+ * Al transcribir una imagen, las columnas de una tabla quedan alternadas
+ * línea por línea, el pie de la hoja cae en medio de la frase y a veces se
+ * salta un título. En unas bases de Vaso de Leche escaneadas enteras
+ * salían cuatro textos «modificados» u «omitidos», todos críticos, y en la
+ * imagen los cuatro estaban completos (14/12/2026). En esas hojas:
+ *
+ *   · si todas las palabras están, en su orden, cerca de donde toca, el
+ *     texto está. Un plazo cambiado no pasa: su palabra no aparece.
+ *   · un título o un rótulo de tabla que no aparece no es una regla que se
+ *     haya quitado, y no se observa.
+ */
+export function perdonarLaTranscripcion(
+  b: BasesPreparadas,
+  cotejo: ResultadoTexto[],
+  esTranscrita: (caracter: number) => boolean,
+): ResultadoTexto[] {
+  let previa = 0;
+  return cotejo.map((r) => {
+    if (r.estado === 'esta') {
+      if (r.posicion !== undefined) previa = r.posicion;
+      return r;
+    }
+    if (r.fijo.s !== 'general' || !esTranscrita(b.inicios[previa] ?? 0)) return r;
+    if (esRotulo(r.fijo.t)) return { ...r, estado: 'esta' as const };
+    const w = trozosFijos(r.fijo.t).flat();
+    const cerca = [previa, ...(r.posicion !== undefined ? [r.posicion] : [])];
+    const completo = cerca.some((p) => lcs(w, b.palabras.slice(Math.max(0, p - 40), p + w.length * 2 + 120)).largo === w.length);
+    return completo ? { ...r, estado: 'esta' as const, cobertura: 1 } : r;
+  });
+}

@@ -36,7 +36,7 @@ import {
 } from './bases/disponibilidad-del-bien';
 import { advertirRegimenAnterior, juntarRepetidos } from './requerimiento/depurar';
 import { permiteLoObservado, revisarAplicable, unirDiscrepancias, type Discrepancia } from './requerimiento/discrepancias';
-import { confundeLosDiasDePago, dependeDeLoNoLeido, estaSinCompletar, soloFaltaDetalle } from './requerimiento/exigibles';
+import { confundeLosDiasDePago, dependeDeLoNoLeido, estaSinCompletar, soloFaltaDetalle, topeSinCuantia } from './requerimiento/exigibles';
 import { cerrarEstados, controlPorId, type ResultadoDelControl } from './requerimiento/indice-maestro';
 import { citaComprobada, fundamentoComprobado, sinDeclararNulidad } from './requerimiento/normas';
 
@@ -379,7 +379,7 @@ export async function reforzarAuditoria(
   limiteMs = 90_000,
 ): Promise<AuditoriaDeRequerimiento> {
   const fin = Date.now() + limiteMs;
-  let hallazgos = [...(auditoria.hallazgos ?? [])];
+  let hallazgos = (auditoria.hallazgos ?? []).filter((h) => !topeSinCuantia(h, texto));
 
   // Los dos controles propios que siguen son de las bases y los requisitos
   // de calificación: no se aplican a los contratos menores, que se evalúan

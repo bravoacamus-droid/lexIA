@@ -72,6 +72,8 @@ export interface FactorDelCuadro {
   clave: ClaveDeFactor;
   /** Los puntos; `null` si dice «NO CORRESPONDE». */
   puntos: number | null;
+  /** Los puntos de cada ítem, si las bases los separan; `puntos` es el mayor. */
+  porItem?: Record<string, number>;
   /** La columna «Tipo de evaluador», en las bases que la tienen (obras, consultoría de obra). */
   evaluador: 'comite' | 'jurado' | 'comite_o_jurado' | 'oficial' | null;
   /** Dónde empieza la fila en el texto completo. */
@@ -108,6 +110,17 @@ const ENCABEZADOS =
 const FILA =
   /([A-ZÁÉÍÓÚÑÈÜ][A-ZÁÉÍÓÚÑÈÜa-záéíóúñèü0-9 .,;:/()“”"'\-–]*?)\s+(?:M[ÍI]NIMO\s+)?(NO\s+CORRESPONDE|\[?(\d{1,3}(?:[.,]\d{1,2})?)\]?(?!\d))(?:\s*PUNTOS?\d{0,2})?(?:\s*(COMIT[ÉE]\s*\/\s*JURADO|JURADO|COMIT[ÉE](?:\s+DE\s+SELECCI[ÓO]N)?|OFICIAL\s+DE\s+COMPRA(?:S)?))?\d{0,2}(?=\s|$)/gi;
 
+/**
+ * El puntaje separado por ítem: «Ítem 1: 20 puntos / Ítem 2: 10 puntos».
+ * Cada ítem se evalúa aparte y suma sus propios 100. Con esa forma no se
+ * entendían las filas y unas bases de Vaso de Leche que traían todos los
+ * factores de la Ley N° 27470 salían como si los omitieran (14/12/2026).
+ */
+const POR_ITEM = /(?:[ÍI]TEMS?\s*(?:N[°º.]?\s*)?\d{1,2}\s*:?\s*\d{1,3}(?:[.,]\d{1,2})?\s*(?:PUNTOS?)?\s*[/;,·]?\s*)+/gi;
+
+/** El puntaje de un ítem: el suyo, o el común a todos. Si la fila solo nombra otros ítems, no le toca. */
+const puntosDelItem = (f: FactorDelCuadro, item: string) => (f.porItem ? (f.porItem[item] ?? 0) : (f.puntos ?? 0));
+
 function claveDe(nombre: string): ClaveDeFactor {
   return CLAVES.find(([, re]) => re.test(nombre))?.[0] ?? 'otro';
 }
@@ -129,7 +142,18 @@ const tapar = (t: string, re: RegExp) => t.replace(re, (m) => ' '.repeat(m.lengt
  * más de uno (p. ej. por ítem), lee el primero que tenga filas.
  */
 export function leerCuadroResumen(texto: string, desde = 0, hasta = texto.length): CuadroResumen | null {
-  const zona = texto.slice(desde, hasta);
+  // Las columnas de una hoja transcrita vienen separadas por « | ».
+  const separados: Array<{ inicio: number; porItem: Record<string, number> }> = [];
+  const zona = texto
+    .slice(desde, hasta)
+    .replace(/\|/g, ' ')
+    .replace(POR_ITEM, (m, inicio: number) => {
+      const porItem: Record<string, number> = {};
+      for (const x of m.matchAll(/[ÍI]TEMS?\s*(?:N[°º.]?\s*)?(\d{1,2})\s*:?\s*(\d{1,3}(?:[.,]\d{1,2})?)/gi)) porItem[x[1]] = Number(x[2].replace(',', '.'));
+      separados.push({ inicio, porItem });
+      // Del mismo largo, para que las posiciones sigan valiendo.
+      return `${Math.max(...Object.values(porItem))} puntos `.padEnd(m.length).slice(0, m.length);
+    });
   for (const m of zona.matchAll(INICIO_DEL_CUADRO)) {
     const ini = (m.index ?? 0) + m[0].length;
     const resto = zona.slice(ini, ini + 3_000);
@@ -146,10 +170,13 @@ export function leerCuadroResumen(texto: string, desde = 0, hasta = texto.length
         .trim();
       if (nombre.length < 4) continue;
       const puntos = /CORRESPONDE/i.test(f[2]) ? null : Number(f[3].replace(',', '.'));
+      const aqui = ini + (f.index ?? 0);
+      const items = separados.find((s) => s.inicio >= aqui && s.inicio < aqui + f[0].length + 2)?.porItem;
       factores.push({
         nombre,
         clave: claveDe(nombre),
         puntos,
+        ...(items && puntos !== null ? { porItem: items } : {}),
         evaluador: evaluadorDe(f[4]),
         inicio: desde + ini + (f.index ?? 0) + (f[0].length - f[0].trimStart().length),
         fila: f[0].replace(/\s+/g, ' ').trim(),
@@ -202,7 +229,13 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
   const fuera: Incumplimiento[] = [];
   const con = (clave: ClaveDeFactor) => c.factores.find((f) => f.clave === clave);
   const elegidos = c.factores.filter((f) => f.puntos !== null);
-  const suma = elegidos.reduce((s, f) => s + (f.puntos ?? 0), 0);
+  // Con puntajes por ítem, cada ítem suma los suyos: si uno no llega a 100,
+  // esa es la suma que se observa.
+  const items = [...new Set(elegidos.flatMap((f) => Object.keys(f.porItem ?? {})))].sort();
+  const sumas = items.map((item) => ({ item, suma: elegidos.reduce((s, f) => s + puntosDelItem(f, item), 0) }));
+  const peor = sumas.find((s) => Math.abs(s.suma - 100) > 0.001) ?? sumas[0];
+  const suma = peor ? peor.suma : elegidos.reduce((s, f) => s + (f.puntos ?? 0), 0);
+  const delItem = peor ? ` en el ítem ${peor.item}` : '';
 
   // 1. Los factores suman exactamente 100 (bases estándar, cuadro resumen;
   //    documento 19, «Consistencia del cuadro resumen»).
@@ -215,10 +248,10 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
         severidad: 'critico',
         titulo:
           Math.abs(suma - declarado) > 0.001
-            ? `Los puntajes del cuadro resumen suman ${suma}, no los ${declarado} que declara el total`
-            : `Los factores de evaluación suman ${suma} puntos, no 100`,
+            ? `Los puntajes del cuadro resumen suman ${suma}${delItem}, no los ${declarado} que declara el total`
+            : `Los factores de evaluación suman ${suma} puntos${delItem}, no 100`,
         posicion: c.inicio,
-        enLasBases: elegidos.map((f) => `${f.nombre}: ${puntos(f.puntos ?? 0)}`).join('; ') + (c.total !== null ? `; PUNTAJE TOTAL: ${c.total} puntos` : ''),
+        enLasBases: elegidos.map((f) => `${f.nombre}: ${puntos(peor ? puntosDelItem(f, peor.item) : (f.puntos ?? 0))}`).join('; ') + (c.total !== null ? `; PUNTAJE TOTAL: ${c.total} puntos` : ''),
         enElEstandar: 'PUNTAJE TOTAL: 100 puntos — Es la suma de los puntajes de todos los factores de evaluación.',
         analisis:
           'Las bases estándar exigen que los factores de evaluación sumen exactamente 100 puntos. Con otra suma, el puntaje máximo y el orden de prelación dejan de ser los que fija el formato, y el resultado de la evaluación puede cambiar.',
@@ -320,7 +353,8 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
   // 5. Vaso de Leche: los factores de la Ley N° 27470 (art. 4.1, modificado
   //    por la Ley N° 31554) son obligatorios. Si el requerimiento exige un
   //    producto 100 % nacional, el de componentes nacionales no se incluye.
-  if (VASO_DE_LECHE.has(estandarId)) {
+  // Con el cuadro leído a medias no se afirma que falte un factor.
+  if (VASO_DE_LECHE.has(estandarId) && c.completo) {
     const OBLIGATORIOS: Array<[ClaveDeFactor, string]> = [
       ['valores_nutricionales', 'Valores nutricionales'],
       ['condiciones_procesamiento', 'Condiciones de procesamiento'],
@@ -575,7 +609,7 @@ const TEMA_DE_LA_REGLA: Array<[RegExp, RegExp]> = [
   [/^regla-desempeno/, /desempe[ñn]o/i],
   [/^regla-notas/, /nota|importante\s+para\s+la\s+entidad|instrucci[óo]n(?:es)?\s+(?:para|dirigidas?\s+a)\s+la\s+entidad/i],
   [/^regla-capacitacion/, /capacitaci|horas/i],
-  [/^regla-corchetes/, /corchete|consignar|sin\s+llenar|campo/i],
+  [/^regla-corchetes/, /corchete|consignar|sin\s+llenar|campo|\[(?:indicar|incluir|detallar|precisar|especificar|señalar)/i],
 ];
 
 export function aplicarReglasFijas(args: {

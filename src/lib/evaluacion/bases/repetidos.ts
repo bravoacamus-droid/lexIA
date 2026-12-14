@@ -25,6 +25,14 @@ import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { parejasIguales, parejasPosibles } from '@/lib/evaluacion/requerimiento/depurar';
 import type { HallazgoBases } from './tipos';
 
+const plano = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
 const PESO = { critico: 0, alto: 1, medio: 2, bajo: 3 } as const;
 
 /** La forma que lee `parejasPosibles`. */
@@ -63,10 +71,48 @@ function unir(a: HallazgoBases, b: HallazgoBases): HallazgoBases {
   };
 }
 
+/** Las partes que cita una contradicción: «cinco días calendario… en un plazo de CINCO días hábiles…». */
+const partesCitadas = (cita: string) =>
+  cita
+    .split(/\.{3}|…|\[|\]| · /)
+    .map(plano)
+    .filter((x) => x.length >= 45);
+
+/**
+ * Una contradicción que cita todas las versiones de una regla incluye a las
+ * que citan solo una de ellas.
+ *
+ * En unas bases de Vaso de Leche, el plazo de entrega salía tres veces:
+ * frente al contrato, frente a la orden de compra y una tercera con las
+ * tres versiones juntas (14/12/2026). Esto no necesita al modelo: la cita
+ * de una está dentro de la otra. Queda la que cita todas.
+ */
+export function juntarContradicciones(hallazgos: HallazgoBases[]): HallazgoBases[] {
+  const lista: Array<HallazgoBases | null> = [...hallazgos];
+  const esContradiccion = (h: HallazgoBases) => h.origen === 'revision' && h.tipo === 'inconsistencia';
+  for (let i = 0; i < lista.length; i++) {
+    const a = lista[i];
+    if (!a || !esContradiccion(a)) continue;
+    const partes = partesCitadas(a.enLasBases);
+    if (partes.length < 2) continue;
+    for (let j = 0; j < lista.length; j++) {
+      const b = lista[j];
+      if (j === i || !b || !esContradiccion(b) || partesCitadas(b.enLasBases).length > 1) continue;
+      const cita = plano(b.enLasBases);
+      if (!partes.some((x) => cita.includes(x))) continue;
+      const junto = unir(lista[i]!, b);
+      lista[i] = { ...junto, ...a, severidad: junto.severidad, ...(junto.fuentes ? { fuentes: junto.fuentes } : {}), ...(junto.control ? { control: junto.control } : {}), ...(junto.terminosClave ? { terminosClave: junto.terminosClave } : {}) };
+      lista[j] = null;
+    }
+  }
+  return lista.filter((h): h is HallazgoBases => h !== null);
+}
+
 export async function juntarRepetidosDeLasBases(
   hallazgos: HallazgoBases[],
   opciones: { limiteMs?: number; alUsar?: (u: { entrada: number; salida: number }) => void } = {},
 ): Promise<HallazgoBases[]> {
+  hallazgos = juntarContradicciones(hallazgos);
   const delModelo = hallazgosDelModelo(hallazgos);
   if (delModelo.length < 2) return hallazgos;
   const iguales = await parejasIguales(
