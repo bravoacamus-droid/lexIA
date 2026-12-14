@@ -413,6 +413,15 @@ function FilaDeFuente({
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px]">
+            {!resuelta && !registrando && !buscando && fuente === 'FH' && r?.estado === 'sin_candidatas' && (
+              <button
+                type="button"
+                className="font-medium text-brand-600 underline-offset-4 hover:underline dark:text-brand-400"
+                onClick={() => onDecidir({ decision: 'sin_coincidencia', sustento: r.nota, fecha: new Date().toISOString() })}
+              >
+                Confirmar que no hay
+              </button>
+            )}
             {resuelta ? (
               <button type="button" className="font-medium text-brand-600 underline-offset-4 hover:underline dark:text-brand-400" onClick={() => onDecidir(undefined)}>
                 Cambiar

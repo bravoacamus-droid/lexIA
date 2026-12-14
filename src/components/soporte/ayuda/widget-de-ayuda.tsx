@@ -84,6 +84,9 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
 
   // Donde hay una caja de escritura fija abajo (el chat, las conversaciones
   // del generador), el botón sube por encima: si no, tapa «Enviar».
+  // El asistente y el editor de requerimientos llevan sus botones abajo: sin
+  // subirlo tapaba «Generar borrador» (prueba del 14/12/2026).
+  const conBarra = /^\/generador\/requerimiento-plantilla\/./.test(pathname || '');
   const conCompositor = /^\/(chat|generador\/chat|generador\/conversacion)(\/|$)/.test(pathname || '');
 
   const titulo =
@@ -104,7 +107,7 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
           className={cn(
             'flotante-globo fixed inset-0 z-50 flex flex-col overflow-hidden bg-background',
             'md:inset-auto md:right-6 md:w-[400px]',
-            conCompositor
+            conCompositor || conBarra
               ? 'md:bottom-[11.5rem] md:h-[min(620px,calc(100vh-15rem))]'
               : 'md:bottom-24 md:h-[min(660px,calc(100vh-8rem))]',
             'md:rounded-2xl md:border md:border-border md:shadow-2xl md:shadow-brand-950/20',
@@ -171,7 +174,7 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
           // al dictar o escribir varias líneas, y a una altura fija el botón
           // terminaba encima del micrófono y de «Enviar» (César, 17/10/2026).
           // Ahí va arriba, bajo la barra superior, solo con el ícono.
-          conCompositor ? 'top-[4.5rem] md:top-auto md:bottom-[7.5rem]' : 'bottom-20 md:bottom-6',
+          conCompositor ? 'top-[4.5rem] md:top-auto md:bottom-[7.5rem]' : conBarra ? 'bottom-36 md:bottom-[5.75rem]' : 'bottom-20 md:bottom-6',
           abierto && 'hidden md:block',
         )}
         style={{ animationDelay: '1.2s', marginBottom: 'env(safe-area-inset-bottom)' }}

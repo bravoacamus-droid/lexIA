@@ -246,10 +246,12 @@ export function relatoDelExpediente(ex: Expediente): string {
 /** El nombre con que nace el requerimiento. Se puede cambiar en el documento. */
 export function denominacionDelExpediente(ex: Expediente): string {
   const primera = ex.que
-    .split(/\n|(?<=[a-záéíóú)])\.\s/)[0]
+    .split(/\n|(?<!\b(?:jr|av|sr|dr|ing|no|nro|art|psje|cdra|km))(?<=[a-záéíóú)]|\d(?=\.\s+[A-ZÁÉÍÓÚ]))\.\s/i)[0]
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[.,;:]+$/, '')
+    // El personal, el horario y lo que incluye son condiciones, no el nombre.
+    .replace(/^(.{15,}?),\s+(?:con|que|incluy\S+|el cual|la cual|a cargo)\s.*$/i, '$1')
     // «Necesitamos contratar el servicio de…» → «Servicio de…».
     .replace(/^(?:se\s+)?(?:necesit[ao](?:mos)?|requier[eo]|requerimos|quer(?:emos|íamos))\s+(?:contratar\s+)?(?:(?:el|la|los|las|un|una)\s+)?(?=\S{3})/i, '');
   const corta = primera.length > 240 ? `${primera.slice(0, 240).replace(/\s+\S*$/, '')}…` : primera;
@@ -265,9 +267,9 @@ export function denominacionDelExpediente(ex: Expediente): string {
  * vale: pasa al historial con su fecha y se decide otra vez (R40). Si no
  * cambió, las decisiones se respetan.
  *
- * La relación de homologación es completa: que no haya ninguna parecida se
- * registra solo, como «sin coincidencia», y se puede corregir. En el
- * catálogo no se hace lo mismo, porque el buscador solo muestra lo ofertado.
+ * Que la búsqueda no encuentre nada no se registra como «sin coincidencia»:
+ * el mismo bien puede llamarse de otra forma, y eso lo confirma la persona
+ * (R33).
  */
 export function ponerConsulta(
   ex: Expediente,
@@ -280,10 +282,7 @@ export function ponerConsulta(
   const firma = firmaDeItem(it, ex.lugar);
   const cambio = !!it.consultadoCon && it.consultadoCon !== firma;
   const historial = cambio ? [...ex.historial, ...aHistorial(it, 'Cambió el ítem y se volvió a consultar', ahora)] : ex.historial;
-  const decisiones = cambio ? {} : { ...it.decisiones };
-  if (resultados.FH?.estado === 'sin_candidatas' && !decisiones.FH) {
-    decisiones.FH = { decision: 'sin_coincidencia', sustento: resultados.FH.nota, fecha: ahora };
-  }
+  const decisiones = cambio ? {} : it.decisiones;
   return {
     historial: historial.slice(-120),
     items: ex.items.map((x) => (x.id === itemId ? { ...x, resultados, decisiones, consultadoCon: firma } : x)),

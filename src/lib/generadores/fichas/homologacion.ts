@@ -108,9 +108,15 @@ export function buscarHomologadas(lista: FichaHomologada[], item: { nombre: stri
       // Cuánto de la ficha habla de lo pedido: desempata «limpieza de
       // oficinas» frente a «limpieza y descolmatación de ríos».
       const exacta = halladas.length / Math.max(1, textos[i].size);
-      return { f, codigo, cubre, exacta };
+      // Al revés: el nombre entero de la ficha está dentro de lo pedido. Con
+      // «limpieza de oficinas con 6 operarios de lunes a sábado» el horario
+      // diluía la coincidencia y se respondía que no había ninguna, cuando
+      // sí la hay (prueba del 14/12/2026).
+      const suNombre = palabrasClave(f.nombre);
+      const contenida = suNombre.length >= 2 && suNombre.every((p) => peso.has(p));
+      return { f, codigo, cubre, exacta, contenida };
     })
-    .filter((x) => x.codigo || x.cubre >= 0.6)
+    .filter((x) => x.codigo || x.contenida || x.cubre >= 0.6)
     .sort(
       (a, b) =>
         Number(b.codigo) - Number(a.codigo) ||
@@ -158,7 +164,7 @@ export async function consultarHomologacion(item: { nombre: string; cubso?: stri
         ? vigentes === 0
           ? 'Las que se parecen están en revisión, no vigentes: no obligan mientras sigan así.'
           : undefined
-        : `No hay ninguna parecida entre las ${lista.length} de la relación oficial.`,
+        : `Ninguna de las ${lista.length} fichas de la relación oficial se parece a «${palabrasConSentido(item.nombre).slice(0, 6).join(' ')}». Si el bien o servicio tiene otro nombre, búscalo también con ese.`,
     };
   } catch (e) {
     return {

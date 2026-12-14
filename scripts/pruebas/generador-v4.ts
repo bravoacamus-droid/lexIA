@@ -81,6 +81,7 @@ const lista = [
   f('Guante quirúrgico estéril'),
 ];
 ok(buscarHomologadas(lista, { nombre: 'Servicio de limpieza de oficinas' })[0]?.nombre === 'Servicio de limpieza de oficinas', 'la más parecida va primero');
+ok(buscarHomologadas(lista, { nombre: 'Servicio de limpieza de las oficinas de la sede central, con 6 operarios de lunes a sábado de 7:00 a 15:00' })[0]?.nombre === 'Servicio de limpieza de oficinas', 'un nombre con horario y personal también la encuentra');
 ok(buscarHomologadas(lista, { nombre: 'Equipos de cómputo' }).length === 0, '«equipos» solo no basta para proponer una ficha');
 ok(buscarHomologadas(lista, { nombre: 'Climatizador', cubso: '4010170100362840' })[0]?.cubso === '4010170100362840', 'con el CUBSO se encuentra aunque el nombre no se parezca');
 ok(buscarHomologadas(lista, { nombre: 'Uniformes' }).length === 0, 'lo que no está no sale');
@@ -151,6 +152,8 @@ for (const [que, nombre] of [
   ['Necesitamos contratar el servicio de limpieza de oficinas', 'Servicio de limpieza de oficinas'],
   ['Se requiere la adquisición de uniformes', 'Adquisición de uniformes'],
   ['Necesitamos comprar llantas', 'Comprar llantas'],
+  ['Necesitamos el servicio de limpieza de las oficinas, con 6 operarios de lunes a sábado de 7:00 a 15:00. El contratista pone equipos', 'Servicio de limpieza de las oficinas'],
+  ['Servicio de pintado del local de Jr. Los Ejemplos 101. Incluye materiales', 'Servicio de pintado del local de Jr. Los Ejemplos 101'],
   ['Requerimiento de papel bond', 'Requerimiento de papel bond'],
 ] as const)
   ok(denominacionDelExpediente(base({ que })) === nombre, `«${que}» se llama «${nombre}»`);
@@ -164,8 +167,7 @@ for (const [que, nombre] of [
 {
   const sin = { FH: { estado: 'sin_candidatas' as const, candidatas: [], consultadoEn: '2026-12-14T12:00:00Z', nota: 'No hay.' }, CEAM: { estado: 'sin_candidatas' as const, candidatas: [], consultadoEn: '2026-12-14T12:00:00Z' } };
   const una = { ...base(), ...ponerConsulta(base(), 'i1', sin) };
-  ok(una.items[0].decisiones.FH?.decision === 'sin_coincidencia', 'sin homologación parecida queda registrado solo');
-  ok(!una.items[0].decisiones.CEAM, 'el catálogo vacío no se da por resuelto (R33)');
+  ok(!una.items[0].decisiones.FH && !una.items[0].decisiones.CEAM, 'no encontrar nada no se da por resuelto: lo confirma la persona (R33)');
   const decidida = { ...una, items: [{ ...una.items[0], decisiones: { FT: d('total', {}) } }] };
   const igual = { ...decidida, ...ponerConsulta(decidida, 'i1', sin) };
   ok(igual.items[0].decisiones.FT && igual.historial.length === 0, 'volver a buscar lo mismo respeta lo decidido');
@@ -178,7 +180,7 @@ for (const [que, nombre] of [
 }
 
 async function red() {
-  for (const nombre of ['Servicio de limpieza de oficinas', 'Papel higiénico para las oficinas del almacén', 'Laptop', 'Geomembrana']) {
+  for (const nombre of ['Servicio de limpieza de oficinas', 'Servicio de limpieza de las oficinas de la sede central', 'Servicio de limpieza de las oficinas, con 6 operarios de lunes a sábado', 'Papel higiénico para las oficinas del almacén', 'Laptop', 'Geomembrana']) {
     const r = await consultarFuentes({ nombre });
     console.log(`\n— ${nombre}`);
     for (const k of ['FH', 'CEAM', 'DIC'] as const)
