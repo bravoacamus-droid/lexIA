@@ -24,7 +24,13 @@ import type { Aviso, RespuestasRequerimiento } from './ensamblador';
 import type { Bloque, BloqueTabla, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 
 const FUNDAMENTO = 'Propuesta v4 de César (14/12/2026)';
-const aviso = (control: string, mensaje: string): Aviso => ({ validacion: control, mensaje, fundamento: `${FUNDAMENTO}, ${control}`, nivel: 'advertencia' });
+const aviso = (control: string, mensaje: string, bloque?: string): Aviso => ({
+  validacion: control,
+  mensaje,
+  fundamento: `${FUNDAMENTO}, ${control}`,
+  nivel: 'advertencia',
+  ...(bloque ? { bloque } : {}),
+});
 const numero = (t: string): number | null => {
   const m = /\d+(?:[ ,.]\d+)*/.exec(t.replace(/\s+/g, ' '));
   if (!m) return null;
@@ -57,8 +63,8 @@ function penalidades(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enEl
       const n = f[0]?.trim() && /^\d+$/.test(f[0].trim()) ? f[0].trim() : String(i + 1);
       if (!f[supuesto]?.trim()) return;
       // «Según informe del área» no dice cuánto: falta una cifra o un porcentaje.
-      if (!/\d/.test(f[calculo] ?? '')) salida.push(aviso('R16', `La otra penalidad N.° ${n} no dice cómo se calcula: falta el monto o el porcentaje y sobre qué se aplica.`));
-      if (procedimiento >= 0 && !f[procedimiento]?.trim()) salida.push(aviso('R16', `La otra penalidad N.° ${n} no dice cómo se verifica ni cómo se aplica.`));
+      if (!/\d/.test(f[calculo] ?? '')) salida.push(aviso('R16', `La otra penalidad N.° ${n} no dice cómo se calcula: falta el monto o el porcentaje y sobre qué se aplica.`, t.id));
+      if (procedimiento >= 0 && !f[procedimiento]?.trim()) salida.push(aviso('R16', `La otra penalidad N.° ${n} no dice cómo se verifica ni cómo se aplica.`, t.id));
     });
   }
   return salida;
@@ -81,7 +87,7 @@ function entregas(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enElDoc
   const suma = (fs: string[][], c: number) => fs.reduce<number | null>((s, f) => (s === null ? null : ((n) => (n === null ? null : s + n))(numero(f[c] ?? ''))), 0);
   const [total, repartido] = [suma(pedidas, ci), suma(parciales, ce)];
   if (total === null || repartido === null || Math.abs(total - repartido) < 0.001) return [];
-  return [aviso('R10', `Las entregas suman ${repartido.toLocaleString('es-PE')} y lo pedido es ${total.toLocaleString('es-PE')}. Corrige la cantidad que falta o sobra; no se reparte de oficio.`)];
+  return [aviso('R10', `Las entregas suman ${repartido.toLocaleString('es-PE')} y lo pedido es ${total.toLocaleString('es-PE')}. Corrige la cantidad que falta o sobra; no se reparte de oficio.`, cronograma.id)];
 }
 
 /** Las líneas del documento, cada una con el apartado en que está. */

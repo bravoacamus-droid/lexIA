@@ -259,6 +259,8 @@ export interface Aviso {
   fundamento: string;
   /** `error` bloquea; `advertencia` solo señala. */
   nivel: 'error' | 'advertencia';
+  /** El cuadro o campo al que se refiere, para llevar a la persona hasta él. */
+  bloque?: string;
 }
 
 export interface DocumentoEnsamblado {
