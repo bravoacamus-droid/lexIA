@@ -6,7 +6,7 @@ Sale de la propuesta v4 de César y de su prototipo (14/12/2026).
 | --- | --- | --- |
 | 1. Diseño | Inicio nuevo, asistente de cinco pasos, borradores antes de pagar, duplicar, paso de revisión, móvil y modo oscuro | Hecho y probado con una cuenta temporal (14/12/2026) |
 | 2. Verificación de fichas | Homologación y catálogo automáticos por ítem, ficha técnica y DIC a mano, historial, avisos R01, R03, R26, R33 a R36 y R38 a R40 | Hecho, falta automatizar ficha técnica y DIC |
-| 3. Contenido | Hecho (14/12/2026): documento para catálogo, consultoría menor con condiciones de la consultoría en general, controles R07, R10, R16, R17 y R24 sobre el documento, aviso cuando falta la UIT del año. Falta: leer la ficha completa y el DIC, entrevista que pregunta solo lo que falta, la UIT de 2027 (aún no publicada) | En curso |
+| 3. Contenido | Hecho (14/12/2026): documento para catálogo, consultoría menor con condiciones de la consultoría en general, controles R07, R10, R16, R17 y R24 sobre el documento, aviso cuando falta la UIT del año, el DIC leído entero (15 de 16 rubros) con el control R09. Falta: la ficha técnica completa (SEACE, del OECE, sin permiso), el DIC de seguros (escaneado), entrevista que pregunta solo lo que falta, la UIT de 2027 (aún no publicada) | En curso |
 | 4. Salidas | Resumen de decisiones para la DEC, registro de control, matriz de correspondencia, verificación de fichas en Evaluar, casos B01 a B28 como simulación | Pendiente |
 
 ## Respuestas de César (14/12/2026)
@@ -40,6 +40,20 @@ avisan: nunca bloquean ni corrigen.
 
 | Dónde | Controles |
 | --- | --- |
-| Expediente, antes de generar (`fichas/reglas.ts`) | R01 (también cuando falta la UIT del año), R03, R26, R33 a R36, R38 a R40 |
+| Expediente, antes de generar (`fichas/reglas.ts`) | R01 (también cuando falta la UIT del año), R03, R09 (lo que exige el DIC va en la oferta), R26, R33 a R36, R38 a R40 |
 | Documento armado (`controles-del-documento.ts`) | R07 marca, modelo u origen · R10 entregas que no suman lo pedido · R16 otra penalidad sin cálculo o sin procedimiento · R17 pagos que no suman 100 % · R24 datos por confirmar, marcas o instrucciones que quedaron |
-| Sin hacer | Los que piden juicio o datos que el generador no tiene: R02, R04 a R06, R08, R09, R11 a R15, R18 a R23, R25, R27 a R32, R37. Varios los ve la revisión con IA; otros son del flujo de la DEC (sprint 4) |
+| Sin hacer | Los que piden juicio o datos que el generador no tiene: R02, R04 a R06, R08, R11 a R15, R18 a R23, R25, R27 a R32, R37. Varios los ve la revisión con IA; otros son del flujo de la DEC (sprint 4) |
+
+## El DIC leído entero (14/12/2026)
+
+Los 16 PDF de la lista de César se pasan a texto con
+`scripts/generar-dic-texto.ts <carpeta>` y quedan en
+`fichas/dic-texto.generado.ts`, con página y parte (requisitos del proveedor,
+calidad del bien, otras condiciones). Los PDF no se guardan en el repositorio.
+`fichas/dic-texto.ts` busca el bien y la pantalla muestra el pasaje con el
+enlace a su página. La persona elige el de su bien («Es el de mi bien»).
+No se asigna por código qué requisito es de qué fila: los cuadros cambian de
+un rubro a otro y saldría mal. Si el pasaje elegido es de requisitos y exige
+un documento, R09 avisa que va en la oferta. El de seguros (rubro 15) está
+escaneado y se sigue cotejando a mano. Cuando salga una versión nueva: se
+cambia en `rubros-dic.ts` y se vuelve a correr el script.

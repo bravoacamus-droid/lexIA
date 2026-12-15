@@ -10,6 +10,10 @@
 import { obtenerPlantilla, catalogoPlantillas, listarPlantillas } from '../../src/lib/generadores/plantillas';
 import { condicionesPorDefecto, ensamblarRequerimiento, respuestasVacias, type RespuestasRequerimiento } from '../../src/lib/generadores/ensamblador';
 import { controlesDelDocumento } from '../../src/lib/generadores/controles-del-documento';
+import { buscarEnDic, pasajeACandidata, RUBROS_SIN_TEXTO } from '../../src/lib/generadores/fichas/dic-texto';
+import { parteDeCandidata } from '../../src/lib/generadores/fichas/dic';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { OBJETOS, TIPOS, VIAS, objetosDe, tiposDe, topeDeContratoMenor } from '../../src/lib/generadores/rutas';
 import { clasificar, objetoDe, preguntaDeSeguimiento } from '../../src/lib/generadores/clasificar';
 import { buscarHomologadas, palabrasClave, type FichaHomologada } from '../../src/lib/generadores/fichas/homologacion';
@@ -261,6 +265,31 @@ for (const [que, nombre] of [
   ok(!consultaVencida(vuelta.items[0], vuelta.lugar), 'y la consulta vuelve a estar al día');
   ok(ExpedienteSchema.safeParse(vuelta).success, 'lo archivado pasa el esquema');
   ok(Object.keys(quitarItem(decidida, 'i1')).length === 0, 'el único ítem no se quita');
+}
+
+// ── El DIC leído entero: dónde aparece el bien y R09 ──
+{
+  const h = buscarEnDic('Hipoclorito de sodio al 7,5 %');
+  ok(h[0]?.rubro === 16 && h[0].parte === 'requisitos' && h[0].pagina === 1 && /DIGESA/.test(h[0].texto), 'el hipoclorito aparece en los requisitos del rubro de limpieza, página 1, con DIGESA');
+  ok(h.some((p) => p.parte === 'calidad'), 'también trae el pasaje de cómo se comprueba su calidad');
+  ok(buscarEnDic('Arveja partida calidad 1')[0]?.rubro === 2, 'la arveja, en alimentos');
+  ok(buscarEnDic('Laptop de 16 GB').length === 0 && buscarEnDic('Leche evaporada').length === 0, 'lo que no está en el DIC no trae nada (no se inventa un pasaje)');
+  ok(RUBROS_SIN_TEXTO.includes(15), 'el rubro de seguros está escaneado: se coteja a mano');
+  const c = pasajeACandidata(h[0]);
+  ok(c.id === 'dic-16-requisitos-1' && /#page=1$/.test(c.url ?? '') && c.version === '4' && (c.detalle ?? '').length <= 900, 'el pasaje lleva su página, su versión y el enlace a esa página');
+  ok(parteDeCandidata(c.id) === 'requisitos' && parteDeCandidata('fh-123') === null, 'la parte del DIC se lee del id');
+
+  const tubo = pasajeACandidata(buscarEnDic('Tubo de PVC-U para fluidos a presión clase 10 DN 315')[0]);
+  const conDic = (x: Candidata, via: 'seleccion' | 'menor' = 'seleccion') =>
+    alertasDeRuta(con({ FT: d('total', {}), DIC: { decision: 'total', fecha: '2026-12-14T12:00:00Z', ficha: x } }, { via, objeto: 'bienes', tipo: via === 'menor' ? 'M01' : 'P02' }), 2026).filter((a) => a.control === 'R09');
+  ok(conDic(c).length === 1 && conDic(c)[0].nivel === 'critico', 'R09: si el DIC exige un documento al proveedor, avisa que va en la oferta');
+  ok(conDic(tubo).length === 0, 'R09: si el DIC dice que no requiere documentación, no avisa');
+  ok(conDic(pasajeACandidata(h.find((p) => p.parte === 'calidad')!)).length === 0, 'R09: un pasaje de calidad no es un requisito del proveedor');
+  ok(conDic(c, 'menor').length === 0, 'R09: en un contrato menor no hay bases ni calificación');
+  const cliente = ['src/components', 'src/lib/generadores/fichas/reglas.ts', 'src/lib/generadores/fichas/dic.ts'];
+  const cargaElTexto = (ruta: string): boolean =>
+    statSync(ruta).isDirectory() ? readdirSync(ruta).some((f) => cargaElTexto(join(ruta, f))) : /from '[^']*dic-texto'/.test(readFileSync(ruta, 'utf8'));
+  ok(!cliente.some(cargaElTexto), 'nada de lo que corre en el navegador carga el texto del DIC');
 }
 
 async function red() {
