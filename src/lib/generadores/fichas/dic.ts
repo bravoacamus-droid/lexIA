@@ -27,3 +27,17 @@ export function rubroProbable(nombre: string): RubroDic | null {
   const n = PISTAS.find(([, re]) => re.test(s))?.[0];
   return RUBROS_DIC.find((r) => r.numero === n) ?? null;
 }
+
+// Lo que sigue lo usan los controles, que también corren en el navegador:
+// por eso vive aquí y no en `dic-texto.ts`, que carga el texto de los 16 rubros.
+
+/** De qué parte del DIC es un pasaje ya elegido (va en su id: `dic-<rubro>-<parte>-<página>`). */
+export const parteDeCandidata = (id: string): 'requisitos' | 'calidad' | 'otros' | null =>
+  (/^dic-\d+-(requisitos|calidad|otros)-\d+$/.exec(id)?.[1] as 'requisitos' | 'calidad' | 'otros' | undefined) ?? null;
+
+/**
+ * Si el pasaje dice que el bien no necesita documentos para venderse. En el
+ * PDF la frase sale a veces partida por otra fila del cuadro («no requiere /
+ * 12. Tubo estructural… / documentación específica»): se admite ese corte.
+ */
+export const sinRequisitoEspecifico = (texto: string) => /no\s+requiere\b.{0,140}?documentaci[oó]n\s+espec[ií]fica/i.test(texto.replace(/\s+/g, ' '));

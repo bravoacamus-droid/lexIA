@@ -38,6 +38,7 @@ import {
   type Pieza,
 } from '../documentos/piezas';
 import { aRomano } from '../documentos/numeracion';
+import { controlesDelDocumento } from './controles-del-documento';
 import { z } from 'zod';
 import type { Expediente } from './fichas/tipos';
 
@@ -627,6 +628,8 @@ export function ensamblarRequerimiento(
   const piezas: Pieza[] = [];
   const faltantes: Falta[] = [];
   const omitidas: string[] = [];
+  /** Los cuadros que quedaron en el documento, para sus controles. */
+  const cuadros = new Set<string>();
 
   partes.push(`# ${plantilla.encabezado}`, '', `## ${plantilla.subtitulo}`, '');
   piezas.push(
@@ -790,6 +793,7 @@ export function ensamblarRequerimiento(
           // Lo que haya escrito la entidad; si no ha tocado nada, las
           // filas que el formato ya trae.
           const filas = respuestas.tablas[b.id] ?? b.filasIniciales ?? [];
+          cuadros.add(b.id);
           const minimo = b.minimo ?? 0;
           // Se cuentan las filas con algo escrito: pulsar "agregar fila"
           // y dejarla en blanco no completa nada, y el índice lateral
@@ -967,11 +971,12 @@ export function ensamblarRequerimiento(
     escribirSeccion(s, String(n), 1, serieDeLetras());
   }
 
+  const markdown = partes.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
   return {
-    markdown: partes.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n',
+    markdown,
     piezas,
     faltantes,
-    avisos: verificarTopes(plantilla, respuestas, contexto),
+    avisos: [...verificarTopes(plantilla, respuestas, contexto), ...controlesDelDocumento(plantilla, respuestas, markdown, (id) => cuadros.has(id))],
     omitidas,
   };
 }

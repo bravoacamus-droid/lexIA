@@ -7,7 +7,13 @@
  *
  * Uso: npx tsx scripts/pruebas/generador-v4.ts [--red]
  */
-import { obtenerPlantilla, catalogoPlantillas } from '../../src/lib/generadores/plantillas';
+import { obtenerPlantilla, catalogoPlantillas, listarPlantillas } from '../../src/lib/generadores/plantillas';
+import { condicionesPorDefecto, ensamblarRequerimiento, respuestasVacias, type RespuestasRequerimiento } from '../../src/lib/generadores/ensamblador';
+import { controlesDelDocumento } from '../../src/lib/generadores/controles-del-documento';
+import { buscarEnDic, pasajeACandidata, RUBROS_SIN_TEXTO } from '../../src/lib/generadores/fichas/dic-texto';
+import { parteDeCandidata } from '../../src/lib/generadores/fichas/dic';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { OBJETOS, TIPOS, VIAS, objetosDe, tiposDe, topeDeContratoMenor } from '../../src/lib/generadores/rutas';
 import { clasificar, objetoDe, preguntaDeSeguimiento } from '../../src/lib/generadores/clasificar';
 import { buscarHomologadas, palabrasClave, type FichaHomologada } from '../../src/lib/generadores/fichas/homologacion';
@@ -55,6 +61,68 @@ for (const id of ['cat-bienes', 'cat-servicios']) {
 }
 ok(/no se puede pedir la instalación/.test(JSON.stringify(obtenerPlantilla('cat-bienes')!.secciones)), 'avisa que no se piden condiciones fuera de la ficha (el aire acondicionado)');
 ok(!!obtenerPlantilla('ps-bienes-general')!.secciones.find((s) => s.id === 'requisitos_calificacion'), 'el formato general no se toca');
+
+// ── Consultoría menor: Anexo 2 con condiciones de la consultoría (César, 14/12/2026) ──
+{
+  const cm = obtenerPlantilla('uit-consultoria')!;
+  const tdr = obtenerPlantilla('uit-tdr')!;
+  const ids = (p: typeof cm) => {
+    const fuera: string[] = [];
+    const ver = (ss: typeof p.secciones) => ss.forEach((s) => (fuera.push(s.id), ver(s.subsecciones ?? [])));
+    ver(p.secciones);
+    return fuera;
+  };
+  const de = (p: typeof cm, id: string) => {
+    let hallada: (typeof p.secciones)[number] | undefined;
+    const ver = (ss: typeof p.secciones) => ss.forEach((s) => (s.id === id ? (hallada = s) : ver(s.subsecciones ?? [])));
+    ver(p.secciones);
+    return hallada;
+  };
+  const tipo = (id: string) => TIPOS.find((x) => x.id === id);
+  ok(tipo('M04')?.plantilla === 'uit-consultoria' && tipo('M02')?.plantilla === 'uit-tdr', 'M04 va a la consultoría menor y M02 sigue en el Anexo 2');
+  ok(cm.familia === 'menor_8_uit' && cm.origen === tdr.origen, 'sigue siendo contrato menor (se cobra como tal) y sale del Anexo 2');
+  ok(['asistencia_tecnica', 'soporte_metodologico', 'plazo_respuestas'].every((x) => ids(cm).includes(x)) && !ids(cm).includes('mantenimiento') && !ids(cm).includes('soporte_tecnico'), 'trae las accesorias y el plazo de respuestas de la consultoría, sin mantenimiento ni soporte de equipos');
+  ok(de(cm, 'entregables')?.condicion === undefined && de(tdr, 'entregables')?.condicion === 'tiene_entregables', 'el entregable no se apaga en la consultoría; en el Anexo 2 sí');
+  ok(/consultoría/.test(de(cm, 'verificaciones')?.titulo ?? '') && /del bien/.test(de(tdr, 'verificaciones')?.titulo ?? ''), 'la conformidad se verifica con revisiones de la consultoría, no «del bien»');
+  ok(de(cm, 'plazo_respuestas')?.condicion === 'fija_plazo_respuestas', 'el plazo de respuestas va «de corresponder»');
+  ok(ids(tdr).includes('mantenimiento') && !ids(tdr).includes('plazo_respuestas'), 'el Anexo 2 no se toca');
+  const d = ensamblarRequerimiento(cm, { ...respuestasVacias(), condiciones: condicionesPorDefecto(cm) }, { cuantia: 30000 });
+  ok(/Plazo para respuestas entre las partes/.test(d.markdown) && /CONSULTORÍA MENOR A 8 UIT/.test(d.markdown), 'el documento sale con lo nuevo');
+}
+
+// ── Controles sobre el documento armado (R07, R10, R16, R17, R24) ────
+{
+  const armar = (id: string, r: Partial<RespuestasRequerimiento>) => {
+    const vacias = respuestasVacias();
+    return ensamblarRequerimiento(obtenerPlantilla(id)!, { ...vacias, ...r, condiciones: { ...vacias.condiciones, ...(r.condiciones ?? {}) } }, { cuantia: 100000 }).avisos;
+  };
+  const de = (avisos: Array<{ validacion: string; mensaje: string }>, c: string) => avisos.filter((a) => a.validacion === c);
+  ok(listarPlantillas().every((p) => !ensamblarRequerimiento(p, { ...respuestasVacias(), condiciones: condicionesPorDefecto(p) }, { cuantia: 100000 }).avisos.some((a) => /^R\d\d$/.test(a.validacion))), 'ningún formato vacío dispara un control, ni con sus textos fijos entre corchetes');
+
+  const r07 = de(armar('ps-bienes-general', { redacciones: { caracteristicas_tecnicas: 'Laptop marca Lenovo, modelo T14s o similar, de 16 GB de memoria.' } }), 'R07');
+  ok(r07.length === 1 && /Lenovo/.test(r07[0].mensaje) && /o similar/.test(r07[0].mensaje), 'R07: avisa la marca, el modelo y el «o similar»');
+  ok(de(armar('ps-bienes-general', { redacciones: { caracteristicas_tecnicas: 'Laptop con procesador de 8 núcleos y 16 GB de memoria.' } }), 'R07').length === 0, 'R07: una descripción por desempeño no avisa');
+
+  const pen = { condiciones: { tiene_otras_penalidades: true }, tablas: { otras_penalidades: [['1', 'Por no usar el uniforme', 'Según informe del área usuaria', ''], ['2', 'Por entregar tarde el informe', '2 % de la UIT por día', 'Informe del supervisor']] } };
+  const r16 = de(armar('ps-bienes-general', pen), 'R16');
+  ok(r16.length === 2 && r16.every((a) => /N\.° 1/.test(a.mensaje)), 'R16: la penalidad sin cifra ni procedimiento avisa; la que los tiene, no');
+  ok(de(armar('ps-bienes-general', { tablas: pen.tablas }), 'R16').length === 0, 'R16: si las otras penalidades no van en el documento, no avisa');
+
+  const vaso = (entregas: string[][]) => armar('ps-vaso-de-leche', { tablas: { items: [['1', '1000', 'kg', 'Producto']], cronograma_entregas: entregas } });
+  const r10 = de(vaso([['1', '30 días', '400', 'kg'], ['2', '60 días', '500', 'kg']]), 'R10');
+  ok(r10.length === 1 && /900/.test(r10[0].mensaje) && /1000|1 000|1,000/.test(r10[0].mensaje), 'R10: las entregas que no suman lo pedido avisan');
+  ok(de(vaso([['1', '30 días', '400', 'kg'], ['2', '60 días', '600', 'kg']]), 'R10').length === 0, 'R10: si suman lo pedido, no');
+  ok(de(vaso([['1', '30 días', '400', 'kg'], ['2', '60 días', '2', 't']]), 'R10').length === 0, 'R10: con unidades distintas no se suma');
+
+  const p = obtenerPlantilla('ps-servicios-general')!;
+  const md = (pago: string) => `# REQUERIMIENTO\n\n## 8.2 Forma y requisitos de pago\n\n${pago}\n\n## 9. FUNCIONARIO\n\nNombre: [DATO POR CONFIRMAR]\n`;
+  const r17 = de(controlesDelDocumento(p, respuestasVacias(), md('Primer pago: 30 % a la conformidad del entregable 1.\nSegundo pago: 60 % a la conformidad del entregable 2.'), () => false), 'R17');
+  ok(r17.length === 1 && /90 %/.test(r17[0].mensaje), 'R17: los pagos parciales que no suman 100 avisan');
+  ok(de(controlesDelDocumento(p, respuestasVacias(), md('Primer pago: 40 % del monto.\nSegundo pago: 60 % del monto.\nSe descuentan las penalidades hasta el 10 %.'), () => false), 'R17').length === 0, 'R17: si suman 100, no (la penalidad no cuenta)');
+  const r24 = de(controlesDelDocumento(p, respuestasVacias(), md('Pago único.'), () => false), 'R24');
+  ok(r24.length === 1 && /Queda un dato por confirmar en «9\. FUNCIONARIO»/.test(r24[0].mensaje), 'R24: un dato por confirmar que quedó en el documento avisa, con su apartado');
+  ok(de(controlesDelDocumento(p, respuestasVacias(), '## 1. Uno\n\n> *[Consignar la cantidad de horas]*\n', () => false), 'R24').length === 0, 'R24: las notas del formato no cuentan');
+}
 const usadas = new Set(TIPOS.map((x) => x.plantilla));
 ok(catalogoPlantillas().every((p) => usadas.has(p.id)), 'ningún formato se queda sin entrada');
 ok(VIAS.every((v) => OBJETOS.filter((o) => tiposDe(v, o).length > 0).length === objetosDe(v).length), 'los objetos de cada vía son los que tienen tipo');
@@ -131,6 +199,10 @@ const controles = (e: Expediente) => alertasDeRuta(e, 2026).map((a) => a.control
 ok(controles(base({ via: 'menor', tipo: 'M02' })).includes('R01'), 'monto mayor de 8 UIT como contrato menor: R01');
 ok(!controles(base({ via: 'menor', tipo: 'M02', monto: '44 000' })).includes('R01'), '8 UIT exactas no avisan');
 ok(controles(base({ monto: '' })).includes('R03'), 'sin monto: cuantía pendiente');
+{
+  const sinUit = alertasDeRuta(base({ via: 'menor', tipo: 'M02' }), 2099).filter((a) => a.control === 'R01');
+  ok(sinUit.length === 1 && /Falta la UIT de 2099/.test(sinUit[0].titulo) && sinUit[0].nivel === 'aviso', 'sin la UIT del año, R01 avisa que no comprobó el tope (no calla ni bloquea)');
+}
 ok(controles(base({ monto: 'por definir' })).includes('R03'), 'un monto que no se entiende es pendiente, no cero');
 ok(fuentesPendientes(base(), base().items[0]).join() === 'FH,FT,CEAM', 'el DIC no está pendiente si no hay ficha técnica');
 ok(fuentesPendientes(base({ objeto: 'obras' }), base().items[0]).join() === 'FH', 'en obras solo se busca homologación');
@@ -193,6 +265,31 @@ for (const [que, nombre] of [
   ok(!consultaVencida(vuelta.items[0], vuelta.lugar), 'y la consulta vuelve a estar al día');
   ok(ExpedienteSchema.safeParse(vuelta).success, 'lo archivado pasa el esquema');
   ok(Object.keys(quitarItem(decidida, 'i1')).length === 0, 'el único ítem no se quita');
+}
+
+// ── El DIC leído entero: dónde aparece el bien y R09 ──
+{
+  const h = buscarEnDic('Hipoclorito de sodio al 7,5 %');
+  ok(h[0]?.rubro === 16 && h[0].parte === 'requisitos' && h[0].pagina === 1 && /DIGESA/.test(h[0].texto), 'el hipoclorito aparece en los requisitos del rubro de limpieza, página 1, con DIGESA');
+  ok(h.some((p) => p.parte === 'calidad'), 'también trae el pasaje de cómo se comprueba su calidad');
+  ok(buscarEnDic('Arveja partida calidad 1')[0]?.rubro === 2, 'la arveja, en alimentos');
+  ok(buscarEnDic('Laptop de 16 GB').length === 0 && buscarEnDic('Leche evaporada').length === 0, 'lo que no está en el DIC no trae nada (no se inventa un pasaje)');
+  ok(RUBROS_SIN_TEXTO.includes(15), 'el rubro de seguros está escaneado: se coteja a mano');
+  const c = pasajeACandidata(h[0]);
+  ok(c.id === 'dic-16-requisitos-1' && /#page=1$/.test(c.url ?? '') && c.version === '4' && (c.detalle ?? '').length <= 900, 'el pasaje lleva su página, su versión y el enlace a esa página');
+  ok(parteDeCandidata(c.id) === 'requisitos' && parteDeCandidata('fh-123') === null, 'la parte del DIC se lee del id');
+
+  const tubo = pasajeACandidata(buscarEnDic('Tubo de PVC-U para fluidos a presión clase 10 DN 315')[0]);
+  const conDic = (x: Candidata, via: 'seleccion' | 'menor' = 'seleccion') =>
+    alertasDeRuta(con({ FT: d('total', {}), DIC: { decision: 'total', fecha: '2026-12-14T12:00:00Z', ficha: x } }, { via, objeto: 'bienes', tipo: via === 'menor' ? 'M01' : 'P02' }), 2026).filter((a) => a.control === 'R09');
+  ok(conDic(c).length === 1 && conDic(c)[0].nivel === 'critico', 'R09: si el DIC exige un documento al proveedor, avisa que va en la oferta');
+  ok(conDic(tubo).length === 0, 'R09: si el DIC dice que no requiere documentación, no avisa');
+  ok(conDic(pasajeACandidata(h.find((p) => p.parte === 'calidad')!)).length === 0, 'R09: un pasaje de calidad no es un requisito del proveedor');
+  ok(conDic(c, 'menor').length === 0, 'R09: en un contrato menor no hay bases ni calificación');
+  const cliente = ['src/components', 'src/lib/generadores/fichas/reglas.ts', 'src/lib/generadores/fichas/dic.ts'];
+  const cargaElTexto = (ruta: string): boolean =>
+    statSync(ruta).isDirectory() ? readdirSync(ruta).some((f) => cargaElTexto(join(ruta, f))) : /from '[^']*dic-texto'/.test(readFileSync(ruta, 'utf8'));
+  ok(!cliente.some(cargaElTexto), 'nada de lo que corre en el navegador carga el texto del DIC');
 }
 
 async function red() {

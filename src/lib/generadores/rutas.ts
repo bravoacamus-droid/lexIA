@@ -78,7 +78,7 @@ export const TIPOS: TipoDeRequerimiento[] = [
     'Revisar producto y perfil. Cuidado con la subordinación y las restricciones sin sustento.'),
   // Los menores de consultoría se redactan con el ANEXO 2, que es el de
   // servicios: César no entregó un cuarto anexo.
-  t('M04', 'menor', 'consultoria', 'Consultoría o estudio', 'Un producto intelectual: estudio, diagnóstico, diseño.', 'uit-tdr', TDR,
+  t('M04', 'menor', 'consultoria', 'Consultoría o estudio', 'Un producto intelectual: estudio, diagnóstico, diseño.', 'uit-consultoria', TDR,
     '¿Qué decisión permitirá tomar el estudio y con qué insumos se cuenta?',
     'Describir los datos de entrada, las revisiones y cómo se acepta el producto.'),
 

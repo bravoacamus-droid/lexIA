@@ -6,6 +6,7 @@
  * así que ningún aviso impide seguir con el borrador.
  */
 import { topeDeContratoMenor, anioEnLima, NOMBRE_DE_VIA, tipoPorId, type Via } from '../rutas';
+import { parteDeCandidata, sinRequisitoEspecifico } from './dic';
 import { montoDe } from '../ensamblador';
 import { NOMBRE_DE_FUENTE, type Fuente } from './expediente';
 import type { Expediente, ItemDeFichas } from './tipos';
@@ -91,6 +92,19 @@ export function alertasDeRuta(ex: Expediente, anio = anioEnLima()): AlertaDeRuta
       propone: { via: 'menor' },
     });
   }
+  // Del 1 de enero hasta que se cargue la UIT del año (el decreto sale en
+  // diciembre y alguien tiene que ponerlo en `rutas.ts`), el tope no se
+  // puede comprobar. Callarlo haría creer que el monto ya se contrastó.
+  if (ex.via !== 'catalogo' && monto !== null && monto > 0 && tope === null) {
+    salida.push({
+      control: 'R01',
+      nivel: 'aviso',
+      titulo: `Falta la UIT de ${anio}`,
+      texto: `Todavía no está cargada la UIT de ${anio}, así que no se comprobó si ${soles(monto)} pasa de 8 UIT. Contrástalo con el decreto supremo del año antes de elegir la vía.`,
+      norma: 'Ley N° 32069, art. 34',
+      paso: 'clasificacion',
+    });
+  }
   if (ex.via !== 'catalogo' && monto === null) {
     salida.push({
       control: 'R03',
@@ -164,6 +178,22 @@ export function alertasDeRuta(ex: Expediente, anio = anioEnLima()): AlertaDeRuta
         nivel: 'alto',
         titulo: `${n}: falta cotejar el documento complementario`,
         texto: 'La ficha técnica se lee con el documento de su rubro: dice qué habilitación y qué documentos se exigen, y en qué etapa.',
+        norma: 'Reglamento, art. 96.2',
+        paso: 'verificacion',
+      });
+    }
+    // R09 (Crítico en la propuesta de César): si el pasaje elegido del DIC es
+    // de requisitos del proveedor y exige un documento, ese documento va en la
+    // oferta, como requisito de calificación de las bases. Pedirlo recién al
+    // entregar deja pasar a quien no puede vender el bien.
+    const delDic = it.decisiones.DIC?.ficha;
+    if (ex.via === 'seleccion' && confirmada(it, 'DIC') && delDic && parteDeCandidata(delDic.id) === 'requisitos' && !sinRequisitoEspecifico(delDic.detalle ?? '')) {
+      salida.push({
+        control: 'R09',
+        nivel: 'critico',
+        titulo: `${n}: el documento complementario exige un requisito al proveedor`,
+        texto:
+          'Lo que exige el DIC (autorización, registro o certificado) se pide en la oferta, en los requisitos de calificación de las bases, no solo al entregar. Revisa que figure con su titular y su etapa.',
         norma: 'Reglamento, art. 96.2',
         paso: 'verificacion',
       });

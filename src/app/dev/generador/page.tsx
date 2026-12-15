@@ -49,7 +49,7 @@ export default function Page({ searchParams }: { searchParams: { ver?: string; e
           : [
               { id: 'a', plantilla_id: 'ps-servicios-general', denominacion: 'Servicio de limpieza de oficinas de la sede central', status: 'draft', updated_at: hace(0.2) },
               { id: 'b', plantilla_id: 'uit-eett', denominacion: 'Adquisición de uniformes institucionales', status: 'review', updated_at: hace(3) },
-              { id: 'c', plantilla_id: 'uit-tdr', denominacion: 'Consultoría para el diagnóstico de procesos', status: 'draft', updated_at: hace(30) },
+              { id: 'c', plantilla_id: 'uit-consultoria', denominacion: 'Consultoría para el diagnóstico de procesos', status: 'draft', updated_at: hace(30) },
               { id: 'd', plantilla_id: 'uit-eett', denominacion: 'Adquisición de papel higiénico para los locales institucionales', status: 'final', updated_at: hace(400) },
             ]
       }

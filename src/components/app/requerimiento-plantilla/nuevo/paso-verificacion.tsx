@@ -367,7 +367,7 @@ function FilaDeFuente({
           {resuelta ? (
             <div className="mt-3 rounded-xl border border-border bg-secondary/40 px-4 py-3 text-[13.5px]">
               {d.ficha && <p className="font-medium">{d.ficha.nombre}</p>}
-              {d.ficha && <DatosDeFicha ficha={d.ficha} />}
+              {d.ficha && <DatosDeFicha ficha={d.ficha} pasaje={fuente === 'DIC'} />}
               {d.sustento && <p className={cn('whitespace-pre-line text-muted-foreground', d.ficha && 'mt-1')}>{d.sustento}</p>}
               <p className="mt-1 text-xs text-muted-foreground">Registrado el {enLima(d.fecha)}</p>
             </div>
@@ -380,9 +380,15 @@ function FilaDeFuente({
                     <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background px-4 py-3">
                       <div className="min-w-0 flex-1 basis-72">
                         <p className="text-[14px] font-medium">{c.nombre}</p>
-                        <DatosDeFicha ficha={c} />
+                        <DatosDeFicha ficha={c} pasaje={fuente === 'DIC'} />
                       </div>
-                      {c.vigente ? (
+                      {fuente === 'DIC' ? (
+                        // Un pasaje del DIC no «cubre» nada: se elige el que
+                        // corresponde al bien, y la DEC lo coteja.
+                        <Button size="sm" variant="outline" onClick={() => elegir(c, 'total')}>
+                          Es el de mi bien
+                        </Button>
+                      ) : c.vigente ? (
                         <div className="flex gap-2">
                           <Button size="sm" variant="outline" onClick={() => elegir(c, 'total')}>
                             Cubre todo
@@ -487,7 +493,7 @@ function EstadoDeFuente({
   );
 }
 
-function DatosDeFicha({ ficha: c }: { ficha: Candidata }) {
+function DatosDeFicha({ ficha: c, pasaje = false }: { ficha: Candidata; pasaje?: boolean }) {
   const datos = [
     c.cantidad !== undefined ? `${c.cantidad.toLocaleString('es-PE')} fichas-producto ofertadas` : null,
     c.version ? `Versión ${c.version}` : null,
@@ -496,13 +502,19 @@ function DatosDeFicha({ ficha: c }: { ficha: Candidata }) {
   ].filter(Boolean);
   return (
     <div className="mt-0.5 space-y-0.5 text-[13px] text-muted-foreground">
-      {c.detalle && <p className="line-clamp-2">{c.detalle}</p>}
+      {c.detalle &&
+        (pasaje ? (
+          // El pasaje del DIC tal como está en el PDF, para leerlo sin abrirlo.
+          <p className="mt-1 whitespace-pre-line rounded-lg bg-secondary/50 px-3 py-2 font-mono text-[12px] leading-relaxed">{c.detalle}</p>
+        ) : (
+          <p className="line-clamp-2">{c.detalle}</p>
+        ))}
       {datos.length > 0 && <p>{datos.join('. ')}</p>}
       {(c.url || c.resolucion) && (
         <p className="flex flex-wrap gap-x-4">
           {c.url && (
             <a href={c.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-600 underline-offset-4 hover:underline dark:text-brand-400">
-              {c.cantidad !== undefined ? 'Abrir el buscador' : 'Ver la ficha'}
+              {c.cantidad !== undefined ? 'Abrir el buscador' : pasaje ? 'Abrir esa página' : 'Ver la ficha'}
               <ExternalLink className="h-3 w-3" />
             </a>
           )}

@@ -1,0 +1,194 @@
+/**
+ * Los controles de la propuesta v4 de César (14/12/2026) que se comprueban
+ * sobre el documento ya armado, por código.
+ *
+ * POR QUÉ
+ *
+ * Los controles de la vía y de las fichas (R01, R03, R26, R33 a R40) miran el
+ * expediente antes de generar (`fichas/reglas.ts`). Estos miran lo que quedó
+ * escrito, que es lo que la DEC va a revisar:
+ *   · R07: marca, modelo, origen u «o similar» en las características.
+ *   · R10: las entregas parciales no suman la cantidad pedida.
+ *   · R16: otra penalidad sin forma de cálculo o sin procedimiento.
+ *   · R17: los porcentajes de pago no suman 100.
+ *   · R24: texto de ejemplo, marcas para completar o datos por confirmar que
+ *     quedaron en el documento.
+ *
+ * Como los del expediente, solo avisan: nunca bloquean ni corrigen el texto.
+ * Los que necesitan juicio (R08, R13, R14…) no se fingen con una expresión:
+ * los ve la revisión con IA y la DEC.
+ *
+ * Prueba sin red: `scripts/pruebas/generador-v4.ts`.
+ */
+import type { Aviso, RespuestasRequerimiento } from './ensamblador';
+import type { Bloque, BloqueTabla, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
+
+const FUNDAMENTO = 'Propuesta v4 de César (14/12/2026)';
+const aviso = (control: string, mensaje: string): Aviso => ({ validacion: control, mensaje, fundamento: `${FUNDAMENTO}, ${control}`, nivel: 'advertencia' });
+const numero = (t: string): number | null => {
+  const m = /\d+(?:[ ,.]\d+)*/.exec(t.replace(/\s+/g, ' '));
+  if (!m) return null;
+  const crudo = m[0];
+  // «1,500» y «1.500» son miles; «2,5» y «2.5», decimales.
+  const conMiles = /^\d{1,3}([ ,.])\d{3}(?:\1\d{3})*$/.test(crudo);
+  const n = Number(conMiles ? crudo.replace(/[ ,.]/g, '') : crudo.replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+const plano = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+function tablas(secciones: Seccion[]): BloqueTabla[] {
+  const salida: BloqueTabla[] = [];
+  const ver = (bs: Bloque[]) => bs.forEach((b) => b.clase === 'tabla' && salida.push(b));
+  const recorrer = (ss: Seccion[]) => ss.forEach((s) => (ver(s.bloques), recorrer(s.subsecciones ?? [])));
+  recorrer(secciones);
+  return salida;
+}
+
+const filasDe = (r: RespuestasRequerimiento, id: string) => (r.tablas[id] ?? []).filter((f) => f.some((c) => c?.trim()));
+const columna = (t: BloqueTabla, re: RegExp) => t.columnas.findIndex((c) => re.test(plano(c)));
+
+/** R16: cada otra penalidad con su cálculo y su procedimiento. */
+function penalidades(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enElDocumento: (id: string) => boolean): Aviso[] {
+  const salida: Aviso[] = [];
+  for (const t of tablas(p.secciones)) {
+    const [supuesto, calculo, procedimiento] = [columna(t, /supuesto/), columna(t, /forma de calculo/), columna(t, /procedimiento/)];
+    if (supuesto < 0 || calculo < 0 || !enElDocumento(t.id)) continue;
+    filasDe(r, t.id).forEach((f, i) => {
+      const n = f[0]?.trim() && /^\d+$/.test(f[0].trim()) ? f[0].trim() : String(i + 1);
+      if (!f[supuesto]?.trim()) return;
+      // «Según informe del área» no dice cuánto: falta una cifra o un porcentaje.
+      if (!/\d/.test(f[calculo] ?? '')) salida.push(aviso('R16', `La otra penalidad N.° ${n} no dice cómo se calcula: falta el monto o el porcentaje y sobre qué se aplica.`));
+      if (procedimiento >= 0 && !f[procedimiento]?.trim()) salida.push(aviso('R16', `La otra penalidad N.° ${n} no dice cómo se verifica ni cómo se aplica.`));
+    });
+  }
+  return salida;
+}
+
+/** R10: las entregas parciales suman lo pedido. Solo si todo está en la misma unidad. */
+function entregas(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enElDocumento: (id: string) => boolean): Aviso[] {
+  const todas = tablas(p.secciones).filter((t) => enElDocumento(t.id));
+  const items = todas.find((t) => t.id === 'items');
+  const cronograma = todas.find((t) => t.id !== 'items' && columna(t, /entrega/) >= 0 && columna(t, /^cantidad$/) >= 0);
+  if (!items || !cronograma) return [];
+  const [ci, ui] = [columna(items, /^cantidad$/), columna(items, /unidad/)];
+  const [ce, ue] = [columna(cronograma, /^cantidad$/), columna(cronograma, /unidad/)];
+  if (ci < 0) return [];
+  const pedidas = filasDe(r, items.id);
+  const parciales = filasDe(r, cronograma.id);
+  if (pedidas.length === 0 || parciales.length < 2) return [];
+  const unidades = new Set([...pedidas.map((f) => plano(f[ui] ?? '').trim()), ...(ue >= 0 ? parciales.map((f) => plano(f[ue] ?? '').trim()) : [])].filter(Boolean));
+  if (unidades.size > 1) return [];
+  const suma = (fs: string[][], c: number) => fs.reduce<number | null>((s, f) => (s === null ? null : ((n) => (n === null ? null : s + n))(numero(f[c] ?? ''))), 0);
+  const [total, repartido] = [suma(pedidas, ci), suma(parciales, ce)];
+  if (total === null || repartido === null || Math.abs(total - repartido) < 0.001) return [];
+  return [aviso('R10', `Las entregas suman ${repartido.toLocaleString('es-PE')} y lo pedido es ${total.toLocaleString('es-PE')}. Corrige la cantidad que falta o sobra; no se reparte de oficio.`)];
+}
+
+/** Las líneas del documento, cada una con el apartado en que está. */
+function lineas(markdown: string): Array<{ apartado: string; texto: string }> {
+  let apartado = '';
+  return markdown.split('\n').flatMap((l) => {
+    const t = /^#{1,6}\s+(.+)$/.exec(l)?.[1] ?? /^\*\*(\d+(?:\.\d+)*\.?\s+[^*]+)\*\*$/.exec(l.trim())?.[1];
+    if (t) {
+      apartado = t.replace(/\*+/g, '').trim();
+      return [];
+    }
+    return l.trim() ? [{ apartado, texto: l }] : [];
+  });
+}
+
+/** R17: los pagos parciales en porcentaje suman 100. */
+function porcentajesDePago(markdown: string): Aviso[] {
+  const enPago = lineas(markdown).filter((l) => /forma y requisitos de pago|forma de pago/i.test(l.apartado));
+  const partes = enPago
+    .filter((l) => /\b(?:pago|armada|cuota|entregable|desembolso)\b/i.test(l.texto) && !/adelanto|penalidad|inter[eé]s|retenci|garant[ií]a|detracci|igv/i.test(l.texto))
+    .map((l) => [...l.texto.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*%/g)].map((m) => Number(m[1].replace(',', '.'))))
+    .filter((ps) => ps.length === 1)
+    .map(([x]) => x);
+  if (partes.length < 2 || partes.some((x) => x <= 0 || x >= 100)) return [];
+  const suma = Math.round(partes.reduce((s, x) => s + x, 0) * 100) / 100;
+  return suma === 100 ? [] : [aviso('R17', `Los pagos parciales suman ${suma.toLocaleString('es-PE')} % y no el 100 %. Revisa los porcentajes de la forma de pago.`)];
+}
+
+/** R24: lo que quedó por completar o del ejemplo. Lo «PENDIENTE» del formato ya lo cuenta el índice. */
+const RESTOS: Array<[RegExp, string, string]> = [
+  [/\[DATO POR CONFIRMAR\]/g, 'un dato por confirmar', 'datos por confirmar'],
+  [/\{\{[^}]+\}\}/g, 'una marca sin reemplazar', 'marcas sin reemplazar'],
+  [/\[(?:CONSIGNAR|INDICAR|PRECISAR|COMPLETAR|DETALLAR|SEÑALAR|ESPECIFICAR)\b[^\]]*\]/gi, 'una instrucción del formato', 'instrucciones del formato'],
+  [/\b(?:XX+|xx+)\b|_{4,}|\.{6,}/g, 'un espacio para completar', 'espacios para completar'],
+  [/\blorem ipsum\b/gi, 'un texto de relleno', 'textos de relleno'],
+];
+
+/**
+ * Los corchetes que el formato oficial trae en un texto fijo, como «Se acredita
+ * con copia simple de [consignar constancias…]» en la consultoría en general.
+ * El área usuaria no puede tocarlos desde el asistente: avisarlos sería ruido.
+ */
+function corchetesDelFormato(p: PlantillaRequerimiento): string[] {
+  const fuera: string[] = [];
+  const ver = (ss: Seccion[]) =>
+    ss.forEach((s) => {
+      s.bloques.forEach((b) => b.clase === 'fijo' && fuera.push(...(b.texto.match(/\[[^\]]+\]/g) ?? [])));
+      ver(s.subsecciones ?? []);
+    });
+  ver(p.secciones);
+  return fuera;
+}
+
+function restos(markdown: string, delFormato: string[]): Aviso[] {
+  const salida: Aviso[] = [];
+  const sinLoDelFormato = (t: string) => delFormato.reduce((x, c) => x.split(c).join(''), t);
+  for (const [re, uno, varios] of RESTOS) {
+    const donde = new Map<string, number>();
+    // Las notas del formato (las que van en cita) son guía, no texto por completar.
+    for (const l of lineas(markdown).filter((x) => !x.texto.trimStart().startsWith('>'))) {
+      const n = (sinLoDelFormato(l.texto).match(re) ?? []).length;
+      if (n) donde.set(l.apartado || 'inicio', (donde.get(l.apartado || 'inicio') ?? 0) + n);
+    }
+    if (donde.size === 0) continue;
+    const total = [...donde.values()].reduce((s, x) => s + x, 0);
+    const lugares = [...donde.keys()].slice(0, 3).map((a) => `«${a}»`).join(', ');
+    const que = total === 1 ? `Queda ${uno}` : `Quedan ${total} ${varios}`;
+    salida.push(aviso('R24', `${que} en ${lugares}${donde.size > 3 ? ' y otros apartados' : ''}. Completa o quita ${total === 1 ? 'ese texto' : 'esos textos'} antes de enviar.`));
+  }
+  return salida;
+}
+
+/** R07: marca, modelo, origen u «o similar» en lo que se describe. */
+const DIRECCIONA = /\b(?:de\s+)?marcas?\s*:?\s*[A-Z][\w-]+|\bo\s+(?:similar|equivalente)\b|\bmodelo\s*:?\s*[A-Z0-9][\w-]*\d[\w-]*|\b(?:de\s+)?(?:origen|procedencia|fabricaci[oó]n)\s+(?:japon[eé]s|alem[aá]n|americano|estadounidense|europeo|chino|coreano|italiano|suizo|sueco)/;
+
+function marcas(p: PlantillaRequerimiento, r: RespuestasRequerimiento): Aviso[] {
+  const describen = new Set<string>();
+  const ver = (ss: Seccion[], dentro: boolean) =>
+    ss.forEach((s) => {
+      const aqui = dentro || /caracter[ií]sticas|especificaciones|descripci[oó]n/i.test(s.titulo);
+      if (aqui) s.bloques.forEach((b) => (b.clase === 'redactado' || b.clase === 'tabla') && describen.add(b.id));
+      ver(s.subsecciones ?? [], aqui);
+    });
+  ver(p.secciones, false);
+  const textos = [...describen].flatMap((id) => [r.redacciones[id] ?? '', ...(r.tablas[id] ?? []).flat(), ...(r.gruposTabla?.[id] ?? []).flatMap((g) => g.filas.flat())]);
+  const halladas = [...new Set(textos.flatMap((t) => (t.match(new RegExp(DIRECCIONA.source, 'g')) ?? []).map((m) => m.trim())))];
+  if (halladas.length === 0) return [];
+  return [
+    aviso(
+      'R07',
+      `Las características mencionan ${halladas.slice(0, 3).map((h) => `«${h}»`).join(', ')}${halladas.length > 3 ? ' y otras' : ''}. Una marca, un modelo o un origen solo caben con sustento o con compatibilización aprobada: describe lo que debe hacer el bien (desempeño y función).`,
+    ),
+  ];
+}
+
+export function controlesDelDocumento(
+  plantilla: PlantillaRequerimiento,
+  respuestas: RespuestasRequerimiento,
+  markdown: string,
+  /** Si la tabla quedó en el documento (su sección no se omitió). */
+  enElDocumento: (tablaId: string) => boolean,
+): Aviso[] {
+  return [
+    ...marcas(plantilla, respuestas),
+    ...entregas(plantilla, respuestas, enElDocumento),
+    ...penalidades(plantilla, respuestas, enElDocumento),
+    ...porcentajesDePago(markdown),
+    ...restos(markdown, corchetesDelFormato(plantilla)),
+  ];
+}
