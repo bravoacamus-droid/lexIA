@@ -604,7 +604,9 @@ async function main() {
   console.log('\n── El apartado de entregables ──');
   {
     let faltan = 0;
-    for (const p of listarPlantillas()) {
+    // En un acuerdo marco los entregables los regula el acuerdo, no la
+    // entidad: el catálogo los quita a propósito (César, 14/12/2026).
+    for (const p of listarPlantillas().filter((x) => !x.id.startsWith('cat-'))) {
       const tablas: Array<{ seccion: string; columnas: string[] }> = [];
       const rec = (ss: Seccion[], dentroDeEntregables: boolean) => {
         for (const s of ss) {
@@ -635,7 +637,7 @@ async function main() {
         }
       }
     }
-    console.log(`   ${faltan === 0 ? '✅' : '❌'} las quince tienen su apartado de entregables, con su tabla`);
+    console.log(`   ${faltan === 0 ? '✅' : '❌'} todas, menos las de catálogo, tienen su apartado de entregables, con su tabla`);
   }
 
   // ── Un dato de varias líneas dentro de un párrafo ─────────────────

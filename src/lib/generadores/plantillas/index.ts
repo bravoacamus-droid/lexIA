@@ -27,10 +27,12 @@ import { PLANTILLA_UIT_EETT } from './uit-eett';
 import { PLANTILLA_UIT_TDR } from './uit-tdr';
 import { PLANTILLA_UIT_LOCADORES } from './uit-locadores';
 import { PLANTILLA_CATALOGO_BIENES, PLANTILLA_CATALOGO_SERVICIOS } from './catalogo';
+import { PLANTILLA_CONSULTORIA_MENOR } from './consultoria-menor';
 
 const REGISTRO: PlantillaRequerimiento[] = [
   PLANTILLA_UIT_EETT,
   PLANTILLA_UIT_TDR,
+  PLANTILLA_CONSULTORIA_MENOR,
   PLANTILLA_UIT_LOCADORES,
   PLANTILLA_BIENES_GENERAL,
   PLANTILLA_BIENES_ESTANDARIZADOS,

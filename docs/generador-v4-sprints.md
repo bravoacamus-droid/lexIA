@@ -6,8 +6,10 @@ Sale de la propuesta v4 de César y de su prototipo (14/12/2026).
 | --- | --- | --- |
 | 1. Diseño | Inicio nuevo, asistente de cinco pasos, borradores antes de pagar, duplicar, paso de revisión, móvil y modo oscuro | Hecho y probado con una cuenta temporal (14/12/2026) |
 | 2. Verificación de fichas | Homologación y catálogo automáticos por ítem, ficha técnica y DIC a mano, historial, avisos R01, R03, R26, R33 a R36 y R38 a R40 | Hecho, falta automatizar ficha técnica y DIC |
-| 3. Contenido | Documento para catálogo (hecho, 14/12/2026), consultoría menor con condiciones de la consultoría en general, leer la ficha completa y el DIC, entrevista que pregunta solo lo que falta, el resto de controles, montos de 2027 | Pendiente |
-| 4. Salidas | Resumen de decisiones para la DEC, registro de control, matriz de correspondencia, ## Respuestas de César (14/12/2026)
+| 3. Contenido | Hecho (14/12/2026): documento para catálogo, consultoría menor con condiciones de la consultoría en general, controles R07, R10, R16, R17 y R24 sobre el documento, aviso cuando falta la UIT del año. Falta: leer la ficha completa y el DIC, entrevista que pregunta solo lo que falta, la UIT de 2027 (aún no publicada) | En curso |
+| 4. Salidas | Resumen de decisiones para la DEC, registro de control, matriz de correspondencia, verificación de fichas en Evaluar, casos B01 a B28 como simulación | Pendiente |
+
+## Respuestas de César (14/12/2026)
 
 1. **Catálogo electrónico:** la estructura de bienes y servicios en general,
    ajustada: la garantía es la de la ficha-producto, el plazo corre desde la
@@ -18,8 +20,11 @@ Sale de la propuesta v4 de César y de su prototipo (14/12/2026).
    reglas del acuerdo marco: falta que César lo valide en la app.
 2. **Consultoría de hasta 8 UIT:** sí va con el Anexo 2, pero adecuado, y se
    pueden tomar condiciones del formato de procedimientos de selección.
-   **Pendiente (sprint 3):** sumar al Anexo 2, como «de corresponder», las
-   secciones propias de la consultoría en general.
+   **Hecho:** `plantillas/consultoria-menor.ts` (tipo M04), derivada del
+   Anexo 2: entregable que no se apaga, asistencia técnica y soporte
+   metodológico como accesorias, conformidad por validaciones o revisiones
+   de la consultoría y plazo para respuestas «de corresponder». Sigue
+   siendo contrato menor (se cobra como tal).
 3. **Obras de hasta 8 UIT:** no hay formato porque no ha visto casos. Si hace
    falta, se adapta el de obras de procedimientos con lo propio de los
    contratos menores. **Por ahora no:** sin casos reales, queda para después
@@ -27,3 +32,14 @@ Sale de la propuesta v4 de César y de su prototipo (14/12/2026).
 4. **Evaluación de requerimientos:** en un contrato menor valen los 15 años
    (10 en bienes) y el comprobante cancelado para privados. Ya aplicado
    (`evaluacion/criterios-validos.ts`).
+
+## Controles de la propuesta v4
+
+Los 40 controles están en la instrucción v4 de César, apartado 10. Solo
+avisan: nunca bloquean ni corrigen.
+
+| Dónde | Controles |
+| --- | --- |
+| Expediente, antes de generar (`fichas/reglas.ts`) | R01 (también cuando falta la UIT del año), R03, R26, R33 a R36, R38 a R40 |
+| Documento armado (`controles-del-documento.ts`) | R07 marca, modelo u origen · R10 entregas que no suman lo pedido · R16 otra penalidad sin cálculo o sin procedimiento · R17 pagos que no suman 100 % · R24 datos por confirmar, marcas o instrucciones que quedaron |
+| Sin hacer | Los que piden juicio o datos que el generador no tiene: R02, R04 a R06, R08, R09, R11 a R15, R18 a R23, R25, R27 a R32, R37. Varios los ve la revisión con IA; otros son del flujo de la DEC (sprint 4) |

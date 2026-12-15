@@ -91,6 +91,19 @@ export function alertasDeRuta(ex: Expediente, anio = anioEnLima()): AlertaDeRuta
       propone: { via: 'menor' },
     });
   }
+  // Del 1 de enero hasta que se cargue la UIT del año (el decreto sale en
+  // diciembre y alguien tiene que ponerlo en `rutas.ts`), el tope no se
+  // puede comprobar. Callarlo haría creer que el monto ya se contrastó.
+  if (ex.via !== 'catalogo' && monto !== null && monto > 0 && tope === null) {
+    salida.push({
+      control: 'R01',
+      nivel: 'aviso',
+      titulo: `Falta la UIT de ${anio}`,
+      texto: `Todavía no está cargada la UIT de ${anio}, así que no se comprobó si ${soles(monto)} pasa de 8 UIT. Contrástalo con el decreto supremo del año antes de elegir la vía.`,
+      norma: 'Ley N° 32069, art. 34',
+      paso: 'clasificacion',
+    });
+  }
   if (ex.via !== 'catalogo' && monto === null) {
     salida.push({
       control: 'R03',
