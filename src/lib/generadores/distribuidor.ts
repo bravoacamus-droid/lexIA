@@ -90,6 +90,11 @@ export interface Distribucion {
   sin_ubicar: string[];
   /** Condiciones que el proyecto da a entender que aplican. */
   condiciones: string[];
+  /**
+   * Contenido sustantivo sin apartado en el formato, para un apartado
+   * propio. Solo cuando se pide (`conPropios`).
+   */
+  propios: Array<{ titulo: string; texto: string }>;
 }
 
 const CONFIANZAS: Asignacion['confianza'][] = ['alta', 'media', 'baja'];
@@ -192,7 +197,21 @@ export function destinosDistribucion(
   return out;
 }
 
-export function promptDistribucionSistema(plantilla: PlantillaRequerimiento): string {
+/**
+ * Lo que no cabe en el formato, como apartado propio.
+ *
+ * César, 15/12/2026: su TDR de mensajería traía «la clasificación del tipo
+ * de envío» —local, regional, nacional— y el reparto lo dejaba en una
+ * línea de «sin ubicar». El formato es el mínimo: lo que la contratación
+ * necesita y el formato no prevé se agrega, no se pierde.
+ */
+const REGLA_PROPIOS = `
+- Lo SUSTANTIVO del proyecto que no tenga apartado en el formato —una clasificación, un procedimiento, una condición propia de esta contratación— no se pierde: va en "propios", con un título corto y el texto completo tal como lo dice el proyecto. Lo accesorio (encabezados, firmas, sellos, la referencia a una norma derogada) va a "sin_ubicar". Antes de crear un propio, comprueba que no quepa en ningún apartado del formato.`;
+
+export function promptDistribucionSistema(
+  plantilla: PlantillaRequerimiento,
+  opciones: { conPropios?: boolean } = {},
+): string {
   return `Eres A-LexIA, asistente jurídico en Contrataciones del Estado peruano (Ley N° 32069 y su Reglamento, DS N° 009-2025-EF).
 
 El área usuaria trae un proyecto de requerimiento redactado a su manera. Tu trabajo es REPARTIR ese contenido en los apartados del formato oficial "${plantilla.encabezado} — ${plantilla.subtitulo}". Nada más.
@@ -206,9 +225,10 @@ REGLAS QUE NO PUEDES ROMPER:
 - "alta" solo cuando el proyecto lo dice explícitamente para ese apartado. Si has tenido que interpretar a qué apartado pertenece, es "media"; si has encajado un dato aproximado, es "baja".
 - No repartas la misma frase en dos apartados salvo que de verdad corresponda a los dos.
 - En un CUADRO, llena las celdas que el proyecto diga y deja vacías ("") las que no. Si el proyecto dice "6 operarios de limpieza", la fila lleva el cargo y la cantidad aunque no diga la profesión ni la experiencia: una fila a medias es un dato; ninguna fila es un dato perdido. Lo que no inventas son las celdas vacías.
+- Quita la numeración propia del proyecto ("5.1", "6.", "a)"): el formato pone la suya. El texto se conserva.
 - Los títulos del proyecto no mandan: lo que manda es qué pide cada apartado del formato. Un párrafo titulado "Alcances" puede pertenecer a "Actividades" o a "Características técnicas" según lo que diga.
 - Lo del proyecto que no corresponda a ningún apartado va en "sin_ubicar", resumido en una línea cada cosa. No lo descartes en silencio.
-- En "condiciones" pon los identificadores de las secciones "de corresponder" que el proyecto dé a entender que aplican, y solo esas.
+- En "condiciones" pon los identificadores de las secciones "de corresponder" que el proyecto dé a entender que aplican, y solo esas.${opciones.conPropios ? REGLA_PROPIOS : ''}
 - "confianza" es tuya: "alta" si el proyecto lo dice claramente para ese apartado, "media" si lo dedujiste, "baja" si es un encaje dudoso.
 
 FORMA DEL JSON:
@@ -217,7 +237,7 @@ FORMA DEL JSON:
     { "apartado_id": "id del apartado", "texto": "contenido para ese apartado", "confianza": "alta" | "media" | "baja" }
   ],
   "sin_ubicar": ["qué trae el proyecto que no cabe en el formato, una línea por cosa"],
-  "condiciones": ["ids de las condiciones que aplican"]
+  "condiciones": ["ids de las condiciones que aplican"]${opciones.conPropios ? ',\n  "propios": [{ "titulo": "título corto", "texto": "contenido del proyecto" }]' : ''}
 }`;
 }
 
@@ -341,7 +361,7 @@ export function depurarDistribucion(
   destinos: DestinoDistribucion[],
   condicionesValidas: Array<{ id: string }>,
 ): Distribucion {
-  const vacio: Distribucion = { asignaciones: [], sin_ubicar: [], condiciones: [] };
+  const vacio: Distribucion = { asignaciones: [], sin_ubicar: [], condiciones: [], propios: [] };
   if (!crudo || typeof crudo !== 'object') return vacio;
   const c = crudo as Record<string, unknown>;
 
@@ -411,5 +431,14 @@ export function depurarDistribucion(
     (x, y) => (posicion.get(x.apartado_id) ?? 0) - (posicion.get(y.apartado_id) ?? 0),
   );
 
-  return { asignaciones, sin_ubicar, condiciones: [...condiciones] };
+  const propios = (Array.isArray(c.propios) ? c.propios : [])
+    .map((p) => (p && typeof p === 'object' ? (p as Record<string, unknown>) : {}))
+    .map((p) => ({
+      titulo: typeof p.titulo === 'string' ? p.titulo.trim().slice(0, 160) : '',
+      texto: typeof p.texto === 'string' ? p.texto.trim().slice(0, 6000) : '',
+    }))
+    .filter((p) => p.titulo.length > 2 && p.texto.length > 10)
+    .slice(0, 8);
+
+  return { asignaciones, sin_ubicar, condiciones: [...condiciones], propios };
 }

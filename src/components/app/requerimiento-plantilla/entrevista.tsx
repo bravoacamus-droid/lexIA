@@ -32,6 +32,8 @@ import {
   X,
   RotateCcw,
   FileCheck2,
+  Lightbulb,
+  FileText,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -42,6 +44,7 @@ interface Apartado {
   id: string;
   titulo: string;
   razon: string;
+  institucional?: boolean;
 }
 
 interface Resumen {
@@ -52,6 +55,10 @@ interface Resumen {
   redactados: number;
   fallidos: number;
   sinUbicar: string[];
+  delDocumento?: number;
+  propuestos?: Array<{ campo: string; texto: string; motivo: string }>;
+  naturaleza?: string[];
+  preguntas?: string[];
 }
 
 export interface CambioDeGeneracion {
@@ -66,6 +73,7 @@ export function Entrevista({
   respuestas,
   relatoInicial = '',
   empezar = false,
+  documento = null,
   onGenerado,
   onCondicion,
 }: {
@@ -74,10 +82,19 @@ export function Entrevista({
   relatoInicial?: string;
   /** Recién creado desde el asistente: genera sin volver a pedirlo. */
   empezar?: boolean;
+  /**
+   * El proyecto que se adjuntó en el asistente. Se reparte y lo demás se
+   * redacta con él (César, 15/12/2026).
+   */
+  documento?: { nombre: string; texto: string } | null;
   /** Lo que tiene el formulario, guardado o no: se genera sobre esto. */
   respuestas: RespuestasRequerimiento;
   /** Coloca de una vez los interruptores y los textos. */
-  onGenerado: (condiciones: Record<string, boolean>, cambios: CambioDeGeneracion[]) => void;
+  onGenerado: (
+    condiciones: Record<string, boolean>,
+    cambios: CambioDeGeneracion[],
+    extras: Array<{ titulo: string; texto: string }>,
+  ) => void;
   /** Enciende o apaga un apartado desde el resumen. */
   onCondicion: (id: string, valor: boolean) => void;
 }) {
@@ -85,11 +102,13 @@ export function Entrevista({
   const relato = editado ?? relatoInicial;
   const [generando, setGenerando] = useState(false);
   const [resumen, setResumen] = useState<Resumen | null>(null);
+  const [extrasAnadidos, setExtrasAnadidos] = useState(0);
   /** Lo que el usuario ya resolvió desde el resumen, para quitarlo de la lista. */
   const [resueltos, setResueltos] = useState<Record<string, boolean>>({});
 
   async function generar(confirmados?: string[]) {
-    if (relato.trim().length < 20) {
+    // Con el proyecto adjunto basta: él es el relato.
+    if (relato.trim().length < 20 && !documento) {
       toast.error('Cuéntame un poco más', {
         description: 'Con dos o tres líneas sobre qué se contrata, para qué, dónde y por cuánto tiempo, basta.',
       });
@@ -103,7 +122,9 @@ export function Entrevista({
       setResueltos({});
     }
     const aviso = toast.loading('Generando el requerimiento…', {
-      description: 'Decido los apartados, coloco tus datos y redacto lo que falta. Tarda uno o dos minutos.',
+      description: documento
+        ? 'Leo tu proyecto, lo coloco en el formato y redacto lo que falta. Tarda dos o tres minutos.'
+        : 'Decido los apartados, coloco tus datos y redacto lo que falta. Tarda uno o dos minutos.',
     });
     try {
       const res = await fetch(`/api/generadores/requerimientos/${id}/generar`, {
@@ -112,6 +133,8 @@ export function Entrevista({
         body: JSON.stringify({
           relato,
           respuestas,
+          // Al redactar lo confirmado ya no hace falta repartirlo otra vez.
+          documento: documento && !confirmados ? documento.texto : undefined,
           confirmados,
           descartados: confirmados
             ? Object.entries(resueltos)
@@ -128,8 +151,9 @@ export function Entrevista({
         });
         return;
       }
-      onGenerado(j.condiciones ?? {}, j.cambios ?? []);
+      onGenerado(j.condiciones ?? {}, j.cambios ?? [], confirmados ? [] : (j.extras ?? []));
       setResumen(j.resumen);
+      if (!confirmados) setExtrasAnadidos((j.extras ?? []).length);
       toast.success('Requerimiento generado', {
         id: aviso,
         description: 'Revisa el resumen: lo que queda por completar está marcado en el índice.',
@@ -157,7 +181,11 @@ export function Entrevista({
     setResueltos((r) => ({ ...r, [idCond]: valor }));
   };
 
-  const porDecidir = (resumen?.porDecidir ?? []).filter((p) => !(p.id in resueltos));
+  const sinResolver = (resumen?.porDecidir ?? []).filter((p) => !(p.id in resueltos));
+  // Las de política de la Entidad van aparte y plegadas: no se deducen de lo
+  // que se contrata y tapaban las dos o tres dudas que sí son del caso.
+  const porDecidir = sinResolver.filter((p) => !p.institucional);
+  const deLaEntidad = sinResolver.filter((p) => p.institucional);
   const confirmadosPendientes = Object.entries(resueltos)
     .filter(([, v]) => v)
     .map(([k]) => k)
@@ -223,6 +251,59 @@ export function Entrevista({
             </span>
           </p>
 
+          {(resumen.delDocumento ?? 0) > 0 && (
+            <p className="flex items-start gap-2">
+              <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+              <span>
+                De tu proyecto{documento ? <> <strong>{documento.nombre}</strong></> : null} pasé{' '}
+                <strong>{resumen.delDocumento}</strong> {resumen.delDocumento === 1 ? 'apartado' : 'apartados'} tal
+                como estaban
+                {extrasAnadidos > 0 && (
+                  <>
+                    {' '}
+                    y añadí <strong>{extrasAnadidos}</strong> {extrasAnadidos === 1 ? 'apartado propio' : 'apartados propios'} con
+                    lo que el formato no prevé
+                  </>
+                )}
+                .
+              </span>
+            </p>
+          )}
+
+          {(resumen.naturaleza?.length ?? 0) > 0 && (
+            <p className="flex items-start gap-2">
+              <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>
+                Lo traté como <strong>{resumen.naturaleza!.join(' y ')}</strong>: apliqué sus reglas y quité lo que no le
+                corresponde por su naturaleza.
+              </span>
+            </p>
+          )}
+
+          {(resumen.propuestos?.length ?? 0) > 0 && (
+            <div className="space-y-1.5">
+              <p className="font-medium uppercase tracking-wide text-muted-foreground">Propuesto por A-LexIA: confírmalo</p>
+              {resumen.propuestos!.map((p) => (
+                <div key={p.campo} className="rounded-md border border-sky-200 bg-sky-50/70 px-2 py-1.5 dark:border-sky-900 dark:bg-sky-950/30">
+                  <span className="font-medium">{p.texto}</span>
+                  <span className="block text-muted-foreground">{p.motivo}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(resumen.preguntas?.length ?? 0) > 0 && (
+            <div className="space-y-1">
+              <p className="font-medium uppercase tracking-wide text-muted-foreground">Esto solo lo sabes tú</p>
+              <ul className="list-disc space-y-0.5 pl-6">
+                {resumen.preguntas!.map((q, i) => (
+                  <li key={i}>{q}</li>
+                ))}
+              </ul>
+              <p className="text-muted-foreground">Escríbelo en «Lo que falta» o en su apartado.</p>
+            </div>
+          )}
+
           {confirmadosPendientes.length > 0 && (
             <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-1.5 dark:border-emerald-900 dark:bg-emerald-950/30">
               <span>
@@ -283,6 +364,51 @@ export function Entrevista({
                 </div>
               ))}
             </div>
+          )}
+
+          {deLaEntidad.length > 0 && (
+            <details className="group">
+              <summary className="flex cursor-pointer items-center gap-1.5 font-medium uppercase tracking-wide text-muted-foreground">
+                <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
+                Decisiones de la Entidad ({deLaEntidad.length})
+              </summary>
+              <p className="mt-1 text-muted-foreground">
+                Adelantos, confidencialidad, MYPE, consorcio: no dependen de lo que se contrata. Siguen encendidas; apaga las que tu Entidad no use.
+              </p>
+              <div className="mt-1 space-y-1.5">
+              {deLaEntidad.map((d) => (
+                <div key={d.id} className="flex items-start gap-2 rounded-md bg-background px-2 py-1.5">
+                  <CircleHelp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{d.titulo}</span>
+                    {d.razon ? <span className="text-muted-foreground"> — {d.razon}</span> : null}
+                  </span>
+                  <span className="flex shrink-0 gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() => resolver(d.id, true)}
+                    >
+                      <Check className="mr-1 h-3 w-3" />
+                      Sí
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() => resolver(d.id, false)}
+                    >
+                      <X className="mr-1 h-3 w-3" />
+                      No
+                    </Button>
+                  </span>
+                </div>
+              ))}
+              </div>
+            </details>
           )}
 
           {apagados.length > 0 && (

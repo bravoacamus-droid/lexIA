@@ -56,6 +56,7 @@ import {
   promptDistribucionUsuario,
 } from './distribuidor';
 import { apartadosPorRedactar, motivoNoCorresponde, redactarEnLote } from './redaccion-masiva';
+import { decidirPorNaturaleza, type DecisionDeNaturaleza } from './naturaleza';
 
 export interface CambioGenerado {
   destino: DestinoRespuesta;
@@ -68,12 +69,27 @@ export interface ApartadoDecidido {
   id: string;
   titulo: string;
   razon: string;
+  /**
+   * Decisión de política de la Entidad (adelantos, confidencialidad, MYPE):
+   * no se deduce de lo que se contrata. Se muestra aparte y plegada para
+   * que no tape las pocas dudas que sí son de esta contratación.
+   */
+  institucional?: boolean;
+}
+
+/** Un valor que A-LexIA propone por la naturaleza y la persona confirma. */
+export interface DatoPropuesto {
+  campo: string;
+  texto: string;
+  motivo: string;
 }
 
 export interface ResultadoGeneracion {
   /** Los interruptores que cambian. Lo que no viene se queda como estaba. */
   condiciones: Record<string, boolean>;
   cambios: CambioGenerado[];
+  /** Apartados propios con lo del proyecto que no cabe en el formato. */
+  extras: Array<{ titulo: string; texto: string }>;
   resumen: {
     apagados: ApartadoDecidido[];
     encendidos: ApartadoDecidido[];
@@ -87,6 +103,14 @@ export interface ResultadoGeneracion {
     fallidos: number;
     /** Lo que traía el relato y no encaja en el formato. */
     sinUbicar: string[];
+    /** Datos colocados desde el proyecto que se adjuntó. */
+    delDocumento: number;
+    /** Lo que A-LexIA propone por la naturaleza: se confirma. */
+    propuestos: DatoPropuesto[];
+    /** Qué naturaleza reconoció: «vehículo», «mensajería». */
+    naturaleza: string[];
+    /** Lo que no se deduce y el área usuaria tiene que decir. */
+    preguntas: string[];
   };
   tokens: { entrada: number; salida: number };
 }
@@ -131,6 +155,13 @@ export async function generarRequerimiento(
     confirmados?: string[];
     /** Y los que contestó que no: tampoco se le discuten. */
     descartados?: string[];
+    /**
+     * Texto del proyecto de requerimiento que se adjuntó («Adjuntar
+     * documento»). Se reparte tal cual primero y el resto se redacta con él
+     * como fuente (César, 15/12/2026: «yo ya tengo un modelo llenado… de
+     * esas 20 preguntas solamente faltarían 2, 3»).
+     */
+    documento?: string;
   },
 ): Promise<ResultadoGeneracion> {
   const tokens = { entrada: 0, salida: 0 };
@@ -144,24 +175,114 @@ export async function generarRequerimiento(
   const condiciones: Record<string, boolean> = {};
   const cambios: CambioGenerado[] = [];
   const cadena = cadenas(plantilla);
+  const documento = opts.documento?.trim() ?? '';
+  const confirmados = new Set(opts.confirmados ?? []);
+  const descartados = new Set(opts.descartados ?? []);
+
+  // ── 0. Lo que decide la naturaleza de lo que se contrata ──
+  // Primero por la denominación: «mantenimiento de camionetas» no compra
+  // una camioneta, y el relato puede mencionar de todo.
+  let naturaleza: DecisionDeNaturaleza = decidirPorNaturaleza(plantilla, opts.denominacion);
+  if (naturaleza.naturalezas.length === 0) {
+    naturaleza = decidirPorNaturaleza(plantilla, `${opts.denominacion}\n${opts.relato}`);
+  }
+
+  // ── 0b. El proyecto adjunto, a sus apartados, tal cual ──
+  const extras: ResultadoGeneracion['extras'] = [];
+  const delDocumento = new Set<string>();
+  let sinUbicar: string[] = [];
+  /** Interruptores cuyo apartado recibió datos: ya no están en duda. */
+  const conDatos = new Set<string>();
+  if (documento) {
+    const destinosDoc = destinosDistribucion(plantilla, r).filter((d) => d.destino !== 'extras' && !d.ocupado);
+    try {
+      const declaradas = condicionesDeclaradas(plantilla.secciones);
+      const res = await generateText({
+        model: chatModel,
+        system: promptDistribucionSistema(plantilla, { conPropios: true }),
+        prompt: promptDistribucionUsuario({
+          denominacion: opts.denominacion,
+          destinos: destinosDoc,
+          condiciones: declaradas,
+          proyecto: documento.slice(0, 120_000),
+        }),
+        temperature: 0.1,
+        maxTokens: 16384,
+      });
+      tokens.entrada += res.usage?.promptTokens ?? 0;
+      tokens.salida += res.usage?.completionTokens ?? 0;
+      const reparto = depurarDistribucion(parseJsonLoose(res.text ?? ''), destinosDoc, declaradas);
+      for (const a of reparto.asignaciones) {
+        const d = destinosDoc.find((x) => x.id === a.apartado_id);
+        if (!d) continue;
+        // Lo que la persona descartó no se le vuelve a meter.
+        if (a.condiciones.some((c) => descartados.has(c))) continue;
+        if (d.destino === 'tablas' && a.filas?.length) {
+          cambios.push({ destino: 'tablas', bloqueId: d.id, texto: '', filas: a.filas });
+          r.tablas[d.id] = a.filas;
+        } else if (d.destino === 'campos' && a.texto) {
+          cambios.push({ destino: 'campos', bloqueId: d.id, texto: a.texto });
+          r.campos[d.id] = a.texto;
+        } else if (d.destino === 'redacciones' && a.texto) {
+          cambios.push({ destino: 'redacciones', bloqueId: d.id, texto: a.texto });
+          r.redacciones[d.id] = a.texto;
+        } else continue;
+        delDocumento.add(d.id);
+        for (const c of a.condiciones) conDatos.add(c);
+      }
+      for (const c of reparto.condiciones) if (!descartados.has(c)) conDatos.add(c);
+      extras.push(...reparto.propios);
+      sinUbicar = reparto.sin_ubicar;
+    } catch (e) {
+      // Sin el reparto se sigue: el documento todavía sirve de fuente.
+      console.error('[generar] reparto del documento fallido:', (e as Error).message.slice(0, 120));
+    }
+  }
 
   // ── 1. Qué apartados van ──
-  const entrevista = await interpretarNecesidad(plantilla, opts.relato);
+  // La denominación y los criterios por naturaleza también deciden: «Servicio
+  // de mensajería» ya dice que no hay bienes que almacenar.
+  const relatoEntrevista = [
+    `CONTRATACIÓN: ${opts.denominacion}`,
+    opts.relato,
+    naturaleza.pautas.length
+      ? `CRITERIOS DE A-LEXIA POR LA NATURALEZA (${naturaleza.naturalezas.map((n) => n.nombre).join(', ') || 'general'}):\n${naturaleza.pautas.map((p) => `- ${p}`).join('\n')}`
+      : '',
+    // Al final: es lo que se recorta si el conjunto es largo.
+    documento ? `PROYECTO QUE TRAJO EL ÁREA USUARIA (extracto):\n${documento.slice(0, 6000)}` : '',
+  ]
+    .filter((t) => t.trim())
+    .join('\n\n');
+  const entrevista = await interpretarNecesidad(plantilla, relatoEntrevista);
   const titulo = new Map(entrevista.decisiones.map((d) => [d.id, d.titulo]));
   const apagados: ApartadoDecidido[] = [];
   const encendidos: ApartadoDecidido[] = [];
   const porDecidir: ApartadoDecidido[] = [];
   const decidido = new Map<string, DecisionCondicion['estado']>();
-  const confirmados = new Set(opts.confirmados ?? []);
-  const descartados = new Set(opts.descartados ?? []);
-  for (const d0 of entrevista.decisiones) {
+  // Lo que decide la naturaleza puede no estar en la lista del modelo (la
+  // entrevista deja fuera los institucionales): se añade igual.
+  const decisiones = [...entrevista.decisiones];
+  const tituloDeclarado = new Map(condicionesDeclaradas(plantilla.secciones).map((c) => [c.id, c.titulo]));
+  for (const id of [...Object.keys(naturaleza.condiciones), ...conDatos]) {
+    if (!decisiones.some((d) => d.id === id)) {
+      decisiones.push({ id, titulo: tituloDeclarado.get(id) ?? id, estado: 'no_se_sabe', razon: '' });
+    }
+  }
+  // Manda, en este orden: lo que dijo la persona, la naturaleza, lo que
+  // trae su proyecto y, al final, el modelo.
+  for (const d0 of decisiones) {
+    const n = naturaleza.condiciones[d0.id];
     const d = confirmados.has(d0.id)
       ? { ...d0, estado: 'corresponde' as const, razon: 'Lo confirmaste tú.' }
       : descartados.has(d0.id)
         ? { ...d0, estado: 'no_corresponde' as const, razon: 'Lo descartaste tú.' }
-        : d0;
+        : n
+          ? { ...d0, estado: n.valor ? ('corresponde' as const) : ('no_corresponde' as const), razon: n.razon }
+          : conDatos.has(d0.id)
+            ? { ...d0, estado: 'corresponde' as const, razon: 'Lo trae tu proyecto.' }
+            : d0;
     decidido.set(d.id, d.estado);
-    const fila = { id: d.id, titulo: d.titulo, razon: d.razon };
+    const fila = { id: d.id, titulo: d.titulo, razon: d.razon, ...(d.razon.startsWith('Lo decide la Entidad') ? { institucional: true } : {}) };
     if (d.estado === 'no_corresponde') {
       condiciones[d.id] = false;
       apagados.push(fila);
@@ -183,10 +304,7 @@ export async function generarRequerimiento(
   const destinos = destinosDistribucion(plantilla, r).filter(
     (d) => (d.destino === 'campos' || d.destino === 'tablas') && !d.ocupado && !apagado(d.id),
   );
-  let sinUbicar: string[] = [];
-  /** Interruptores cuyo apartado recibió datos del relato: ya no están en duda. */
-  const conDatos = new Set<string>();
-  if (destinos.length > 0) {
+  if (destinos.length > 0 && opts.relato.trim().length >= 20) {
     try {
       const declaradas = condicionesDeclaradas(plantilla.secciones);
       const res = await generateText({
@@ -224,11 +342,22 @@ export async function generarRequerimiento(
           }
         }
       }
-      sinUbicar = reparto.sin_ubicar;
+      // Lo del relato que no fue a un campo no se pierde: el relato entero va
+      // a la redacción. Listarlo como «sin sitio» confundía (15/12/2026).
+      if (!documento) sinUbicar = [];
     } catch (e) {
       // Sin datos repartidos se sigue: los textos todavía sirven.
       console.error('[generar] reparto fallido:', (e as Error).message.slice(0, 120));
     }
+  }
+
+  // ── 2b. Lo que la naturaleza propone, donde siga en blanco ──
+  const propuestos: DatoPropuesto[] = [];
+  for (const p of naturaleza.propuestas) {
+    if (!vacio(r.campos[p.campo]) || apagado(p.campo)) continue;
+    r.campos[p.campo] = p.texto;
+    cambios.push({ destino: 'campos', bloqueId: p.campo, texto: p.texto });
+    propuestos.push(p);
   }
 
   // ── 3. Los textos que quedan en blanco ──
@@ -237,10 +366,23 @@ export async function generarRequerimiento(
       !pendienteDeDecidir(p.bloque.id) &&
       vacio(p.destino === 'campos' ? r.campos[p.bloque.id] : r.redacciones[p.bloque.id]),
   );
+  // Lo ya consignado viaja a la redacción para que los textos no lo
+  // contradigan ni lo dejen en [Pendiente]: la garantía de la camioneta se
+  // propuso por kilometraje y las condiciones de garantía la pedían otra vez
+  // (prueba del 15/12/2026).
+  const etiquetas = new Map(destinosDistribucion(plantilla, r).map((d) => [d.id, d.etiqueta]));
+  const consignados = Object.entries(r.campos)
+    .filter(([id, v]) => !vacio(v) && etiquetas.has(id) && !apagado(id))
+    .map(([id, v]) => `- ${etiquetas.get(id)}: ${String(v).slice(0, 300)}`)
+    .slice(0, 40)
+    .join('\n');
   const lote = await redactarEnLote(plantilla, pendientes, {
     denominacion: opts.denominacion,
     organo: r.campos.organo || opts.organo,
-    aporteUsuario: opts.relato,
+    aporteUsuario: (consignados ? `DATOS YA CONSIGNADOS EN EL DOCUMENTO (úsalos tal cual; no los dejes en [Pendiente] ni los contradigas):\n${consignados}\n\n` : '') + (documento
+      ? `${opts.relato}\n\nPROYECTO QUE TRAJO EL ÁREA USUARIA (es su fuente: úsalo y no lo contradigas; adécualo a la Ley N° 32069 si cita la norma derogada):\n${documento.slice(0, 12_000)}`
+      : opts.relato),
+    pautas: naturaleza.pautas,
   });
   for (const t of lote.textos) {
     tokens.entrada += t.tokens.entrada;
@@ -263,6 +405,7 @@ export async function generarRequerimiento(
     cambios.push({ destino: t.destino, bloqueId: t.bloque_id, texto: t.texto });
   }
   const redactadosIds = new Set(lote.textos.map((t) => t.bloque_id));
+  const propuestosIds = new Set(propuestos.map((p) => p.campo));
 
   // Un texto redactado dentro de un apartado que después se apagó no
   // aparecería en el documento: no se manda.
@@ -271,14 +414,19 @@ export async function generarRequerimiento(
   return {
     condiciones,
     cambios: utiles,
+    extras,
     resumen: {
       apagados,
       encendidos,
       porDecidir: porDecidir.filter((p) => r.condiciones[p.id] !== false && !conDatos.has(p.id)),
-      datos: utiles.filter((c) => !redactadosIds.has(c.bloqueId)).length,
+      datos: utiles.filter((c) => !redactadosIds.has(c.bloqueId) && !propuestosIds.has(c.bloqueId) && !delDocumento.has(c.bloqueId)).length,
       redactados: utiles.filter((c) => redactadosIds.has(c.bloqueId)).length,
       fallidos: lote.fallidos.length,
       sinUbicar,
+      delDocumento: utiles.filter((c) => delDocumento.has(c.bloqueId)).length,
+      propuestos: propuestos.filter((p) => !apagado(p.campo)),
+      naturaleza: naturaleza.naturalezas.map((n) => n.nombre),
+      preguntas: naturaleza.preguntas,
     },
     tokens,
   };

@@ -517,8 +517,24 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
   const aplicarGeneracion = (
     condicionesNuevas: Record<string, boolean>,
     cambios: Array<{ destino: DestinoRespuesta; bloqueId: string; texto: string; filas?: string[][] }>,
+    nuevosExtras: Array<{ titulo: string; texto: string }> = [],
   ) => {
     setR((p) => {
+      // Lo del proyecto que el formato no prevé entra como apartado propio,
+      // al final y una sola vez (César, 15/12/2026: «la clasificación del
+      // tipo de envío… eso no está»). Si ya hay uno con el mismo título, no
+      // se duplica.
+      let extrasActuales = p.extras;
+      let ordenActual = p.orden;
+      const yaTitulos = new Set(p.extras.map((e) => e.titulo.trim().toLowerCase()));
+      for (const n of nuevosExtras) {
+        if (yaTitulos.has(n.titulo.trim().toLowerCase())) continue;
+        yaTitulos.add(n.titulo.trim().toLowerCase());
+        const extra: ApartadoExtra = { id: nuevoIdExtra(extrasActuales), titulo: n.titulo, texto: n.texto };
+        const orden = ordenActual?.length ? ordenActual : apartadosOrdenados(plantilla, p).map((a) => a.id);
+        extrasActuales = [...extrasActuales, extra];
+        ordenActual = [...orden, extra.id];
+      }
       const campos = { ...p.campos };
       const redacciones = { ...p.redacciones };
       const tablas = { ...p.tablas };
@@ -536,6 +552,8 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
         campos,
         redacciones,
         tablas,
+        extras: extrasActuales,
+        orden: ordenActual,
         condiciones: { ...p.condiciones, ...condicionesNuevas },
       };
     });
@@ -1186,8 +1204,10 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
             id={id}
             respuestas={r}
             relatoInicial={r.expediente ? relatoDelExpediente(r.expediente) : ''}
-            // Con documento adjunto primero se reparte lo que ya trae.
-            empezar={!!recado && !recado.documento}
+            // Recién creado desde el asistente se genera solo, con el proyecto
+            // adjunto si lo hay: César no quiere un segundo botón (15/12/2026).
+            empezar={!!recado}
+            documento={recado?.documento ? { nombre: recado.documento.nombre, texto: recado.documento.texto } : null}
             onGenerado={aplicarGeneracion}
             onCondicion={setCondicion}
           />
@@ -1207,7 +1227,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
             }}
           />
 
-          <CargarProyecto id={id} documento={recado?.documento} onAplicar={aplicarLote} />
+          <CargarProyecto id={id} onAplicar={aplicarLote} />
 
           <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5">
             <div className="min-w-0 flex-1 basis-64">
