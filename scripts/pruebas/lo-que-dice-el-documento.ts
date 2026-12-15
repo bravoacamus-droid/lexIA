@@ -102,7 +102,7 @@ console.log('— La constancia de siembra, insumo por insumo (César, 14/12/2026
   ok(una.puntaje === 0 && una.resultado === 'no_cumple' && /Quinua[^.]*60\.00 %/.test(una.hallazgo) && /mínimo/.test(una.hallazgo), 'con constancia solo de la avena, solo cuenta la avena: pierde el puntaje', una.hallazgo);
   ok(/autoridad agraria regional es válida/.test(una.hallazgo), 'y la de la Gerencia Regional de Agricultura vale');
   const todas = revisarComponentesNacionales(factor, cuadro(MEZCLA) + constancia(75, 'avena') + constancia(76, 'quinua') + constancia(77, 'caña de azúcar'));
-  ok(todas.resultado === 'revision_humana' && /94\.70 %/.test(todas.hallazgo) && /fosfato/i.test(todas.hallazgo), 'si el tramo depende de un insumo que no se siembra, decide el comité', todas.hallazgo);
+  ok(todas.puntaje === 10 && todas.resultado === 'cumple' && /99\.70 %/.test(todas.hallazgo) && /fosfato[^.]*\.[^.]*no se siembra/i.test(todas.hallazgo) && /4488-2025/.test(todas.hallazgo), 'el fosfato no se siembra: cuenta con la declaración jurada (César, 14/12/2026)', todas.hallazgo);
   const SIMPLE = ['Avena | 6.5 | 54.00% | Nacional', 'Quinua | 5.0 | 45.80% | Nacional', 'Vitaminas | 0.1 | 0.20% | Importado'];
   ok(revisarComponentesNacionales(factor, cuadro(SIMPLE) + constancia(75, 'avena') + constancia(76, 'quinua')).puntaje === 10, 'con la de cada insumo, conserva sus puntos');
   const BAJA = ['Avena | 6.5 | 92.00% | Nacional', 'Kiwicha | 5.0 | 7.50% | Nacional', 'Vitaminas | 0.1 | 0.50% | Importado'];

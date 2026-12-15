@@ -26,6 +26,7 @@ import { PLANTILLA_CONSULTORIA_OBRAS } from './consultoria-obras';
 import { PLANTILLA_UIT_EETT } from './uit-eett';
 import { PLANTILLA_UIT_TDR } from './uit-tdr';
 import { PLANTILLA_UIT_LOCADORES } from './uit-locadores';
+import { PLANTILLA_CATALOGO_BIENES, PLANTILLA_CATALOGO_SERVICIOS } from './catalogo';
 
 const REGISTRO: PlantillaRequerimiento[] = [
   PLANTILLA_UIT_EETT,
@@ -43,6 +44,8 @@ const REGISTRO: PlantillaRequerimiento[] = [
   PLANTILLA_CONSULTORIA_OBRAS,
   PLANTILLA_OBRAS_DISENO_CONSTRUCCION,
   PLANTILLA_OBRAS_SOLO_CONSTRUCCION,
+  PLANTILLA_CATALOGO_BIENES,
+  PLANTILLA_CATALOGO_SERVICIOS,
 ];
 
 /** Todas las plantillas disponibles hoy. */

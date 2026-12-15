@@ -119,12 +119,13 @@ export const TIPOS: TipoDeRequerimiento[] = [
     '¿Qué rendimiento debe lograrse y qué estudios están disponibles?',
     'Separar diseño y ejecución. Precisar revisiones, hitos, terreno y riesgos.'),
 
-  // Para el catálogo no hay formato oficial: se coteja la ficha-producto y
-  // la DEC ordena. El documento de salida está en el sprint 3.
-  t('C01', 'catalogo', 'bienes', 'Bien con ficha-producto', 'Está ofertado en un acuerdo marco vigente.', null, 'Ficha de necesidad para catálogo',
+  // Para el catálogo no hay formato oficial: César pidió el de bienes y
+  // servicios en general, ajustado al acuerdo marco (14/12/2026,
+  // `plantillas/catalogo.ts`).
+  t('C01', 'catalogo', 'bienes', 'Bien con ficha-producto', 'Está ofertado en un acuerdo marco vigente.', 'cat-bienes', 'Requerimiento para catálogo',
     '¿Qué presentación, cantidad y lugar de entrega necesita?',
     'La DEC coteja la ficha-producto, el monto mínimo de contratación y las condiciones del acuerdo.'),
-  t('C02', 'catalogo', 'servicios', 'Servicio con ficha-producto', 'Está ofertado en un acuerdo marco vigente.', null, 'Ficha de necesidad para catálogo',
+  t('C02', 'catalogo', 'servicios', 'Servicio con ficha-producto', 'Está ofertado en un acuerdo marco vigente.', 'cat-servicios', 'Requerimiento para catálogo',
     '¿Qué alcance, cantidad y lugar de prestación necesita?',
     'La DEC coteja la ficha-producto, el monto mínimo de contratación y las condiciones del acuerdo.'),
 ];

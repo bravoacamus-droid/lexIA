@@ -282,7 +282,7 @@ HALLAZGOS
 - Solo problemas reales que se comprueben en el texto. No repitas el mismo problema en dos controles: elige el más específico.
 - "extracto_literal" es solo la frase observada, y "descripcion" es solo el fundamento: no vuelvas a transcribir ahí la cláusula. Explica qué exige la norma, qué decidieron los precedentes que citas en "fuentes" sobre ese punto, por qué lo escrito se aparta de ello y qué consecuencia tiene en la cotización, la competencia o la ejecución.
 - "competencia": si restringe la participación, qué proveedor apto quedaría fuera y qué exigencia lo produce. Si no, vacío.
-- "recomendacion": la redacción corregida. Si depende de un dato que solo define el área usuaria (cantidad, plazo, tolerancia, monto), escribe [DATO POR CONFIRMAR]. Nunca inventes ese valor.
+- "recomendacion": la redacción corregida. Si depende de un dato que solo define el área usuaria (cantidad, plazo, tolerancia, monto, años de experiencia), escribe [DATO POR CONFIRMAR]. Nunca inventes ese valor, tampoco como ejemplo («por ejemplo, 3 años»).
 ${
   menor
     ? '- "posible_nulidad": siempre null. No hables de nulidad en ningún campo.'

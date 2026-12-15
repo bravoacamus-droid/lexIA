@@ -89,7 +89,7 @@ function listaDeComprobacion(titulo: string): string {
   if (/REQUERIMIENTO/.test(t)) {
     return `· Requisitos de calificación: montos de facturación y experiencia dentro de los límites que el estándar fija entre corchetes; medios de acreditación solo los del estándar.
 · Exigencias que restrinjan la concurrencia: ubicación geográfica, marcas, antigüedad, certificaciones, licencias o documentos no previstos.
-· Penalidades: cada una con su supuesto, su forma de cálculo y su procedimiento de verificación; que la suma no exceda el 10 % del monto vigente.
+· Penalidades: cada una con su supuesto, su forma de cálculo y su procedimiento de verificación; que la suma no exceda el 10 % del monto vigente. Un porcentaje de la UIT es una base de cálculo válida y objetiva: no observes que no se calcule sobre el monto del contrato.
 · Plazo de ejecución determinado y coherente en todo el capítulo.`;
   }
   if (/PROCEDIMIENTO/.test(t)) {

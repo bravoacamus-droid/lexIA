@@ -20,8 +20,12 @@
  * general del factor (`factores.ts`).
  *
  * Un insumo que no se siembra (el fosfato, las vitaminas, la leche) no puede
- * traer constancia de siembra. César no habló de ese caso: no se descuenta,
- * se avisa, y si de él depende el puntaje decide el comité.
+ * traer constancia de siembra: exigirla sería pedir un imposible. Su origen
+ * nacional se acredita con la declaración jurada, que se presume veraz salvo
+ * prueba en contrario, y cuenta para el porcentaje (César, 14/12/2026).
+ * Leída en la biblioteca la Resolución N° 4488-2025-TCP-S5, fundamentos 60 a
+ * 63: se cuestionó el fosfato tricálcico declarado nacional, quien apeló no
+ * probó que solo pueda importarse, y se mantuvieron los 10 puntos.
  *
  * Prueba sin red: `scripts/pruebas/lo-que-dice-el-documento.ts`.
  */
@@ -104,9 +108,9 @@ export function revisarComponentesNacionales(f: FichaRequisito, textoOferta: str
   const tramos = tramosDePorcentaje(regla);
   if (tramos.length === 0) return f;
   const puntosCon = (p: number) => tramos.find((t) => p >= t.desde - 0.005 && p <= t.hasta + 0.005)?.puntos ?? 0;
-  const [alto, bajo] = [puntosCon(posible), puntosCon(seguro)];
   const tope = f.puntaje;
-  const puntaje = Math.min(tope, alto);
+  // Solo se baja: lo que la ficha no dio no lo inventa el código.
+  const puntaje = Math.min(tope, puntosCon(posible));
 
   const lista = (l: Insumo[]) => enlistar(l.map((i) => `${i.nombre} (${cifra(i.porcentaje)})`));
   const paginas = [...new Set(constancias.map((h) => h.n))];
@@ -114,21 +118,11 @@ export function revisarComponentesNacionales(f: FichaRequisito, textoOferta: str
     `La declaración jurada (página ${conCuadro[0].n}) ofrece ${cifra(declarado)} de componentes nacionales, y las Bases piden además la constancia de siembra. Cada insumo nacional declarado se respalda con la suya.`,
     acreditados.length ? `Está acreditado: ${enlistar(acreditados.map((i) => `${i.nombre} (${cifra(i.porcentaje)}, página ${paginaDe(i)})`))}.` : `La constancia (${paginas.length > 1 ? 'páginas' : 'página'} ${paginas.join(', ')}) no nombra ninguno de los insumos declarados.`,
     faltan.length ? `No tienen constancia: ${lista(faltan)}.` : 'Ningún insumo que se siembra queda sin constancia.',
-    sinSiembra.length ? `${lista(sinSiembra)} no ${sinSiembra.length > 1 ? 'se siembran' : 'se siembra'}: no se descuenta, y el comité comprueba su origen con la declaración.` : '',
+    sinSiembra.length ? `${lista(sinSiembra)} no ${sinSiembra.length > 1 ? 'se siembran' : 'se siembra'}: no ${sinSiembra.length > 1 ? 'les' : 'le'} corresponde constancia de siembra. Su origen nacional se acredita con la declaración jurada, que se presume veraz mientras no haya prueba en contrario (Resolución N° 4488-2025-TCP-S5).` : '',
     constancias.some((h) => /(?:gerencia|direccion) regional|gobierno regional/.test(h.p)) ? 'La constancia de la autoridad agraria regional es válida: es la dependencia descentralizada del sector.' : '',
   ].filter(Boolean);
 
   const comun = { ...f, verificada: true, subsanable: false, confianza: 'alta' as const };
-  // Solo se baja: lo que la ficha no dio no lo inventa el código.
-  if (Math.min(tope, bajo) !== puntaje) {
-    return {
-      ...comun,
-      puntaje: 0,
-      resultado: 'revision_humana',
-      confianza: 'media',
-      hallazgo: `${cuenta.join(' ')} Contando solo lo acreditado con constancia, el porcentaje es ${cifra(seguro)} y corresponden ${bajo} puntos; sumando lo que no se siembra, ${cifra(posible)} y ${puntaje} puntos. El comité decide cuál corresponde. Mientras tanto, el factor va sin puntaje y el total es provisional.`,
-    };
-  }
   const minimo = posible < 90 ? ' Queda además por debajo del 90 % que la Ley N° 27470 fija como mínimo: el comité verifica si el producto cumple esa condición.' : '';
   return {
     ...comun,
@@ -137,6 +131,6 @@ export function revisarComponentesNacionales(f: FichaRequisito, textoOferta: str
     hallazgo:
       puntaje === tope
         ? `${cuenta.join(' ')} El porcentaje acreditado es ${cifra(posible)} y corresponden ${puntaje} puntos.`
-        : `${cuenta.join(' ')} Solo cuenta como nacional la proporción acreditada${sinSiembra.length ? ' (con lo que no se siembra)' : ''}: ${cifra(posible)}, y no ${cifra(declarado)}. Corresponden ${puntaje} de ${f.puntajeMaximo ?? tope} puntos, y una constancia que no se adjuntó no se subsana en un factor de evaluación.${minimo}`,
+        : `${cuenta.join(' ')} Solo cuenta como nacional la proporción acreditada${sinSiembra.length ? ' (con lo que no se siembra, según la declaración)' : ''}: ${cifra(posible)}, y no ${cifra(declarado)}. Corresponden ${puntaje} de ${f.puntajeMaximo ?? tope} puntos, y una constancia que no se adjuntó no se subsana en un factor de evaluación.${minimo}`,
   };
 }

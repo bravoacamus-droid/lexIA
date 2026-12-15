@@ -37,6 +37,7 @@ import { paginaEn, paginasDeLasBases, ubicarEnCapitulo, type PaginasDeLasBases }
 import { fundamentarConLaBiblioteca, normaEnJerarquia, ordenar, type FuenteCitada, type TextoLeido } from './biblioteca';
 import { desarrollarObservaciones } from './desarrollo';
 import { precedentesPorNumero } from './precedentes-fijos';
+import { objetaLaUIT } from '../criterios-validos';
 import { unirBloques } from './analisis-en-bloques';
 import {
   OTROS_DOCUMENTOS,
@@ -706,7 +707,10 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   ];
   const delContraste = await contraste;
   const sumados = sinLoQueMandaElEstandar(
-    sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto),
+    // Las penalidades en UIT son válidas (César, 14/12/2026: `criterios-validos.ts`).
+    sinLoQueCubrenLosControles(sumarAlaRevision(porCapitulo.flat(), delContraste.hallazgos), controles, b.texto).filter(
+      (h) => !objetaLaUIT({ titulo: h.titulo, cita: h.enLasBases, detalle: h.analisis }),
+    ),
     reglas,
   );
   // Lo que la revisión y los 60 controles dicen con otras palabras se junta

@@ -38,6 +38,8 @@ let plantillasConFallo = 0;
 let totalLiterales = 0;
 
 for (const plantilla of listarPlantillas()) {
+  // Las de catálogo se derivan de otras ya auditadas (`plantillas/catalogo.ts`).
+  if (plantilla.id.startsWith('cat-')) continue;
   const ruta = join(RAIZ, plantilla.origen.replace(/\.docx$/i, '.md'));
   if (!existsSync(ruta)) {
     console.error(`\n❌ ${plantilla.id}: no se encuentra el origen ${ruta}`);

@@ -41,7 +41,9 @@
  *
  * Aquí no se usan las bases estándar, la estrategia de contratación ni los
  * topes y periodos de experiencia. Los controles que no están en esta
- * lista se revisan igual en los dos regímenes.
+ * lista se revisan igual en los dos regímenes. La excepción es el periodo y
+ * la forma de acreditar la experiencia, que el formato para ≤ 8 UIT trae
+ * iguales a los de las bases estándar (14/12/2026).
  */
 import type { Regimen } from './comprobaciones';
 import type { ControlDelIndice } from './indice-maestro';
@@ -49,6 +51,10 @@ import type { ControlDelIndice } from './indice-maestro';
 const NECESIDAD =
   'Lo exigido es necesario para ejecutar la prestación y proporcional a su alcance, complejidad y monto: responde a un riesgo concreto, pide el mínimo indispensable y una acreditación sencilla. Una exigencia restrictiva sin sustento se observa; di qué riesgo tendría que justificarla.';
 const SIN_BASES = 'No se trasladan montos, periodos, perfiles, formas de acreditación ni anexos de licitaciones y concursos.';
+// César, 14/12/2026 (doc 24, adicional): se observó el propio formato y se
+// propuso «3 años» sin norma que lo diga. El detalle, en `criterios-validos.ts`.
+const COMO_EL_FORMATO =
+  'No se observan el periodo ni la forma de acreditar del formato para contratos de hasta 8 UIT: 10 años en bienes y 15 en servicios, «anteriores a la fecha de la presentación de ofertas»; contratos u órdenes con su conformidad, o comprobantes de pago cancelados; y, con privados, solo los comprobantes cancelados. Se observa pedir más que eso.';
 const COMO_CONDICION = 'Es una condición del requerimiento, no un requisito de calificación.';
 
 /** Lo que se revisa en un contrato menor, en lugar de lo del índice. */
@@ -108,6 +114,7 @@ export const REVISAR_EN_MENORES: Record<string, string[]> = {
   '3.7.2': [
     'Son facultativas (229.2): no tenerlas NO se observa. Sí es un problema anunciarlas sin desarrollarlas.',
     'Si las pacta, cada una tiene un supuesto objetivo, forma de cálculo y verificación, es proporcional a la falta y no castiga lo mismo que la mora u otra penalidad.',
+    'Un porcentaje de la UIT es una base de cálculo válida y objetiva: no se observa que no se calcule sobre el monto del contrato.',
     'Sumadas con la mora, no exceden el 10 % del monto del contrato menor (229.2). Es un solo tope, distinto de la base de cálculo de cada penalidad.',
     'Si prevé descargos, dice cómo y en qué plazo se notifican y se evalúan. Su ausencia no es por sí sola un problema.',
   ],
@@ -148,7 +155,7 @@ export const REVISAR_EN_MENORES: Record<string, string[]> = {
     'Solo se pide la habilitación que una norma exige para la actividad que se contrata, y a quien corresponde. Si se sabe qué norma la exige y el requerimiento no la incluye, falta un contenido exigible; si no se sabe, es «no verificable».',
     'Una licencia de funcionamiento se pide solo si el local es necesario para la prestación. No se piden documentos que la entidad puede verificar.',
   ],
-  '6.1.2': [COMO_CONDICION, NECESIDAD, 'La experiencia que se pide guarda relación con el objeto y no excluye a proveedores capaces por su monto, cantidad, antigüedad o denominación.', SIN_BASES],
+  '6.1.2': [COMO_CONDICION, NECESIDAD, 'La experiencia que se pide guarda relación con el objeto y no excluye a proveedores capaces por su monto, cantidad o denominación.', COMO_EL_FORMATO, 'No se trasladan montos ni anexos de licitaciones y concursos.'],
   '6.2.1': [COMO_CONDICION, NECESIDAD, 'El título, grado o certificación responde a las funciones y admite equivalencias pertinentes.', SIN_BASES],
   '6.2.2': [COMO_CONDICION, NECESIDAD, 'El tiempo de experiencia responde a las funciones, admite cargos equivalentes y no se limita sin motivo al sector público.', SIN_BASES],
   '6.2.3': [COMO_CONDICION, NECESIDAD, 'La materia y las horas responden a las funciones; no se exige que la dicte un fabricante o una sola institución sin un motivo.', SIN_BASES],
@@ -179,9 +186,9 @@ const conformidadYPago = (loCompleta: string) =>
 export function reglasDelRegimen(regimen: Regimen | null | undefined): string {
   if (regimen === 'menor_8uit') {
     return `RÉGIMEN Y ETAPA: CONTRATO MENOR (≤ 8 UIT), requerimiento antes de solicitar cotizaciones. Se evalúa con sus reglas propias (artículos 226 a 229 del Reglamento), no con las del procedimiento de selección.
-- No aplica lo exclusivo del procedimiento de selección: estrategia de contratación, convocatoria, etapas de admisión y calificación, bases estándar, factores y puntajes, bonificaciones, integración de bases y buena pro. No lo exijas, no observes que falte y no traslades sus montos, periodos, perfiles, formas de acreditación ni anexos.
+- No aplica lo exclusivo del procedimiento de selección: estrategia de contratación, convocatoria, etapas de admisión y calificación, bases estándar, factores y puntajes, bonificaciones, integración de bases y buena pro. No lo exijas, no observes que falte y no traslades sus montos, perfiles ni anexos.
 - Sí se revisan las condiciones técnicas, las fichas obligatorias, las habilitaciones sectoriales, el plazo, la conformidad, el pago y, si hay evidencia, los indicios de fraccionamiento.
-- La experiencia y el personal son condiciones del requerimiento. Se revisan según su necesidad y proporcionalidad: qué riesgo justifica cada requisito, cuál es el mínimo indispensable y cómo se acredita.
+- La experiencia y el personal son condiciones del requerimiento. Se revisan según su necesidad y proporcionalidad: qué riesgo justifica cada requisito, cuál es el mínimo indispensable y cómo se acredita. ${COMO_EL_FORMATO}
 - Las reglas internas de la entidad para tramitar y comparar cotizaciones son válidas si respetan el numeral 226.1 del artículo 226 del Reglamento.
 - Las penalidades son facultativas. Si se pactan, hay un solo tope: la mora y las otras penalidades, sumadas, no exceden el 10 % del monto del contrato menor (numeral 229.2 del artículo 229 del Reglamento). La base de cálculo de cada penalidad es otra cosa.
 ${conformidadYPago('el artículo 144 del Reglamento y el artículo 67 de la Ley (numeral 229.4 del artículo 229 del Reglamento)')}
