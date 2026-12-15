@@ -74,3 +74,29 @@ Salen del mismo índice de pendientes (`entrevista-adaptativa.ts`), sin IA:
 - «Aún no lo sé» la aparta sin escribir «No corresponde». Lo aplazado y los
   apartados confirmados se recuerdan en el navegador para reanudar sin
   repetir.
+
+## El generador que se arma solo (reunión con César, 15/12/2026)
+
+César: «sigue siendo manual, uno a uno, igual que hacerlo en un papel». Su
+prototipo v5 tampoco lo resuelve (no usa IA: solo reconoce rótulos «X:» y no
+redacta), así que esto es nuestro:
+
+- Al crear el requerimiento desde el asistente se genera solo, también si se
+  adjuntó un proyecto: se reparte tal cual en el formato, lo que no cabe entra
+  como apartado propio (la «clasificación del tipo de envío») y el resto se
+  redacta con el proyecto como fuente (`generacion.ts`, `distribuidor.ts`).
+- Reglas por la naturaleza de lo que se contrata (`naturaleza.ts`, sin IA):
+  vehículo (sin embalaje, rotulado ni transporte; garantía propuesta por
+  kilometraje), mensajería (envío local, regional y nacional; notificación del
+  art. 21 del TUO de la Ley N° 27444), productos farmacéuticos, alimentos,
+  limpieza y vigilancia. Apagan o encienden sin preguntar, con su motivo, y
+  dan criterios a la redacción para desarrollar las actividades como
+  procedimiento.
+- Las decisiones de política de la Entidad (adelantos, confidencialidad,
+  MYPE, consorcio) se muestran aparte y plegadas.
+- Prueba: `scripts/pruebas/generador-automatico.ts` (sin IA) y `--ia` con un
+  TDR viejo de mensajería y una camioneta inventados.
+
+Falta: las pantallas como las del prototipo (portada, cinco objetos, 37
+tipos, preguntas por tipo, borrador corto con los seis estados) y las rutas de
+obras y consultoría de obra de la v5.

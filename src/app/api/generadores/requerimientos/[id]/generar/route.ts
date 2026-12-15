@@ -21,7 +21,8 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 const Schema = z.object({
-  relato: z.string().min(20).max(8000),
+  // Con documento basta su texto: el relato puede venir vacío.
+  relato: z.string().max(8000),
   /**
    * Lo que el formulario tiene y aún no ha guardado. Sin esto se
    * generaría sobre el estado anterior y se podría escribir encima de lo
@@ -31,6 +32,12 @@ const Schema = z.object({
   /** Los «¿corresponde? Sí» que el usuario contestó en el resumen. */
   confirmados: z.array(z.string().max(80)).max(80).optional(),
   descartados: z.array(z.string().max(80)).max(80).optional(),
+  /**
+   * El proyecto de requerimiento adjunto en el asistente, ya en texto
+   * (`/api/generadores/leer-documento`). Se reparte y el resto se redacta
+   * con él como fuente (César, 15/12/2026).
+   */
+  documento: z.string().max(120_000).optional(),
 });
 
 export async function POST(req: Request, ctx: { params: { id: string } }) {
@@ -44,7 +51,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 
   const parsed = Schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
+  if (!parsed.success || (parsed.data.relato.trim().length < 20 && (parsed.data.documento ?? '').trim().length < 200)) {
     return NextResponse.json(
       { error: 'relato_invalido', detail: 'Cuenta en unas líneas qué necesita la Entidad.' },
       { status: 400 },
@@ -83,6 +90,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
       denominacion: fila.denominacion,
       confirmados: parsed.data.confirmados,
       descartados: parsed.data.descartados,
+      documento: parsed.data.documento,
     });
     const latencyMs = Date.now() - inicio;
     void recordAiUsage({
@@ -98,6 +106,8 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
         apagados: resultado.resumen.apagados.length,
         datos: resultado.resumen.datos,
         redactados: resultado.resumen.redactados,
+        del_documento: resultado.resumen.delDocumento,
+        naturaleza: resultado.resumen.naturaleza,
       },
     });
     console.log('[generar]', {

@@ -158,7 +158,7 @@ ${lista}
 
 LO QUE CUENTA EL ÁREA USUARIA:
 """
-${relato.trim().slice(0, 6000)}
+${relato.trim().slice(0, 9000)}
 """
 
 Devuelve ahora el JSON.`;

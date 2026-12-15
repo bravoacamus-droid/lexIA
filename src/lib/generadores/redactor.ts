@@ -36,6 +36,14 @@ export interface ContextoRedaccion {
   textoActual?: string;
   /** Sustento normativo recuperado de la biblioteca, si lo hay. */
   contextoNormativo?: string;
+  /**
+   * Criterios por la naturaleza de lo que se contrata (`naturaleza.ts`):
+   * la garantía de un vehículo por kilometraje, la notificación de la
+   * Ley N° 27444 en una mensajería. Son de A-LexIA, no del área usuaria,
+   * y son lo que permite desarrollar una actividad sin inventarla (César,
+   * reunión del 15/12/2026).
+   */
+  pautas?: string[];
 }
 
 /** Consulta con la que se busca sustento normativo para este bloque. */
@@ -131,6 +139,12 @@ LO QUE TE PIDEN NO ES CORREGIR POR TU CUENTA: si te piden adecuar, actualizar, c
     }
     partes.push(
       `\nLO QUE PIDE EL ÁREA USUARIA (si es información, incorpórala sin cambiar su sentido; si es una instrucción, cúmplela):\n"""\n${contexto.aporteUsuario.trim()}\n"""`,
+    );
+  }
+
+  if (contexto.pautas?.length) {
+    partes.push(
+      `\nCRITERIOS DE A-LEXIA POR LA NATURALEZA DE LO QUE SE CONTRATA (aplícalos en lo que toque a ESTE apartado; si este apartado no trata de eso, ignóralos; con ellos SÍ puedes desarrollar el procedimiento o la condición que describen, y citar las normas que ellos mismos citan, porque no son invención sino criterio validado):\n${contexto.pautas.map((p) => `- ${p}`).join('\n')}`,
     );
   }
 
