@@ -100,6 +100,7 @@ import { BarraDePasos } from './nuevo/barra-de-pasos';
 import { guardarBorrador, tomarRecado, type Recado } from './nuevo/borradores-locales';
 import { PasoNecesidad } from './nuevo/paso-necesidad';
 import { PasoRevision } from './nuevo/paso-revision';
+import { EntrevistaAdaptativa } from './nuevo/entrevista-adaptativa';
 import { PasoVerificacion, type Cambio } from './nuevo/paso-verificacion';
 import { RutaDelRequerimiento } from './nuevo/ruta-del-requerimiento';
 
@@ -1189,6 +1190,21 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
             empezar={!!recado && !recado.documento}
             onGenerado={aplicarGeneracion}
             onCondicion={setCondicion}
+          />
+
+          <EntrevistaAdaptativa
+            id={id}
+            plantilla={plantilla}
+            respuestas={r}
+            avisos={estado.avisos}
+            onCampo={setCampo}
+            onOpcion={setOpcion}
+            onCondicion={setCondicion}
+            onIr={(raiz, ancla) => {
+              desplegar(raiz);
+              // Un respiro para que el apartado se despliegue antes de saltar.
+              setTimeout(() => irA(ancla), 60);
+            }}
           />
 
           <CargarProyecto id={id} documento={recado?.documento} onAplicar={aplicarLote} />

@@ -12,6 +12,7 @@ import { condicionesPorDefecto, ensamblarRequerimiento, respuestasVacias, type R
 import { controlesDelDocumento } from '../../src/lib/generadores/controles-del-documento';
 import { buscarEnDic, pasajeACandidata, RUBROS_SIN_TEXTO } from '../../src/lib/generadores/fichas/dic-texto';
 import { parteDeCandidata } from '../../src/lib/generadores/fichas/dic';
+import { entrevistaVacia, preguntasPendientes, turno } from '../../src/lib/generadores/entrevista-adaptativa';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { OBJETOS, TIPOS, VIAS, objetosDe, tiposDe, topeDeContratoMenor } from '../../src/lib/generadores/rutas';
@@ -265,6 +266,44 @@ for (const [que, nombre] of [
   ok(!consultaVencida(vuelta.items[0], vuelta.lugar), 'y la consulta vuelve a estar al día');
   ok(ExpedienteSchema.safeParse(vuelta).success, 'lo archivado pasa el esquema');
   ok(Object.keys(quitarItem(decidida, 'i1')).length === 0, 'el único ítem no se quita');
+}
+
+// ── La entrevista que pregunta solo lo que falta (instrucción v4, apartado 4) ──
+{
+  const p = obtenerPlantilla('uit-tdr')!;
+  const vacias = { ...respuestasVacias(), condiciones: condicionesPorDefecto(p) };
+  const qs = preguntasPendientes(p, vacias);
+  const ids = qs.map((q) => q.id);
+  ok(new Set(ids).size === ids.length, 'ninguna pregunta se repite (un interruptor de dos apartados se pregunta una vez)');
+  const t = turno(qs);
+  ok(t.length >= 1 && t.length <= 3 && t.every((q) => q.tema === t[0].tema), 'un turno trae de una a tres preguntas del mismo tema');
+  const rango = (tema: string) => qs.findIndex((q) => q.tema === tema);
+  ok(rango('objeto') < rango('formato') && rango('formato') < rango('lugar') && rango('lugar') < rango('plazo') && rango('plazo') < rango('pago'), 'el orden es el de César: objeto, apartados, lugar, plazo… pago');
+  ok(!qs.some((q) => /prestaciones accesorias/i.test(q.texto) && q.tema !== 'formato'), 'mientras no se sabe si hay accesorias, no se pregunta por sus datos');
+  ok(qs.find((q) => /Servicios requeridos/.test(q.texto))?.tema !== 'aceptacion' && qs.find((q) => /Órgano y\/o Dirección/.test(q.texto))?.tema !== 'lugar', 'los temas no se confunden por una palabra («servicios», «dirección»)');
+
+  const acc = 'condicion:tiene_prestaciones_accesorias';
+  ok(ids.includes(acc), 'pregunta si corresponden las prestaciones accesorias');
+  const confirmadas = preguntasPendientes(p, vacias, { confirmados: ['tiene_prestaciones_accesorias'], aplazadas: [] });
+  ok(!confirmadas.some((q) => q.id === acc) && confirmadas.some((q) => /accesoria/i.test(q.texto) && q.tema !== 'formato'), 'si corresponde, se pregunta por sus datos');
+  const sinAcc = preguntasPendientes(p, { ...vacias, condiciones: { ...vacias.condiciones, tiene_prestaciones_accesorias: false } });
+  ok(!sinAcc.some((q) => /accesoria/i.test(q.texto)), 'si no corresponde, desaparece todo lo suyo');
+
+  const plazo = qs.find((q) => q.destino.clase === 'campo' && q.destino.tipo === 'dias')!;
+  const conPlazo = preguntasPendientes(p, { ...vacias, campos: { ...vacias.campos, [(plazo.destino as { id: string }).id]: '30' } });
+  ok(!!plazo && !conPlazo.some((q) => q.id === plazo.id), 'lo que se llena (aquí o en el borrador) deja de preguntarse');
+  ok(!preguntasPendientes(p, vacias, { confirmados: [], aplazadas: [plazo.id] }).some((q) => q.id === plazo.id), '«Aún no lo sé» la aparta hasta que se pida verla otra vez');
+  const opcion = qs.find((q) => q.tipo === 'cerrada' || q.tipo === 'mixta');
+  ok(!!opcion?.opciones?.length, 'las que tienen alternativas en el formato se preguntan como cerradas o mixtas');
+
+  const vaso = obtenerPlantilla('ps-vaso-de-leche')!;
+  const conEntregas = { ...respuestasVacias(), condiciones: condicionesPorDefecto(vaso), tablas: { items: [['1', '1000', 'kg', 'Producto']], cronograma_entregas: [['1', '30 días', '400', 'kg'], ['2', '60 días', '500', 'kg']] } };
+  const avisos = ensamblarRequerimiento(vaso, conEntregas, { cuantia: 100000 }).avisos;
+  const conContraste = preguntasPendientes(vaso, conEntregas, entrevistaVacia(), avisos);
+  const c = conContraste.find((q) => q.tipo === 'contraste');
+  ok(!!c && c.ancla === 'bloque-cronograma_entregas' && c.tema === 'volumen', 'las entregas que no suman lo pedido salen como pregunta de contraste, con el cuadro');
+  const delVolumen = conContraste.filter((q) => q.tema === 'volumen');
+  ok(delVolumen[0]?.tipo === 'contraste' && turno(delVolumen).length === 1, 'el contraste va primero en su tema y solo en su turno');
 }
 
 // ── El DIC leído entero: dónde aparece el bien y R09 ──

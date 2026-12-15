@@ -6,7 +6,7 @@ Sale de la propuesta v4 de César y de su prototipo (14/12/2026).
 | --- | --- | --- |
 | 1. Diseño | Inicio nuevo, asistente de cinco pasos, borradores antes de pagar, duplicar, paso de revisión, móvil y modo oscuro | Hecho y probado con una cuenta temporal (14/12/2026) |
 | 2. Verificación de fichas | Homologación y catálogo automáticos por ítem, ficha técnica y DIC a mano, historial, avisos R01, R03, R26, R33 a R36 y R38 a R40 | Hecho, falta automatizar ficha técnica y DIC |
-| 3. Contenido | Hecho (14/12/2026): documento para catálogo, consultoría menor con condiciones de la consultoría en general, controles R07, R10, R16, R17 y R24 sobre el documento, aviso cuando falta la UIT del año, el DIC leído entero (15 de 16 rubros) con el control R09. Falta: la ficha técnica completa (SEACE, del OECE, sin permiso), el DIC de seguros (escaneado), entrevista que pregunta solo lo que falta, la UIT de 2027 (aún no publicada) | En curso |
+| 3. Contenido | Hecho (14/12/2026): documento para catálogo, consultoría menor con condiciones de la consultoría en general, controles R07, R10, R16, R17 y R24 sobre el documento, aviso cuando falta la UIT del año, el DIC leído entero (15 de 16 rubros) con el control R09, la entrevista que pregunta solo lo que falta. Falta: la ficha técnica completa (SEACE, del OECE, sin permiso), el DIC de seguros (escaneado), la UIT de 2027 (aún no publicada) | Casi hecho |
 | 4. Salidas | Resumen de decisiones para la DEC, registro de control, matriz de correspondencia, verificación de fichas en Evaluar, casos B01 a B28 como simulación | Pendiente |
 
 ## Respuestas de César (14/12/2026)
@@ -57,3 +57,20 @@ un rubro a otro y saldría mal. Si el pasaje elegido es de requisitos y exige
 un documento, R09 avisa que va en la oferta. El de seguros (rubro 15) está
 escaneado y se sigue cotejando a mano. Cuando salga una versión nueva: se
 cambia en `rubros-dic.ts` y se vuelve a correr el script.
+
+## La entrevista que pregunta solo lo que falta (14/12/2026)
+
+Apartado 4 de la instrucción v4. En el borrador, la tarjeta «Lo que falta»
+(`nuevo/entrevista-adaptativa.tsx`) hace de una a tres preguntas por turno.
+Salen del mismo índice de pendientes (`entrevista-adaptativa.ts`), sin IA:
+
+- Orden de César: qué se contrata, qué apartados «de corresponder» van,
+  cantidades, lugar, plazos, responsabilidades, conformidad y pago.
+- Un apartado «de corresponder» sin nada escrito se pregunta entero antes
+  que sus datos. Si no corresponde, se quita y no se pregunta lo de dentro.
+- Cerradas y mixtas con las alternativas del formato, abiertas con su
+  casilla, documentales para los cuadros y de contraste para R10, R16 y R17
+  (estas van solas en su turno).
+- «Aún no lo sé» la aparta sin escribir «No corresponde». Lo aplazado y los
+  apartados confirmados se recuerdan en el navegador para reanudar sin
+  repetir.
