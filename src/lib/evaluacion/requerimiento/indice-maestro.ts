@@ -567,6 +567,8 @@ export const CONTROLES: ControlDelIndice[] = [
     revisar: [
       'Cada una tiene un supuesto objetivo, razonable y congruente con el objeto, forma de cálculo y procedimiento de verificación.',
       'El monto es proporcional a la falta y no castiga lo mismo que la mora u otra penalidad.',
+      // César, 14/12/2026; Pronunciamiento N° 195-2026/OECE-DSAT.
+      'Un porcentaje de la UIT es una base de cálculo válida y objetiva: no se observa que no se calcule sobre el monto del contrato.',
       // Doc 18: «obligatorio… usualmente 2 días». Los formatos dicen «de corresponder», sin plazo.
       'Si prevé descargos, dice el plazo y la forma de notificar y el plazo para evaluarlos. Los formatos los piden «de corresponder»: su sola ausencia o un plazo distinto de 2 días no es un vicio.',
       'Si el requerimiento no establece otras penalidades, no es una omisión: son facultativas. Sí lo es anunciarlas sin desarrollarlas.',

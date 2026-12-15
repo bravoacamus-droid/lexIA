@@ -219,7 +219,6 @@ export function AsistenteDeRequerimiento({
   }
 
   const tipo = tipoPorId(ex.tipo);
-  const porCatalogo = ex.via === 'catalogo';
   /** Con la necesidad ya contada no se sigue sin clasificar: daría vueltas. */
   const faltaClasificar = paso === 0 && !clasificado(ex) && (!!ex.que.trim() || (!!ex.via && !!ex.objeto));
 
@@ -299,12 +298,7 @@ export function AsistenteDeRequerimiento({
           <ArrowLeft className="h-4 w-4" />
           {paso === 0 ? 'Volver' : 'Anterior'}
         </Button>
-        {paso === 2 && porCatalogo ? (
-          <p className="max-w-md text-right text-[13px] text-muted-foreground">
-            El documento para la compra por catálogo aún no está disponible. Lo verificado queda guardado en este navegador.
-          </p>
-        ) : (
-          <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3">
             {faltaClasificar && (
               <span className="hidden text-[13px] text-muted-foreground sm:inline">
                 Falta elegir {!ex.via ? 'la vía' : !ex.objeto ? 'el objeto' : 'el tipo'}
@@ -316,7 +310,6 @@ export function AsistenteDeRequerimiento({
             {paso === 0 && <ArrowRight className="h-4 w-4" />}
             </Button>
           </div>
-        )}
       </div>
 
       <Dialog open={confirmar !== null} onOpenChange={(v) => !v && !creando && setConfirmar(null)}>

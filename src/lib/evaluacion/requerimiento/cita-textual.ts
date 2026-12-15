@@ -34,7 +34,14 @@ export function citaEnElFragmento(cita: unknown, fragmento: string): string {
   // Menos de cinco palabras no prueba nada («vicios ocultos»); con puntos
   // suspensivos en medio se pueden pegar dos frases que dicen otra cosa.
   if (plana.split(' ').length < 5 || /…|\.\.\.|\(\.+\)/.test(limpia)) return '';
-  return aplanar(fragmento).includes(plana) ? limpia.slice(0, 320) : '';
+  const doc = aplanar(fragmento);
+  const en = doc.indexOf(plana);
+  if (en < 0) return '';
+  // «de acuerdo a lo previ»: el modelo cortó la frase a media palabra
+  // (doc 24 de César, 14/12/2026). La última, incompleta, no se muestra.
+  const cortada = /[a-z0-9]/.test(doc[en + plana.length] ?? '');
+  const entera = cortada ? `${limpia.replace(/\s+\S+$/, '')}…` : limpia;
+  return entera.length > 320 ? `${entera.slice(0, 320).replace(/\s+\S*$/, '')}…` : entera;
 }
 
 /** «criterio. Texto citado: «…».» */

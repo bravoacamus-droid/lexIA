@@ -39,6 +39,22 @@ for (const x of TIPOS.filter((y) => y.plantilla)) {
   const p = obtenerPlantilla(x.plantilla!);
   ok(p && (p.familia === 'menor_8_uit') === (x.via === 'menor'), `${x.id} ${x.nombre}: su formato existe y es de su vía`);
 }
+
+// ── El formato para catálogo (César, 14/12/2026) ─────────────────────
+for (const id of ['cat-bienes', 'cat-servicios']) {
+  const p = obtenerPlantilla(id)!;
+  const ids: string[] = [];
+  const recorrer = (s: Array<{ id: string; subsecciones?: unknown[] }>) => s.forEach((x) => (ids.push(x.id), recorrer((x.subsecciones ?? []) as typeof s)));
+  recorrer(p.secciones);
+  const texto = JSON.stringify(p.secciones);
+  ok(!ids.some((x) => /calificacion|experiencia|requisitos_contratista|prestaciones_accesorias|subcontratacion|adelanto/.test(x)), `${id}: sin requisitos de calificación, experiencia ni prestaciones accesorias`);
+  ok(/aceptación de la orden de (?:compra|servicio)/.test(texto), `${id}: el plazo corre desde la aceptación de la orden`);
+  ok(/regulada en (?:su|la) Ficha-producto/.test(texto), `${id}: la garantía es la de la ficha-producto`);
+  ok(/finalidad_publica/.test(texto) && /anticorrupcion/.test(texto) && /solicitante/.test(texto), `${id}: conserva la estructura del formato general`);
+  ok(!/tiene_prestaciones_accesorias|permite_pago_anticipado/.test(texto) && p.validaciones.every((v) => texto.includes(`"validacion":"${v.id}"`)), `${id}: nada depende de lo que se quitó`);
+}
+ok(/no se puede pedir la instalación/.test(JSON.stringify(obtenerPlantilla('cat-bienes')!.secciones)), 'avisa que no se piden condiciones fuera de la ficha (el aire acondicionado)');
+ok(!!obtenerPlantilla('ps-bienes-general')!.secciones.find((s) => s.id === 'requisitos_calificacion'), 'el formato general no se toca');
 const usadas = new Set(TIPOS.map((x) => x.plantilla));
 ok(catalogoPlantillas().every((p) => usadas.has(p.id)), 'ningún formato se queda sin entrada');
 ok(VIAS.every((v) => OBJETOS.filter((o) => tiposDe(v, o).length > 0).length === objetosDe(v).length), 'los objetos de cada vía son los que tienen tipo');

@@ -137,3 +137,33 @@ el segundo. Leído en la biblioteca lo que citó:
 - **Artículo 29 de la Ley:** trata de los requisitos para ser proveedor (RNP),
   no de los documentos para perfeccionar el contrato. Se cita el artículo 88
   del Reglamento, que sí los regula.
+
+## 8 · Respuestas y observaciones adicionales del 14/12/2026 (tarde)
+
+1. **Otras penalidades en % de la UIT:** son válidas; no tienen que calcularse
+   sobre el monto del contrato. Comprobado en el Pronunciamiento N° 195-2026.
+   **Aplicado** en requerimiento y bases (`criterios-validos.ts`). Se sigue
+   observando la penalidad excesiva, sin procedimiento o sin base de cálculo.
+2. **Insumos que no se siembran (fosfato tricálcico):** no se les exige
+   constancia de siembra; cuentan con la declaración jurada, que se presume
+   veraz salvo prueba en contrario. Comprobado en la Resolución N°
+   4488-2025-TCP-S5. **Aplicado** (`componentes-nacionales.ts`): ya no lo
+   decide el comité.
+3. **Artículo 88 del Reglamento** en vez del 29 de la Ley: confirmado. Ya
+   estaba aplicado.
+
+**Documento 24, versión con dos observaciones más.** En un contrato menor,
+A-LexIA observó los 15 años de experiencia y que la experiencia con privados
+se acredite con comprobantes cancelados. César pidió evaluarlas con la
+biblioteca: las dos son texto literal de las bases estándar y de los anexos 1
+y 2 para contratos de hasta 8 UIT. **Aplicado:** ya no se observan. El monto,
+los similares y pedir más que el formato se siguen observando.
+
+Esto precisa su criterio del 01/12/2026 («no se trasladan periodos de
+licitaciones»):
+
+> En un contrato menor, ¿damos por válidos los 15 años en servicios (10 en
+> bienes) y el comprobante de pago cancelado para privados, porque así vienen
+> en los anexos 1 y 2?
+
+**César (14/12/2026):** «Sí, es correcto». Confirmado.

@@ -67,7 +67,7 @@ Devuelve SOLO JSON: {"subfactores": [{"nombre": "", "puntaje": 0, "documentos": 
 
 const VERIFICAR = `Verificas si una oferta trae los documentos que exige un factor de evaluación. Te dan las páginas de la oferta donde aparecen las palabras de cada documento. Para cada documento exigido: "presente" true solo si ese documento está en la oferta (no basta que se lo mencione, se prometa o se comprometa a presentarlo después: una declaración jurada que promete un informe NO es el informe), con su página; false si no está.
 Si el documento está pero no reúne una condición que el requisito exige —quién debe emitirlo, de qué año, a qué producto corresponde—, "presente" es true y lo dices en "reparo"; si la reúne, deja "reparo" vacío.
-Una constancia de la Gerencia o Dirección Regional de Agricultura de un gobierno regional vale como emitida por el Ministerio de Agricultura o sus dependencias: no es un reparo. Si el postor declara varios insumos nacionales y la constancia de siembra solo cubre algunos, dilo en "reparo" con los que faltan.
+Una constancia de la Gerencia o Dirección Regional de Agricultura de un gobierno regional vale como emitida por el Ministerio de Agricultura o sus dependencias: no es un reparo. Si el postor declara varios insumos nacionales y la constancia de siembra solo cubre algunos, dilo en "reparo" con los que faltan. Un insumo que no se siembra (fosfato tricálcico, vitaminas, minerales, leche) no lleva esa constancia: no lo cuentes como faltante, su origen se acredita con la declaración jurada.
 Responde por el NÚMERO de cada documento exigido.
 Devuelve SOLO JSON: {"documentos": [{"n": 1, "presente": false, "pagina": "", "cita": "", "reparo": ""}]}`;
 
