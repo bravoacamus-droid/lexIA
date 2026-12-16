@@ -30,6 +30,7 @@ import { herramientasEfectivas } from '@/lib/billing/creditos';
 import { puedeGestionarA, rolesQuePuedeAsignar, type Rol } from '@/lib/auth/permisos';
 import { rolDe } from '@/lib/auth/permisos-servidor';
 import type { ProfileRole } from '@/lib/auth/session';
+import { pedidosPendientes } from '@/lib/usuarios/recuperacion';
 
 export class ErrorDeGestion extends Error {
   constructor(
@@ -108,6 +109,8 @@ export interface UsuarioDelPanel {
   proveedores: string[];
   tieneClave: boolean;
   debeCambiarClave: boolean;
+  /** Pidió restablecer la contraseña desde «¿Olvidaste tu contraseña?» y nadie lo atendió aún. */
+  pideClave: string | null;
   suspendido: boolean;
   ultimoIngreso: string | null;
   creado: string;
@@ -132,11 +135,12 @@ export async function todosLosUsuariosDeAuth(db: SupabaseClient): Promise<User[]
 
 export async function listarUsuarios(): Promise<UsuarioDelPanel[]> {
   const db = servicio();
-  const [usuarios, cuentas, { data: perfiles }, { data: permisos }] = await Promise.all([
+  const [usuarios, cuentas, { data: perfiles }, { data: permisos }, pedidos] = await Promise.all([
     todosLosUsuariosDeAuth(db),
     listarCuentas(),
     db.from('profiles').select('id, profile_role'),
     db.from('permisos_de_usuario').select('user_id, rol, herramientas_extra, herramientas_quitadas, nota'),
+    pedidosPendientes(db),
   ]);
   const cuentaDe = new Map(cuentas.map((c) => [c.id, c]));
   const perfilDe = new Map(((perfiles ?? []) as Array<{ id: string; profile_role: ProfileRole | null }>).map((p) => [p.id, p.profile_role]));
@@ -168,6 +172,7 @@ export async function listarUsuarios(): Promise<UsuarioDelPanel[]> {
         proveedores: Array.from(new Set((u.identities ?? []).map((i) => i.provider))),
         tieneClave: (u.identities ?? []).some((i) => i.provider === 'email'),
         debeCambiarClave: u.app_metadata?.debe_cambiar_clave === true,
+        pideClave: pedidos.get(u.id) ?? null,
         suspendido: !!baneado && new Date(baneado).getTime() > ahora,
         ultimoIngreso: u.last_sign_in_at ?? null,
         creado: u.created_at,

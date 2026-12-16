@@ -581,6 +581,12 @@ function GestionarCuenta({
             </TabsList>
 
             <TabsContent value="acceso" className="space-y-4 pt-4">
+              {usuario.pideClave && (
+                <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  Pidió restablecer su contraseña el {fecha(usuario.pideClave)}. Pulsa «Restablecer contraseña» y envíale la temporal por
+                  WhatsApp o correo; al entrar elegirá una propia.
+                </p>
+              )}
               <dl className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <dt className="text-[11px] text-muted-foreground">Entra con</dt>
@@ -753,7 +759,7 @@ export function PanelDeUsuarios() {
   const [error, setError] = useState<string | null>(null);
   const [buscar, setBuscar] = useState('');
   const [filtroRol, setFiltroRol] = useState<'todos' | 'equipo' | Rol>('todos');
-  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'activos' | 'suspendidos' | 'clave_pendiente' | 'sin_ingreso'>('todos');
+  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'activos' | 'suspendidos' | 'clave_pendiente' | 'pide_clave' | 'sin_ingreso'>('todos');
   const [creando, setCreando] = useState(false);
   const [elegido, setElegido] = useState<string | null>(null);
 
@@ -784,6 +790,7 @@ export function PanelDeUsuarios() {
       if (filtroEstado === 'activos' && u.suspendido) return false;
       if (filtroEstado === 'suspendidos' && !u.suspendido) return false;
       if (filtroEstado === 'clave_pendiente' && !u.debeCambiarClave) return false;
+      if (filtroEstado === 'pide_clave' && !u.pideClave) return false;
       if (filtroEstado === 'sin_ingreso' && u.ultimoIngreso) return false;
       if (!q) return true;
       return [u.email, u.nombre, u.organizacion]
@@ -800,6 +807,8 @@ export function PanelDeUsuarios() {
 
   const usuarioElegido = usuarios?.find((u) => u.id === elegido) ?? null;
   const delEquipo = (usuarios ?? []).filter((u) => u.rol !== 'usuario').length;
+  // Pedidos de «¿Olvidaste tu contraseña?» sin atender (Sr. César, 15/12/2026).
+  const piden = (usuarios ?? []).filter((u) => u.pideClave);
 
   return (
     <div className="container max-w-7xl space-y-6 py-8">
@@ -823,6 +832,20 @@ export function PanelDeUsuarios() {
           </Button>
         </div>
       </header>
+
+      {piden.length > 0 && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-sm text-amber-900">
+            <KeyRound className="mr-1.5 inline h-4 w-4" />
+            {piden.length === 1
+              ? `${piden[0].nombre || piden[0].email} pidió restablecer su contraseña.`
+              : `${piden.length} personas pidieron restablecer su contraseña.`}
+          </p>
+          <Button size="sm" variant="outline" onClick={() => (piden.length === 1 ? setElegido(piden[0].id) : setFiltroEstado('pide_clave'))}>
+            {piden.length === 1 ? 'Atender' : 'Ver quiénes'}
+          </Button>
+        </div>
+      )}
 
       <Card className="p-4">
         <div className="grid gap-3 md:grid-cols-[1fr_200px_220px]">
@@ -855,6 +878,7 @@ export function PanelDeUsuarios() {
             <option value="activos">Activas</option>
             <option value="suspendidos">Suspendidas</option>
             <option value="clave_pendiente">Con contraseña temporal</option>
+            <option value="pide_clave">Pidieron contraseña nueva</option>
             <option value="sin_ingreso">Nunca entraron</option>
           </select>
         </div>
@@ -920,6 +944,7 @@ export function PanelDeUsuarios() {
                     <td className="p-3">
                       <div className="flex flex-wrap gap-1">
                         {u.suspendido && <Badge variant="danger" className="text-[10px]">Suspendida</Badge>}
+                        {u.pideClave && <Badge variant="danger" className="text-[10px]">Pidió contraseña</Badge>}
                         {u.debeCambiarClave && <Badge variant="warning" className="text-[10px]">Clave temporal</Badge>}
                         {u.proveedores.includes('email') && <Badge variant="outline" className="text-[10px]">Correo</Badge>}
                         {u.proveedores.includes('google') && <Badge variant="outline" className="text-[10px]">Google</Badge>}

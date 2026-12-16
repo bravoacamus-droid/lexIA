@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 import { Providers } from '@/components/providers';
+import { EnlaceDeRecuperacion } from '@/components/auth/enlace-de-recuperacion';
 import './globals.css';
 
 // Plus Jakarta Sans — tipografía principal del producto v2.
@@ -71,6 +72,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-background font-sans">
         <Providers>{children}</Providers>
+        <EnlaceDeRecuperacion />
       </body>
     </html>
   );

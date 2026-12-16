@@ -87,7 +87,10 @@ bibliotecario, administrador, superadmin), no `profiles.is_admin` (que solo
 refleja superadmin). En rutas: `usuarioConPermiso('usuarios')` o
 `tienePermiso(db, userId, permiso)`. Las herramientas de cada cuenta son las de
 su plan más/menos sus ajustes (`herramientasEfectivas`). Las cuentas las crea el
-equipo en `/admin/usuarios` (correo + contraseña temporal). Prueba:
+equipo en `/admin/usuarios` (correo + contraseña temporal). «¿Olvidaste tu
+contraseña?» (`/auth/recuperar`, `lib/usuarios/recuperacion.ts`) avisa a los
+administradores en el panel y, con `RECUPERACION_POR_CORREO=1` y SMTP propio en
+Supabase, manda un enlace por correo (`scripts/pruebas/recuperar-clave.ts`). Prueba:
 `npx tsx scripts/pruebas/usuarios-y-roles.ts`.
 
 ## Convenciones
