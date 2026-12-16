@@ -25,6 +25,7 @@ import { saludDelActualizador } from '@/lib/scraping/salud';
 import { listarCuentas } from '@/lib/billing/gestion';
 import { PLANES, planDelCatalogo } from '@/lib/billing/catalogo';
 import { tienePermiso } from '@/lib/auth/permisos-servidor';
+import { pedidosPendientes } from '@/lib/usuarios/recuperacion';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Panel administrador' };
@@ -69,6 +70,8 @@ export default async function AdminPage() {
 
   // Si el actualizador de la biblioteca falla, se ve desde aquí.
   const salud = await saludDelActualizador(admin);
+  // «¿Olvidaste tu contraseña?» sin atender (Sr. César, 15/12/2026).
+  const pidenClave = (await pedidosPendientes(admin).catch(() => new Map())).size;
 
   // Métricas globales (todo en paralelo)
   const [
@@ -178,6 +181,18 @@ export default async function AdminPage() {
           )}
         </div>
       </header>
+
+      {pidenClave > 0 && (
+        <Link
+          href="/admin/usuarios"
+          className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100"
+        >
+          <span>
+            {pidenClave === 1 ? 'Una persona pidió' : `${pidenClave} personas pidieron`} restablecer su contraseña.
+          </span>
+          <span className="font-medium">Atender →</span>
+        </Link>
+      )}
 
       {/* Stats principales */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -12,8 +13,9 @@ import { rutaInterna } from '@/lib/auth/redireccion';
 /**
  * Ingreso con correo y contraseña para las cuentas que crea el equipo
  * (reunión con César, 27/11/2026). No hay registro: quien no tiene cuenta
- * la pide por WhatsApp. Tampoco hay «olvidé mi contraseña» por correo
- * (Supabase sin SMTP propio): la restablece un administrador.
+ * la pide por WhatsApp. «¿Olvidaste tu contraseña?» lleva a /auth/recuperar
+ * (Sr. César, 15/12/2026): avisa a los administradores y, con SMTP propio,
+ * manda un enlace por correo.
  */
 export function FormularioDeIngreso() {
   const router = useRouter();
@@ -92,8 +94,10 @@ export function FormularioDeIngreso() {
         {enviando && <Loader2 className="h-4 w-4 animate-spin" />}
         Ingresar
       </Button>
-      <p className="text-center text-[11px] text-slate-500">
-        ¿Olvidaste tu contraseña? Pídele al administrador que la restablezca.
+      <p className="text-center text-xs">
+        <Link href="/auth/recuperar" className="font-medium text-brand-700 underline-offset-2 hover:underline">
+          ¿Olvidaste tu contraseña?
+        </Link>
       </p>
     </form>
   );
