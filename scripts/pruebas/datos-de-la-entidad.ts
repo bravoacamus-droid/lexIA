@@ -64,5 +64,10 @@ ok(datosDeTusRequerimientos([], eett, nuevo).ids.length === 0, 'Sin requerimient
 ok(/^\d{2}\/\d{2}\/\d{4}$/.test(fechaDeHoy(new Date('2026-12-17T03:00:00Z'))) && fechaDeHoy(new Date('2026-12-17T03:00:00Z')) === '16/12/2026', 'La fecha de hoy es la de Lima, como la escriben las áreas usuarias');
 ok(etiquetaDe(eett, 'organo').length > 3 && etiquetaDe(eett, 'organo') !== 'organo', 'Cada dato traído se avisa por su nombre en pantalla', etiquetaDe(eett, 'organo'));
 
+// La marca de «ya se ofreció» sobrevive aunque no se haya traído nada:
+// si no, al abrirlo otra vez se rellenaría lo que la persona borró.
+ok(JSON.stringify(normalizarRespuestas({ heredados: [] }, 'x', eett).heredados) === '[]', 'Un requerimiento que ya recibió lo anterior queda marcado aunque no trajera nada');
+ok(normalizarRespuestas({}, 'x', eett).heredados === undefined, 'Uno creado antes no tiene la marca: se le ofrece al abrirlo');
+
 console.log(fallas ? `\n❌ ${fallas} fallas` : '\n✅ todo bien');
 process.exit(fallas ? 1 : 0);

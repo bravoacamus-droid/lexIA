@@ -382,7 +382,8 @@ export function normalizarRespuestas(
     orden: [...(r?.orden ?? [])],
     marcadores: { ...(r?.marcadores ?? {}) },
     ...(r?.expediente ? { expediente: r.expediente } : {}),
-    ...(r?.heredados?.length ? { heredados: [...r.heredados] } : {}),
+    // Vacío también cuenta: dice que ya se ofreció y no se vuelve a traer.
+    ...(Array.isArray(r?.heredados) ? { heredados: [...r.heredados] } : {}),
   };
 }
 
