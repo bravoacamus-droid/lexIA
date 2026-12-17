@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient, createClient } from '@/lib/supabase/server';
+import { completarConLoAnterior } from '@/lib/generadores/datos-de-la-entidad-servidor';
 import { RoleGateBlocked, isRoleAllowed } from '@/components/app/role-gate';
 import { FormularioRequerimiento } from '@/components/app/requerimiento-plantilla/formulario';
 import { obtenerPlantilla } from '@/lib/generadores/plantillas';
@@ -57,6 +58,23 @@ export default async function RequerimientoPlantillaPage({
     data.denominacion as string,
     plantilla,
   );
+
+  // Los creados antes de que se trajeran los datos de la entidad los
+  // reciben la primera vez que se abren: el Sr. César abrió su
+  // requerimiento de ejemplo y seguía viendo 57 sin completar (17/12/2026).
+  // Se guardan ya, con el dueño comprobado arriba, para que el índice, «Lo
+  // que falta» y el Word digan lo mismo; y queda anotado para no volver a
+  // traer lo que la persona borre a propósito.
+  if (respuestas.heredados === undefined) {
+    const heredados = await completarConLoAnterior(supabase, user.id, plantilla, respuestas, params.id);
+    respuestas.heredados = heredados.ids;
+    const { error } = await createAdminClient()
+      .from('requerimientos_plantilla')
+      .update({ respuestas })
+      .eq('id', params.id)
+      .eq('user_id', user.id);
+    if (error) console.error('[requerimiento] no se guardaron los datos traídos:', error.message);
+  }
 
   // El estado inicial se calcula en el servidor con el mismo ensamblador
   // que produce el Word, para que la pantalla no muestre una cuenta de

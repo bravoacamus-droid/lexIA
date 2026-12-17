@@ -269,6 +269,10 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
       ...(nuevas.expediente ?? previas.expediente
         ? { expediente: nuevas.expediente ?? previas.expediente }
         : {}),
+      // Lo pone el servidor (datos traídos de otros requerimientos): el
+      // navegador no lo manda y, si se perdiera, al abrirlo otra vez se
+      // volvería a rellenar lo que la persona borró a propósito.
+      ...(previas.heredados ? { heredados: previas.heredados } : {}),
     };
   }
 
