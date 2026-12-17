@@ -518,6 +518,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
     condicionesNuevas: Record<string, boolean>,
     cambios: Array<{ destino: DestinoRespuesta; bloqueId: string; texto: string; filas?: string[][] }>,
     nuevosExtras: Array<{ titulo: string; texto: string }> = [],
+    opcionesNuevas: Record<string, string> = {},
   ) => {
     setR((p) => {
       // Lo del proyecto que el formato no prevé entra como apartado propio,
@@ -547,11 +548,15 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
           if (previas.length === 0) tablas[c.bloqueId] = c.filas;
         }
       }
+      // La alternativa que el proyecto ya elegía, solo donde no se eligió.
+      const opciones = { ...p.opciones };
+      for (const [k, v] of Object.entries(opcionesNuevas)) if (!opciones[k]) opciones[k] = v;
       return {
         ...p,
         campos,
         redacciones,
         tablas,
+        opciones,
         extras: extrasActuales,
         orden: ordenActual,
         condiciones: { ...p.condiciones, ...condicionesNuevas },

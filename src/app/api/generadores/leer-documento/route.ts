@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     );
   }
   try {
-    const { texto, paginas } = await extraerTextoDocumento(archivo);
+    const { texto, paginas } = await extraerTextoDocumento(archivo, { cuadros: true });
     return NextResponse.json({
       texto: texto.slice(0, MAX_CARACTERES),
       paginas,

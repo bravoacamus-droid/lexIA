@@ -97,6 +97,27 @@ redacta), así que esto es nuestro:
 - Prueba: `scripts/pruebas/generador-automatico.ts` (sin IA) y `--ia` con un
   TDR viejo de mensajería y una camioneta inventados.
 
+## El proyecto entero, tal cual (17/12/2026)
+
+Con un TDR real de mensajería de César (cargado en su cuenta, ya con la
+estructura nueva de «Servicios en general») se perdían 124 de 252 párrafos y
+los cuadros llegaban como palabras sueltas. Ahora no se pierde nada:
+
+- El Word se lee con sus cuadros (`documentos/word-con-cuadros.ts`) y en el
+  Word de salida un cuadro es una tabla (`textoAPiezas`), también dentro de
+  un apartado en lista.
+- El modelo ya no reescribe: dice qué párrafos (por número) van a cada
+  apartado y el código los copia completos (`parrafos-del-proyecto.ts`).
+- Lo que el código decide solo: lo que el proyecto dice «No aplica» bajo el
+  título de una sección (también para sus hijas), los cuadros que caben por
+  el nombre de sus columnas y los apartados propios que repetían una sección
+  del formato. El modelo, además, marca las alternativas del formato que el
+  proyecto ya elegía (modalidad de pago, subcontratación…).
+- Lo que nadie ubicó pasa por un segundo reparto y, si aun así no tiene
+  sitio, queda en «Otras disposiciones del proyecto (revisar)» con su
+  subtítulo. Una comprobación final lo asegura.
+- Prueba sin IA: `scripts/pruebas/proyecto-completo.ts`.
+
 Falta: las pantallas como las del prototipo (portada, cinco objetos, 37
 tipos, preguntas por tipo, borrador corto con los seis estados) y las rutas de
 obras y consultoría de obra de la v5.

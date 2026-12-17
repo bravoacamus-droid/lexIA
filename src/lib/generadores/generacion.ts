@@ -52,9 +52,25 @@ import {
   condicionesDeclaradas,
   depurarDistribucion,
   destinosDistribucion,
+  eleccionesDelFormato,
+  esLargo,
   promptDistribucionSistema,
   promptDistribucionUsuario,
 } from './distribuidor';
+import {
+  comprobadorDe,
+  conSusSubtitulos,
+  cuadrosPorColumnas,
+  esCuadro,
+  noAplicaDelProyecto,
+  esTituloDelFormato,
+  parrafosSinUbicar,
+  partirEnParrafos,
+  proyectoNumerado,
+  textoDeParrafos,
+  titulosDelFormato,
+  yaEscrito,
+} from './parrafos-del-proyecto';
 import { apartadosPorRedactar, motivoNoCorresponde, redactarEnLote } from './redaccion-masiva';
 import { decidirPorNaturaleza, type DecisionDeNaturaleza } from './naturaleza';
 
@@ -88,6 +104,8 @@ export interface ResultadoGeneracion {
   /** Los interruptores que cambian. Lo que no viene se queda como estaba. */
   condiciones: Record<string, boolean>;
   cambios: CambioGenerado[];
+  /** Alternativas del formato que el proyecto ya elegía (modalidad de pago…). */
+  opciones: Record<string, string>;
   /** Apartados propios con lo del proyecto que no cabe en el formato. */
   extras: Array<{ titulo: string; texto: string }>;
   resumen: {
@@ -105,6 +123,8 @@ export interface ResultadoGeneracion {
     sinUbicar: string[];
     /** Datos colocados desde el proyecto que se adjuntó. */
     delDocumento: number;
+    /** Párrafos del proyecto que no encajaron y van en «Otras disposiciones del proyecto». */
+    sinUbicarDelProyecto: number;
     /** Lo que A-LexIA propone por la naturaleza: se confirma. */
     propuestos: DatoPropuesto[];
     /** Qué naturaleza reconoció: «vehículo», «mensajería». */
@@ -139,6 +159,19 @@ function cadenas(plantilla: PlantillaRequerimiento): Map<string, string[]> {
 }
 
 const vacio = (t?: string) => !(t ?? '').trim();
+
+/** Los títulos de las secciones del formato, tal como se leen. */
+function titulosLegibles(secciones: Seccion[]): string[] {
+  const out: string[] = [];
+  const recorrer = (ss: Seccion[]) => {
+    for (const s of ss) {
+      out.push(s.titulo);
+      if (s.subsecciones) recorrer(s.subsecciones);
+    }
+  };
+  recorrer(secciones);
+  return out;
+}
 
 export async function generarRequerimiento(
   plantilla: PlantillaRequerimiento,
@@ -191,27 +224,50 @@ export async function generarRequerimiento(
   const extras: ResultadoGeneracion['extras'] = [];
   const delDocumento = new Set<string>();
   let sinUbicar: string[] = [];
+  let sinUbicarDelProyecto = 0;
+  /** Los párrafos del proyecto adjunto, para la comprobación final. */
+  let proyecto: { parrafos: string[]; textoFijo: string } | null = null;
+  const opcionesElegidas: Record<string, string> = {};
+  /** Apartados que el proyecto declara «No aplica» bajo su título (id → título). */
+  let noAplicaProyecto = new Map<string, string>();
   /** Interruptores cuyo apartado recibió datos: ya no están en duda. */
   const conDatos = new Set<string>();
   if (documento) {
     const destinosDoc = destinosDistribucion(plantilla, r).filter((d) => d.destino !== 'extras' && !d.ocupado);
     try {
       const declaradas = condicionesDeclaradas(plantilla.secciones);
+      // Por números de párrafo: el modelo señala y el código copia completo
+      // (TDR de mensajería del Sr. César, 17/12/2026: el reparto resumía y
+      // se perdía la mitad del documento).
+      const parrafos = partirEnParrafos(documento.slice(0, 150_000));
+      const elecciones = eleccionesDelFormato(plantilla, r);
+      const noAplica = noAplicaDelProyecto(parrafos, plantilla.secciones);
+      noAplicaProyecto = noAplica.condiciones;
       const res = await generateText({
         model: chatModel,
-        system: promptDistribucionSistema(plantilla, { conPropios: true }),
+        system: promptDistribucionSistema(plantilla, { conPropios: true, porParrafos: true }),
         prompt: promptDistribucionUsuario({
           denominacion: opts.denominacion,
           destinos: destinosDoc,
           condiciones: declaradas,
-          proyecto: documento.slice(0, 120_000),
+          proyecto: proyectoNumerado(parrafos),
+          porParrafos: true,
+          seccionesDelFormato: titulosLegibles(plantilla.secciones),
+          elecciones,
         }),
         temperature: 0.1,
         maxTokens: 16384,
       });
       tokens.entrada += res.usage?.promptTokens ?? 0;
       tokens.salida += res.usage?.completionTokens ?? 0;
-      const reparto = depurarDistribucion(parseJsonLoose(res.text ?? ''), destinosDoc, declaradas);
+      const reparto = depurarDistribucion(parseJsonLoose(res.text ?? ''), destinosDoc, declaradas, parrafos, elecciones);
+      for (const [id, valor] of Object.entries({ ...noAplica.opciones, ...(reparto.elecciones ?? {}) })) {
+        const e = elecciones.find((x) => x.id === id);
+        if (!e || e.condiciones.some((c) => descartados.has(c))) continue;
+        r.opciones[id] = valor;
+        opcionesElegidas[id] = valor;
+        for (const c of e.condiciones) conDatos.add(c);
+      }
       for (const a of reparto.asignaciones) {
         const d = destinosDoc.find((x) => x.id === a.apartado_id);
         if (!d) continue;
@@ -231,8 +287,105 @@ export async function generarRequerimiento(
         for (const c of a.condiciones) conDatos.add(c);
       }
       for (const c of reparto.condiciones) if (!descartados.has(c)) conDatos.add(c);
-      extras.push(...reparto.propios);
       sinUbicar = reparto.sin_ubicar;
+      // Un apartado propio no repite el formato (corrida con el TDR del
+      // Sr. César, 17/12/2026: salían «Normas de anticorrupción» y
+      // «Confidencialidad» dos veces). Lo que el formato ya trae escrito se
+      // quita; y si el propio se llama como una sección del formato, sus
+      // párrafos vuelven al segundo paso, que los pone DENTRO de esa sección.
+      const textoFijo = JSON.stringify(plantilla.secciones);
+      proyecto = { parrafos, textoFijo };
+      const enElFormato = comprobadorDe(textoFijo);
+      const titulos = titulosDelFormato(plantilla.secciones);
+      const usados = new Set(reparto.parrafosUsados ?? []);
+      for (const p of reparto.propios) {
+        if (!p.indices) {
+          extras.push(p);
+          continue;
+        }
+        const propios = p.indices.filter((i) => !yaEscrito(parrafos[i], enElFormato));
+        if (esTituloDelFormato(p.titulo, titulos)) {
+          propios.forEach((i) => usados.delete(i));
+          continue;
+        }
+        if (!propios.some((i) => esCuadro(parrafos[i]) || parrafos[i].length >= 60)) continue;
+        extras.push({ titulo: p.titulo, texto: textoDeParrafos(propios, parrafos) });
+      }
+      // Red de seguridad: lo del proyecto que no fue a ninguna parte entra
+      // en un apartado propio, para revisarlo, en vez de perderse.
+      const huerfanos = parrafosSinUbicar(
+        parrafos,
+        usados,
+        [...cambios.map((c) => `${c.texto} ${(c.filas ?? []).flat().join(' ')}`), ...extras.map((e) => e.texto)],
+        textoFijo,
+      );
+      // Segundo paso, solo con lo que quedó: el modelo suele dejar sin señalar
+      // los detalles de un tema que ya ubicó (la facturación de la
+      // correspondencia, la acreditación de cada entrega). Van debajo de lo
+      // que ya tiene su apartado.
+      // Primero, por código: un cuadro suelto que cabe por los nombres de
+      // sus columnas en un cuadro vacío del formato va ahí.
+      const vacios = destinosDoc.filter(
+        (d): d is typeof d & { columnas: string[] } =>
+          !!d.columnas && !cambios.some((c) => c.bloqueId === d.id && c.filas?.length) && !d.condiciones.some((c) => descartados.has(c)),
+      );
+      for (const c of cuadrosPorColumnas(parrafos, huerfanos, vacios)) {
+        r.tablas[c.id] = c.filas;
+        cambios.push({ destino: 'tablas', bloqueId: c.id, texto: '', filas: c.filas });
+        delDocumento.add(c.id);
+        for (const k of vacios.find((v) => v.id === c.id)?.condiciones ?? []) conDatos.add(k);
+        huerfanos.splice(huerfanos.indexOf(c.indice), 1);
+      }
+      let quedan = huerfanos;
+      if (huerfanos.length > 0) {
+        try {
+          const destinosLargos = destinosDoc.filter((d) => esLargo(d) || d.columnas);
+          const res2 = await generateText({
+            model: chatModel,
+            system: promptDistribucionSistema(plantilla, { porParrafos: true }),
+            prompt: promptDistribucionUsuario({
+              denominacion: opts.denominacion,
+              destinos: destinosLargos,
+              condiciones: declaradas,
+              proyecto: proyectoNumerado(parrafos, huerfanos),
+              porParrafos: true,
+            }),
+            temperature: 0.1,
+            maxTokens: 4096,
+          });
+          tokens.entrada += res2.usage?.promptTokens ?? 0;
+          tokens.salida += res2.usage?.completionTokens ?? 0;
+          const solo = parrafos.map((p, i) => (huerfanos.includes(i) ? p : ''));
+          const reparto2 = depurarDistribucion(parseJsonLoose(res2.text ?? ''), destinosLargos, declaradas, solo);
+          const ubicados = new Set(reparto2.parrafosUsados ?? []);
+          for (const a of reparto2.asignaciones) {
+            const d = destinosLargos.find((x) => x.id === a.apartado_id);
+            if (!d || a.condiciones.some((c) => descartados.has(c))) continue;
+            const previo = cambios.find((c) => c.bloqueId === d.id && c.destino === d.destino);
+            if (d.destino === 'tablas' && a.filas?.length) {
+              const filas = [...(r.tablas[d.id] ?? []).filter((f) => f.some((x) => x.trim())), ...a.filas];
+              r.tablas[d.id] = filas;
+              if (previo) previo.filas = filas;
+              else cambios.push({ destino: 'tablas', bloqueId: d.id, texto: '', filas });
+            } else if ((d.destino === 'redacciones' || d.destino === 'campos') && a.texto) {
+              const coleccion = d.destino === 'redacciones' ? r.redacciones : r.campos;
+              const texto = [coleccion[d.id]?.trim(), a.texto].filter(Boolean).join('\n\n');
+              coleccion[d.id] = texto;
+              if (previo) previo.texto = texto;
+              else cambios.push({ destino: d.destino, bloqueId: d.id, texto });
+            } else continue;
+            delDocumento.add(d.id);
+            for (const c of a.condiciones) conDatos.add(c);
+          }
+          quedan = huerfanos.filter((i) => !ubicados.has(i));
+        } catch (e) {
+          console.error('[generar] segundo reparto fallido:', (e as Error).message.slice(0, 120));
+        }
+      }
+      if (quedan.length > 0) {
+        extras.push({ titulo: 'Otras disposiciones del proyecto (revisar)', texto: conSusSubtitulos(quedan, parrafos) });
+        sinUbicarDelProyecto = quedan.length;
+      }
     } catch (e) {
       // Sin el reparto se sigue: el documento todavía sirve de fuente.
       console.error('[generar] reparto del documento fallido:', (e as Error).message.slice(0, 120));
@@ -263,7 +416,7 @@ export async function generarRequerimiento(
   // entrevista deja fuera los institucionales): se añade igual.
   const decisiones = [...entrevista.decisiones];
   const tituloDeclarado = new Map(condicionesDeclaradas(plantilla.secciones).map((c) => [c.id, c.titulo]));
-  for (const id of [...Object.keys(naturaleza.condiciones), ...conDatos]) {
+  for (const id of [...Object.keys(naturaleza.condiciones), ...noAplicaProyecto.keys(), ...conDatos]) {
     if (!decisiones.some((d) => d.id === id)) {
       decisiones.push({ id, titulo: tituloDeclarado.get(id) ?? id, estado: 'no_se_sabe', razon: '' });
     }
@@ -278,6 +431,8 @@ export async function generarRequerimiento(
         ? { ...d0, estado: 'no_corresponde' as const, razon: 'Lo descartaste tú.' }
         : n
           ? { ...d0, estado: n.valor ? ('corresponde' as const) : ('no_corresponde' as const), razon: n.razon }
+          : noAplicaProyecto.has(d0.id)
+            ? { ...d0, estado: 'no_corresponde' as const, razon: 'Tu proyecto dice «No aplica».' }
           : conDatos.has(d0.id)
             ? { ...d0, estado: 'corresponde' as const, razon: 'Lo trae tu proyecto.' }
             : d0;
@@ -411,9 +566,31 @@ export async function generarRequerimiento(
   // aparecería en el documento: no se manda.
   const utiles = cambios.filter((c) => !apagado(c.bloqueId));
 
+  // Comprobación final con el proyecto adjunto: todo párrafo suyo que no
+  // esté en lo que se entrega (ni en el texto fijo del formato) va a
+  // «revisar». Nada del documento del área usuaria se pierde en silencio,
+  // aunque el modelo lo haya mandado a un apartado que luego se apagó.
+  if (proyecto) {
+    const faltan = parrafosSinUbicar(
+      proyecto.parrafos,
+      new Set(),
+      [...utiles.map((c) => `${c.texto} ${(c.filas ?? []).flat().join(' ')}`), ...extras.map((e) => e.texto)],
+      proyecto.textoFijo,
+    );
+    if (faltan.length > 0) {
+      const titulo = 'Otras disposiciones del proyecto (revisar)';
+      const previo = extras.find((e) => e.titulo === titulo);
+      const texto = conSusSubtitulos(faltan, proyecto.parrafos);
+      if (previo) previo.texto = `${previo.texto}\n\n${texto}`;
+      else extras.push({ titulo, texto });
+      sinUbicarDelProyecto += faltan.length;
+    }
+  }
+
   return {
     condiciones,
     cambios: utiles,
+    opciones: opcionesElegidas,
     extras,
     resumen: {
       apagados,
@@ -423,7 +600,8 @@ export async function generarRequerimiento(
       redactados: utiles.filter((c) => redactadosIds.has(c.bloqueId)).length,
       fallidos: lote.fallidos.length,
       sinUbicar,
-      delDocumento: utiles.filter((c) => delDocumento.has(c.bloqueId)).length,
+      delDocumento: utiles.filter((c) => delDocumento.has(c.bloqueId)).length + Object.keys(opcionesElegidas).length,
+      sinUbicarDelProyecto,
       propuestos: propuestos.filter((p) => !apagado(p.campo)),
       naturaleza: naturaleza.naturalezas.map((n) => n.nombre),
       preguntas: naturaleza.preguntas,

@@ -526,10 +526,10 @@ class Compositor {
     });
   }
 
-  lista(elementos: string[], marca: MarcaDePieza, sangria: number): Paragraph[] {
+  lista(elementos: string[], marca: MarcaDePieza, sangria: number, desde = 0): Paragraph[] {
     const colgante = marca === 'vineta' ? 284 : 425;
     return elementos.map((el, i) => {
-      const m = marcaDe(marca, i);
+      const m = marcaDe(marca, desde + i);
       return new Paragraph({
         alignment: AlignmentType.JUSTIFIED,
         indent: { left: sangria + colgante, hanging: m ? colgante : 0 },
@@ -824,7 +824,7 @@ class Compositor {
         }
         case 'lista':
           if (p.encabezado) salida.push(this.parrafo(p.encabezado, sangria()));
-          salida.push(...this.lista(p.elementos, p.marca, sangria()));
+          salida.push(...this.lista(p.elementos, p.marca, sangria(), p.desde ?? 0));
           salida.push(new Paragraph({ spacing: { after: 60 }, children: [] }));
           break;
         case 'tabla':

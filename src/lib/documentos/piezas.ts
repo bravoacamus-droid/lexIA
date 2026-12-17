@@ -143,6 +143,8 @@ export interface PiezaLista {
   encabezado?: string;
   marca: MarcaDePieza;
   elementos: string[];
+  /** Por dónde sigue la numeración: una lista cortada por un cuadro continúa en d), no en a). */
+  desde?: number;
 }
 
 /** Un cuadro del formato. */
@@ -275,6 +277,23 @@ export type Pieza =
 const MARCA_ESCRITA = /^(?:[-*•]|\d+[.)]|[a-z]{1,2}\))\s+/i;
 
 /** Los renglones de un texto, sin la marca que traigan. */
+/**
+ * Un texto partido entre lo que son cuadros (renglones `| … |`) y lo que
+ * no. Un apartado que el formato pone en lista puede traer un cuadro
+ * copiado del proyecto: cada fila salía como una viñeta con barras (las
+ * actividades de mensajería del Sr. César, 17/12/2026).
+ */
+export function tramosConCuadros(texto: string): Array<{ cuadro: boolean; texto: string }> {
+  const out: Array<{ cuadro: boolean; texto: string }> = [];
+  for (const linea of texto.split('\n')) {
+    const cuadro = /^\s*\|.*\|\s*$/.test(linea);
+    const ultimo = out[out.length - 1];
+    if (ultimo && ultimo.cuadro === cuadro) ultimo.texto += `\n${linea}`;
+    else out.push({ cuadro, texto: linea });
+  }
+  return out.filter((t) => t.texto.trim());
+}
+
 export function elementosDeLista(texto: string): string[] {
   return texto
     .split('\n')
@@ -295,9 +314,32 @@ export function elementosDeLista(texto: string): string[] {
 export function textoAPiezas(texto: string): Pieza[] {
   const piezas: Pieza[] = [];
   let lista: PiezaLista | null = null;
+  // Un cuadro escrito como filas «| a | b |» —el que trae el proyecto del
+  // área usuaria, leído del Word con sus cuadros— sale como tabla y no
+  // como renglones con barras (TDR de mensajería del Sr. César, 17/12/2026).
+  let cuadro: string[][] | null = null;
+  const cerrarCuadro = () => {
+    if (cuadro && cuadro.length > 0) {
+      // Todas las filas con el mismo ancho: el Word dibuja tantas columnas
+      // como tenga la cabecera y una celda de más se perdería.
+      const ancho = Math.max(...cuadro.map((f) => f.length));
+      const [columnas, ...filas] = cuadro.map((f) => Array.from({ length: ancho }, (_, i) => f[i] ?? ''));
+      piezas.push({ clase: 'tabla', columnas, filas, conContenido: filas.length });
+    }
+    cuadro = null;
+  };
 
   for (const bruto of texto.split('\n')) {
     const linea = bruto.trim();
+    if (/^\|.*\|$/.test(linea) && linea.length > 2) {
+      lista = null;
+      // La línea separadora «| --- | --- |» no es una fila.
+      if (/^\|(\s*:?-{3,}:?\s*\|)+$/.test(linea)) continue;
+      const celdas = linea.slice(1, -1).split('|').map((c) => c.trim());
+      (cuadro ??= []).push(celdas);
+      continue;
+    }
+    cerrarCuadro();
     if (!linea) {
       lista = null;
       continue;
@@ -321,5 +363,6 @@ export function textoAPiezas(texto: string): Pieza[] {
     }
     lista.elementos.push(linea.replace(MARCA_ESCRITA, ''));
   }
+  cerrarCuadro();
   return piezas;
 }
