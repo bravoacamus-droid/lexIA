@@ -125,6 +125,8 @@ export interface ResultadoGeneracion {
     delDocumento: number;
     /** Párrafos del proyecto que no encajaron y van en «Otras disposiciones del proyecto». */
     sinUbicarDelProyecto: number;
+    /** Datos de la entidad traídos de sus otros requerimientos (lo pone la ruta). */
+    deAnteriores?: string[];
     /** Lo que A-LexIA propone por la naturaleza: se confirma. */
     propuestos: DatoPropuesto[];
     /** Qué naturaleza reconoció: «vehículo», «mensajería». */

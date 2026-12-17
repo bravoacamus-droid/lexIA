@@ -121,6 +121,12 @@ export interface RespuestasRequerimiento {
    * crearon antes.
    */
   expediente?: Expediente;
+  /**
+   * Campos y cuadros que el requerimiento trajo, al crearse, de los
+   * anteriores de la misma persona (`datos-de-la-entidad.ts`): se avisan
+   * para que los revise.
+   */
+  heredados?: string[];
 }
 
 /** Con qué se marca cada elemento de una lista. */
@@ -376,6 +382,7 @@ export function normalizarRespuestas(
     orden: [...(r?.orden ?? [])],
     marcadores: { ...(r?.marcadores ?? {}) },
     ...(r?.expediente ? { expediente: r.expediente } : {}),
+    ...(r?.heredados?.length ? { heredados: [...r.heredados] } : {}),
   };
 }
 

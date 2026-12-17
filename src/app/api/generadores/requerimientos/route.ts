@@ -6,6 +6,7 @@ import { respuestaDeRechazo, usarHerramienta } from '@/lib/billing/creditos';
 import { MontoSchema, normalizarRespuestas, type RespuestasRequerimiento } from '@/lib/generadores/ensamblador';
 import { ExpedienteSchema } from '@/lib/generadores/fichas/tipos';
 import { limpiarProfundo } from '@/lib/generadores/limpiar-texto';
+import { datosDeTusRequerimientos, fechaDeHoy, tieneCampo } from '@/lib/generadores/datos-de-la-entidad';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -99,7 +100,7 @@ export async function POST(req: Request) {
     copia = { respuestas: (origen.respuestas ?? {}) as Partial<RespuestasRequerimiento>, cuantia: origen.cuantia as number | null };
   }
   const denominacion = limpiarProfundo(parsed.data.denominacion);
-  const respuestas = copia
+  const respuestas: Partial<RespuestasRequerimiento> & Pick<RespuestasRequerimiento, 'campos' | 'tablas'> = copia
     ? normalizarRespuestas(
         { ...copia.respuestas, campos: { ...(copia.respuestas.campos ?? {}), denominacion } },
         denominacion,
@@ -116,6 +117,30 @@ export async function POST(req: Request) {
         condiciones: {},
         ...(parsed.data.expediente ? { expediente: limpiarProfundo(parsed.data.expediente) } : {}),
       };
+
+  // Lo que es de la entidad se trae de sus requerimientos anteriores, y la
+  // fecha es la de hoy: el Sr. César no quiere escribirlos en cada uno
+  // («que todos los documentos aprendan de todo», 17/12/2026). Al duplicar
+  // ya vienen del original.
+  if (!copia) {
+    const { data: previos } = await supabase
+      .from('requerimientos_plantilla')
+      .select('respuestas')
+      .eq('user_id', user.id)
+      .order('updated_at', { ascending: false })
+      .limit(30);
+    const heredados = datosDeTusRequerimientos(
+      (previos ?? []).map((p) => p.respuestas as Partial<RespuestasRequerimiento> | null),
+      plantilla,
+      { campos: respuestas.campos, tablas: respuestas.tablas },
+    );
+    Object.assign(respuestas.campos, heredados.campos);
+    Object.assign(respuestas.tablas, heredados.tablas);
+    if (heredados.ids.length) respuestas.heredados = heredados.ids;
+    if (tieneCampo(plantilla, 'solicitante_fecha') && !(respuestas.campos.solicitante_fecha ?? '').trim()) {
+      respuestas.campos.solicitante_fecha = fechaDeHoy();
+    }
+  }
 
   // Las plantillas de contratos menores (≤ 8 UIT) son del plan Consulta;
   // las de procedimientos de selección, desde Profesional.

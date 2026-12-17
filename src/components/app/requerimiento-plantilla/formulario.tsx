@@ -103,6 +103,7 @@ import { PasoRevision } from './nuevo/paso-revision';
 import { EntrevistaAdaptativa } from './nuevo/entrevista-adaptativa';
 import { PasoVerificacion, type Cambio } from './nuevo/paso-verificacion';
 import { RutaDelRequerimiento } from './nuevo/ruta-del-requerimiento';
+import { etiquetaDe } from '@/lib/generadores/datos-de-la-entidad';
 
 interface Estado {
   faltantes: Falta[];
@@ -1209,6 +1210,8 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
             id={id}
             respuestas={r}
             relatoInicial={r.expediente ? relatoDelExpediente(r.expediente) : ''}
+            objeto={plantilla.objeto}
+            heredados={(r.heredados ?? []).map((h) => etiquetaDe(plantilla, h))}
             // Recién creado desde el asistente se genera solo, con el proyecto
             // adjunto si lo hay: César no quiere un segundo botón (15/12/2026).
             empezar={!!recado}
