@@ -34,6 +34,7 @@ import type {
 } from './plantilla-tipos';
 import {
   elementosDeLista,
+  tramosConCuadros,
   textoAPiezas,
   type Pieza,
 } from '../documentos/piezas';
@@ -765,17 +766,27 @@ export function ensamblarRequerimiento(
           // cuenta como pendiente: no le falta nada.
           const texto = textoRedactado(b, respuestas);
           if (texto) {
-            partes.push(
-              b.extension === 'lista' ? enLista(texto, respuestas.marcadores[b.id]) : texto,
-              '',
-            );
             if (b.extension === 'lista') {
-              piezas.push({
-                clase: 'lista',
-                marca: respuestas.marcadores[b.id] ?? 'vineta',
-                elementos: elementosDeLista(texto),
-              });
+              // Los cuadros van como cuadros y la lista sigue después.
+              let desde = 0;
+              for (const tramo of tramosConCuadros(texto)) {
+                if (tramo.cuadro) {
+                  partes.push(tramo.texto.trim(), '');
+                  piezas.push(...textoAPiezas(tramo.texto));
+                  continue;
+                }
+                const elementos = elementosDeLista(tramo.texto);
+                partes.push(enLista(tramo.texto, respuestas.marcadores[b.id], desde), '');
+                piezas.push({
+                  clase: 'lista',
+                  marca: respuestas.marcadores[b.id] ?? 'vineta',
+                  elementos,
+                  ...(desde ? { desde } : {}),
+                });
+                desde += elementos.length;
+              }
             } else {
+              partes.push(texto, '');
               piezas.push(...textoAPiezas(texto));
             }
           } else {
@@ -1090,7 +1101,7 @@ export function marcaDeLista(marcador: MarcadorLista, i: number): string {
  * la forma que pide el documento, no una lista de procesador de
  * textos.
  */
-function enLista(texto: string, marcador: MarcadorLista = 'vineta'): string {
+function enLista(texto: string, marcador: MarcadorLista = 'vineta', desde = 0): string {
   return texto
     .split('\n')
     .map((l) => l.trim())
@@ -1098,6 +1109,6 @@ function enLista(texto: string, marcador: MarcadorLista = 'vineta'): string {
     // Se quita la marca que el usuario o el modelo hayan puesto
     // delante: la pone el documento, no el texto.
     .map((l) => l.replace(/^(?:[-*•]|\d+[.)]|[a-z]{1,2}\))\s+/i, ''))
-    .map((l, i) => `${marcaDeLista(marcador, i)} ${l}`)
+    .map((l, i) => `${marcaDeLista(marcador, desde + i)} ${l}`)
     .join('\n');
 }

@@ -107,7 +107,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
           { status: 413 },
         );
       }
-      const extraido = await extraerTextoDocumento(archivo);
+      const extraido = await extraerTextoDocumento(archivo, { cuadros: true });
       proyecto = extraido.texto;
       paginas = extraido.paginas;
       fuente = archivo.name;

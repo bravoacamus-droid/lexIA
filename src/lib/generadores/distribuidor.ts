@@ -38,6 +38,7 @@ import type {
 } from './plantilla-tipos';
 import type { DestinoRespuesta, RespuestasRequerimiento } from './ensamblador';
 import { bloqueVisible } from './ensamblador';
+import { cuadroEnColumnas, esCuadro, indicesDe, textoDeParrafos } from './parrafos-del-proyecto';
 
 /** Un apartado del formato que puede recibir contenido del proyecto. */
 export interface DestinoDistribucion {
@@ -94,7 +95,41 @@ export interface Distribucion {
    * Contenido sustantivo sin apartado en el formato, para un apartado
    * propio. Solo cuando se pide (`conPropios`).
    */
-  propios: Array<{ titulo: string; texto: string }>;
+  propios: Array<{ titulo: string; texto: string; indices?: number[] }>;
+  /** Con párrafos numerados: los que se señalaron para algún apartado (desde 0). */
+  parrafosUsados?: number[];
+  /** Alternativas del formato que el proyecto ya elige: id de la opción → valor. */
+  elecciones?: Record<string, string>;
+}
+
+/**
+ * Una elección del formato (modalidad de pago, sistema de entrega,
+ * subcontratación…). No es un texto que se copie, así que no va con los
+ * destinos; pero si el proyecto del área usuaria ya la tomó —«precio
+ * unitario», «se encuentra prohibida la subcontratación»—, marcarla no es
+ * decidir por ella. Con el TDR de mensajería del Sr. César salían cuatro
+ * «[PENDIENTE]» que su documento sí decía (17/12/2026).
+ */
+export interface EleccionDelFormato {
+  id: string;
+  etiqueta: string;
+  seccion: string;
+  condiciones: string[];
+  opciones: Array<{ valor: string; texto: string }>;
+}
+
+export function eleccionesDelFormato(plantilla: PlantillaRequerimiento, respuestas: RespuestasRequerimiento): EleccionDelFormato[] {
+  const out: EleccionDelFormato[] = [];
+  const seccion = (s: Seccion, heredadas: string[]) => {
+    const cadena = s.condicion ? [...heredadas, s.condicion] : heredadas;
+    for (const b of s.bloques) {
+      if (b.clase !== 'opcion' || (respuestas.opciones[b.id] ?? '').trim() || !bloqueVisible(b, respuestas)) continue;
+      out.push({ id: b.id, etiqueta: b.etiqueta, seccion: s.titulo, condiciones: cadena, opciones: b.opciones });
+    }
+    for (const h of s.subsecciones ?? []) seccion(h, cadena);
+  };
+  for (const s of plantilla.secciones) seccion(s, []);
+  return out;
 }
 
 const CONFIANZAS: Asignacion['confianza'][] = ['alta', 'media', 'baja'];
@@ -208,9 +243,21 @@ export function destinosDistribucion(
 const REGLA_PROPIOS = `
 - Lo SUSTANTIVO del proyecto que no tenga apartado en el formato —una clasificación, un procedimiento, una condición propia de esta contratación— no se pierde: va en "propios", con un título corto y el texto completo tal como lo dice el proyecto. Lo accesorio (encabezados, firmas, sellos, la referencia a una norma derogada) va a "sin_ubicar". Antes de crear un propio, comprueba que no quepa en ningún apartado del formato.`;
 
+/**
+ * Reparto por números de párrafo (TDR de mensajería del Sr. César,
+ * 17/12/2026): el modelo no copia los textos largos, los señala, y el
+ * código los copia completos. Ver `parrafos-del-proyecto.ts`.
+ */
+const REGLA_PARRAFOS = `
+- El proyecto viene en PÁRRAFOS NUMERADOS [n]. En los apartados marcados [TEXTO LARGO] y en los "propios" NO copies el texto: pon en "parrafos" los números que van ahí, en rangos ("12-30, 35"). El sistema copiará esos párrafos COMPLETOS, con sus listas, notas y cuadros, tal como están. Para que no se pierda nada, señala TODOS los párrafos de cada tema: si las actividades ocupan 80 párrafos, van los 80.
+- No señales los títulos de sección del proyecto ("5.1 Características técnicas…", "CONDICIONES DE CONTRATACIÓN"): el formato pone los suyos. Los subtítulos internos de un tema ("Recojo de las correspondencias") sí van, porque ordenan el contenido.
+- En un [CUADRO] del formato, si el proyecto trae ese cuadro, pon en "parrafos" el número del párrafo marcado (CUADRO) y el sistema copia sus filas; si las columnas del proyecto no son las del formato, escribe "filas" como siempre.
+- En los campos cortos (fechas, números, nombres, plazos) escribe "texto", como siempre.
+- Cada párrafo con contenido del proyecto tiene que terminar en un apartado, en un "propio" o en "sin_ubicar". Un mismo párrafo no va en dos apartados.`;
+
 export function promptDistribucionSistema(
   plantilla: PlantillaRequerimiento,
-  opciones: { conPropios?: boolean } = {},
+  opciones: { conPropios?: boolean; porParrafos?: boolean } = {},
 ): string {
   return `Eres A-LexIA, asistente jurídico en Contrataciones del Estado peruano (Ley N° 32069 y su Reglamento, DS N° 009-2025-EF).
 
@@ -228,16 +275,16 @@ REGLAS QUE NO PUEDES ROMPER:
 - Quita la numeración propia del proyecto ("5.1", "6.", "a)"): el formato pone la suya. El texto se conserva.
 - Los títulos del proyecto no mandan: lo que manda es qué pide cada apartado del formato. Un párrafo titulado "Alcances" puede pertenecer a "Actividades" o a "Características técnicas" según lo que diga.
 - Lo del proyecto que no corresponda a ningún apartado va en "sin_ubicar", resumido en una línea cada cosa. No lo descartes en silencio.
-- En "condiciones" pon los identificadores de las secciones "de corresponder" que el proyecto dé a entender que aplican, y solo esas.${opciones.conPropios ? REGLA_PROPIOS : ''}
+- En "condiciones" pon los identificadores de las secciones "de corresponder" que el proyecto dé a entender que aplican, y solo esas.${opciones.conPropios ? REGLA_PROPIOS : ''}${opciones.porParrafos ? REGLA_PARRAFOS : ''}
 - "confianza" es tuya: "alta" si el proyecto lo dice claramente para ese apartado, "media" si lo dedujiste, "baja" si es un encaje dudoso.
 
 FORMA DEL JSON:
 {
   "asignaciones": [
-    { "apartado_id": "id del apartado", "texto": "contenido para ese apartado", "confianza": "alta" | "media" | "baja" }
+    { "apartado_id": "id del apartado", ${opciones.porParrafos ? '"parrafos": "12-30, 35" (TEXTO LARGO y cuadros) o "texto": "…" (campos cortos)' : '"texto": "contenido para ese apartado"'}, "confianza": "alta" | "media" | "baja" }
   ],
   "sin_ubicar": ["qué trae el proyecto que no cabe en el formato, una línea por cosa"],
-  "condiciones": ["ids de las condiciones que aplican"]${opciones.conPropios ? ',\n  "propios": [{ "titulo": "título corto", "texto": "contenido del proyecto" }]' : ''}
+  "condiciones": ["ids de las condiciones que aplican"]${opciones.porParrafos ? ',\n  "elecciones": { "id de la elección": "valor" }' : ''}${opciones.conPropios ? (opciones.porParrafos ? ',\n  "propios": [{ "titulo": "título corto", "parrafos": "40-52" }]' : ',\n  "propios": [{ "titulo": "título corto", "texto": "contenido del proyecto" }]') : ''}
 }`;
 }
 
@@ -246,6 +293,12 @@ export function promptDistribucionUsuario(opts: {
   destinos: DestinoDistribucion[];
   condiciones: Array<{ id: string; titulo: string }>;
   proyecto: string;
+  /** El proyecto ya viene numerado por párrafos (`proyectoNumerado`). */
+  porParrafos?: boolean;
+  /** Secciones que el formato ya trae: no se crean «propios» con ellas. */
+  seccionesDelFormato?: string[];
+  /** Alternativas del formato que el proyecto puede haber elegido ya. */
+  elecciones?: EleccionDelFormato[];
 }): string {
   const partes: string[] = [];
 
@@ -258,10 +311,26 @@ export function promptDistribucionUsuario(opts: {
       opts.destinos
         .map(
           (d) =>
-            `— id: ${d.id}${d.columnas ? ' [CUADRO]' : d.tipo && d.tipo !== 'texto_largo' && d.tipo !== 'texto' ? ` [${d.tipo}]` : ''}${d.ocupado ? ' [YA TIENE TEXTO]' : ''}\n  sección: ${d.seccion}\n  apartado: ${d.etiqueta}\n  pide: ${d.instruccion}${d.columnas ? `\n  columnas, en este orden: ${d.columnas.join(' | ')}` : ''}`,
+            `— id: ${d.id}${d.columnas ? ' [CUADRO]' : opts.porParrafos && esLargo(d) ? ' [TEXTO LARGO]' : d.tipo && d.tipo !== 'texto_largo' && d.tipo !== 'texto' ? ` [${d.tipo}]` : ''}${d.ocupado ? ' [YA TIENE TEXTO]' : ''}\n  sección: ${d.seccion}\n  apartado: ${d.etiqueta}\n  pide: ${d.instruccion}${d.columnas ? `\n  columnas, en este orden: ${d.columnas.join(' | ')}` : ''}`,
         )
         .join('\n\n'),
   );
+
+  if (opts.elecciones?.length) {
+    partes.push(
+      `\nELECCIONES DEL FORMATO (pon en "elecciones" { "id": "valor" } SOLO las que el proyecto elige claramente; si no lo dice, no la pongas):\n` +
+        opts.elecciones
+          .map((e) => `— id: ${e.id} (${e.etiqueta}):\n${e.opciones.map((o) => `    ${o.valor} = «${o.texto.slice(0, 140)}»`).join('\n')}`)
+          .join('\n'),
+    );
+  }
+
+  if (opts.seccionesDelFormato?.length) {
+    partes.push(
+      `\nSECCIONES QUE EL FORMATO YA TRAE CON SU PROPIO TEXTO (lo del proyecto sobre estos temas NO es un "propio": va en el apartado de ese tema o, si el formato ya lo dice, en "sin_ubicar"):\n` +
+        opts.seccionesDelFormato.join(' · '),
+    );
+  }
 
   if (opts.condiciones.length > 0) {
     partes.push(
@@ -270,9 +339,16 @@ export function promptDistribucionUsuario(opts: {
     );
   }
 
-  partes.push(`\nPROYECTO DE REQUERIMIENTO DEL ÁREA USUARIA:\n"""\n${opts.proyecto}\n"""`);
+  partes.push(
+    `\nPROYECTO DE REQUERIMIENTO DEL ÁREA USUARIA${opts.porParrafos ? ', EN PÁRRAFOS NUMERADOS' : ''}:\n"""\n${opts.proyecto}\n"""`,
+  );
   partes.push('\nDevuelve ahora el JSON del reparto.');
   return partes.join('\n');
+}
+
+/** Los apartados donde va texto corrido: se señalan por párrafos. */
+export function esLargo(d: DestinoDistribucion): boolean {
+  return !d.columnas && (d.destino === 'redacciones' || d.destino === 'extras' || d.tipo === 'texto_largo');
 }
 
 /** Condiciones declaradas por la plantilla, con su título. */
@@ -360,7 +436,18 @@ export function depurarDistribucion(
   crudo: unknown,
   destinos: DestinoDistribucion[],
   condicionesValidas: Array<{ id: string }>,
+  /** Los párrafos del proyecto, cuando el reparto se pidió por números. */
+  parrafos?: string[],
+  elecciones: EleccionDelFormato[] = [],
 ): Distribucion {
+  const usados = new Set<number>();
+  const deParrafos = (ref: unknown, marcar = true): number[] => {
+    if (!parrafos || ref === undefined || ref === null || ref === '') return [];
+    // Un párrafo va a un solo apartado: el primero que lo señaló.
+    const idx = indicesDe(ref, parrafos.length).filter((i) => !usados.has(i));
+    if (marcar) idx.forEach((i) => usados.add(i));
+    return idx;
+  };
   const vacio: Distribucion = { asignaciones: [], sin_ubicar: [], condiciones: [], propios: [] };
   if (!crudo || typeof crudo !== 'object') return vacio;
   const c = crudo as Record<string, unknown>;
@@ -386,12 +473,30 @@ export function depurarDistribucion(
     // y la tabla sale corrida. Y se descarta la fila entera vacía, que
     // es lo que devuelve el modelo cuando no encontró nada.
     let filas: string[][] | undefined;
+    let texto = typeof a.texto === 'string' ? a.texto.trim() : '';
     if (destino.columnas) {
-      filas = filasDe(a.filas ?? a.texto, destino.columnas);
+      // Primero el cuadro del proyecto, copiado; si sus columnas no son
+      // las del formato, las filas que escribió el modelo.
+      // Solo cuenta como usado el cuadro que de verdad se copió: los
+      // párrafos de texto señalados para un cuadro no caben en él y se
+      // perdían sin aviso (la facturación de la correspondencia, corrida
+      // del 17/12/2026). Quedan libres para otro apartado o para revisar.
+      const cuadros = deParrafos(a.parrafos, false).filter((i) => esCuadro(parrafos![i]));
+      const copiadas: string[][] = [];
+      for (const i of cuadros) {
+        const f = cuadroEnColumnas(parrafos![i], destino.columnas!);
+        if (f?.length) {
+          copiadas.push(...f);
+          usados.add(i);
+        }
+      }
+      filas = copiadas.length ? copiadas : filasDe(a.filas ?? a.texto, destino.columnas);
       if (filas.length === 0) continue;
+    } else if (parrafos && a.parrafos !== undefined) {
+      const copiado = textoDeParrafos(deParrafos(a.parrafos), parrafos);
+      if (copiado) texto = copiado;
     }
 
-    const texto = typeof a.texto === 'string' ? a.texto.trim() : '';
     if (!filas && !texto) continue;
 
     vistos.add(id);
@@ -433,12 +538,36 @@ export function depurarDistribucion(
 
   const propios = (Array.isArray(c.propios) ? c.propios : [])
     .map((p) => (p && typeof p === 'object' ? (p as Record<string, unknown>) : {}))
-    .map((p) => ({
-      titulo: typeof p.titulo === 'string' ? p.titulo.trim().slice(0, 160) : '',
-      texto: typeof p.texto === 'string' ? p.texto.trim().slice(0, 6000) : '',
-    }))
+    .map((p) => {
+      const indices = parrafos && p.parrafos !== undefined ? deParrafos(p.parrafos) : [];
+      const copiado = indices.length ? textoDeParrafos(indices, parrafos!) : '';
+      return {
+        titulo: typeof p.titulo === 'string' ? p.titulo.trim().slice(0, 160) : '',
+        texto: copiado || (typeof p.texto === 'string' ? p.texto.trim().slice(0, 6000) : ''),
+        ...(indices.length ? { indices } : {}),
+      };
+    })
     .filter((p) => p.titulo.length > 2 && p.texto.length > 10)
-    .slice(0, 8);
+    .slice(0, 12);
 
-  return { asignaciones, sin_ubicar, condiciones: [...condiciones], propios };
+  // Solo valores que existen en el formato: un valor inventado dejaría la
+  // sección sin texto.
+  const elegidas: Record<string, string> = {};
+  const crudas = c.elecciones && typeof c.elecciones === 'object' ? (c.elecciones as Record<string, unknown>) : {};
+  for (const e of elecciones) {
+    const v = crudas[e.id];
+    if (typeof v === 'string' && e.opciones.some((o) => o.valor === v.trim())) {
+      elegidas[e.id] = v.trim();
+      for (const k of e.condiciones) if (validas.has(k)) condiciones.add(k);
+    }
+  }
+
+  return {
+    asignaciones,
+    sin_ubicar,
+    condiciones: [...condiciones],
+    propios,
+    ...(parrafos ? { parrafosUsados: [...usados].sort((a, b) => a - b) } : {}),
+    ...(Object.keys(elegidas).length ? { elecciones: elegidas } : {}),
+  };
 }

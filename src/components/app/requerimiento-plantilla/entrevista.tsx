@@ -56,6 +56,7 @@ interface Resumen {
   fallidos: number;
   sinUbicar: string[];
   delDocumento?: number;
+  sinUbicarDelProyecto?: number;
   propuestos?: Array<{ campo: string; texto: string; motivo: string }>;
   naturaleza?: string[];
   preguntas?: string[];
@@ -94,6 +95,7 @@ export function Entrevista({
     condiciones: Record<string, boolean>,
     cambios: CambioDeGeneracion[],
     extras: Array<{ titulo: string; texto: string }>,
+    opciones: Record<string, string>,
   ) => void;
   /** Enciende o apaga un apartado desde el resumen. */
   onCondicion: (id: string, valor: boolean) => void;
@@ -151,7 +153,7 @@ export function Entrevista({
         });
         return;
       }
-      onGenerado(j.condiciones ?? {}, j.cambios ?? [], confirmados ? [] : (j.extras ?? []));
+      onGenerado(j.condiciones ?? {}, j.cambios ?? [], confirmados ? [] : (j.extras ?? []), j.opciones ?? {});
       setResumen(j.resumen);
       if (!confirmados) setExtrasAnadidos((j.extras ?? []).length);
       toast.success('Requerimiento generado', {
@@ -266,6 +268,13 @@ export function Entrevista({
                   </>
                 )}
                 .
+                {(resumen.sinUbicarDelProyecto ?? 0) > 0 && (
+                  <>
+                    {' '}
+                    {resumen.sinUbicarDelProyecto === 1 ? 'Un párrafo' : `${resumen.sinUbicarDelProyecto} párrafos`} que no supe dónde poner
+                    {' '}quedaron en <strong>«Otras disposiciones del proyecto (revisar)»</strong>, al final: muévelos o bórralos.
+                  </>
+                )}
               </span>
             </p>
           )}

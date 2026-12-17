@@ -127,6 +127,12 @@ export interface OpcionesExtraccion {
   ocr?: boolean;
   /** Para los avisos y para nombrar el archivo subido. */
   nombre?: string;
+  /**
+   * Los cuadros del Word como filas `| a | b |` en vez de una palabra por
+   * línea. Lo pide el generador de requerimientos: sin filas, el cuadro de
+   * plazos de un TDR no se puede pasar al formato (17/12/2026).
+   */
+  cuadros?: boolean;
 }
 
 export interface TextoExtraido {
@@ -155,9 +161,16 @@ export async function extraerTextoDocumento(
   const buffer = Buffer.from(await archivo.arrayBuffer());
 
   if (clase === 'docx') {
-    const mammoth = (await import('mammoth')).default;
-    const { value } = await mammoth.extractRawText({ buffer });
-    const texto = (value || '').trim();
+    let texto = '';
+    if (opciones.cuadros) {
+      const { wordConCuadros } = await import('@/lib/documentos/word-con-cuadros');
+      texto = await wordConCuadros(buffer).catch(() => '');
+    }
+    if (!texto) {
+      const mammoth = (await import('mammoth')).default;
+      const { value } = await mammoth.extractRawText({ buffer });
+      texto = (value || '').trim();
+    }
     if (!texto) {
       throw new DocumentoIlegibleError(
         'El Word no contiene texto extraíble.',
