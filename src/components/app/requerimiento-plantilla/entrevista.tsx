@@ -39,6 +39,26 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { DestinoRespuesta, RespuestasRequerimiento } from '@/lib/generadores/ensamblador';
+import type { PlantillaRequerimiento } from '@/lib/generadores/plantilla-tipos';
+
+/**
+ * El ejemplo de la caja, del mismo tipo que el documento. En unas
+ * especificaciones técnicas de bienes salía el de un servicio de limpieza,
+ * y parecía texto ya escrito (requerimiento de ejemplo del Sr. César,
+ * 17/12/2026).
+ */
+const EJEMPLOS: Record<PlantillaRequerimiento['objeto'], string> = {
+  bienes:
+    'necesitamos 20 computadoras de escritorio para las oficinas de la sede central, entregadas en Jr. 28 de Julio 101 en 30 días calendario, con garantía de 3 años. Se paga en un solo pago a la conformidad.',
+  servicios:
+    'necesitamos el servicio de limpieza de la sede central, en Jr. 28 de Julio 101, por 12 meses, con 6 operarios de lunes a sábado de 7:00 a 15:00. El contratista pone los materiales y equipos. El pago es mensual.',
+  consultoria_general:
+    'necesitamos una consultoría para elaborar el plan de gestión documental de la Entidad en 90 días calendario, con un jefe de proyecto y dos especialistas, en tres entregables.',
+  consultoria_obras:
+    'necesitamos la supervisión de la obra de mejoramiento del local institucional durante sus 180 días de ejecución, con un jefe de supervisión y un especialista en estructuras.',
+  obras:
+    'necesitamos el mejoramiento del local institucional de la sede central según el expediente técnico aprobado, en 180 días calendario, con un residente de obra.',
+};
 
 interface Apartado {
   id: string;
@@ -57,6 +77,7 @@ interface Resumen {
   sinUbicar: string[];
   delDocumento?: number;
   sinUbicarDelProyecto?: number;
+  deAnteriores?: string[];
   propuestos?: Array<{ campo: string; texto: string; motivo: string }>;
   naturaleza?: string[];
   preguntas?: string[];
@@ -75,6 +96,8 @@ export function Entrevista({
   relatoInicial = '',
   empezar = false,
   documento = null,
+  objeto = 'servicios',
+  heredados = [],
   onGenerado,
   onCondicion,
 }: {
@@ -83,6 +106,10 @@ export function Entrevista({
   relatoInicial?: string;
   /** Recién creado desde el asistente: genera sin volver a pedirlo. */
   empezar?: boolean;
+  /** Qué se contrata, para que el ejemplo de la caja sea de lo mismo. */
+  objeto?: PlantillaRequerimiento['objeto'];
+  /** Lo que trajo de los requerimientos anteriores, por su nombre en pantalla. */
+  heredados?: string[];
   /**
    * El proyecto que se adjuntó en el asistente. Se reparte y lo demás se
    * redacta con él (César, 15/12/2026).
@@ -210,11 +237,21 @@ export function Entrevista({
         </div>
       </div>
 
+      {heredados.length > 0 && (
+        <p className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
+          <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            Traje de tus requerimientos anteriores: <strong>{heredados.join(', ')}</strong>. Revisa que sigan
+            valiendo para este.
+          </span>
+        </p>
+      )}
+
       <Textarea
         value={relato}
         onChange={(e) => setRelato(e.target.value)}
         rows={relatoInicial ? 6 : 4}
-        placeholder="Necesitamos el servicio de limpieza de la sede central, en Jr. 28 de Julio 101, por 12 meses, con 6 operarios de lunes a sábado de 7:00 a 15:00. El contratista pone los materiales y equipos. El pago es mensual."
+        placeholder={`Por ejemplo: ${EJEMPLOS[objeto]}`}
         className="resize-y text-sm"
       />
 
@@ -252,6 +289,16 @@ export function Entrevista({
               Son borradores: léelos en su sitio. Lo que falta está en rojo en el índice.
             </span>
           </p>
+
+          {(resumen.deAnteriores?.length ?? 0) > 0 && (
+            <p className="flex items-start gap-2">
+              <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600" />
+              <span>
+                De tus requerimientos anteriores traje: <strong>{resumen.deAnteriores!.join(', ')}</strong>.
+                Revisa que sigan valiendo para este.
+              </span>
+            </p>
+          )}
 
           {(resumen.delDocumento ?? 0) > 0 && (
             <p className="flex items-start gap-2">

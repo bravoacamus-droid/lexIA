@@ -16,6 +16,7 @@ import { recordAiUsage } from '@/lib/ai/usage-log';
 import { obtenerPlantilla } from '@/lib/generadores/plantillas';
 import { normalizarRespuestas, type RespuestasRequerimiento } from '@/lib/generadores/ensamblador';
 import { generarRequerimiento } from '@/lib/generadores/generacion';
+import { datosDeTusRequerimientos, etiquetaDe, fechaDeHoy, tieneCampo } from '@/lib/generadores/datos-de-la-entidad';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -83,6 +84,28 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     plantilla,
   );
 
+  // Los datos de la entidad que ya escribió en otros requerimientos y aquí
+  // faltan (el del ejemplo del Sr. César, 17/12/2026, se creó antes de que
+  // se trajeran al crear). La generación los ve como ya escritos.
+  const { data: previos } = await supabase
+    .from('requerimientos_plantilla')
+    .select('respuestas')
+    .eq('user_id', user.id)
+    .neq('id', ctx.params.id)
+    .order('updated_at', { ascending: false })
+    .limit(30);
+  const heredados = datosDeTusRequerimientos(
+    (previos ?? []).map((p) => p.respuestas as Partial<RespuestasRequerimiento> | null),
+    plantilla,
+    respuestas,
+  );
+  Object.assign(respuestas.campos, heredados.campos);
+  Object.assign(respuestas.tablas, heredados.tablas);
+  if (tieneCampo(plantilla, 'solicitante_fecha') && !(respuestas.campos.solicitante_fecha ?? '').trim()) {
+    respuestas.campos.solicitante_fecha = fechaDeHoy();
+    heredados.campos.solicitante_fecha = respuestas.campos.solicitante_fecha;
+  }
+
   try {
     const inicio = Date.now();
     const resultado = await generarRequerimiento(plantilla, respuestas, {
@@ -119,6 +142,10 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
       redactados: resultado.resumen.redactados,
       fallidos: resultado.resumen.fallidos,
     });
+    // Lo traído también va al formulario, que no lo tiene.
+    for (const [id, texto] of Object.entries(heredados.campos)) resultado.cambios.unshift({ destino: 'campos', bloqueId: id, texto });
+    for (const [id, filas] of Object.entries(heredados.tablas)) resultado.cambios.unshift({ destino: 'tablas', bloqueId: id, texto: '', filas });
+    resultado.resumen.deAnteriores = heredados.ids.map((h) => etiquetaDe(plantilla, h));
     return NextResponse.json(resultado);
   } catch (e) {
     console.error('[generar] fallo:', (e as Error).message);
