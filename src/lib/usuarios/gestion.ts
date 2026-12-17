@@ -158,6 +158,15 @@ export async function listarUsuarios(): Promise<UsuarioDelPanel[]> {
       const extra = limpiarHerramientas(p?.herramientas_extra);
       const quitadas = limpiarHerramientas(p?.herramientas_quitadas);
       const baneado = (u as User & { banned_until?: string | null }).banned_until;
+      // `listUsers` ya no trae `identities` (llegan vacías en las 23 cuentas,
+      // 16/12/2026): el panel decía «Entra con —» y «Darle contraseña» a
+      // todos. Los proveedores están también en `app_metadata.providers`.
+      const proveedores = Array.from(
+        new Set([
+          ...(u.identities ?? []).map((i) => i.provider),
+          ...((Array.isArray(u.app_metadata?.providers) ? u.app_metadata.providers : []) as string[]),
+        ]),
+      );
       return {
         id: u.id,
         email: u.email ?? null,
@@ -169,8 +178,8 @@ export async function listarUsuarios(): Promise<UsuarioDelPanel[]> {
         herramientasQuitadas: quitadas,
         herramientas: plan ? herramientasEfectivas(plan, { extra, quitadas }) : [],
         nota: p?.nota ?? null,
-        proveedores: Array.from(new Set((u.identities ?? []).map((i) => i.provider))),
-        tieneClave: (u.identities ?? []).some((i) => i.provider === 'email'),
+        proveedores,
+        tieneClave: proveedores.includes('email'),
         debeCambiarClave: u.app_metadata?.debe_cambiar_clave === true,
         pideClave: pedidos.get(u.id) ?? null,
         suspendido: !!baneado && new Date(baneado).getTime() > ahora,

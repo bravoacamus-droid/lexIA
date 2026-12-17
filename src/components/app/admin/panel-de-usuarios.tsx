@@ -527,12 +527,24 @@ function GestionarCuenta({
     setExtra(usuario.herramientasExtra);
     setQuitadas(usuario.herramientasQuitadas);
     setNota(usuario.nota ?? '');
+  }, [usuario]);
+
+  // Solo al abrir OTRA cuenta. Después de restablecer, la lista se recarga y
+  // llega un objeto `usuario` nuevo de la misma cuenta: si esto dependiera de
+  // él, borraba la contraseña temporal recién creada y no se llegaba a ver
+  // (el Sr. César se quedó sin acceso así, 16/12/2026).
+  const idUsuario = usuario?.id;
+  const [versionHistorial, setVersionHistorial] = useState(0);
+  useEffect(() => {
     setClave(null);
+  }, [idUsuario]);
+  useEffect(() => {
+    if (!idUsuario) return;
     setHistorial(null);
-    pedir<{ historial: EntradaDeHistorial[] }>(`/api/admin/usuarios/${usuario.id}`, 'GET')
+    pedir<{ historial: EntradaDeHistorial[] }>(`/api/admin/usuarios/${idUsuario}`, 'GET')
       .then((r) => setHistorial(r.historial))
       .catch(() => setHistorial([]));
-  }, [usuario]);
+  }, [idUsuario, versionHistorial]);
 
   if (!usuario) return null;
   const esYo = usuario.id === yo.id;
@@ -546,6 +558,7 @@ function GestionarCuenta({
       if (r.claveTemporal) setClave(r.claveTemporal);
       toast.success(ok);
       onCambio();
+      setVersionHistorial((v) => v + 1);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
