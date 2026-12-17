@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Input } from '@/components/ui/input';
+import { CampoDeClave } from '@/components/auth/campo-de-clave';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 
@@ -62,9 +62,8 @@ export function FormularioDeClave({ pideActual, siguiente }: { pideActual: boole
       {pideActual && (
         <div className="space-y-1.5">
           <Label htmlFor="clave-actual">Contraseña actual</Label>
-          <Input
+          <CampoDeClave
             id="clave-actual"
-            type="password"
             autoComplete="current-password"
             value={actual}
             onChange={(e) => setActual(e.target.value)}
@@ -74,9 +73,8 @@ export function FormularioDeClave({ pideActual, siguiente }: { pideActual: boole
       )}
       <div className="space-y-1.5">
         <Label htmlFor="clave-nueva">Nueva contraseña</Label>
-        <Input
+        <CampoDeClave
           id="clave-nueva"
-          type="password"
           autoComplete="new-password"
           value={nueva}
           onChange={(e) => setNueva(e.target.value)}
@@ -89,9 +87,8 @@ export function FormularioDeClave({ pideActual, siguiente }: { pideActual: boole
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="clave-repetida">Repite la nueva contraseña</Label>
-        <Input
+        <CampoDeClave
           id="clave-repetida"
-          type="password"
           autoComplete="new-password"
           value={repetida}
           onChange={(e) => setRepetida(e.target.value)}
