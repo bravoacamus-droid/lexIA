@@ -58,6 +58,7 @@ import { excluidoPorImpedimento, ID_IMPEDIMENTO, motivoDeExclusion } from './imp
 import { controlDePlataformas } from './plataformas';
 import { nombreDelRequisito } from './nombre-de-requisito';
 import { mismoPostor } from './precalificacion';
+import { MOTIVO_EN_OBRAS, apartarPorObjeto } from './calificacion-por-requisito';
 import { recortar } from './recortar';
 import { avisoDeMulta, constanciaDe } from './proveedores-oece';
 import { enSoles, fechaLarga, fichasPorDecidir, integrantesConNombre, ORGANO, type DatosDelExpediente } from './expediente';
@@ -454,8 +455,20 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
     apartado(TITULO_ETAPA[etapa]);
     for (const t of INTRODUCCION[etapa]) parrafo(t);
 
+    // En obras y consultoría de obras el equipamiento y la infraestructura
+    // estratégicos no se califican: no van entre los evaluados y queda
+    // constancia de que se acreditan para perfeccionar el contrato (César,
+    // doc 26, 18/12/2026).
+    const enCalificacion = etapa === 'calificacion' && perfil ? apartarPorObjeto(perfil.clase, bases.calificacion) : null;
     const exigencias =
-      etapa === 'admision' ? bases.admision : etapa === 'calificacion' ? bases.calificacion : bases.factores;
+      etapa === 'admision' ? bases.admision : etapa === 'calificacion' ? (enCalificacion?.exigencias ?? bases.calificacion) : bases.factores;
+    if (enCalificacion && enCalificacion.apartadas.length > 0) {
+      parrafo(
+        `El ${EVALUADOR} deja constancia de que los siguientes requisitos previstos en las Bases no se califican: ${enCalificacion.apartadas
+          .map((a) => `«${a.requisito}»`)
+          .join(', ')}. ${MOTIVO_EN_OBRAS}`,
+      );
+    }
     if (etapa === 'calificacion' && exigencias.length > 0) {
       parrafo('Los siguientes requisitos de calificación fueron evaluados:');
       piezas.push({

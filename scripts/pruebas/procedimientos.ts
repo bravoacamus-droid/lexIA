@@ -184,6 +184,16 @@ void (async () => {
   const actaDesierto = construirActa({ bases: lectura(), postores: c1, finales: fc1 });
   ok(/se declara desierto/.test(actaDesierto), 'acta de comparación con una calificada: desierto');
   const actaObra = construirActa({ bases: lObra, postores: o, finales: fo });
+  // En obras el equipamiento y la infraestructura no se califican: constancia en el acta (César, doc 26, 18/12/2026).
+  const conEquipo = { ...lObra, calificacion: [
+    { id: 'c1', requisito: 'Experiencia del postor en la especialidad', reglaBases: 'Monto facturado igual a una vez la cuantía' },
+    { id: 'c2', requisito: 'Equipamiento estratégico', reglaBases: 'Un cargador frontal' },
+  ] };
+  const actaConEquipo = construirActa({ bases: conEquipo, postores: o, finales: { ...fo, perfil: { ...fo.perfil!, clase: 'obra' } } });
+  ok(/deja constancia de que los siguientes requisitos previstos en las Bases no se califican: «Equipamiento estratégico»\. .*se acredita para perfeccionar el contrato/.test(actaConEquipo), 'acta de obra: constancia de que el equipamiento no se califica y se acredita para perfeccionar el contrato');
+  const evaluados = actaConEquipo.slice(actaConEquipo.indexOf('fueron evaluados'), actaConEquipo.indexOf('fueron evaluados') + 600);
+  ok(/Experiencia del postor/.test(evaluados) && !/Un cargador frontal/.test(evaluados), 'y no figura entre los requisitos evaluados');
+  ok(!/no se califican/.test(construirActa({ bases: conEquipo, postores: o, finales: { ...fo, perfil: { ...fo.perfil!, clase: 'bienes' } } })), 'en bienes el equipamiento sí se califica: sin constancia');
   ok(!/SUSTANCIALMENTE POR DEBAJO/.test(actaObra) && /Descalificada: su oferta/.test(actaObra) && /entre el 95 % y el 110 %/.test(actaObra), 'acta de obra limitada: sin rechazo, con las descalificadas y el rango');
 
   // 10. Kimbiri, con el resultado verificado del documento 15 y sus textos.
