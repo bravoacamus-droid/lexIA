@@ -220,6 +220,12 @@ export async function subirALaBiblioteca(
   }
 
   const archivo = args.ruta.split('/').pop()?.replace(/^\d+-/, '') ?? null;
+  // El correlativo y el año, como los traen los ingestores: el chat busca un
+  // documento pedido por su número en `correlativo_num`, que se calcula de
+  // ellos (0037). Sin esto, «la RD 0016-2025-EF/54.01» traía el
+  // Pronunciamiento 016-2025 (18/12/2026).
+  const nucleo = nucleoDelNumero(f.numero);
+  const numeracion = nucleo ? { correlativo: nucleo.correlativo.padStart(4, '0'), anio: nucleo.anio || f.fecha?.slice(0, 4) || undefined } : {};
   const { data: doc, error } = await admin
     .from('normative_documents')
     .insert({
@@ -233,6 +239,7 @@ export async function subirALaBiblioteca(
       metadata: {
         md5,
         archivo,
+        ...numeracion,
         pages: paginas || undefined,
         texto_via_ocr: ocr || undefined,
         origen: 'panel',

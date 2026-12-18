@@ -62,6 +62,9 @@ function limpiarSufijo(sufijo: string | undefined): string | null {
 
 /** Palabra que nombra el documento → tipo en la biblioteca. */
 const TIPOS: Array<[RegExp, string]> = [
+  // Antes que «resolución» a secas, que es la del Tribunal: «RD
+  // 0016-2025-EF/54.01» traía la Resolución N° 16-2025-TCE-S4 (18/12/2026).
+  [/resoluci[óo]n\s+(?:directoral|jefatural|ministerial|de\s+presidencia|ejecutiva)|\bR\.?\s?[DJM]\.?\s*(?:N\s*[.°º]*\s*)?$/i, 'resolucion'],
   [/resoluci[óo]n/i, 'resolucion_tce'],
   [/opini[óo]n/i, 'opinion'],
   [/pronunciamiento/i, 'pronunciamiento'],
