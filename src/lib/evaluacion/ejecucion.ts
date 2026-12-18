@@ -78,6 +78,7 @@ import { solicitudesDeBonificacion } from './bonificaciones';
 import { aplicarImpedimento, recalcular, sinImpedimento } from './impedimento';
 import { apartarPorObjeto } from './calificacion-por-requisito';
 import { condicionDeDiscapacidad } from './discapacidad';
+import { revisarAnexosDeAdmision } from './firmas-de-admision';
 import { basesDelExpediente, type DatosDelExpediente } from './expediente';
 import { consultarProveedores, sujetosDelPostor, type ConsultaDeProveedor } from './proveedores-oece';
 
@@ -481,11 +482,22 @@ export async function controlesFinales(
   nombre: string,
   /** El postor o, en consorcio, cada integrante. */
   sujetos: Sujeto[] = [{ nombre }],
+  /** Para las firmas de los anexos: quién es el postor y la imagen de sus páginas, aunque el PDF tenga texto. */
+  firmas?: { identificacion?: IdentificacionPostor | null; lector?: LectorDePaginas },
 ): Promise<FichaRequisito[]> {
   if (etapa === 'admision') {
-    const conPoder = fichas
+    const revisadas = fichas
       .map((f) => revisarRepresentacion(f, textoOferta, textoBases, sujetos))
       .map((f) => fechaDelPacto(fueraDeLaAcreditacion(f, textoOferta, etapa), textoOferta));
+    // Las firmas de los anexos, en la imagen (César, doc 26, 18/12/2026).
+    const conPoder = await revisarAnexosDeAdmision({
+      fichas: revisadas,
+      textoOferta,
+      textoBases,
+      lector: firmas?.lector ?? lector,
+      nombre,
+      identificacion: firmas?.identificacion,
+    }).catch(() => revisadas);
     const conPrecio = await Promise.all(
       conPoder.map((f) => (esFichaDePrecio(f) ? revisarPrecio(f, textoOferta, lector, nombre, textoBases).catch(() => f) : f)),
     );
@@ -513,8 +525,10 @@ export async function controlesFinales(
  * subirlo, cada página se busca en su parte. En una oferta con texto propio
  * no hace falta: su texto es el del documento.
  */
-function lectorDePaginas(cliente: SupabaseClient, d: Documento): LectorDePaginas | undefined {
-  if (!d.transcrito || d.partes.some((p) => !/\.pdf$/i.test(p))) return undefined;
+function lectorDePaginas(cliente: SupabaseClient, d: Documento, tambienConTexto = false): LectorDePaginas | undefined {
+  // Una firma manuscrita no deja rastro en el texto: para verla hace falta
+  // la imagen también en un PDF con texto propio (César, doc 26).
+  if ((!d.transcrito && !tambienConTexto) || d.partes.some((p) => !/\.pdf$/i.test(p))) return undefined;
   return async (paginas) => {
     const hoja = await PDFDocument.create();
     let base = 0;
@@ -1037,7 +1051,10 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
           const sujetos = id?.esConsorcio && id.integrantes.length
             ? id.integrantes.map((x) => ({ nombre: x.nombre, ruc: x.ruc ?? undefined }))
             : [{ nombre: d.postor!, ruc: id?.ruc ?? undefined }];
-          const revisadas = await controlesFinales(etapa, contadas, d.texto!, bases.texto ?? '', lector, d.postor!, sujetos);
+          const revisadas = await controlesFinales(etapa, contadas, d.texto!, bases.texto ?? '', lector, d.postor!, sujetos, {
+            identificacion: d.identificacion,
+            lector: etapa === 'admision' ? lectorDePaginas(cliente, d, true) : undefined,
+          });
           // El precio, en la admisión solo si la económica es simultánea (bienes).
           const simultanea = perfilDeLasBases.economica.tipo === 'simultanea';
           const { fichas, precio } = etapa === 'admision' ? apartarPrecio(revisadas, simultanea) : { fichas: revisadas, precio: undefined };
