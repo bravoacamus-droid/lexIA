@@ -111,7 +111,11 @@ export interface ResultadoGeneracion {
   resumen: {
     apagados: ApartadoDecidido[];
     encendidos: ApartadoDecidido[];
-    /** Encendidos y sin redactar: los decide el área usuaria. */
+    /**
+     * Ni el relato ni el proyecto los mencionan y no son contenido mínimo:
+     * van apagados, para incluirlos con un clic (César, 17/12/2026). Si el
+     * modelo no respondió, siguen encendidos y sin redactar.
+     */
     porDecidir: ApartadoDecidido[];
     /** Campos y cuadros llenados con datos del relato. */
     datos: number;
@@ -161,6 +165,79 @@ function cadenas(plantilla: PlantillaRequerimiento): Map<string, string[]> {
 }
 
 const vacio = (t?: string) => !(t ?? '').trim();
+
+/**
+ * Qué se enciende y qué se apaga. Manda, en este orden: lo que dijo la
+ * persona, la naturaleza, lo que el proyecto declara «No aplica», lo que
+ * trae su proyecto y, al final, el modelo.
+ *
+ * Lo que nadie menciona y no es contenido mínimo se queda fuera, con un
+ * botón para incluirlo. Antes se quedaba encendido y vacío (César,
+ * 16/09/2026: «todos los botones encendidos»), y un requerimiento salía con
+ * decenas de apartados sin completar; ahora pide que «Generar» arme el
+ * requerimiento «considerando el contenido mínimo de la estructura» (César,
+ * 17/12/2026). No se apaga lo que la persona ya escribió a mano ni, si el
+ * modelo no respondió, nada: ahí no se decidió nada de verdad.
+ */
+export function repartirDecisiones(
+  decisiones: DecisionCondicion[],
+  ctx: {
+    confirmados: Set<string>;
+    descartados: Set<string>;
+    naturaleza: Record<string, { valor: boolean; razon: string }>;
+    noAplica: Map<string, string>;
+    conDatos: Set<string>;
+    escritoAMano: Set<string>;
+    actuales: Record<string, boolean>;
+  },
+): {
+  condiciones: Record<string, boolean>;
+  decidido: Map<string, DecisionCondicion['estado']>;
+  apagados: ApartadoDecidido[];
+  encendidos: ApartadoDecidido[];
+  porDecidir: ApartadoDecidido[];
+} {
+  const out = {
+    condiciones: {} as Record<string, boolean>,
+    decidido: new Map<string, DecisionCondicion['estado']>(),
+    apagados: [] as ApartadoDecidido[],
+    encendidos: [] as ApartadoDecidido[],
+    porDecidir: [] as ApartadoDecidido[],
+  };
+  for (const d0 of decisiones) {
+    const n = ctx.naturaleza[d0.id];
+    const d = ctx.confirmados.has(d0.id)
+      ? { ...d0, estado: 'corresponde' as const, razon: 'Lo confirmaste tú.' }
+      : ctx.descartados.has(d0.id)
+        ? { ...d0, estado: 'no_corresponde' as const, razon: 'Lo descartaste tú.' }
+        : n
+          ? { ...d0, estado: n.valor ? ('corresponde' as const) : ('no_corresponde' as const), razon: n.razon }
+          : ctx.noAplica.has(d0.id)
+            ? { ...d0, estado: 'no_corresponde' as const, razon: 'Tu proyecto dice «No aplica».' }
+            : ctx.conDatos.has(d0.id)
+              ? { ...d0, estado: 'corresponde' as const, razon: 'Lo trae tu proyecto.' }
+              : d0;
+    out.decidido.set(d.id, d.estado);
+    const fila = { id: d.id, titulo: d.titulo, razon: d.razon, ...(d.razon.startsWith('Lo decide la Entidad') ? { institucional: true } : {}) };
+    if (d.estado === 'no_corresponde') {
+      out.condiciones[d.id] = false;
+      out.apagados.push(fila);
+    } else if (d.estado === 'corresponde') {
+      out.condiciones[d.id] = true;
+      out.encendidos.push(fila);
+    } else if (ctx.actuales[d.id] !== false) {
+      if (!sinRespuestaDelModelo(d.razon) && !ctx.escritoAMano.has(d.id)) {
+        out.condiciones[d.id] = false;
+        out.decidido.set(d.id, 'no_corresponde');
+      }
+      out.porDecidir.push(fila);
+    }
+  }
+  return out;
+}
+
+/** La razón que pone la entrevista cuando el modelo no llegó a responder. */
+const sinRespuestaDelModelo = (razon: string) => razon.startsWith('A-LexIA no pudo pronunciarse');
 
 /** Los títulos de las secciones del formato, tal como se leen. */
 function titulosLegibles(secciones: Seccion[]): string[] {
@@ -414,6 +491,12 @@ export async function generarRequerimiento(
   const encendidos: ApartadoDecidido[] = [];
   const porDecidir: ApartadoDecidido[] = [];
   const decidido = new Map<string, DecisionCondicion['estado']>();
+  // Lo que la persona ya escribió no se apaga por no mencionarlo.
+  const escritoAMano = new Set(
+    destinosDistribucion(plantilla, respuestasIniciales)
+      .filter((d) => d.ocupado)
+      .flatMap((d) => d.condiciones),
+  );
   // Lo que decide la naturaleza puede no estar en la lista del modelo (la
   // entrevista deja fuera los institucionales): se añade igual.
   const decisiones = [...entrevista.decisiones];
@@ -423,34 +506,20 @@ export async function generarRequerimiento(
       decisiones.push({ id, titulo: tituloDeclarado.get(id) ?? id, estado: 'no_se_sabe', razon: '' });
     }
   }
-  // Manda, en este orden: lo que dijo la persona, la naturaleza, lo que
-  // trae su proyecto y, al final, el modelo.
-  for (const d0 of decisiones) {
-    const n = naturaleza.condiciones[d0.id];
-    const d = confirmados.has(d0.id)
-      ? { ...d0, estado: 'corresponde' as const, razon: 'Lo confirmaste tú.' }
-      : descartados.has(d0.id)
-        ? { ...d0, estado: 'no_corresponde' as const, razon: 'Lo descartaste tú.' }
-        : n
-          ? { ...d0, estado: n.valor ? ('corresponde' as const) : ('no_corresponde' as const), razon: n.razon }
-          : noAplicaProyecto.has(d0.id)
-            ? { ...d0, estado: 'no_corresponde' as const, razon: 'Tu proyecto dice «No aplica».' }
-          : conDatos.has(d0.id)
-            ? { ...d0, estado: 'corresponde' as const, razon: 'Lo trae tu proyecto.' }
-            : d0;
-    decidido.set(d.id, d.estado);
-    const fila = { id: d.id, titulo: d.titulo, razon: d.razon, ...(d.razon.startsWith('Lo decide la Entidad') ? { institucional: true } : {}) };
-    if (d.estado === 'no_corresponde') {
-      condiciones[d.id] = false;
-      apagados.push(fila);
-    } else if (d.estado === 'corresponde') {
-      condiciones[d.id] = true;
-      encendidos.push(fila);
-    } else if (r.condiciones[d.id] !== false) {
-      // Se queda encendido, como pidió César, pero no se redacta.
-      porDecidir.push(fila);
-    }
-  }
+  const reparto = repartirDecisiones(decisiones, {
+    confirmados,
+    descartados,
+    naturaleza: naturaleza.condiciones,
+    noAplica: noAplicaProyecto,
+    conDatos,
+    escritoAMano,
+    actuales: r.condiciones,
+  });
+  Object.assign(condiciones, reparto.condiciones);
+  for (const [k, v] of reparto.decidido) decidido.set(k, v);
+  apagados.push(...reparto.apagados);
+  encendidos.push(...reparto.encendidos);
+  porDecidir.push(...reparto.porDecidir);
   Object.assign(r.condiciones, condiciones);
 
   const apagado = (id: string) => (cadena.get(id) ?? []).some((c) => r.condiciones[c] === false);
@@ -597,7 +666,9 @@ export async function generarRequerimiento(
     resumen: {
       apagados,
       encendidos,
-      porDecidir: porDecidir.filter((p) => r.condiciones[p.id] !== false && !conDatos.has(p.id)),
+      // Ya apagados (salvo si el modelo no respondió): se listan para
+      // incluir con un clic los que sí correspondan.
+      porDecidir: porDecidir.filter((p) => !conDatos.has(p.id)),
       datos: utiles.filter((c) => !redactadosIds.has(c.bloqueId) && !propuestosIds.has(c.bloqueId) && !delDocumento.has(c.bloqueId)).length,
       redactados: utiles.filter((c) => redactadosIds.has(c.bloqueId)).length,
       fallidos: lote.fallidos.length,
