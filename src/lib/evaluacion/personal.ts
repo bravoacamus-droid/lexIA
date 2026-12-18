@@ -29,6 +29,22 @@ import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { cargoCoincide, defectoDeFirma, pideTipoDeObra, soloFaltanFunciones, type FirmaLeida } from './cargo-y-firma';
 import { plano } from './equipos';
 import { paginasDonde, preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
+import { fraseDelJuicio, juzgarEspecialidad, type Exigida } from './especialidades-de-obra';
+
+/**
+ * Un certificado de obras de otra especialidad o subespecialidad que la que
+ * piden las Bases (RD N° 0016-2025-EF/54.01; art. 72.3 del Reglamento;
+ * César, doc 26, 18/12/2026). Lo dice el código por el nombre de la obra:
+ * si la lectura no lo dio ya por ajeno, va al comité como duda.
+ */
+export function conLaEspecialidad(x: Record<string, unknown>, exigida: Exigida | null | undefined): Record<string, unknown> {
+  const obra = String(x.obraOServicio ?? '').trim();
+  if (!exigida || !obra || x.cumpleTipo === false) return x;
+  const juicio = juzgarEspecialidad(obra, exigida);
+  if (juicio.estado !== 'otra_especialidad' && juicio.estado !== 'otra_subespecialidad') return x;
+  const frase = fraseDelJuicio(juicio, exigida);
+  return { ...x, cumpleTipo: null, enDuda: [x.enDuda, `la obra «${obra.slice(0, 160)}»: ${frase}`].filter(Boolean).join('; ') };
+}
 
 export interface CargoDeBases {
   cargo: string;
@@ -50,7 +66,24 @@ export function cargosDeBases(extracto: string): CargoDeBases[] {
     const meses = /^a/.test(m[3]) ? Number(m[2]) * 12 : Number(m[2]);
     salida.push({ cargo, meses, exigencia: extracto.slice(m.index!, fin).replace(/\s+/g, ' ').slice(0, 1200) });
   });
-  return salida.length ? salida : cargosDeObra(extracto);
+  if (salida.length) return salida;
+  const deObra = cargosDeObra(extracto);
+  return deObra.length ? deObra : cargosEnCuadro(extracto);
+}
+
+/**
+ * El cuadro del plantel con los cargos en minúsculas: «1 | Supervisor de
+ * Obra | Ingeniero Civil y/o Arquitecto | Experiencia mínima de 24 meses en
+ * la especialidad…». Así venían las Bases de la supervisión de una obra vial
+ * (17/12/2026) y no se leía ningún cargo: el personal clave no se revisaba.
+ */
+export function cargosEnCuadro(extracto: string): CargoDeBases[] {
+  const rx = /(?:^|\s)\d{1,2}\s*\|\s*([^|]{4,90}?)\s*\|\s*[^|]{3,400}?\|\s*(experiencia\s+m[íi]nima\s+de\s+(?:[a-záéíóúñ]+\s*)?\(?\s*(\d{1,3})\s*\)?\s*(meses|años)[^|]*)/gi;
+  return [...extracto.matchAll(rx)].map((m) => ({
+    cargo: m[1].replace(/\s+/g, ' ').trim(),
+    meses: /^a/i.test(m[4]) ? Number(m[3]) * 12 : Number(m[3]),
+    exigencia: `${m[1].trim()}: ${m[2]}`.replace(/\s+/g, ' ').slice(0, 1200),
+  }));
 }
 
 const DE_CARGO = /RESIDENTE|ESPECIALISTA|INGENIER|ARQUITECT|JEFE|SUPERVISOR|COORDINADOR|RESPONSABLE|PREVENCIONISTA|ASISTENTE|T[ÉE]CNICO|MAESTRO|GERENTE|ADMINISTRADOR/;
@@ -320,7 +353,43 @@ const SISTEMA = `Revisas la experiencia del PERSONAL CLAVE de un cargo en una of
 3. La experiencia se cuenta por certificados, NO por los años transcurridos desde el título: el título solo marca desde cuándo se cuenta.
 Devuelve SOLO JSON: {"profesionales": [{"nombre": "", "certificados": [{"empleador": "", "folio": "", "cargo": "", "desde": "", "hasta": "", "meses": número, "obraOServicio": "", "cumpleTipo": true|false|null, "motivoTipo": "", "cargoCoincide": true|false, "funciones": "", "folioFunciones": "", "funcionesCorresponden": true|false|null, "paralizaciones": [{"desde": "", "hasta": ""}], "firma": "si"|"no"|"no_se_sabe", "emisor": "", "emitido": ""}]}]}`;
 
-export async function comprobarPersonal(texto: string, cargos: CargoDeBases[], lector?: LectorDePaginas): Promise<ResultadoCargo[]> {
+/**
+ * Las hojas del tramo de un cargo cuando la oferta lo separa: «PERSONAL
+ * CLAVE DOCUMENTO INDIVIDUAL Supervisor de obra - Formación académica -
+ * Experiencia» y, detrás, su título y sus constancias, hasta el separador
+ * siguiente. En la supervisión de una obra vial (17/12/2026) las primeras
+ * cuarenta páginas con «supervisor» eran los contratos del postor y las
+ * constancias del supervisor (págs. 127 en adelante) no se leían.
+ */
+export function paginasDelCargo(paginas: string[], cargo: string): string[] {
+  const palabras = plano(cargo)
+    .split(' ')
+    .filter((w) => w.length >= 5 && !/^(?:ingenier|especialista|profesional)/.test(w));
+  if (!palabras.length) return [];
+  const cabeza = (p: string) => plano(p.replace(/^=== P[áa]gina \d+ ===/, '').slice(0, 400));
+  const esSeparador = (p: string) => /personal clave|factores de evaluacion|requisitos de calificacion/.test(cabeza(p)) && p.replace(/^=== P[áa]gina \d+ ===/, '').trim().length < 600;
+  const inicio = paginas.findIndex((p) => esSeparador(p) && palabras.every((w) => cabeza(p).includes(w)));
+  if (inicio < 0) return [];
+  const salida: string[] = [];
+  for (let i = inicio + 1; i < paginas.length && salida.length < 30; i++) {
+    if (esSeparador(paginas[i])) break;
+    salida.push(paginas[i]);
+  }
+  return salida;
+}
+
+/** La página del anexo del personal clave que quedó con la plantilla sin llenar, o null. */
+export function anexoDelPersonalSinLlenar(texto: string): number | null {
+  for (const p of texto.split(/(?==== P[áa]gina \d+ ===)/)) {
+    const t = plano(p.slice(0, 3000));
+    if (/experiencia y calificaciones del personal clave|personal clave propuesto/.test(t) && /\[\s*completar (?:el|los|otros) profesional/i.test(p)) {
+      return Number(p.match(/=== P[áa]gina (\d+) ===/)?.[1]) || null;
+    }
+  }
+  return null;
+}
+
+export async function comprobarPersonal(texto: string, cargos: CargoDeBases[], lector?: LectorDePaginas, exigida?: Exigida | null): Promise<ResultadoCargo[]> {
   const textoPlano = plano(texto);
   const paginas = texto.split(/(?==== P[áa]gina \d+ ===)/).filter((p) => /=== P[áa]gina \d+ ===/.test(p));
   // La obra que solo declara el postor en un anexo no está acreditada.
@@ -329,12 +398,16 @@ export async function comprobarPersonal(texto: string, cargos: CargoDeBases[], l
     cargos.map(async (c): Promise<ResultadoCargo[]> => {
       const claves = PALABRAS.find(([rx]) => rx.test(plano(c.cargo)))?.[1] ?? new RegExp(plano(c.cargo).split(' ').filter((w) => w.length > 4)[0] ?? 'experiencia');
       const acredita = (t: string) => /certific|constancia|contrato|conformidad|anexo n 1[69]|experiencia/.test(t);
-      let suyas = paginas
-        .filter((p) => {
+      // Si la oferta separa los documentos de cada cargo, primero ese tramo.
+      const delTramo = paginasDelCargo(paginas, c.cargo);
+      let suyas = [
+        ...delTramo,
+        ...paginas.filter((p) => {
+          if (delTramo.includes(p)) return false;
           const t = plano(p);
           return claves.test(t) && acredita(t);
-        })
-        .slice(0, 40);
+        }),
+      ].slice(0, 40);
       if (suyas.length === 0) return [];
       const leer = async () => {
         const { text } = await generateText({
@@ -382,7 +455,9 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
       };
       return (await Promise.all(una.map(async (pr): Promise<ResultadoCargo[]> => {
         const mismo = otra?.find((x) => plano(String(x.nombre ?? '')) === plano(String(pr.nombre ?? '')));
-        const leidos = cruzarLecturas(deEl(pr), mismo ? deEl(mismo) : null).map((x) => segunElCargo(x, c, consta));
+        const leidos = cruzarLecturas(deEl(pr), mismo ? deEl(mismo) : null)
+          .map((x) => segunElCargo(x, c, consta))
+          .map((x) => conLaEspecialidad(x, exigida));
         if (leidos.length === 0) return [];
         const profesional = String(pr.nombre ?? '');
         const todos = await Promise.all(

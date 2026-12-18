@@ -45,6 +45,8 @@ import type { FichaRequisito, Resultado } from './etapas';
 import { plano } from './equipos';
 import { hayPromesaDeConsorcio } from './identificacion';
 import { preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
+import { exigidaPorLasBases, fraseDelJuicio, juzgarEspecialidad, tramoDeLaEspecialidad, type Exigida } from './especialidades-de-obra';
+import { numeroEnLetras } from './precio';
 
 type Objeto = 'servicio' | 'obra' | 'bien';
 
@@ -92,6 +94,12 @@ interface Contratacion {
   parteSimilar?: ParteSimilar;
   /** Se descartó entera por una regla de César: su razón ya está en `notas`. */
   descartada: boolean;
+  /** La subespecialidad de la obra según la RD N° 0016-2025-EF/54.01, para el detalle. */
+  especialidad?: string;
+  /** Lo que no cuadra entre los documentos del contrato (César, doc 26). */
+  incongruencias: string[];
+  /** Un monto que en números y en letras no coincide: el monto que consta no es seguro. */
+  montoIncongruente: boolean;
 }
 
 /**
@@ -113,6 +121,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "documentoDeCierre": cuál documento de cierre hay y su página («acta de recepción de obra, página 45, no indica monto»).
 · "paginasCierre": las páginas de los documentos de cierre (conformidad, constancia, acta) de los que tomaste "montoQueConsta".
 · "enConsorcio": true si el contrato lo ejecutó un CONSORCIO del que el postor (o el integrante que aporta la experiencia) formó parte ANTES —el consorcio que postula ahora, con su promesa del Anexo N° 4, no cuenta—: el contrato, la orden o la conformidad nombran a un «CONSORCIO …» como contratista; false si lo ejecutó solo.
+· "participaciones": si se ejecutó EN CONSORCIO, el porcentaje de CADA consorciado de aquel consorcio, según su PROMESA FORMAL o su CONTRATO DE CONSORCIO: [{"integrante": "nombre o razón social", "porcentaje": número, "cita": "frase LITERAL donde consta"}]. Lista vacía si esos documentos no están o no lo dicen.
 · "participacion": si se ejecutó EN CONSORCIO, el porcentaje de las obligaciones que tuvo en aquel consorcio el postor o el integrante que la aporta; 100 si la ejecutó solo. "citaParticipacion": la frase LITERAL de la PROMESA FORMAL o del CONTRATO DE CONSORCIO de entonces donde consta ese porcentaje (vacío si esos documentos no están en las páginas o no lo dicen; lo que declara el postor en su anexo de experiencia o una constancia no cuentan).
 · "tieneModificaciones": true si hay adicionales, deductivos, reajustes, ampliaciones con mayores costos, adendas que cambian el monto, o un monto final distinto del contratado.
 · "sustentoModificaciones": qué documentos sustentan esas modificaciones o el monto final, o vacío.
@@ -121,8 +130,11 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "conformidadTotal": true si algún documento de cierre acredita la ejecución TOTAL del contrato u orden; false si solo hay conformidades de entregas o avances parciales.
 · "organoConformidad": quién debe otorgar la conformidad según el contrato (literal: «el área usuaria», «el residente, el supervisor y el jefe de infraestructura»…); vacío si no lo dice. "firmantesConformidad": quiénes firman las conformidades presentadas (nombre y cargo). "organoCompleto": true si las firman todos los que el contrato designa —si el contrato dice «área usuaria», basta quien pertenece a ella, por ejemplo el residente o el supervisor de obra—; false si falta alguno de los designados; null si el contrato no lo dice. Esto se evalúa SOLO sobre las CONFORMIDADES: la constancia de prestación o de cumplimiento la emite la entidad —su órgano de contrataciones o abastecimiento— una vez otorgada la conformidad (art. 124 del Reglamento) y vale por sí misma; si el cierre es una constancia, "organoCompleto" es null.
 · "esSimilar": true si lo contratado es igual o similar a lo que las Bases definen como similar (se te da la definición; en OBRAS, la especialidad, las subespecialidades y las tipologías que admiten: una obra de otra especialidad —una carretera donde piden edificaciones deportivas— no lo es; en BIENES, si la definición se limita a una clase, forma o presentación —«medicamentos semisólidos y líquidos»—, solo lo es lo de esa clase: las tabletas no); false si claramente no lo es; null si no se puede saber o si la misma factura u orden mezcla bienes similares con otros que no lo son (di en "motivoSimilar" cuáles son y cuánto suman los que sí). "motivoSimilar": por qué.
+· "nombreDeLaObra": en obras y consultorías de obra, el nombre de la obra (o de la obra supervisada) COPIADO LITERAL del contrato, el acta de recepción o la liquidación; vacío si no es de obra.
+· "montosEnLetras": cada monto que el contrato, el acta, la conformidad, la constancia o la liquidación escriben en números Y en letras: [{"pagina": número, "enNumeros": "S/ 1,234,567.89" tal cual, "enLetras": "un millón doscientos… con 89/100 soles" tal cual}].
+· "incongruencias": lo que NO cuadra entre los documentos de esta contratación: el monto o la fecha que el contrato, el acta de recepción, la liquidación, las adendas, los adicionales, los deductivos o la constancia dicen distinto entre sí; un monto en números distinto del de letras; una fecha de recepción anterior al inicio o a la culminación; el contratista, la obra o el número de contrato distintos entre documentos. [{"que": "lo que no cuadra, con las dos cifras o fechas", "paginas": [números]}]. Lista vacía si todo cuadra. Las modificaciones sustentadas (un adicional aprobado que explica el monto final) no son incongruencias.
 Copia cifras sin separador de miles. No completes lo que no consta.
-Devuelve SOLO JSON: {"tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "enConsorcio": false, "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
+Devuelve SOLO JSON: {"nombreDeLaObra": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
 
 /**
  * Cuándo vale una conformidad PARCIAL, quién debe emitirla y si la
@@ -410,7 +422,11 @@ export function montosExigidos(extracto: string): { general: number | null; mype
   // así lo escribe la LP de Obras N° 001-2026-MDP/J; «equivalente a 1 vez
   // la cuantía» no es un monto.
   const m = extracto.match(/equivalente\s+a\s+(?:S\/\.?\s*([\d.,]+)|(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?))/i);
-  const general = montoDe(m?.[1] ?? m?.[2]);
+  // «Un monto facturado acumulado de S/ 249,001.25» (supervisión de una obra
+  // vial, 17/12/2026): sin «equivalente a», no se leía y la experiencia
+  // quedaba sin con qué compararse.
+  const directo = m ? null : extracto.match(/monto\s+facturado\s+acumulado\s+(?:de\s+|ascendente\s+a\s+|no\s+menor\s+a\s+|m[ií]nimo\s+de\s+)?S\/\.?\s*(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/i);
+  const general = montoDe(m?.[1] ?? m?.[2] ?? directo?.[1]);
   // «En el caso de postores que declaren … tener la condición de micro y
   // pequeña empresa, se acredita una experiencia de S/ 55,000.00».
   const mype = montoDe(
@@ -572,6 +588,136 @@ export function nombraUnConsorcio(nums: number[], porNumero: Map<number, string>
   return false;
 }
 
+/**
+ * Lo que piden las Bases de obras y consultorías de obras según la RD N°
+ * 0016-2025-EF/54.01: la especialidad y subespecialidad que nombran o, si
+ * no las nombran, las de su definición de obras similares. En bienes y
+ * servicios no aplica.
+ */
+export function especialidadExigida(objeto: Objeto, extracto: string, textoBases: string, similares: string): Exigida | null {
+  const nombrada = exigidaPorLasBases(tramoDeLaEspecialidad(`${extracto}\n${textoBases}`));
+  if (nombrada?.fuente === 'nombrada') return nombrada;
+  const deObras = objeto === 'obra' || /consultor[ií]a de obras?/i.test(textoBases.slice(0, 20_000));
+  if (!deObras || !similares) return null;
+  return exigidaPorLasBases(similares);
+}
+
+/** El nombre de la obra que se clasifica: el que copió una lectura del contrato, si está en la oferta; si no, lo que declara el postor. */
+export function nombreDeLaObra(lecturas: Array<Record<string, unknown>>, declarado: string, textoPlano: string): string {
+  const leido = lecturas.map((l) => String(l.nombreDeLaObra ?? '').trim()).find((n) => n.length >= 15 && textoPlano.includes(plano(n).slice(0, 40)));
+  return leido || declarado;
+}
+
+const cifra = (t: unknown) => {
+  const s = String(t ?? '').replace(/[^\d.,]/g, '');
+  // «1,234,567.89» o «1.234.567,89»: el último separador con dos cifras es el decimal.
+  const m = s.match(/^(.*?)[.,](\d{2})$/);
+  const n = Number((m ? m[1] : s).replace(/[.,]/g, '')) + (m ? Number(m[2]) / 100 : 0);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * Los montos que en números y en letras no dicen lo mismo, comprobados por
+ * código: las dos formas tienen que estar en la página y la de letras se
+ * lee con `numeroEnLetras`. César, doc 26: «incongruencia de montos en
+ * número y letras».
+ */
+export function letrasQueNoCuadran(lecturas: Array<Record<string, unknown>>, paginas: string[]): Array<{ texto: string; enNumeros: number; enLetras: number }> {
+  const salida: Array<{ texto: string; enNumeros: number; enLetras: number }> = [];
+  const textoDe = new Map(paginas.map((p) => [Number(p.match(/^=== P[áa]gina (\d+) ===/)?.[1]), plano(p)]));
+  for (const l of lecturas) {
+    for (const x of Array.isArray(l.montosEnLetras) ? (l.montosEnLetras as Array<Record<string, unknown>>) : []) {
+      const pagina = Number(x.pagina);
+      const hoja = textoDe.get(pagina) ?? '';
+      const numeros = String(x.enNumeros ?? '');
+      const enLetras = String(x.enLetras ?? '');
+      const n = cifra(numeros);
+      const v = numeroEnLetras(enLetras);
+      if (!hoja || n <= 0 || v === null || Math.abs(n - v) <= 1) continue;
+      if (!hoja.includes(plano(enLetras).slice(0, 30)) || !hoja.includes(plano(numeros).replace(/^s /, '').slice(0, 8))) continue;
+      if (salida.some((y) => Math.abs(y.enNumeros - n) <= 1 && Math.abs(y.enLetras - v) <= 1)) continue;
+      salida.push({
+        texto: `en la página ${pagina} el monto dice ${numeros.trim()} en números y «${enLetras.trim()}» en letras (${v.toLocaleString('es-PE', { minimumFractionDigits: 2 })})`,
+        enNumeros: n,
+        enLetras: v,
+      });
+    }
+  }
+  return salida;
+}
+
+/** Lo que las lecturas dicen que no cuadra, de las páginas de esa contratación. Sin el monto en letras, que lo comprueba el código. */
+export function incongruenciasLeidas(lecturas: Array<Record<string, unknown>>, nums: number[]): string[] {
+  const vistas = new Map<string, string>();
+  for (const l of lecturas) {
+    for (const x of Array.isArray(l.incongruencias) ? (l.incongruencias as Array<Record<string, unknown>>) : []) {
+      const que = String(x.que ?? '').trim();
+      const paginas = (Array.isArray(x.paginas) ? x.paginas : []).map(Number).filter((n) => n > 0);
+      if (que.length < 12 || /letras/i.test(que)) continue;
+      if (paginas.length && nums.length && !paginas.every((n) => nums.includes(n))) continue;
+      const clave = plano(que).slice(0, 40);
+      if (!vistas.has(clave)) vistas.set(clave, `según su lectura, ${que.replace(/\.$/, '')}${paginas.length ? ` (pág. ${paginas.join(', ')})` : ''}`);
+    }
+  }
+  return [...vistas.values()].slice(0, 4);
+}
+
+/**
+ * El porcentaje del integrante del postor actual, leído por código en el
+ * contrato de consorcio de entonces: su nombre —en cualquier orden, «RUIZ
+ * PEREZ JUAN» o «JUAN RUIZ PEREZ»— y, a pocas letras, «60%». En la
+ * supervisión de una obra vial (18/12/2026) el modelo devolvió el 40 % del
+ * otro consorciado aunque la cláusula decía «…, ASUME EL 60%». Null si no
+ * aparece o si da dos porcentajes distintos.
+ */
+export function participacionEnLasPaginas(paginas: string[], propios: string[]): { porcentaje: number; integrante: string } | null {
+  const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const texto = norm(paginas.join(' \n '));
+  if (!/consorci|participaci/.test(texto)) return null;
+  const vistos = new Map<number, string>();
+  for (const nombre of propios) {
+    const suyas = new Set(norm(nombre).split(/[^a-z]+/).filter((w) => w.length >= 3 && !/^(?:del?|las?|los|consorcio|empresa|sac|eirl|srl)$/.test(w)));
+    if (suyas.size < 2) continue;
+    const palabras = [...texto.matchAll(/[a-z]+/g)];
+    for (let i = 0; i < palabras.length; i++) {
+      let j = i;
+      while (j < palabras.length && suyas.has(palabras[j][0])) j++;
+      if (j - i < Math.min(2, suyas.size) || j - i < Math.ceil(suyas.size / 2)) continue;
+      const fin = palabras[j - 1].index! + palabras[j - 1][0].length;
+      const m = texto.slice(fin, fin + 50).match(/^[^%\d]{0,40}?(\d{1,3}(?:[.,]\d{1,2})?)\s*%/);
+      if (m) {
+        const pct = Number(m[1].replace(',', '.'));
+        if (pct > 0 && pct <= 100) vistos.set(pct, nombre);
+      }
+      i = j;
+    }
+  }
+  return vistos.size === 1 ? { porcentaje: [...vistos.keys()][0], integrante: [...vistos.values()][0] } : null;
+}
+
+/**
+ * El porcentaje del integrante del postor actual en un consorcio anterior:
+ * de las participaciones que las lecturas copiaron con su cita, la del
+ * consorciado cuyo nombre es el del postor o el de uno de sus integrantes.
+ * Null si ninguna lo nombra o si dan porcentajes distintos.
+ */
+export function participacionDelPostor(lecturas: Array<Record<string, unknown>>, propios: string[], textoPlano: string): { porcentaje: number; integrante: string } | null {
+  const palabras = (t: string) => plano(t).split(' ').filter((w) => w.length >= 4 && !/^(?:consorcio|empresa|sociedad|anonima|cerrada|contratistas?|generales?)$/.test(w));
+  const esDelPostor = (nombre: string) =>
+    propios.some((p) => {
+      const a = new Set(palabras(p));
+      const b = palabras(nombre);
+      const comunes = b.filter((w) => a.has(w)).length;
+      return comunes >= 2 || (comunes >= 1 && comunes === Math.min(a.size, b.length) && b.length > 0);
+    });
+  const halladas = lecturas.flatMap((l) => (Array.isArray(l.participaciones) ? (l.participaciones as Array<Record<string, unknown>>) : []))
+    .map((x) => ({ integrante: String(x.integrante ?? '').trim(), porcentaje: Number(x.porcentaje), cita: plano(String(x.cita ?? '')) }))
+    .filter((x) => x.integrante && x.porcentaje > 0 && x.porcentaje <= 100 && x.cita.length >= 8 && textoPlano.includes(x.cita.slice(0, 25)) && x.cita.includes(String(Math.round(x.porcentaje))))
+    .filter((x) => esDelPostor(x.integrante));
+  const distintos = [...new Set(halladas.map((x) => x.porcentaje))];
+  return distintos.length === 1 ? { porcentaje: distintos[0], integrante: halladas[0].integrante } : null;
+}
+
 export const SIN_CUENTA =
   'No se pudo revisar la experiencia contratación por contratación: el comité debe comprobar la suma con los documentos.';
 export const conAvisoDeCuenta = (hallazgo: string) => (hallazgo.includes(SIN_CUENTA) ? hallazgo : `${hallazgo} ${SIN_CUENTA}`.trim());
@@ -586,6 +732,8 @@ export async function verificarExperiencia(args: {
   nombrePostor: string;
   /** Si la oferta es un escaneo, para mirar la imagen de los documentos de cierre. */
   lector?: LectorDePaginas;
+  /** El postor y, si es consorcio, sus integrantes: para saber qué porcentaje de un consorcio anterior es el suyo. */
+  propios?: string[];
 }): Promise<FichaRequisito> {
   const { ficha, extracto } = args;
   if (!extracto) return { ...ficha, hallazgo: conAvisoDeCuenta(ficha.hallazgo), confianza: 'media' };
@@ -594,6 +742,7 @@ export async function verificarExperiencia(args: {
   const aceptaSiaf = /SIAF/i.test(extracto);
   // Lo que las Bases definen como similar, para que la revisión lo compare.
   const similares = definicionDeSimilares(extracto);
+  const exigida = especialidadExigida(objeto, extracto, args.textoBases, similares);
 
   // Las páginas que tratan la experiencia: el anexo y los documentos de
   // cada contratación.
@@ -770,8 +919,24 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           // quedarse corto, no pasarse.
           const declarado = Number(c.montoDeclarado) || 0;
           const banco = pagoPorElBanco(suyas, declarado);
-          const descarte = descarteDeCesar(lecturas, Math.max(pagos, pagosTotal, banco), declarado);
+          const descarteLeido = descarteDeCesar(lecturas, Math.max(pagos, pagosTotal, banco), declarado);
+          // La especialidad y subespecialidad según la RD N° 0016-2025-EF/54.01
+          // (César, doc 26). Si el código y las dos lecturas no coinciden,
+          // decide el comité: ni las palabras de la RD ni el modelo descartan solos.
+          const obra = nombreDeLaObra(lecturas, String(c.objeto ?? ''), textoPlano);
+          const juicio = exigida && obra ? juzgarEspecialidad(obra, exigida) : null;
+          const fraseRD = juicio && exigida ? fraseDelJuicio(juicio, exigida) : null;
+          const porSimilitud = !!descarteLeido && lecturas.every((l) => l.esSimilar === false);
+          const descarte = porSimilitud && juicio?.estado === 'corresponde' ? null : descarteLeido;
+          const dudaRD =
+            descarteLeido && !descarte
+              ? `las lecturas la dieron por no similar (${String(lecturas[0].motivoSimilar ?? '').trim() || 'sin motivo'}), pero ${fraseRD}: el comité decide`
+              : !descarte && fraseRD && juicio && juicio.estado !== 'corresponde'
+                ? `${fraseRD}: el comité decide si es similar`
+                : '';
           const consta = descarte ? 0 : Math.max(cierre, pagos, pagosTotal, banco);
+          const letras = letrasQueNoCuadran(lecturas, suyas);
+          const incongruencias = [...letras.map((x) => x.texto), ...incongruenciasLeidas(lecturas, nums)];
           const similitud = !descarte && consta > 0 && objeto === 'bien' && similares ? await lecturaDeSimilitud(similares, suyas) : null;
           const parte = parteSimilar(similitud, consta, suyas.join('\n'));
           const notas = [
@@ -784,9 +949,18 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           // El porcentaje de un consorcio anterior solo se aplica con su
           // cita literal en la oferta. Sin ella, si las dos lecturas ven un
           // consorcio, la contratación se excluye (César, pregunta 8).
+          // El porcentaje de QUIÉN: el modelo tomaba a veces el del otro
+          // consorciado (40 % en vez de 60 %, en dos contratos de la misma
+          // oferta, 18/12/2026), y eso decidía si llegaba al monto. Si la
+          // cita nombra a un integrante del postor actual, decide el código.
+          const propios = args.propios?.length ? args.propios : [args.nombrePostor];
+          const paginasDelConsorcio = nums.filter((n) => !esPromesaActual(n, porNumero) && !esAnexoDeExperiencia(porNumero.get(n) ?? '')).map((n) => porNumero.get(n) ?? '');
+          const delPostor = participacionEnLasPaginas(paginasDelConsorcio, propios) ?? participacionDelPostor(lecturas, propios, textoPlano);
           const cita = plano(String(r.citaParticipacion ?? ''));
-          const pct = Number(r.participacion);
-          const conCita = pct > 0 && pct <= 100 && cita.length >= 8 && textoPlano.includes(cita.slice(0, 25)) && cita.includes(String(Math.round(pct)));
+          const pctLeido = Number(r.participacion);
+          const conCitaLeida = pctLeido > 0 && pctLeido <= 100 && cita.length >= 8 && textoPlano.includes(cita.slice(0, 25)) && cita.includes(String(Math.round(pctLeido)));
+          const pct = delPostor?.porcentaje ?? pctLeido;
+          const conCita = !!delPostor || conCitaLeida;
           const participacion = conCita && pct < 100 ? pct : 100;
           const consorcioSinPorcentaje = !conCita && lecturas.every((l) => l.enConsorcio === true) && nombraUnConsorcio(nums, porNumero);
           const finales = lecturas.map((l) => l.montoFinalCierto);
@@ -811,7 +985,10 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             notas,
             descartada: !!descarte,
             ...(parte ? { parteSimilar: parte } : {}),
-            similarDudoso: descarte || parte ? '' : similarEnDuda(similitud ? [...lecturas, similitud] : lecturas, similares),
+            similarDudoso: [dudaRD, descarte || parte || dudaRD ? '' : similarEnDuda(similitud ? [...lecturas, similitud] : lecturas, similares)].filter(Boolean).join('; '),
+            ...(juicio?.estado === 'corresponde' ? { especialidad: juicio.clase.subespecialidad } : {}),
+            incongruencias,
+            montoIncongruente: consta > 0 && letras.some((x) => [x.enNumeros, x.enLetras].some((m) => Math.abs(m - consta) <= 1)),
           };
         } catch {
           return null;
@@ -837,6 +1014,8 @@ ${suyas.join('\n').slice(0, 120_000)}`,
   // Lo computado de contrataciones cuya similitud no es segura.
   let dudoso = 0;
   const dudosas: string[] = [];
+  // Las que se cuentan con un monto que en números y en letras dice otra cosa.
+  const montosEnDuda: string[] = [];
   // Lo que se dejó fuera por no ser similar sin una cuenta que cuadre.
   let excluido = 0;
   const excluidas: string[] = [];
@@ -879,6 +1058,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       continue;
     }
     if (c.notas.length) observaciones.push(`${nombre}: ${c.notas.join('; ').replace(/\.$/, '')}.`);
+    if (c.incongruencias.length) observaciones.push(`${nombre}: no cuadra entre sus documentos —${c.incongruencias.join('; ')}—; el comité debe revisarlo.`);
     // Una carretera donde piden coliseos se excluye por eso: el acta decía
     // además que no presentó la liquidación, y sí la presentó (14/12/2026).
     if (c.descartada) continue;
@@ -929,6 +1109,10 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       dudoso += suyo;
       dudosas.push(nombre);
       observaciones.push(`${nombre}: ${c.similarDudoso}.`);
+    } else if (c.montoIncongruente) {
+      // El monto que se computa es justo el que no cuadra en números y letras.
+      dudoso += suyo;
+      montosEnDuda.push(nombre);
     }
   }
 
@@ -958,9 +1142,11 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     // decide el comité; si alcanza sin ello, basta con dejarlo dicho.
     if (resultado === 'cumple' && dudoso > 0 && computable - dudoso < exigido) {
       resultado = 'revision_humana';
-      observaciones.push(
-        `Sin ${dudosas.length === 1 ? 'esa contratación' : 'esas contrataciones'} se acreditan ${fmt(computable - dudoso)}, menos de lo exigido: el comité debe decidir si ${dudosas.length === 1 ? 'es similar' : 'son similares'} según las Bases.`,
-      );
+      const que = [
+        dudosas.length ? `si ${dudosas.join('; ')} ${dudosas.length === 1 ? 'es similar' : 'son similares'} según las Bases` : '',
+        montosEnDuda.length ? `qué monto vale en ${montosEnDuda.join('; ')}, que no dice lo mismo en números y en letras` : '',
+      ].filter(Boolean);
+      observaciones.push(`Sin ${dudosas.length + montosEnDuda.length === 1 ? 'esa contratación' : 'esas contrataciones'} se acreditan ${fmt(computable - dudoso)}, menos de lo exigido: el comité debe decidir ${que.join(' y ')}.`);
     }
     // La regla es de César; que el documento no separe los importes, o que
     // el bien sea de otra clase, lo leyó el modelo. Si de eso depende que
@@ -986,7 +1172,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     observaciones.push(`No se pudo revisar ${fallidas} contratación(es); el comité debe completar la cuenta.`);
   }
   const detalle = lista
-    .map((c) => `${c.n}. ${c.objeto.slice(0, 120)} — ${c.tipo}; declarado ${fmt(c.montoDeclarado)}; ${c.descartada ? 'no se computa' : `consta ${c.montoQueConsta ? fmt(c.montoQueConsta) : 'sin monto'}`}${c.participacion < 100 ? ` (participación ${c.participacion} %)` : ''}${c.documentoDeCierre ? ` (${c.documentoDeCierre})` : ''}`)
+    .map((c) => `${c.n}. ${c.objeto.slice(0, 120)} — ${c.tipo}${c.especialidad ? ` (${c.especialidad}, RD N° 0016-2025-EF/54.01)` : ''}; declarado ${fmt(c.montoDeclarado)}; ${c.descartada ? 'no se computa' : `consta ${c.montoQueConsta ? fmt(c.montoQueConsta) : 'sin monto'}`}${c.participacion < 100 ? ` (participación ${c.participacion} %)` : ''}${c.documentoDeCierre ? ` (${c.documentoDeCierre})` : ''}`)
     .join(' | ');
   return {
     ...ficha,
