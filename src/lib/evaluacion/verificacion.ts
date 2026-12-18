@@ -27,8 +27,15 @@ import type { FichaRequisito, ItemDeFicha, Resultado } from './etapas';
 import { TOPE_OFERTA } from './motor';
 import { conItems } from './items-de-ficha';
 import { contarUnidades, plano, revisarLocales, revisarUnidades, tablaDeEquipos, tipoDeEquipo } from './equipos';
-import { cargosDeBases, comprobarPersonal, observacionDeCargo, personalVerificado } from './personal';
-import { verificarExperiencia } from './experiencia';
+import { anexoDelPersonalSinLlenar, cargosDeBases, comprobarPersonal, observacionDeCargo, personalVerificado } from './personal';
+import { definicionDeSimilares, especialidadExigida, objetoDeLasBases, verificarExperiencia } from './experiencia';
+
+/** La especialidad que piden las Bases de obras, para los certificados del personal clave (RD N° 0016-2025-EF/54.01). */
+function especialidadDelPersonal(textoBases: string) {
+  if (!textoBases) return null;
+  const experiencia = extractoDeBases(textoBases, 'experiencia');
+  return especialidadExigida(objetoDeLasBases(experiencia, textoBases), experiencia, textoBases, definicionDeSimilares(experiencia));
+}
 import { sinFirmaDeLaPromesa, textoSinFirmaDeLaPromesa } from './identificacion';
 import type { LectorDePaginas } from './lectura-visual';
 
@@ -447,6 +454,10 @@ const DE_CANTIDAD = /falta(?:n)?\s+(?:acreditar\s+)?\d|se\s+acredita(?:n)?\s+(?:
  * porcentaje del factor salía sobre tres y no sobre cuatro (14/12/2026).
  */
 export function cargosDeLaFicha<T extends { cargo: string }>(cargos: T[], ficha: Pick<FichaRequisito, 'requisito' | 'reglaBases'>): T[] {
+  // «Ing. de Seguridad y Riesgo: Ingeniero Civil o … Ingeniero Ambiental»:
+  // el cargo es el del comienzo, aunque después nombre a otros (17/12/2026).
+  const alComienzo = cargos.filter((c) => plano(c.cargo).length >= 4 && plano(ficha.requisito).startsWith(plano(c.cargo)));
+  if (alComienzo.length === 1) return alComienzo;
   const t = plano(`${ficha.requisito} ${ficha.reglaBases}`).replace(/\bssoma\b/g, 'ssoma seguridad');
   const suyos = cargos.filter((c) =>
     plano(c.cargo)
@@ -539,6 +550,7 @@ export async function verificarFicha(args: {
       requisitos: args.requisitos,
       nombrePostor: args.nombrePostor,
       lector: args.lector,
+      propios: args.propios,
     });
   }
   const { ficha } = args;
@@ -566,7 +578,7 @@ export async function verificarFicha(args: {
   const cargos = clase === 'personal' && extracto ? cargosDeLaFicha(cargosDeBases(extracto), ficha) : [];
   const delPersonal =
     cargos.length
-      ? comprobarPersonal(args.textoOferta, cargos, args.lector).catch((e) => {
+      ? comprobarPersonal(args.textoOferta, cargos, args.lector, especialidadDelPersonal(args.textoBases ?? '')).catch((e) => {
           console.warn('[evaluacion] los meses del personal clave no se contaron:', (e as Error).message.slice(0, 160));
           return [];
         })
@@ -675,6 +687,21 @@ Verifica ítem por ítem y devuelve el JSON.`,
       } else {
         items.push({ item: r.cargo, persona: r.profesional || undefined, resultado: obs.noCumple ? 'no_cumple' : obs.alComite ? 'revision_humana' : 'cumple', observaciones: [obs.observacion], documentos: [] });
         corregido = corregido || obs.noCumple || obs.alComite;
+      }
+    }
+  }
+  // El anexo del personal clave con la plantilla sin llenar («[COMPLETAR EL
+  // PROFESIONAL NECESARIO…]»): no declara a nadie. En la supervisión de una
+  // obra vial (17/12/2026) el modelo tomó entonces el nombre de un
+  // profesional de un contrato anterior.
+  if (clase === 'personal' && cargos.length) {
+    const vacio = anexoDelPersonalSinLlenar(args.textoOferta);
+    if (vacio) {
+      corregido = true;
+      const nota = `El anexo del personal clave (pág. ${vacio}) no está llenado: conserva el texto de la plantilla («[COMPLETAR…]») y no declara el nombre, el título ni el tiempo de experiencia de ningún profesional. Los profesionales se identifican solo por los documentos que siguen; el comité decide.`;
+      for (const it of items) {
+        if (it.resultado === 'cumple') it.resultado = 'revision_humana';
+        if (!it.observaciones.includes(nota)) it.observaciones.push(nota);
       }
     }
   }
