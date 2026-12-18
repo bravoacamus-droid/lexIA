@@ -94,7 +94,7 @@ export function CuantiaSuperada({ resultado }: { resultado: ResultadoEtapas }) {
             <Prestaciones key={p.postor} postor={p} cuantia={cuantia} art={art} />
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-secondary/60 px-4 py-3">
-              <p className="max-w-[60ch] text-[13.5px] leading-relaxed">Presupuesto no cubre el monto pactado: se continúa con el siguiente postor de la prelación.</p>
+              <p className="text-[13.5px] leading-relaxed">Presupuesto no cubre el monto pactado: se continúa con el siguiente postor de la prelación.</p>
               <Button loading={enviando} onClick={() => registrar({ accion: 'siguiente', postor: p.postor }, 'Se continúa con el siguiente postor')}>
                 Pasar al siguiente postor
               </Button>

@@ -38,10 +38,10 @@ export function Precalificados({ resultado, pendientes }: { resultado: Resultado
           {finales?.desierto ? 'Ningún postor precalificado' : `${n} ${n === 1 ? 'postor precalificado' : 'postores precalificados'}`}
           {lista.porDefinir.length > 0 && <span className="text-white/65">, {lista.porDefinir.length} por definir</span>}
         </h2>
-        <p className="mt-2 max-w-[70ch] text-pretty text-[14px] leading-relaxed text-white/80">
+        <p className="mt-2 text-pretty text-[14px] leading-relaxed text-white/80">
           {finales?.desierto ?? (!cerrada ? 'Atiende lo pendiente para cerrar la lista.' : conDialogo ? CON_DIALOGO : expediente?.ruta === 'negociacion' ? CON_NEGOCIACION : ORDINARIO)}
         </p>
-        {conDialogo && cerrada && n === 1 && <p className="mt-2 max-w-[70ch] text-pretty text-[14px] font-medium leading-relaxed text-amber-200">Para el diálogo competitivo deben quedar como mínimo dos postores precalificados (art. 77.1).</p>}
+        {conDialogo && cerrada && n === 1 && <p className="mt-2 text-pretty text-[14px] font-medium leading-relaxed text-amber-200">Para el diálogo competitivo deben quedar como mínimo dos postores precalificados (art. 77.1).</p>}
         {cerrada && !ejemplo && (
           <Button asChild className="mt-5 bg-white text-noche-900 hover:bg-white/90 dark:bg-white dark:hover:bg-white/90">
             <Link href={`/evaluador/nuevo?precalificacion=${id}`}>
@@ -61,7 +61,7 @@ export function Precalificados({ resultado, pendientes }: { resultado: Resultado
                 <div className="min-w-0">
                   <p className="text-balance text-[15px] font-semibold leading-snug">{p.postor}</p>
                   <Integrantes postor={p} className="mt-0.5" />
-                  {e !== 'precalificado' && causa && <p className="mt-1.5 max-w-[75ch] text-pretty text-[13.5px] leading-relaxed text-muted-foreground">{causa}</p>}
+                  {e !== 'precalificado' && causa && <p className="mt-1.5 text-pretty text-[13.5px] leading-relaxed text-muted-foreground">{causa}</p>}
                 </div>
                 <Pastilla tono={e === 'precalificado' ? 'cumple' : e === 'no_precalificado' ? 'no_cumple' : 'revision_humana'} className="self-start">
                   {e === 'precalificado' ? 'Precalificado' : e === 'no_precalificado' ? 'No precalificado' : 'Por definir'}

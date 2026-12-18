@@ -64,7 +64,7 @@ export function EtapaDelExpediente({ resultado, etapa, postor, alElegir }: { res
     <div className="space-y-5">
       <header>
         <h2 className="text-xl font-semibold tracking-tight">{titulo}</h2>
-        <p className="mt-1 max-w-[75ch] text-pretty text-[14px] leading-relaxed text-muted-foreground">{bajada}</p>
+        <p className="mt-1 text-pretty text-[14px] leading-relaxed text-muted-foreground">{bajada}</p>
       </header>
       {postores.length > 1 && (
         <SelectorDePostor
@@ -146,7 +146,7 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
   return (
     <div>
       <h4 className="text-[13px] font-semibold text-muted-foreground">{etiqueta}</h4>
-      <div className="mt-1 max-w-[80ch] text-pretty text-[14px] leading-relaxed">{children}</div>
+      <div className="mt-1 text-pretty text-[14px] leading-relaxed">{children}</div>
     </div>
   );
 }
@@ -228,7 +228,7 @@ function Desglose({ titulo, items }: { titulo: string; items: ReturnType<typeof 
   );
 }
 
-function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; ficha: FichaRequisito; etapa: Etapa; postor: ResultadoPostor }) {
+export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; ficha: FichaRequisito; etapa: Etapa; postor: ResultadoPostor }) {
   const decision = postor.decisiones?.[f.id];
   const porDecidir = f.resultado === 'revision_humana' && f.id !== 'impedimento_oece';
   const [abierta, setAbierta] = useState(f.resultado !== 'cumple');

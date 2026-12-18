@@ -141,6 +141,8 @@ export interface ResultadoCargo {
   otroCargo?: Array<{ empleador: string; folio: string; meses: number; cargo: string }>;
   /** Sin firma, o sin que se sepa quién lo emitió. */
   sinEmisor?: Array<{ empleador: string; folio: string; meses: number; motivo: string }>;
+  /** Emitidos antes de que termine el período que acreditan (`emitidoAntesDelFin`). */
+  incongruentes?: Array<{ empleador: string; folio: string; meses: number; motivo: string }>;
   /** Los que una lectura acepta y otra no: se cuentan, y decide el comité. */
   enDuda?: Array<{ empleador: string; folio: string; meses: number; motivo: string }>;
 }
@@ -168,6 +170,9 @@ export function cruzarLecturas(a: Certificado[], b: Certificado[] | null): Certi
       obraOServicio,
       funciones: alguna('funciones'),
       emisor: alguna('emisor'),
+      // La fecha de emisión deja fuera un certificado: si las dos lecturas
+      // dicen otra cosa, no se usa.
+      emitido: otro && String(x.emitido ?? '').trim() && String(otro.emitido ?? '').trim() && plano(String(x.emitido)) !== plano(String(otro.emitido)) ? '' : alguna('emitido'),
       funcionesCorresponden: [x, otro].some((y) => y?.funcionesCorresponden === true) ? true : x.funcionesCorresponden,
       cargoCoincide: !!x.cargoCoincide && (!otro || !!otro.cargoCoincide),
       firma: !otro || x.firma === otro.firma ? x.firma : 'no_se_sabe',
@@ -203,6 +208,23 @@ export function segunElCargo(x: Certificado, c: CargoDeBases, consta: (frase: st
   if (Number(x.lecturas ?? 1) < 2 || !String(x.cargo ?? '').trim())
     return { ...x, enDuda: x.enDuda ?? `el cargo que dice es «${String(x.cargo ?? '').trim() || 'ilegible'}» y no se encontró qué funciones cumplió` };
   return { ...x, otroCargo: true };
+}
+
+/**
+ * El certificado emitido antes de que termine el período que acredita
+ * (César, doc 26, 18/12/2026): «menciona que el trabajador prestó sus
+ * servicios desde el 01/01/2025 al 30/06/2025, sin embargo el certificado
+ * es emitido el 25/06/2025, es decir antes de la culminación del servicio:
+ * debe ser considerado como información incongruente». La Resolución N°
+ * 7837-2026-TCP-S4 (cuestionamiento 2) no lo computó: no da certeza del
+ * período efectivamente ejecutado, no se completa fuera de la oferta ni se
+ * presume un error de fecha. No es una declaración de falsedad.
+ */
+export function emitidoAntesDelFin(x: { emitido?: unknown; hasta?: unknown }): string | null {
+  const emitido = dia(x.emitido);
+  const hasta = dia(x.hasta);
+  if (!emitido || !hasta || emitido >= hasta) return null;
+  return `fue emitido el ${String(x.emitido).trim()}, antes de que terminara el período que acredita (hasta el ${String(x.hasta).trim()}): no da certeza del período efectivamente ejecutado (Resolución N° 7837-2026-TCP-S4)`;
 }
 
 /** Los días del certificado sin los de paralización o suspensión que consten (César, doc 23). */
@@ -294,8 +316,9 @@ const SISTEMA = `Revisas la experiencia del PERSONAL CLAVE de un cargo en una of
    · "paralizaciones": los períodos de paralización o suspensión de esa obra o servicio que consten en la oferta, con "desde" y "hasta"; [] si no constan.
    · "firma": "si" si el documento está firmado (a mano, digital o escaneada), "no" si solo lleva el espacio o los datos sin firma, "no_se_sabe" si la transcripción no permite saberlo.
    · "emisor": el nombre de quien lo suscribe, en el texto, el sello o el membrete; vacío si no consta en ninguna parte. No lo supongas.
+   · "emitido": la fecha en que se emitió o suscribió el documento (dd/mm/aaaa), tal como consta («Lima, 25 de junio de 2026» → "25/06/2026"); vacío si no la trae. No la deduzcas de las fechas del período.
 3. La experiencia se cuenta por certificados, NO por los años transcurridos desde el título: el título solo marca desde cuándo se cuenta.
-Devuelve SOLO JSON: {"profesionales": [{"nombre": "", "certificados": [{"empleador": "", "folio": "", "cargo": "", "desde": "", "hasta": "", "meses": número, "obraOServicio": "", "cumpleTipo": true|false|null, "motivoTipo": "", "cargoCoincide": true|false, "funciones": "", "folioFunciones": "", "funcionesCorresponden": true|false|null, "paralizaciones": [{"desde": "", "hasta": ""}], "firma": "si"|"no"|"no_se_sabe", "emisor": ""}]}]}`;
+Devuelve SOLO JSON: {"profesionales": [{"nombre": "", "certificados": [{"empleador": "", "folio": "", "cargo": "", "desde": "", "hasta": "", "meses": número, "obraOServicio": "", "cumpleTipo": true|false|null, "motivoTipo": "", "cargoCoincide": true|false, "funciones": "", "folioFunciones": "", "funcionesCorresponden": true|false|null, "paralizaciones": [{"desde": "", "hasta": ""}], "firma": "si"|"no"|"no_se_sabe", "emisor": "", "emitido": ""}]}]}`;
 
 export async function comprobarPersonal(texto: string, cargos: CargoDeBases[], lector?: LectorDePaginas): Promise<ResultadoCargo[]> {
   const textoPlano = plano(texto);
@@ -363,7 +386,10 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
         if (leidos.length === 0) return [];
         const profesional = String(pr.nombre ?? '');
         const todos = await Promise.all(
-          leidos.map(async (x): Promise<Certificado> => {
+          leidos.map(async (y): Promise<Certificado> => {
+            // Con una sola lectura, la fecha puede estar mal leída: al comité.
+            const antes = emitidoAntesDelFin(y);
+            const x: Certificado = !antes ? y : Number(y.lecturas ?? 1) >= 2 ? { ...y, incongruente: antes } : { ...y, enDuda: y.enDuda ?? `según una sola lectura, ${antes}` };
             const leida: FirmaLeida = { firma: x.firma === 'si' || x.firma === 'no' ? x.firma : 'no_se_sabe', emisor: String(x.emisor ?? '') };
             if (!defectoDeFirma(leida)) return x;
             const vista = await firmaEnLaImagen(x, profesional, texto, lector);
@@ -373,7 +399,7 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
           }),
         );
         // No se computan: ni el cargo distinto sin funciones ni el que nadie firma.
-        const noComputa = (x: Certificado) => !!x.otroCargo || !!x.sinEmisor;
+        const noComputa = (x: Certificado) => !!x.otroCargo || !!x.sinEmisor || !!x.incongruente;
         const certificados = todos.filter((x) => !noComputa(x));
         // Una obra que el modelo dice haber leído tiene que estar en la oferta.
         const tieneObra = (x: Record<string, unknown>) => {
@@ -413,6 +439,7 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
                 }
               : {}),
             ...(todos.some((x) => x.otroCargo) ? { otroCargo: todos.filter((x) => x.otroCargo).map((x) => ({ ...deQuien(x), cargo: String(x.cargo ?? '').trim() })) } : {}),
+            ...(todos.some((x) => x.incongruente && !x.otroCargo) ? { incongruentes: todos.filter((x) => x.incongruente && !x.otroCargo).map((x) => ({ ...deQuien(x), motivo: String(x.incongruente) })) } : {}),
             ...(todos.some((x) => x.sinEmisor) ? { sinEmisor: todos.filter((x) => x.sinEmisor && !x.otroCargo).map((x) => ({ ...deQuien(x), motivo: String(x.sinEmisor) })) } : {}),
             ...(corridos - suma(certificados) >= 0.1 ? { paralizados: Math.round((corridos - suma(certificados)) * 10) / 10 } : {}),
             traslape: Math.max(0, Math.round((certificados.reduce((s, x) => s + uno(x), 0) - corridos) * 10) / 10),
@@ -461,7 +488,7 @@ export function observacionDeCargo(r: ResultadoCargo): { noCumple: boolean; alCo
   const traslape = r.traslape ?? 0;
   // La duda solo importa si de ella depende llegar a lo exigido.
   const alComite = r.seguros !== undefined && r.delTipo >= r.exigidos && r.seguros < r.exigidos;
-  if (r.sinObra.length === 0 && r.otroTipo.length === 0 && !r.otroCargo?.length && !r.sinEmisor?.length && !r.paralizados && traslape < 1 && !alComite) return null;
+  if (r.sinObra.length === 0 && r.otroTipo.length === 0 && !r.otroCargo?.length && !r.sinEmisor?.length && !r.incongruentes?.length && !r.paralizados && traslape < 1 && !alComite) return null;
   const quien = r.profesional ? `${r.profesional}: ` : '';
   const partes: string[] = [];
   if (r.otroCargo?.length) {
@@ -471,6 +498,9 @@ export function observacionDeCargo(r: ResultadoCargo): { noCumple: boolean; alCo
   }
   if (r.sinEmisor?.length) {
     partes.push(`no se computa ${r.sinEmisor.map((x) => `el certificado de ${x.empleador}${x.folio ? ` (folio ${x.folio})` : ''}, que ${x.motivo}`).join('; ')}`);
+  }
+  if (r.incongruentes?.length) {
+    partes.push(`no se computa ${r.incongruentes.map((x) => `el certificado de ${x.empleador}${x.folio ? ` (folio ${x.folio})` : ''}, que ${x.motivo}`).join('; ')}`);
   }
   if (r.sinObra.length) {
     partes.push(

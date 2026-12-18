@@ -32,7 +32,7 @@ export function EvaluacionEconomica({ resultado, editar }: { resultado: Resultad
     <div className="space-y-5">
       <header>
         <h2 className="text-xl font-semibold tracking-tight">Evaluación económica</h2>
-        <p className="mt-1 max-w-[80ch] text-pretty text-[14px] leading-relaxed text-muted-foreground">{finales.metodo}</p>
+        <p className="mt-1 text-pretty text-[14px] leading-relaxed text-muted-foreground">{finales.metodo}</p>
       </header>
 
       <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
@@ -107,8 +107,40 @@ export function EvaluacionEconomica({ resultado, editar }: { resultado: Resultad
         </div>
       </section>
 
+      <PrecioDeCadaOferta postores={postores} />
+
       <Simulador perfil={perfil} cuantia={cuantia} menor={menor} />
     </div>
+  );
+}
+
+const MARCA_DEL_PRECIO = { cumple: 'Conforme', subsanable: 'Subsanable', no_cumple: 'No válida', revision_humana: 'Por decidir' } as const;
+
+/**
+ * El Anexo N° 6 de cada oferta, revisado aquí y no en la admisión cuando la
+ * económica no es simultánea: servicios, consultorías y obras (César, doc
+ * 26, 18/12/2026).
+ */
+function PrecioDeCadaOferta({ postores }: { postores: ResultadoEtapas['postores'] }) {
+  const con = postores.filter((p) => p.precioDeLaOferta);
+  if (con.length === 0) return null;
+  return (
+    <Seccion titulo="El Anexo N° 6 de cada oferta" bajada="En servicios, consultorías y obras el precio se revisa en la evaluación económica, no en la admisión: las cuentas, el monto en letras y los bienes o partidas que lista.">
+      <ul className="divide-y divide-border">
+        {con.map((p) => {
+          const f = p.precioDeLaOferta!;
+          return (
+            <li key={p.postor} className="py-3.5 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <span className="text-[14.5px] font-semibold">{p.postor}</span>
+                <Pastilla tono={f.resultado}>{MARCA_DEL_PRECIO[f.resultado]}</Pastilla>
+              </div>
+              <p className="mt-1.5 text-pretty text-[14px] leading-relaxed">{f.hallazgo || 'Sin observaciones.'}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </Seccion>
   );
 }
 
@@ -205,7 +237,7 @@ function Simulador({ perfil, cuantia, menor }: { perfil?: PerfilProcedimiento; c
           <CampoDeMonto id="sim-oferta" valor={o} alCambiar={setO} />
         </Campo>
       </div>
-      {m.nota && <p className="mt-4 max-w-[80ch] text-pretty text-[13px] leading-relaxed text-muted-foreground">{m.nota}</p>}
+      {m.nota && <p className="mt-4 text-pretty text-[13px] leading-relaxed text-muted-foreground">{m.nota}</p>}
       <div aria-live="polite">
         {veredicto && base && monto ? (
           <div

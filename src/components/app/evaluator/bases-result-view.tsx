@@ -49,6 +49,7 @@ import { cn } from '@/lib/utils';
 import { TEXTO_TIPO, type HallazgoBases, type ResultadoBases } from '@/lib/evaluacion/bases/tipos';
 import { bloquesDelAnalisis } from '@/lib/evaluacion/bases/analisis-en-bloques';
 import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
+import { CAP_III_CALIFICACION, CAP_III_REQUERIMIENTO, ordenarSecciones, seccionDelHallazgo, seccionesDelCapitulo } from '@/lib/evaluacion/bases/secciones';
 import { SEVERIDAD, SEVERIDADES, plegar, type Severidad } from './revision/bloques';
 import { PanelDeControles } from './revision/panel-de-controles';
 import { EditorDeBases } from './revision/editor-de-bases';
@@ -69,16 +70,18 @@ interface Props {
   estandares: Array<{ id: string; titulo: string }>;
 }
 
-/** La sección donde cae el hallazgo: la General, o el capítulo de la Específica. */
-const seccionDe = (h: HallazgoBases) => (h.seccion === 'General' ? 'Sección General' : h.capitulo || 'Sección Específica');
+/** La sección donde cae el hallazgo: el II y el III en dos partes cada uno (César, doc 26, 18/12/2026). */
+const seccionDe = (h: HallazgoBases) => seccionDelHallazgo(h);
 
 /** Lo que abarca cada sección, como las ayudas del prototipo. */
 function ayudaDe(seccion: string): string {
   const s = seccion.toUpperCase();
   if (s === 'SECCIÓN GENERAL') return 'Cotejo del texto que no puede modificarse';
+  if (/REQUISITOS DE ADMISI/.test(s)) return 'Documentos de presentación obligatoria para admitir la oferta';
+  if (/REQUISITOS DE CALIFICACI/.test(s)) return 'Capacidad legal, experiencia, personal clave, equipamiento e infraestructura';
   if (/GENERALIDADES/.test(s)) return 'Convocatoria, objeto, cuantía y datos del procedimiento';
   if (/PROCEDIMIENTO/.test(s)) return 'Admisión, documentos de la oferta y perfeccionamiento';
-  if (/REQUERIMIENTO/.test(s)) return 'Qué se contrata, cómo se ejecuta y requisitos de calificación';
+  if (/REQUERIMIENTO/.test(s)) return 'Qué se contrata y cómo se ejecuta';
   if (/EVALUACI/.test(s)) return 'Factores, puntajes y forma de acreditarlos';
   if (/PROFORMA|CONTRATO/.test(s)) return 'Cláusulas y coherencia con el requerimiento';
   return 'Sección Específica';
@@ -119,8 +122,8 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   const secciones = useMemo(() => {
     const orden: string[] = ['Sección General'];
     for (const h of todos) if (h.seccion !== 'General' && !orden.includes(seccionDe(h))) orden.push(seccionDe(h));
-    for (const c of resultado.capitulosRevisados) if (!orden.includes(c)) orden.push(c);
-    return orden;
+    for (const c of resultado.capitulosRevisados) for (const s of seccionesDelCapitulo(c)) if (!orden.includes(s)) orden.push(s);
+    return ordenarSecciones(orden);
   }, [resultado]);
 
   const cuenta = (s: Severidad) => todos.filter((h) => h.severidad === s).length;
@@ -136,7 +139,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
     !q || plegar(`${h.titulo} ${h.analisis} ${h.enLasBases} ${h.norma} ${h.capitulo} ${h.numeral}`).includes(q);
   // El Capítulo III se revisa con los 60 controles del documento 18
   // (César, 07/12/2026): al elegirlo, se ve el estado de cada control.
-  const delRequerimiento = seccion !== 'todas' && /REQUERIMIENTO/i.test(seccion) && !!resultado.controlesDelRequerimiento?.length;
+  const delRequerimiento = (seccion === CAP_III_REQUERIMIENTO || seccion === CAP_III_CALIFICACION) && !!resultado.controlesDelRequerimiento?.length;
   const controlElegido = delRequerimiento ? control : null;
   const deEseControl = (h: HallazgoBases) => !controlElegido || h.control === controlElegido;
   const visibles = todos
@@ -574,10 +577,10 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
       {delRequerimiento && (
         <div className="space-y-2">
           <p className="text-[12.5px] text-muted-foreground">
-            El requerimiento se revisó con los 60 controles del índice maestro: aquí ves qué cumple, qué está observado u omitido y qué no se pudo verificar.
+            {seccion === CAP_III_CALIFICACION ? 'Los requisitos de calificación se revisaron con los controles del capítulo 6 del índice maestro' : 'El requerimiento se revisó con los controles del índice maestro'}: aquí ves qué cumple, qué está observado u omitido y qué no se pudo verificar.
           </p>
           <PanelDeControles
-            controles={resultado.controlesDelRequerimiento!}
+            controles={seccion === CAP_III_CALIFICACION ? resultado.controlesDelRequerimiento!.filter((c) => c.id.startsWith('6.')) : resultado.controlesDelRequerimiento!.filter((c) => !c.id.startsWith('6.'))}
             capitulo={null}
             observacionesDe={(id) => todos.filter((h) => h.control === id).length}
             control={controlElegido}

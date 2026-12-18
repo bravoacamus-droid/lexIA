@@ -39,7 +39,7 @@ export function Consolidado({ resultado }: { resultado: ResultadoEtapas }) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Consolidado</h2>
-          <p className="mt-1 max-w-[75ch] text-pretty text-[14px] leading-relaxed text-muted-foreground">
+          <p className="mt-1 text-pretty text-[14px] leading-relaxed text-muted-foreground">
             {soloPrecio ? 'El único factor es el precio: va primero la oferta de menor monto.' : 'Los postores en su orden de prelación, que sale del puntaje total con bonificaciones.'}
           </p>
         </div>
