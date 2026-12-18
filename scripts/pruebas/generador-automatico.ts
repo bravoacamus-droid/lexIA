@@ -124,6 +124,20 @@ function guardar(nombre: string, x: unknown) {
 
 async function conIA() {
   const { generarRequerimiento } = await import('../../src/lib/generadores/generacion');
+  const { ensamblarRequerimiento } = await import('../../src/lib/generadores/ensamblador');
+  /** Cuántos apartados quedan sin completar después de aplicar lo generado, como en el editor. */
+  let plantillaActual = servicios;
+  const sinCompletar = (x: { condiciones: Record<string, boolean>; opciones: Record<string, string>; cambios: Array<{ destino: string; bloqueId: string; texto: string; filas?: string[][] }>; extras: Array<{ titulo: string; texto: string }> }) => {
+    const r = normalizarRespuestas({}, 'x', plantillaActual);
+    Object.assign(r.condiciones, x.condiciones);
+    Object.assign(r.opciones, x.opciones);
+    for (const c of x.cambios) {
+      if (c.destino === 'campos') r.campos[c.bloqueId] = c.texto;
+      else if (c.destino === 'redacciones') r.redacciones[c.bloqueId] = c.texto;
+      else if (c.destino === 'tablas' && c.filas?.length) r.tablas[c.bloqueId] = c.filas;
+    }
+    return ensamblarRequerimiento(plantillaActual, r).faltantes.length;
+  };
   const todo = (x: { cambios: Array<{ texto: string; filas?: string[][] }>; extras: Array<{ titulo: string; texto: string }> }) =>
     [...x.cambios.map((c) => c.texto + (c.filas ?? []).flat().join(' ')), ...x.extras.map((e) => `${e.titulo} ${e.texto}`)].join('\n');
 
@@ -149,12 +163,14 @@ async function conIA() {
     ok(/27444/.test(texto), 'Se cita la Ley N° 27444');
     ok(x.resumen.naturaleza.includes('mensajería'), 'El resumen dice que lo trató como mensajería');
     ok(x.resumen.redactados >= 8, `Redacta el resto del documento (${x.resumen.redactados})`);
-    ok(x.resumen.porDecidir.filter((p) => !p.institucional).length <= 6, 'Quedan pocas dudas del caso para el área usuaria');
+    ok(x.resumen.porDecidir.every((p) => x.condiciones[p.id] === false), 'Lo que nadie menciona queda fuera, con «Incluir» (César, 17/12/2026)');
+    console.log(`   sin completar en el documento: ${sinCompletar(x)}`);
     ok(!/30225/.test(texto), 'No arrastra la Ley N° 30225');
   }
 
   console.log('\n— Con IA: camioneta contada en tres líneas —');
   {
+    plantillaActual = bienes;
     const den = 'Adquisición de camioneta pick up 4x4 doble cabina';
     const relato =
       'Necesitamos una camioneta nueva para supervisar obras en zonas rurales, por trochas carrozables, con cinco personas y equipos topográficos. La que tenemos tiene doce años y pasa más en el taller que en campo. Se entrega en la sede central de Huamanga.';
@@ -172,7 +188,8 @@ async function conIA() {
     ok(/4x4|doble tracci[oó]n|tracci[oó]n/i.test(texto), 'Las características salen del uso (trocha, tracción)');
     ok(!/toyota|nissan|mitsubishi|hilux|frontier/i.test(texto), 'Sin marcas');
     ok(x.resumen.redactados >= 6, `Redacta el resto del documento (${x.resumen.redactados})`);
-    ok(x.resumen.porDecidir.filter((p) => !p.institucional).length <= 6, 'Quedan pocas dudas del caso para el área usuaria');
+    ok(x.resumen.porDecidir.every((p) => x.condiciones[p.id] === false), 'Lo que nadie menciona queda fuera, con «Incluir» (César, 17/12/2026)');
+    console.log(`   sin completar en el documento: ${sinCompletar(x)}`);
   }
 }
 

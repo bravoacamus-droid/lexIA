@@ -181,7 +181,13 @@ export function Entrevista({
         return;
       }
       onGenerado(j.condiciones ?? {}, j.cambios ?? [], confirmados ? [] : (j.extras ?? []), j.opciones ?? {});
-      setResumen(j.resumen);
+      // Al redactar lo incluido, lo que sigue fuera se sigue ofreciendo: la
+      // segunda pasada ya no lo ve (está apagado) y desaparecería la lista.
+      setResumen((previo) =>
+        confirmados && previo
+          ? { ...j.resumen, porDecidir: previo.porDecidir, apagados: previo.apagados }
+          : j.resumen,
+      );
       if (!confirmados) setExtrasAnadidos((j.extras ?? []).length);
       toast.success('Requerimiento generado', {
         id: aviso,
@@ -380,91 +386,22 @@ export function Entrevista({
           )}
 
           {porDecidir.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="font-medium uppercase tracking-wide text-muted-foreground">
-                Decide tú si corresponden ({porDecidir.length})
-              </p>
-              <p className="text-muted-foreground">
-                Siguen encendidos y sin redactar: rellenarlos sin saberlo sería añadir exigencias que
-                nadie pidió.
-              </p>
-              {porDecidir.map((d) => (
-                <div key={d.id} className="flex items-start gap-2 rounded-md bg-background px-2 py-1.5">
-                  <CircleHelp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium">{d.titulo}</span>
-                    {d.razon ? <span className="text-muted-foreground"> — {d.razon}</span> : null}
-                  </span>
-                  <span className="flex shrink-0 gap-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => resolver(d.id, true)}
-                    >
-                      <Check className="mr-1 h-3 w-3" />
-                      Sí
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => resolver(d.id, false)}
-                    >
-                      <X className="mr-1 h-3 w-3" />
-                      No
-                    </Button>
-                  </span>
-                </div>
-              ))}
-            </div>
+            <ListaParaIncluir
+              titulo={`Fuera por no ser contenido mínimo (${porDecidir.length})`}
+              explicacion="Tu relato no los menciona y el formato no los exige siempre: los dejé fuera para no añadir exigencias que nadie pidió. Incluye los que tu caso necesite y los redacto."
+              apartados={porDecidir}
+              onIncluir={(idCond) => resolver(idCond, true)}
+            />
           )}
 
           {deLaEntidad.length > 0 && (
-            <details className="group">
-              <summary className="flex cursor-pointer items-center gap-1.5 font-medium uppercase tracking-wide text-muted-foreground">
-                <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
-                Decisiones de la Entidad ({deLaEntidad.length})
-              </summary>
-              <p className="mt-1 text-muted-foreground">
-                Adelantos, confidencialidad, MYPE, consorcio: no dependen de lo que se contrata. Siguen encendidas; apaga las que tu Entidad no use.
-              </p>
-              <div className="mt-1 space-y-1.5">
-              {deLaEntidad.map((d) => (
-                <div key={d.id} className="flex items-start gap-2 rounded-md bg-background px-2 py-1.5">
-                  <CircleHelp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium">{d.titulo}</span>
-                    {d.razon ? <span className="text-muted-foreground"> — {d.razon}</span> : null}
-                  </span>
-                  <span className="flex shrink-0 gap-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => resolver(d.id, true)}
-                    >
-                      <Check className="mr-1 h-3 w-3" />
-                      Sí
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => resolver(d.id, false)}
-                    >
-                      <X className="mr-1 h-3 w-3" />
-                      No
-                    </Button>
-                  </span>
-                </div>
-              ))}
-              </div>
-            </details>
+            <ListaParaIncluir
+              plegada
+              titulo={`Decisiones de la Entidad, fuera (${deLaEntidad.length})`}
+              explicacion="Adelantos, confidencialidad, MYPE, consorcio: no dependen de lo que se contrata. Incluye las que tu Entidad use."
+              apartados={deLaEntidad}
+              onIncluir={(idCond) => resolver(idCond, true)}
+            />
           )}
 
           {apagados.length > 0 && (
@@ -517,5 +454,67 @@ export function Entrevista({
         </div>
       )}
     </Card>
+  );
+}
+
+/**
+ * Apartados que se dejaron fuera al generar, cada uno con su botón para
+ * incluirlo. Incluir uno lo enciende; «Redactar los que confirmaste» lo
+ * redacta.
+ */
+function ListaParaIncluir({
+  titulo,
+  explicacion,
+  apartados,
+  onIncluir,
+  plegada = false,
+}: {
+  titulo: string;
+  explicacion: string;
+  apartados: Apartado[];
+  onIncluir: (id: string) => void;
+  plegada?: boolean;
+}) {
+  const filas = (
+    <div className="mt-1 space-y-1.5">
+      {apartados.map((d) => (
+        <div key={d.id} className="flex items-start gap-2 rounded-md bg-background px-2 py-1.5">
+          <CircleHelp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">
+            <span className="font-medium">{d.titulo}</span>
+            {d.razon ? <span className="text-muted-foreground"> — {d.razon}</span> : null}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-6 shrink-0 px-2 text-[11px]"
+            onClick={() => onIncluir(d.id)}
+          >
+            <Check className="mr-1 h-3 w-3" />
+            Incluir
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+  if (plegada) {
+    return (
+      <details className="group">
+        <summary className="flex cursor-pointer items-center gap-1.5 font-medium uppercase tracking-wide text-muted-foreground">
+          <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
+          {titulo}
+        </summary>
+        <p className="mt-1 text-muted-foreground">{explicacion}</p>
+        {filas}
+      </details>
+    );
+  }
+  return (
+    <div className="space-y-1.5">
+      <p className="font-medium uppercase tracking-wide text-muted-foreground">{titulo}</p>
+      <p className="text-muted-foreground">{explicacion}</p>
+      {filas}
+    </div>
   );
 }

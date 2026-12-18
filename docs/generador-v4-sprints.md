@@ -118,6 +118,18 @@ los cuadros llegaban como palabras sueltas. Ahora no se pierde nada:
   subtítulo. Una comprobación final lo asegura.
 - Prueba sin IA: `scripts/pruebas/proyecto-completo.ts`.
 
+## Contenido mínimo y datos de la entidad (17/12/2026)
+
+César puso de ejemplo un requerimiento con 57 apartados sin completar y
+respondió que «Generar» debe armar el requerimiento «considerando el
+contenido mínimo de la estructura». Al generar, lo que ni el relato ni el
+proyecto mencionan y no es contenido mínimo queda fuera, con un botón
+«Incluir» (`repartirDecisiones` en `generacion.ts`); no se apaga lo escrito a
+mano ni nada si el modelo no respondió. Al crear o abrir un requerimiento se
+traen de los anteriores de la persona los datos de la entidad y la fecha
+(`datos-de-la-entidad.ts`). Pruebas: `contenido-minimo.ts` y
+`datos-de-la-entidad.ts`.
+
 Falta: las pantallas como las del prototipo (portada, cinco objetos, 37
 tipos, preguntas por tipo, borrador corto con los seis estados) y las rutas de
 obras y consultoría de obra de la v5.
