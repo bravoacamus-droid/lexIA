@@ -106,7 +106,7 @@ export function Actuaciones({ resultado }: { resultado: ResultadoEtapas }) {
     <div className="space-y-5">
       <header>
         <h2 className="text-xl font-semibold tracking-tight">Actuaciones</h2>
-        <p className="mt-1 max-w-[75ch] text-pretty text-[14px] leading-relaxed text-muted-foreground">{finales?.precalificacion ? 'Lo que se gestiona con los postores antes de cerrar la lista. Cada registro actualiza la lista y el acta.' : 'Lo que se gestiona con los postores antes de la buena pro. Cada registro actualiza los puntajes, la prelación y el acta.'}</p>
+        <p className="mt-1 text-pretty text-[14px] leading-relaxed text-muted-foreground">{finales?.precalificacion ? 'Lo que se gestiona con los postores antes de cerrar la lista. Cada registro actualiza la lista y el acta.' : 'Lo que se gestiona con los postores antes de la buena pro. Cada registro actualiza los puntajes, la prelación y el acta.'}</p>
       </header>
 
       <RutaDelExpediente resultado={resultado} />
@@ -487,6 +487,19 @@ function Empate({ resultado }: { resultado: ResultadoEtapas }) {
               alElegir={setCriterio}
             />
           </Campo>
+        )}
+        {criterio === 'discapacidad' && (
+          <ul className="space-y-2 rounded-xl bg-secondary/50 px-4 py-3 text-[13.5px] leading-relaxed">
+            {empatados.map((x) => {
+              const c = postores.find((p) => p.postor === x)?.discapacidad;
+              return (
+                <li key={x}>
+                  <span className="font-semibold">{x}:</span>{' '}
+                  {c ? c.texto : 'La oferta no invoca la condición de pequeña empresa integrada por personas con discapacidad.'}
+                </li>
+              );
+            })}
+          </ul>
         )}
         <Campo etiqueta={criterio === 'sorteo' ? 'Ganador del sorteo' : '¿Quién queda primero?'}>
           <Opciones etiqueta="Postor que queda primero" valor={postor} opciones={empatados.map((x) => [x, `${x}${typeof postores.find((p) => p.postor === x)?.puntajeTotal === 'number' ? ` · ${puntos(postores.find((p) => p.postor === x)!.puntajeTotal)} puntos` : ''}`])} alElegir={setPostor} />

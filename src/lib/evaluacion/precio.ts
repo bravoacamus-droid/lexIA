@@ -418,7 +418,9 @@ export function modalidadDePago(textoBases: string): ModalidadDePago | null {
  * la admisión: el total rectificado es la oferta que se evalúa.
  */
 export function ofertaRectificada<T extends { monto: number; moneda: string; cita: string }>(postor: ResultadoPostor | undefined, oferta: T | null): T | { monto: number; moneda: string; cita: string } | null {
-  const f = postor?.etapas.find((e) => e.etapa === 'admision')?.fichas.find((x) => typeof x.montoRectificado === 'number');
+  const f = [...(postor?.etapas.find((e) => e.etapa === 'admision')?.fichas ?? []), ...(postor?.precioDeLaOferta ? [postor.precioDeLaOferta] : [])].find(
+    (x) => typeof x.montoRectificado === 'number',
+  );
   // En una nueva ronda la oferta guardada ya es la rectificada.
   if (!f?.montoRectificado || (oferta && Math.round(oferta.monto * 100) === Math.round(f.montoRectificado * 100))) return oferta;
   return {
@@ -636,6 +638,34 @@ export function juzgarIncongruencia(
 /** La ficha de admisión que trata la oferta económica. */
 export function esFichaDePrecio(f: FichaRequisito): boolean {
   return /oferta\s+econ[óo]mica|precio\s+de\s+la\s+oferta|anexo\s+n\S*\s*0?6\b/i.test(`${f.requisito} ${f.documentoPresentado ?? ''}`);
+}
+
+/**
+ * La ficha que ES el precio, por su nombre: «Precio de la oferta», «Oferta
+ * económica», «Anexo N° 6». `esFichaDePrecio` también mira lo presentado,
+ * para cuadrarlo; para sacarla de la admisión hace falta que el requisito
+ * mismo lo sea.
+ */
+export function esRequisitoDePrecio(f: FichaRequisito): boolean {
+  return f.id === 'oferta_economica' || /oferta\s+econ[óo]mica|precio\s+de\s+la\s+oferta|^\s*anexo\s+n\S*\s*0?6\b/i.test(f.requisito);
+}
+
+const GRAVEDAD: Record<FichaRequisito['resultado'], number> = { cumple: 0, subsanable: 1, revision_humana: 2, no_cumple: 3 };
+
+/**
+ * Saca el precio de la admisión cuando la evaluación económica no es
+ * simultánea (César, doc 26, 18/12/2026): en bienes se evalúa en la
+ * admisión; en servicios, consultorías y obras, en la económica. Ya revisado
+ * por `revisarPrecio`, va con su resultado a la económica
+ * (`ResultadoPostor.precioDeLaOferta`); sin él, un Anexo N° 6 mal sumado
+ * dejaba al postor fuera de la admisión y no se calificaba.
+ */
+export function apartarPrecio(fichas: FichaRequisito[], simultanea: boolean): { fichas: FichaRequisito[]; precio?: FichaRequisito } {
+  if (simultanea) return { fichas };
+  const delPrecio = fichas.filter(esRequisitoDePrecio);
+  if (delPrecio.length === 0) return { fichas };
+  const precio = delPrecio.reduce((a, b) => (GRAVEDAD[b.resultado] > GRAVEDAD[a.resultado] ? b : a));
+  return { fichas: fichas.filter((f) => !delPrecio.includes(f)), precio };
 }
 
 /**

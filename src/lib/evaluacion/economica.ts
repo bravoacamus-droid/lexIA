@@ -280,6 +280,11 @@ export function etapasFinales(
       // (César, pregunta 4, 11/12/2026: `procedimiento.ts`).
       // Comparación de precios y no competitivo: no puede superar la cuantía.
       const monto = p.ofertaEconomica?.monto;
+      // El Anexo N° 6 se revisa aquí y no en la admisión cuando la
+      // económica no es simultánea (César, doc 26, 18/12/2026).
+      const precio = p.precioDeLaOferta;
+      if (precio?.resultado === 'no_cumple') motivo = `su oferta económica (Anexo N° 6) no es válida: ${precio.hallazgo.replace(/[.\s]+$/, '')}`;
+      else if (precio?.resultado === 'revision_humana') avisos.push(`El comité revisa el Anexo N° 6 de ${p.postor}: ${precio.hallazgo.replace(/[.\s]+$/, '')}.`);
       if (!motivo && perfil.topeEnLaCuantia && cuantia && monto && Math.round(monto * 100) > Math.round(cuantia * 100)) {
         motivo = `su oferta (${soles(monto)}) supera la cuantía de la contratación (${soles(cuantia)})`;
       }

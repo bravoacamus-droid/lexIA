@@ -206,6 +206,15 @@ export interface ResultadoPostor {
   /** Etapas 4 a 7 (`economica.ts`). */
   accedeEconomica?: boolean;
   ofertaEconomica?: { monto: number; moneda: string; cita: string };
+  /**
+   * El Anexo N° 6 revisado (cuentas, letras, bienes) cuando la económica no
+   * es simultánea. «En caso de bienes, la oferta económica se evalúa en la
+   * etapa de admisión debido a que la evaluación es simultánea»; en
+   * servicios, consultorías y obras es parte de la evaluación económica
+   * (César, doc 26, 18/12/2026: el servicio de custodia de efectivo traía
+   * «Precio de la oferta» en admisión).
+   */
+  precioDeLaOferta?: FichaRequisito;
   puntajeEconomico?: number;
   puntajeTotal?: number;
   /** Decisión de rechazo de la oferta económica en la segunda evaluación (art. 132.5). */
@@ -256,6 +265,8 @@ export interface ResultadoPostor {
   negociacionCerrada?: { motivo: 'no_acepta' | 'no_contesta' | 'sin_recursos' };
   /** Ganó el desempate por los criterios que no salen de la oferta (art. 81). */
   desempate?: { criterio: 'discapacidad' | 'sorteo' };
+  /** Si invoca la condición de empresa integrada por personas con discapacidad y si la acredita (`discapacidad.ts`, César, doc 26). */
+  discapacidad?: import('./discapacidad').CondicionDeDiscapacidad;
   /** Las fichas que el análisis dejó al comité, con lo que decidió. */
   decisiones?: Record<string, DecisionDelComite>;
   /** Las etapas antes de esas decisiones, para poder deshacerlas. */

@@ -66,7 +66,7 @@ import { construirActa } from './acta';
 import { razonSocialDeLaOferta } from './postor';
 import { PDFDocument } from 'pdf-lib';
 import type { LectorDePaginas } from './lectura-visual';
-import { esFichaDePrecio, ofertaRectificada, precioSinRequisito, revisarPrecio } from './precio';
+import { apartarPrecio, esFichaDePrecio, ofertaRectificada, precioSinRequisito, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
 import { revisarComponentesNacionales } from './componentes-nacionales';
@@ -76,6 +76,8 @@ import { perfilDelProcedimiento } from './procedimiento';
 import { esperaLasDefinitivas, etapasDelPrecalificado, finalesDePrecalificacion } from './precalificacion';
 import { solicitudesDeBonificacion } from './bonificaciones';
 import { aplicarImpedimento, recalcular, sinImpedimento } from './impedimento';
+import { apartarPorObjeto } from './calificacion-por-requisito';
+import { condicionDeDiscapacidad } from './discapacidad';
 import { basesDelExpediente, type DatosDelExpediente } from './expediente';
 import { consultarProveedores, sujetosDelPostor, type ConsultaDeProveedor } from './proveedores-oece';
 
@@ -131,6 +133,8 @@ interface Documento {
   ofertaEconomica?: OfertaEconomica | null;
   /** Lo que dice el Buscador de Proveedores del OECE; null si no se pudo consultar. */
   proveedores?: ConsultaDeProveedor[] | null;
+  /** El Anexo N° 6 sacado de la admisión porque la económica no es simultánea (`apartarPrecio`). */
+  precioAparte?: FichaRequisito;
 }
 
 export interface LineaResumen {
@@ -958,9 +962,13 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
           const firmaYaObservada = etapa === 'calificacion' && !!d.identificacion?.esConsorcio && firmaObservadaEnAdmision(hechas[0]);
           const identificacion = [bloqueDeIdentificacion(d.identificacion), firmaYaObservada ? FIRMA_YA_OBSERVADA : ''].filter(Boolean).join('\n\n');
           const lector = lectorDePaginas(cliente, d);
+          const perfilDeLasBases = perfilDelProcedimiento(basesDelExpediente(lectura, p.expediente), bases.texto ?? '');
+          // En obras y consultoría de obra el equipamiento y la
+          // infraestructura no se califican (César, doc 26, 18/12/2026).
+          const exigencias = etapa === 'calificacion' ? apartarPorObjeto(perfilDeLasBases.clase, exigenciasDe(lectura, etapa)).exigencias : exigenciasDe(lectura, etapa);
           const provisional = await evaluarEtapa({
             etapa,
-            exigencias: exigenciasDe(lectura, etapa),
+            exigencias,
             textoOferta: d.texto!,
             nombrePostor: d.postor!,
             textoBases: bases.texto!,
@@ -1029,7 +1037,11 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
           const sujetos = id?.esConsorcio && id.integrantes.length
             ? id.integrantes.map((x) => ({ nombre: x.nombre, ruc: x.ruc ?? undefined }))
             : [{ nombre: d.postor!, ruc: id?.ruc ?? undefined }];
-          const fichas = await controlesFinales(etapa, contadas, d.texto!, bases.texto ?? '', lector, d.postor!, sujetos);
+          const revisadas = await controlesFinales(etapa, contadas, d.texto!, bases.texto ?? '', lector, d.postor!, sujetos);
+          // El precio, en la admisión solo si la económica es simultánea (bienes).
+          const simultanea = perfilDeLasBases.economica.tipo === 'simultanea';
+          const { fichas, precio } = etapa === 'admision' ? apartarPrecio(revisadas, simultanea) : { fichas: revisadas, precio: undefined };
+          if (etapa === 'admision') d.precioAparte = precio;
           const r = cerrarEtapa({ ...provisional, fichas });
           if (hechas.length !== ETAPAS.indexOf(etapa)) return;
           hechas.push(r);
@@ -1496,6 +1508,10 @@ export async function avanzarEvaluacion(
         }));
       }
       if (d.proveedores?.length) postor.proveedores = d.proveedores;
+      if (d.precioAparte) postor.precioDeLaOferta = d.precioAparte;
+      // Para el desempate (César, doc 26, 18/12/2026): solo si la invoca.
+      const discapacidad = d.texto ? condicionDeDiscapacidad(d.texto) : null;
+      if (discapacidad?.invoca) postor.discapacidad = discapacidad;
       // Inhabilitación vigente: no admitido (César, 11/12/2026).
       return aplicarImpedimento(postor);
     })

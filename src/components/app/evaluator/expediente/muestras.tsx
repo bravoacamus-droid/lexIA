@@ -51,7 +51,7 @@ function Muestra({ postor: p }: { postor: ResultadoPostor }) {
           <p className="flex flex-wrap items-center gap-2 text-[14.5px] font-semibold">
             {p.postor} <Pastilla tono={registrada.resultado}>{registrada.resultado === 'cumple' ? 'Cumple' : 'No cumple'}</Pastilla>
           </p>
-          <p className="mt-1 max-w-[75ch] text-pretty text-[13.5px] leading-relaxed text-muted-foreground">{registrada.hallazgo}</p>
+          <p className="mt-1 text-pretty text-[13.5px] leading-relaxed text-muted-foreground">{registrada.hallazgo}</p>
         </div>
         {p.decisiones?.[ID_MUESTRAS] && (
           <Button variant="ghost" size="sm" disabled={enviando} onClick={() => registrar({ accion: 'muestras', postor: p.postor, resultado: null }, 'Vuelve a quedar pendiente')}>

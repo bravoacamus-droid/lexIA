@@ -60,8 +60,8 @@ export function BuenaPro({ resultado, pendientes }: { resultado: ResultadoEtapas
             </p>
             {ganador && <h2 className="mt-1.5 text-balance text-2xl font-semibold tracking-tight">{ganador.postor}</h2>}
             {ganador && <Integrantes postor={ganador} className="mt-1 text-white/70" />}
-            <p className="mt-2 max-w-[70ch] text-pretty text-[14px] leading-relaxed text-white/80">{finales?.desierto ?? finales?.buenaPro.fundamento ?? 'La evaluación económica la completa quien evalúa.'}</p>
-            {finales?.consentimiento && <p className="mt-2 max-w-[70ch] text-pretty text-[13px] leading-relaxed text-white/65">{finales.consentimiento}</p>}
+            <p className="mt-2 text-pretty text-[14px] leading-relaxed text-white/80">{finales?.desierto ?? finales?.buenaPro.fundamento ?? 'La evaluación económica la completa quien evalúa.'}</p>
+            {finales?.consentimiento && <p className="mt-2 text-pretty text-[13px] leading-relaxed text-white/65">{finales.consentimiento}</p>}
           </div>
           {ganador && (
             <dl className="flex shrink-0 gap-8 sm:text-right">
@@ -119,7 +119,7 @@ export function DatosDelActa({ datos, preliminar }: { datos?: DatosDelExpediente
         ) : (
           <BotonDelActa preliminar={preliminar} />
         )}
-        <p className="max-w-[60ch] text-[13px] leading-relaxed text-muted-foreground">
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
           {cambio ? 'Guárdalos antes de descargar el acta.' : preliminar ? 'Es preliminar: recoge los resultados de hoy y lo que falta por atender.' : 'Todo lo decisivo está atendido.'}
         </p>
       </div>

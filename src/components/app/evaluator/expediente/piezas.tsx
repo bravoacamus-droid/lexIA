@@ -80,7 +80,7 @@ export function Seccion({ titulo, bajada, accion, children, className, id }: { t
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pb-3 pt-5">
         <div className="min-w-0">
           <h2 className="text-balance text-[17px] font-semibold tracking-tight">{titulo}</h2>
-          {bajada && <p className="mt-1 max-w-[75ch] text-pretty text-[13.5px] leading-relaxed text-muted-foreground">{bajada}</p>}
+          {bajada && <p className="mt-1 text-pretty text-[13.5px] leading-relaxed text-muted-foreground">{bajada}</p>}
         </div>
         {accion}
       </header>
