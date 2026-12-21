@@ -26,14 +26,17 @@ export default async function GeneradorPage() {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const [{ data: profile }, { data: expedientes }, { data: convos }] = await Promise.all([
-    supabase.from('profiles').select('profile_role').eq('id', user.id).maybeSingle(),
+  // Dos consultas, como en las evaluaciones: una papelera llena no debe
+  // quitarle sitio a los activos (0096).
+  const consulta = () =>
     supabase
       .from('expedientes')
-      .select('id, titulo, updated_at, ficha, docs:expediente_documentos(origen, lectura, clase, ficha:datos->ficha), expediente_actuaciones(id, perfil, actuacion, analizada:analisis->>actuacion, semaforo:analisis->procedencia->>semaforo, proyecto:borrador->>documentoId, created_at)')
-      .eq('user_id', user.id)
-      .order('updated_at', { ascending: false })
-      .limit(40),
+      .select('id, titulo, updated_at, eliminado_en, ficha, docs:expediente_documentos(origen, lectura, clase, ficha:datos->ficha), expediente_actuaciones(id, perfil, actuacion, analizada:analisis->>actuacion, semaforo:analisis->procedencia->>semaforo, proyecto:borrador->>documentoId, created_at)')
+      .eq('user_id', user.id);
+  const [{ data: profile }, { data: expedientes }, { data: eliminados }, { data: convos }] = await Promise.all([
+    supabase.from('profiles').select('profile_role').eq('id', user.id).maybeSingle(),
+    consulta().is('eliminado_en', null).order('updated_at', { ascending: false }).limit(40),
+    consulta().not('eliminado_en', 'is', null).order('eliminado_en', { ascending: false }).limit(40),
     supabase
       .from('generator_conversations')
       .select('id, title, perfil, created_at, updated_at, generator_messages(count)')
@@ -47,15 +50,18 @@ export default async function GeneradorPage() {
   const rol = ((profile as { profile_role: string | null } | null)?.profile_role || 'consultant') as RolDeUsuario;
   const permitidos: Perfil[] = PERFILES_POR_ROL[rol] ?? PERFILES_POR_ROL.consultant;
 
-  const filas: FilaDeExpediente[] = ((expedientes ?? []) as Array<{
+  type Fila = {
     id: string;
     titulo: string;
     updated_at: string;
+    eliminado_en: string | null;
     ficha: Ficha | null;
     docs: Parameters<typeof numeroDelContrato>[0];
     expediente_actuaciones: Array<{ id: string; perfil: Perfil; actuacion: Actuacion | null; analizada: Actuacion | null; semaforo: SemaforoProcedencia | null; proyecto: string | null; created_at: string }>;
-  }>).map((e) => ({
+  };
+  const aFila = (e: Fila): FilaDeExpediente => ({
     id: e.id,
+    eliminado_en: e.eliminado_en,
     titulo: e.titulo,
     numero: numeroDelContrato(e.docs ?? [], e.ficha),
     updated_at: e.updated_at,
@@ -63,7 +69,9 @@ export default async function GeneradorPage() {
     actuaciones: [...(e.expediente_actuaciones ?? [])]
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((a) => ({ id: a.id, perfil: a.perfil, actuacion: a.analizada ?? a.actuacion, semaforo: a.semaforo, proyecto: !!a.proyecto })),
-  }));
+  });
+  const filas = ((expedientes ?? []) as Fila[]).map(aFila);
+  const papelera = ((eliminados ?? []) as Fila[]).map(aFila);
 
   // El generador anterior, por conversación: cuántas conversaciones
   // tiene el usuario, para el acceso del pie.
@@ -95,7 +103,7 @@ export default async function GeneradorPage() {
 
       <ArranqueDelExpediente permitidos={permitidos} />
 
-      <ListaDeExpedientes filas={filas} />
+      <ListaDeExpedientes filas={filas} papelera={papelera} />
 
       <Link
         href="/generador/conversacion"
