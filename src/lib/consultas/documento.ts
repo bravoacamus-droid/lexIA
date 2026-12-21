@@ -25,6 +25,8 @@ import {
   ShadingType,
   VerticalAlign,
   PageOrientation,
+  Footer,
+  PageNumber,
 } from 'docx';
 import {
   COLUMNAS_ABSOLUCION,
@@ -299,6 +301,27 @@ export async function pliegoADocx(
             size: { orientation: PageOrientation.LANDSCAPE },
             margin: { top: 720, bottom: 720, left: 720, right: 720 },
           },
+        },
+        // Cada hoja dice de qué procedimiento es y cuántas son (César, doc
+        // 29, 21/12/2026: la misma identidad del acta).
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [
+                  new TextRun({
+                    text: `${[pliego.encabezado.procedimiento, pliego.encabezado.numeroProcedimiento].filter((x) => x.trim()).join(' N° ') || 'Consultas y observaciones'} · Página `,
+                    size: 14,
+                    color: '6B7280',
+                  }),
+                  new TextRun({ children: [PageNumber.CURRENT], size: 14, color: '6B7280' }),
+                  new TextRun({ text: ' de ', size: 14, color: '6B7280' }),
+                  new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 14, color: '6B7280' }),
+                ],
+              }),
+            ],
+          }),
         },
         children: [
           bandaDeTitulo(

@@ -39,6 +39,7 @@ import {
   type Tramo,
 } from '@/lib/consultas/tipos';
 import type { PliegoGuardado } from '@/lib/consultas/repositorio';
+import { useConfirmarConsumo } from '@/components/app/billing/consumo-estimado';
 import {
   LIMITES_SEACE,
   absolucionEnTextoSeace,
@@ -154,6 +155,56 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
       body: JSON.stringify(cambio),
     });
     if (!res.ok) toast.error('No se pudo guardar');
+  }
+
+  /**
+   * Absolver de una vez las filas que tienen la consulta u observación y
+   * todavía no tienen respuesta (César, doc 29, 21/12/2026). Una fila
+   * tras otra desde el navegador, para no chocar con el tiempo máximo de
+   * la ruta, y con el consumo a la vista antes de empezar: se cobra cada
+   * fila redactada y se devuelve la que falla. Solo en la absolución: en
+   * la formulación cada fila necesita el relato de la persona, y sin él
+   * el modelo tendría que inventar.
+   */
+  const { confirmar, dialogo } = useConfirmarConsumo();
+  const [enLote, setEnLote] = useState<{ hechas: number; total: number } | null>(null);
+  const porAbsolver = entradas.filter((e) => !e.absolucion && e.cuerpo.some(tramoTieneTexto));
+  const objetivo = marcadas.size > 0 ? porAbsolver.filter((e) => marcadas.has(e.id)) : porAbsolver;
+  async function absolverTodas() {
+    const filas = objetivo;
+    if (!filas.length) return;
+    const n = filas.length;
+    if (!(await confirmar({ herramienta: 'absolucion_consultas', unidades: n, que: n === 1 ? 'Esta absolución' : `Estas ${n} absoluciones`, porUnidad: 'por fila' }))) return;
+    let hechas = 0;
+    let fallidas = 0;
+    setEnLote({ hechas, total: n });
+    for (const e of filas) {
+      const res = await fetch(`/api/consultas/entradas/${e.id}/redactar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ que: 'absolucion' }),
+      });
+      const j = await res.json().catch(() => null);
+      if (!res.ok) {
+        // Sin créditos o sin plan: parar y mostrar el aviso de siempre.
+        if (avisoDePlan(j)) break;
+        fallidas++;
+      } else {
+        setEntradas((p) =>
+          p.map((x) =>
+            x.id === e.id
+              ? { ...x, absolucion: { id: x.id, numero: x.numero, decision: j.decision, fundamentos: j.fundamentos, conclusion: j.conclusion, precisionEnBases: j.precisionEnBases, avisos: j.avisos ?? [] } }
+              : x,
+          ),
+        );
+      }
+      hechas++;
+      setEnLote({ hechas, total: n });
+    }
+    creditosCambiaron();
+    setEnLote(null);
+    if (fallidas) toast.warning(`${hechas - fallidas} de ${n} absueltas; ${fallidas} no se pudieron redactar y no se cobraron.`);
+    else toast.success(`${hechas} ${hechas === 1 ? 'absolución redactada' : 'absoluciones redactadas'}. Revísalas antes de publicarlas.`);
   }
 
   async function anadir() {
@@ -342,11 +393,20 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
               className="h-9 pl-8 text-[12.5px]"
             />
           </div>
+          {esAbsolucion && porAbsolver.length > 0 && (
+            <Button size="sm" variant="outline" onClick={absolverTodas} disabled={enLote !== null || objetivo.length === 0}>
+              {enLote ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {enLote
+                ? `Absolviendo ${enLote.hechas + 1} de ${enLote.total}…`
+                : `Absolver ${objetivo.length === 1 ? 'la pendiente' : `las ${objetivo.length} pendientes`}${marcadas.size > 0 ? ' marcadas' : ''}`}
+            </Button>
+          )}
           <Button size="sm" onClick={anadir} loading={anadiendo}>
             <Plus className="h-3.5 w-3.5" />
             Añadir
           </Button>
         </header>
+        {dialogo}
 
         {visibles.length === 0 ? (
           <p className="px-5 py-12 text-center text-[13.5px] text-muted-foreground">
@@ -499,7 +559,8 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
         <span className="text-[12.5px] text-muted-foreground">
           Se descarga en Word con la tabla del formato oficial, o en Excel con los campos del SEACE.
         </span>
-        <Button asChild variant="outline" className="ml-auto">
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button asChild variant="outline">
           <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}${seleccion ? '&' : '?'}formato=excel`}>
             <Sheet className="h-4 w-4" />
             Excel para el SEACE
@@ -512,6 +573,7 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
             <ChevronRight className="h-4 w-4" />
           </a>
         </Button>
+        </div>
       </div>
 
       {/* ── El cajón con el detalle ── */}

@@ -15,7 +15,8 @@ import {
   COLUMNAS_SEACE_ABSOLUCION,
   COLUMNAS_SEACE_FORMULACION,
 } from '../../src/lib/consultas/seace';
-import type { Absolucion, Formulacion } from '../../src/lib/consultas/tipos';
+import { pliegoAExcel } from '../../src/lib/consultas/excel';
+import { cifrasQueNoCuadran, type Absolucion, type Formulacion } from '../../src/lib/consultas/tipos';
 
 let fallas = 0;
 function ok(cond: boolean, msg: string) {
@@ -88,6 +89,16 @@ ok(
 );
 ok(/la precisión: 1001 caracteres/.test(faltasParaSeaceDeLaAbsolucion({ ...absolucion, precisionEnBases: 'p'.repeat(1001) }).join(' ')), 'precisión de más de 1000');
 
+console.log('\n— La precisión dice lo mismo que la conclusión —');
+{
+  const caso = (conclusion: string, precisionEnBases: string, decision: Absolucion['decision'] = 'acoge_parcialmente') => cifrasQueNoCuadran({ ...absolucion, conclusion, precisionEnBases, decision });
+  ok(/36 meses y la conclusión 60 meses/.test(caso('Se ratifica la experiencia de sesenta (60) meses.', 'Acreditar una experiencia mínima de treinta y seis (36) meses.').join()), '«(60) meses» en la conclusión y «(36) meses» en la precisión');
+  ok(caso('Se reduce a 48 meses.', 'Se reformula el literal B.3: 48 meses.').length === 0, 'la misma cifra no avisa');
+  ok(caso('Se reduce a 48 meses.', 'Local de 1 500 m² como mínimo.').length === 0, 'unidades distintas no se comparan');
+  ok(caso('Se fija en 1,500 m².', 'Un área mínima de 1 500 m2.').length === 0, '«1,500 m²» y «1 500 m2» son lo mismo');
+  ok(caso('Se reduce a 2 años.', 'Experiencia de 3 años.', 'no_acoge').length === 0, 'si no se acoge, lo avisa otra regla');
+}
+
 console.log('\n— Filas del Excel —');
 const consulta: Formulacion = { ...observacion, id: 'f2', numero: 2, tipo: 'consulta', normaVulnerada: 'no debe salir' };
 const [f1, f2] = filasParaSeace([observacion, consulta], null);
@@ -97,5 +108,15 @@ const [a1, a2] = filasParaSeace([observacion, consulta], [absolucion]);
 ok(a1.length === COLUMNAS_SEACE_ABSOLUCION.length && a1[8] === 'Se acoge parcialmente' && a1[10].startsWith('Se reformula'), 'absolución: estado, análisis y precisión');
 ok(a2[8] === '' && a2[9] === '', 'la que no tiene absolución queda en blanco');
 
-console.log(fallas ? `\n❌ ${fallas} falla(s)` : '\n✅ Todo bien');
-process.exit(fallas ? 1 : 0);
+(async () => {
+  console.log('\n— El libro de Excel —');
+  const ExcelJS = (await import('exceljs')).default;
+  const libro = new ExcelJS.Workbook();
+  await libro.xlsx.load((await pliegoAExcel({ encabezado: { procedimiento: '', numeroProcedimiento: '', objeto: '' }, formulaciones: [observacion, consulta], absoluciones: [absolucion] }, 'absolucion')) as never);
+  const hoja = libro.getWorksheet('SEACE');
+  ok(hoja?.getRow(1).getCell(9).value === 'Estado' && hoja.getRow(2).getCell(9).value === 'Se acoge parcialmente', 'la hoja tiene las columnas del SEACE y el estado');
+  ok(String(hoja?.getRow(2).getCell(8).value).startsWith('Referencia: Numeral 3.2') && hoja?.rowCount === 3, 'el texto plano y una fila por solicitud');
+
+  console.log(fallas ? `\n❌ ${fallas} falla(s)` : '\n✅ Todo bien');
+  process.exit(fallas ? 1 : 0);
+})();
