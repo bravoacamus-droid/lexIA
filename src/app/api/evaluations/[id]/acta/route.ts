@@ -11,6 +11,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { actaADocx, type DatosActa } from '@/lib/evaluacion/acta';
+import { complementoADocx, NOMBRE_DEL_DOCUMENTO, type DocumentoDeLaEvaluacion } from '@/lib/evaluacion/acta-complementos';
 import { nombreDeArchivo, cabeceraDescarga } from '@/lib/descargas/nombre-archivo';
 import type { LecturaBases } from '@/lib/evaluacion/motor';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
@@ -18,8 +19,15 @@ import type { EtapasFinales } from '@/lib/evaluacion/economica';
 import type { DatosDelExpediente } from '@/lib/evaluacion/expediente';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-export async function GET(_req: Request, ctx: { params: { id: string } }) {
+/**
+ * `?documento=anexos` o `?documento=reporte`: los otros dos documentos de
+ * la evaluación (César, doc 27, 21/12/2026). Sin él, el acta oficial.
+ */
+export async function GET(req: Request, ctx: { params: { id: string } }) {
+  const pedido = new URL(req.url).searchParams.get('documento');
+  const documento: DocumentoDeLaEvaluacion = pedido === 'anexos' || pedido === 'reporte' ? pedido : 'acta';
   const supabase = createClient();
   const {
     data: { user },
@@ -49,15 +57,16 @@ export async function GET(_req: Request, ctx: { params: { id: string } }) {
   }
 
   const denominacion = guardado.bases.procedimiento?.denominacion ?? fila.title ?? 'Procedimiento';
-  const buffer = await actaADocx({
+  const datos: DatosActa = {
     bases: guardado.bases,
     postores: guardado.postores,
     finales: guardado.finales,
     rondas: guardado.rondas,
     expediente: guardado.expediente,
-  });
+  };
+  const buffer = documento === 'acta' ? await actaADocx(datos) : await complementoADocx(datos, documento);
 
-  const nombre = `${nombreDeArchivo(`Acta de evaluación — ${denominacion}`, 'Acta de evaluación')}.docx`;
+  const nombre = `${nombreDeArchivo(`${NOMBRE_DEL_DOCUMENTO[documento]} — ${denominacion}`, NOMBRE_DEL_DOCUMENTO[documento])}.docx`;
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

@@ -43,6 +43,36 @@ export function BotonDelActa({ preliminar, className, size }: { preliminar: bool
   );
 }
 
+/**
+ * Los otros dos documentos de la evaluación (César, doc 27, 21/12/2026):
+ * el sustento detallado, que integra el acta, y el reporte interno, que no
+ * se publica.
+ */
+export function OtrosDocumentos() {
+  const { id, ejemplo } = useExpediente();
+  const enlaces = [
+    { documento: 'anexos', texto: 'Anexos de evaluación detallada' },
+    { documento: 'reporte', texto: 'Reporte de control (interno)' },
+  ];
+  return (
+    <div className="flex flex-wrap gap-2">
+      {enlaces.map((x) =>
+        ejemplo ? (
+          <Button key={x.documento} variant="outline" disabled>
+            <Download className="h-4 w-4" /> {x.texto}
+          </Button>
+        ) : (
+          <Button key={x.documento} variant="outline" asChild>
+            <a href={`/api/evaluations/${id}/acta?documento=${x.documento}`} download>
+              <Download className="h-4 w-4" /> {x.texto}
+            </a>
+          </Button>
+        ),
+      )}
+    </div>
+  );
+}
+
 export function BuenaPro({ resultado, pendientes }: { resultado: ResultadoEtapas; pendientes: Pendiente[] }) {
   const { postores, finales } = resultado;
   const deciden = pendientes.filter((p) => p.clase === 'decide');
@@ -123,6 +153,14 @@ export function DatosDelActa({ datos, preliminar }: { datos?: DatosDelExpediente
           {cambio ? 'Guárdalos antes de descargar el acta.' : preliminar ? 'Es preliminar: recoge los resultados de hoy y lo que falta por atender.' : 'Todo lo decisivo está atendido.'}
         </p>
       </div>
+      {!cambio && (
+        <div className="mt-4 space-y-2">
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            Los anexos traen el sustento de cada requisito, contrato y certificado, con sus folios. El reporte de control es de trabajo interno: alertas del análisis, lo que falta decidir y las decisiones registradas. No se publica.
+          </p>
+          <OtrosDocumentos />
+        </div>
+      )}
     </Seccion>
   );
 }

@@ -28,7 +28,9 @@ import {
   Document,
   HeightRule,
   HighlightColor,
+  Footer,
   Packer,
+  PageNumber,
   PageOrientation,
   Paragraph,
   ShadingType,
@@ -85,6 +87,11 @@ export interface Formato {
    */
   fuenteCita?: string;
   tamanoCita?: number;
+  /**
+   * El pie de cada hoja: el procedimiento y «Página x de y» (César, doc 27,
+   * 21/12/2026, sobre el acta). Sin él, el documento no lleva pie.
+   */
+  pie?: string;
   /**
    * La cabecera de los cuadros en azul oscuro con letra blanca, como los
    * de los informes de penalidad y las actas de modificación de César, en
@@ -1049,6 +1056,25 @@ export async function piezasADocx(piezas: Pieza[], formato: Formato): Promise<Bu
             },
           },
         },
+        ...(formato.pie
+          ? {
+              footers: {
+                default: new Footer({
+                  children: [
+                    new Paragraph({
+                      alignment: AlignmentType.RIGHT,
+                      children: [
+                        new TextRun({ text: `${formato.pie} · Página `, size: 16, color: '6B7280' }),
+                        new TextRun({ children: [PageNumber.CURRENT], size: 16, color: '6B7280' }),
+                        new TextRun({ text: ' de ', size: 16, color: '6B7280' }),
+                        new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, color: '6B7280' }),
+                      ],
+                    }),
+                  ],
+                }),
+              },
+            }
+          : {}),
         children: cuerpo.length > 0 ? cuerpo : [new Paragraph({ children: [] })],
       };
     });

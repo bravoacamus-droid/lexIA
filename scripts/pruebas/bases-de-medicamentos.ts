@@ -16,6 +16,8 @@ import { contrasteSeDesmiente } from '../../src/lib/evaluacion/jurisprudencia';
 import { PDFDocument, PDFName, decodePDFRawStream, type PDFRawStream } from 'pdf-lib';
 import { leerHojaLegible, quitarTextoInvisible } from '../../src/lib/ai/ocr-pdf';
 import { construirActa } from '../../src/lib/evaluacion/acta';
+import { piezasDelReporte } from '../../src/lib/evaluacion/acta-complementos';
+import { piezasAMarkdown } from '../../src/lib/documentos/markdown';
 import { avisoDeBienes, bienesSinOfertar, esPorItems, omisionComprobada } from '../../src/lib/evaluacion/bienes-de-la-oferta';
 import { conCorroboracion, juzgarPrecio, modalidadDePago, numeroEnLetras } from '../../src/lib/evaluacion/precio';
 import { puntajesPorCuenta, tramosDeTiempo } from '../../src/lib/evaluacion/puntajes-por-cuenta';
@@ -177,7 +179,9 @@ console.log('— La redacción del acta (14/12/2026)');
   const acta = (r: string) => construirActa({ bases, postores: [postor(r)] } as never);
   ok(/orden de prelación es provisional/.test(acta('revision_humana')) && !/se otorga la buena pro/.test(acta('revision_humana')), 'con algo por decidir, el acta no otorga la buena pro');
   ok(/se otorga la buena pro/.test(acta('cumple')), 'sin nada pendiente, sí');
-  ok(/EXTREMOS DE LA OFERTA QUE EL COMITÉ DEBE COTEJAR/.test(acta('revision_humana')) && !/CRITERIOS DIVERGENTES/.test(acta('revision_humana')), 'dos lecturas distintas no son criterios del Tribunal');
+  // Desde el documento 27 (21/12/2026) las revisiones que no coinciden van al reporte interno, no al acta.
+  const reporte = piezasAMarkdown(piezasDelReporte({ bases, postores: [postor('revision_humana')] } as never));
+  ok(!/CRITERIOS DIVERGENTES|Una revisión concluyó/.test(acta('revision_humana')) && /Una revisión concluyó/.test(reporte), 'dos lecturas distintas no son criterios del Tribunal: van al reporte interno');
   ok(!/repetido/.test(acta('revision_humana')), 'el motivo no se repite debajo del cuadro');
 }
 

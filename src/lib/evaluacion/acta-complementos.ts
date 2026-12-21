@@ -1,0 +1,249 @@
+/**
+ * Los otros dos documentos de la evaluación de ofertas (César, doc 27,
+ * 21/12/2026: «tres formatos de salida»):
+ *
+ *   · Anexos de evaluación detallada: el sustento individualizado de cada
+ *     postor, requisito, contrato, profesional, certificado y factor, con
+ *     sus folios y la jurisprudencia separando el criterio de su
+ *     aplicación al caso.
+ *   · Reporte de control y validación: lo que es de trabajo interno y no
+ *     va en el acta que se publica —la confianza del análisis, las
+ *     revisiones que no coinciden, las decisiones pendientes y las que
+ *     tomaron los evaluadores frente a lo que propuso el análisis—.
+ *
+ * El acta oficial sigue en `acta.ts`. Los tres comparten el pie con el
+ * procedimiento y «Página x de y».
+ */
+import type { Pieza } from '../documentos/piezas';
+import { FORMATO_ACTA, piezasADocx } from '../documentos/word';
+import { pieDelActa, type DatosActa } from './acta';
+import { NOMBRE_ETAPA, type Etapa, type FichaRequisito, type Resultado } from './etapas';
+import { enSoles, fichasPorDecidir } from './expediente';
+import { sustentoDeLaFicha } from './items-de-ficha';
+import { recortar } from './recortar';
+
+export type DocumentoDeLaEvaluacion = 'acta' | 'anexos' | 'reporte';
+
+const RESULTADO: Record<Resultado, string> = { cumple: 'Cumple', no_cumple: 'No cumple', subsanable: 'Observado', revision_humana: 'Por decidir' };
+const ESTADO = { computa: 'Se computa', por_verificar: 'Por verificar', no_computa: 'No se computa' } as const;
+const ORDEN: Etapa[] = ['admision', 'calificacion', 'evaluacion'];
+
+const encabezado = (titulo: string, subtitulo: string): Pieza[] => [
+  { clase: 'titulo', rol: 'encabezado', nivel: 0, texto: titulo },
+  { clase: 'titulo', rol: 'subtitulo', nivel: 0, texto: subtitulo },
+];
+
+const procedimiento = ({ bases, expediente }: DatosActa): Pieza => ({
+  clase: 'datos',
+  filas: [
+    { etiqueta: 'Entidad', valor: bases.procedimiento.entidad ?? '[●]', pendiente: !bases.procedimiento.entidad },
+    { etiqueta: 'Procedimiento', valor: expediente?.nomenclatura ?? bases.procedimiento.numero ?? '[●]', pendiente: !(expediente?.nomenclatura ?? bases.procedimiento.numero) },
+    { etiqueta: 'Objeto', valor: bases.procedimiento.denominacion ?? '[●]', pendiente: !bases.procedimiento.denominacion },
+  ],
+});
+
+/** Lo que no se califica o no se evaluó no es «Cumple» (César, doc 27: «No corresponde» ≠ «Cumple»). */
+const resultadoDe = (f: FichaRequisito, etapa: Etapa) =>
+  etapa === 'evaluacion' ? `${f.puntaje ?? 0} / ${f.puntajeMaximo ?? '[●]'} pts` : RESULTADO[f.resultado];
+
+/** El sustento individualizado de una ficha, con sus cuadros. */
+function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string): Pieza[] {
+  const piezas: Pieza[] = [{ clase: 'titulo', nivel: 3, numero, texto: `${recortar(f.requisito, 200)} — ${resultadoDe(f, etapa)}` }];
+  if (f.reglaBases) piezas.push({ clase: 'campo', etiqueta: 'Lo que exigen las Bases', valor: f.reglaBases });
+  if (f.documentoPresentado) piezas.push({ clase: 'campo', etiqueta: 'Lo que presentó', valor: f.documentoPresentado });
+  piezas.push({ clase: 'campo', etiqueta: 'Análisis', valor: sustentoDeLaFicha(f).texto || 'Sin observaciones.' });
+  if (f.norma) piezas.push({ clase: 'campo', etiqueta: 'Norma', valor: f.norma });
+  if (f.montosDeLaExperiencia) {
+    const m = f.montosDeLaExperiencia;
+    piezas.push({ clase: 'campo', etiqueta: 'Montos', valor: `exigido ${m.exigido ? enSoles(m.exigido) : '[●]'}; declarado ${enSoles(m.declarado)}; computable ${enSoles(m.computable)}` });
+  }
+  if (f.contrataciones?.length && sustentoDeLaFicha(f).conTarjetas) {
+    for (const c of f.contrataciones) {
+      piezas.push({
+        clase: 'tabla',
+        titulo: `Contratación N.° ${c.n}: ${c.cliente || 'cliente no identificado'}`,
+        columnas: ['Dato', 'Detalle'],
+        conContenido: 1,
+        filas: [
+          ['Objeto', c.objeto || '—'],
+          ['Folios', c.folios || '—'],
+          ...(c.especialidad ? [['Subespecialidad (RD N° 0016-2025-EF/54.01)', c.especialidad]] : []),
+          ['Documento de cierre', c.documentoDeCierre || '—'],
+          ['Monto declarado', enSoles(c.montoDeclarado)],
+          ['Monto que consta', c.montoQueConsta === null ? 'Sin monto' : enSoles(c.montoQueConsta)],
+          ['Participación', `${c.participacion} %`],
+          ['Importe acreditado', enSoles(c.importe)],
+          ['Resultado', ESTADO[c.estado]],
+          ['Fundamento', c.observaciones.join(' ') || 'Sin observación.'],
+        ],
+      });
+    }
+  }
+  for (const it of f.items ?? []) {
+    piezas.push({ clase: 'campo', etiqueta: it.persona ? `${it.item} — ${it.persona}` : it.item, valor: `${RESULTADO[it.resultado]}${it.observaciones.length ? `. ${it.observaciones.join(' ')}` : ''}` });
+    if (it.certificados?.length) {
+      piezas.push({
+        clase: 'tabla',
+        titulo: `Certificados y constancias${it.meses ? ` (acredita ${it.meses.acreditados} de ${it.meses.exigidos} meses)` : ''}`,
+        columnas: ['N.°', 'Emisor / folio', 'Cargo', 'Período', 'Emitido', 'Meses', 'Resultado y fundamento'],
+        conContenido: it.certificados.length,
+        filas: it.certificados.map((x, k) => [
+          String(k + 1).padStart(2, '0'),
+          [x.empleador || '—', x.folio ? `folio ${x.folio}` : ''].filter(Boolean).join(' · '),
+          x.cargo || '—',
+          x.desde || x.hasta ? `${x.desde || '¿?'} – ${x.hasta || '¿?'}` : '—',
+          x.emitido || '—',
+          x.estado === 'no_computa' ? '0' : String(x.meses),
+          `${ESTADO[x.estado]}${x.motivo ? `: ${x.motivo}` : ''}`,
+        ]),
+      });
+    }
+  }
+  const folios = [...f.evidencia, ...(f.items ?? []).flatMap((x) => x.documentos)].filter((e) => e.documento || e.ubicacion);
+  if (folios.length && !folios.some((e) => e.cita?.trim())) {
+    piezas.push({ clase: 'campo', etiqueta: 'Dónde consta', valor: folios.slice(0, 30).map((e) => [e.ubicacion, e.documento].filter(Boolean).join(' · ')).join('; ') });
+  } else if (folios.length) {
+    piezas.push({
+      clase: 'tabla',
+      titulo: 'Dónde consta',
+      columnas: ['Documento', 'Folio', 'Cita'],
+      conContenido: folios.length,
+      filas: folios.slice(0, 30).map((e) => [e.documento || '—', e.ubicacion || '—', e.cita ? `«${recortar(e.cita, 300)}»` : '—']),
+    });
+  }
+  // La jurisprudencia separando el criterio de su aplicación al caso (César, doc 27).
+  if (f.jurisprudencia.length) {
+    piezas.push({
+      clase: 'tabla',
+      titulo: 'Jurisprudencia',
+      columnas: ['Resolución', 'Criterio', 'Aplicación al caso'],
+      conContenido: f.jurisprudencia.length,
+      filas: f.jurisprudencia.map((j) => [j.resolucion, j.criterio, j.aplicable || '—']),
+    });
+  }
+  return piezas;
+}
+
+/** Anexos de evaluación detallada: postor por postor, etapa por etapa. */
+export function piezasDeLosAnexos(datos: DatosActa): Pieza[] {
+  const piezas: Pieza[] = [...encabezado('ANEXOS DE EVALUACIÓN DETALLADA', 'Sustento individualizado de cada oferta'), procedimiento(datos)];
+  piezas.push({
+    clase: 'parrafo',
+    texto: '*Estos anexos integran el acta de evaluación y no la reemplazan: el resultado de cada etapa es el del acta. Aquí consta, para cada postor, el sustento de cada requisito y factor, cada contrato y cada certificado evaluado, los folios y la jurisprudencia aplicada.*',
+  });
+  datos.postores.forEach((p, i) => {
+    const n = i + 1;
+    piezas.push({ clase: 'titulo', nivel: 1, numero: `${n}.`, texto: `${p.postor} — ${p.resultadoFinal}` });
+    if (p.consorcio?.length) piezas.push({ clase: 'campo', etiqueta: 'Integrantes', valor: p.consorcio.map((x) => `${x.nombre}${x.participacion ? ` (${x.participacion})` : ''}`).join('; ') });
+    let m = 0;
+    for (const etapa of ORDEN) {
+      const et = p.etapas.find((e) => e.etapa === etapa);
+      if (!et) continue;
+      m++;
+      piezas.push({ clase: 'titulo', nivel: 2, numero: `${n}.${m}.`, texto: NOMBRE_ETAPA[etapa] });
+      if (et.omitida) {
+        piezas.push({ clase: 'parrafo', texto: `*${et.motivoOmision ?? 'No evaluado.'}*` });
+        continue;
+      }
+      if (!et.fichas.length) piezas.push({ clase: 'parrafo', texto: '*Sin requisitos en esta etapa.*' });
+      et.fichas.forEach((f, k) => piezas.push(...fichaDetallada(f, etapa, `${n}.${m}.${k + 1}.`)));
+      const decisiones = Object.entries(p.decisiones ?? {});
+      for (const [id, d] of decisiones) {
+        const f = et.fichas.find((x) => x.id === id);
+        if (f) piezas.push({ clase: 'campo', etiqueta: `Decisión del comité sobre «${recortar(f.requisito, 120)}»`, valor: `${RESULTADO[d.resultado]}${typeof d.puntaje === 'number' ? ` (${d.puntaje} pts)` : ''}: ${d.fundamento}` });
+      }
+    }
+  });
+  return piezas;
+}
+
+/** Reporte de control y validación: el documento de trabajo interno. */
+export function piezasDelReporte(datos: DatosActa): Pieza[] {
+  const { postores, bases } = datos;
+  const piezas: Pieza[] = [...encabezado('REPORTE DE CONTROL Y VALIDACIÓN', 'Documento de trabajo interno de A-LexIA'), procedimiento(datos)];
+  piezas.push({
+    clase: 'nota',
+    texto: 'Documento interno: no forma parte del acta ni se publica. Reúne lo que el análisis automatizado dejó para el control de los evaluadores.',
+  });
+  let n = 0;
+  const apartado = (texto: string) => piezas.push({ clase: 'titulo', nivel: 1, numero: `${++n}.`, texto });
+
+  const pendientes = postores.flatMap((p) => fichasPorDecidir(p).map(({ etapa, ficha }) => [p.postor, NOMBRE_ETAPA[etapa], recortar(ficha.requisito, 160), recortar(sustentoDeLaFicha(ficha).texto, 700)]));
+  apartado('ESTADO DEL ACTA');
+  piezas.push({
+    clase: 'parrafo',
+    texto: pendientes.length
+      ? `**Borrador.** ${pendientes.length === 1 ? 'Queda 1 punto' : `Quedan ${pendientes.length} puntos`} por decidir: mientras tanto el orden de prelación es provisional y el acta no debe suscribirse como definitiva.`
+      : '**Sin decisiones pendientes.** El acta puede revisarse para su suscripción.',
+  });
+  if (pendientes.length) piezas.push({ clase: 'tabla', columnas: ['Postor', 'Etapa', 'Requisito', 'Motivo'], filas: pendientes, conContenido: pendientes.length });
+
+  // La confianza del análisis y las revisiones que no coinciden: no van en el acta (César, doc 27).
+  const alertas = postores.flatMap((p) =>
+    p.etapas.flatMap((e) =>
+      e.fichas
+        .filter((f) => f.confianza !== 'alta' || f.conflicto?.trim())
+        .map((f) => [p.postor, NOMBRE_ETAPA[e.etapa], recortar(f.requisito, 140), f.confianza === 'alta' ? 'Alta' : f.confianza === 'media' ? 'Media' : 'Baja', f.conflicto?.trim() ? recortar(f.conflicto.trim(), 600) : '—']),
+    ),
+  );
+  apartado('ALERTAS DEL ANÁLISIS');
+  if (alertas.length) {
+    piezas.push({ clase: 'parrafo', texto: 'Requisitos en que la confianza del análisis no es alta o en que dos revisiones de la oferta no coinciden. Conviene cotejarlos con los folios antes de firmar:' });
+    piezas.push({ clase: 'tabla', columnas: ['Postor', 'Etapa', 'Requisito', 'Confianza', 'Revisiones que no coinciden o criterios alternativos'], filas: alertas, conContenido: alertas.length });
+  } else {
+    piezas.push({ clase: 'parrafo', texto: 'Sin alertas: todos los requisitos se analizaron con confianza alta y sin revisiones discrepantes.' });
+  }
+
+  // Cada contrato y certificado que quedó por verificar.
+  const porVerificar = postores.flatMap((p) =>
+    p.etapas.flatMap((e) =>
+      e.fichas.flatMap((f) => [
+        ...(f.contrataciones ?? []).filter((c) => c.estado === 'por_verificar').map((c) => [p.postor, `Contratación N.° ${c.n} (${c.cliente || '—'})`, c.observaciones.join(' ') || '—']),
+        ...(f.items ?? []).flatMap((it) => (it.certificados ?? []).filter((x) => x.estado === 'por_verificar').map((x) => [p.postor, `${it.item}: ${x.empleador}${x.folio ? ` (folio ${x.folio})` : ''}`, x.motivo || '—'])),
+      ]),
+    ),
+  );
+  if (porVerificar.length) {
+    apartado('CONTRATOS Y CERTIFICADOS POR VERIFICAR');
+    piezas.push({ clase: 'tabla', columnas: ['Postor', 'Documento', 'Qué verificar'], filas: porVerificar, conContenido: porVerificar.length });
+  }
+
+  // Registro de validaciones: lo que propuso el análisis y lo que decidió el comité (César, doc 27).
+  const validaciones = postores.flatMap((p) =>
+    Object.entries(p.decisiones ?? {}).map(([id, d]) => {
+      const antes = p.antesDeDecidir?.etapas.flatMap((e) => e.fichas).find((f) => f.id === id);
+      const ahora = p.etapas.flatMap((e) => e.fichas).find((f) => f.id === id);
+      return [p.postor, recortar((ahora ?? antes)?.requisito ?? id, 140), antes ? RESULTADO[antes.resultado] : 'Por decidir', `${RESULTADO[d.resultado]}${typeof d.puntaje === 'number' ? ` (${d.puntaje} pts)` : ''}`, `${d.fundamento}${d.documento ? ` (${d.documento})` : ''}`, d.fecha.slice(0, 10)];
+    }),
+  );
+  apartado('REGISTRO DE VALIDACIONES DE LOS EVALUADORES');
+  if (validaciones.length) {
+    piezas.push({ clase: 'tabla', columnas: ['Postor', 'Requisito', 'Propuesta del análisis', 'Decisión', 'Motivación', 'Fecha'], filas: validaciones, conContenido: validaciones.length });
+  } else {
+    piezas.push({ clase: 'parrafo', texto: 'Los evaluadores no han registrado decisiones sobre la propuesta del análisis.' });
+  }
+
+  const consultas = postores.flatMap((p) => (p.proveedores ?? []).filter((x) => x.estado !== 'consultado' || x.hallazgos.length).map((x) => [p.postor, x.nombre, x.estado === 'consultado' ? `${x.hallazgos.length} hallazgo(s)` : 'Sin consultar o con error']));
+  if (consultas.length) {
+    apartado('CONSULTAS AL BUSCADOR DE PROVEEDORES DEL OECE');
+    piezas.push({ clase: 'tabla', columnas: ['Postor', 'Consultado', 'Estado'], filas: consultas, conContenido: consultas.length });
+  }
+
+  if (bases.advertencias.length) {
+    apartado('ALERTAS SOBRE LAS BASES');
+    piezas.push({ clase: 'lista', marca: 'vineta', elementos: bases.advertencias });
+  }
+  return piezas;
+}
+
+export function complementoADocx(datos: DatosActa, documento: Exclude<DocumentoDeLaEvaluacion, 'acta'>): Promise<Buffer> {
+  return piezasADocx(documento === 'anexos' ? piezasDeLosAnexos(datos) : piezasDelReporte(datos), { ...FORMATO_ACTA, pie: pieDelActa(datos) });
+}
+
+/** Los tres documentos con su nombre, para la descarga. */
+export const NOMBRE_DEL_DOCUMENTO: Record<DocumentoDeLaEvaluacion, string> = {
+  acta: 'Acta de evaluación',
+  anexos: 'Anexos de evaluación detallada',
+  reporte: 'Reporte de control y validación',
+};
+

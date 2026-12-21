@@ -8,7 +8,10 @@
  *
  * Uso: npx tsx scripts/pruebas/doc27-tarjetas.ts
  */
-import { construirActa } from '../../src/lib/evaluacion/acta';
+import { actaADocx, construirActa } from '../../src/lib/evaluacion/acta';
+import { complementoADocx, piezasDeLosAnexos, piezasDelReporte } from '../../src/lib/evaluacion/acta-complementos';
+import { piezasAMarkdown } from '../../src/lib/documentos/markdown';
+import { writeFileSync } from 'node:fs';
 import { expedienteDeEjemplo } from '../../src/lib/evaluacion/ejemplo-de-ofertas';
 import type { FichaRequisito } from '../../src/lib/evaluacion/etapas';
 import { conHastaLaActualidad, emitidoAntesDelFin, mesesSinTraslape } from '../../src/lib/evaluacion/personal';
@@ -253,5 +256,24 @@ console.log('\n— El acta no aprueba una buena pro pendiente (César, doc 27) �
   ok(!/Contrataciones revisadas/.test(acta.slice(acta.indexOf('Importaciones Nazca'))), 'y el análisis del requisito no repite el detalle en un párrafo');
 }
 
-console.log(fallas ? `\n❌ ${fallas} falla(s)` : '\n✅ Todo bien');
-process.exit(fallas ? 1 : 0);
+console.log('\n— Tres documentos: acta, anexos y reporte (César, doc 27) —');
+(async () => {
+  const ej = expedienteDeEjemplo();
+  const datos = { bases: ej.bases, postores: ej.postores, finales: ej.finales, expediente: ej.expediente };
+  const acta = construirActa(datos);
+  const anexos = piezasAMarkdown(piezasDeLosAnexos(datos));
+  const reporte = piezasAMarkdown(piezasDelReporte(datos));
+  ok(!/confianza|lectura|revisiones de la oferta/i.test(acta), 'el acta oficial no habla de confianza ni de lecturas');
+  ok(/ANEXOS DE EVALUACIÓN DETALLADA/.test(anexos) && /Contratación N\.° 4: Empresa Minera de ejemplo S\.A\./.test(anexos) && /Folios 22 a 41/.test(anexos), 'los anexos traen cada contrato con sus folios');
+  ok(/Documento interno/.test(reporte) && /Borrador/.test(reporte) && /Sistema de gestión de la calidad/.test(reporte), 'el reporte dice que es borrador y qué falta decidir');
+  ok(/REGISTRO DE VALIDACIONES/.test(reporte), 'el reporte tiene el registro de validaciones');
+  const [a, b, c] = await Promise.all([actaADocx(datos), complementoADocx(datos, 'anexos'), complementoADocx(datos, 'reporte')]);
+  ok(a.length > 5000 && b.length > 5000 && c.length > 5000, 'los tres salen en Word');
+  if (process.env.GUARDAR) {
+    writeFileSync('tmp/acta-ejemplo.docx', a);
+    writeFileSync('tmp/anexos-ejemplo.docx', b);
+    writeFileSync('tmp/reporte-ejemplo.docx', c);
+  }
+  console.log(fallas ? `\n❌ ${fallas} falla(s)` : '\n✅ Todo bien');
+  process.exit(fallas ? 1 : 0);
+})();
