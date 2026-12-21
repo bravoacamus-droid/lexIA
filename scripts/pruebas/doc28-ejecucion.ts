@@ -109,6 +109,28 @@ const ctx = (perfil: Perfil, extra: Partial<Contexto> = {}): Contexto => ({ perf
   ok(montosQueNoCuadran('la suma de trescientos treinta con 00/100 soles (S/ 333.00) por').length === 1, 'también con las letras primero');
   ok(montosQueNoCuadran('S/ 214.20 (Informe N.° 12-2026, folio 3)').length === 0, 'un paréntesis que no es un monto no se coteja');
 
+  console.log('\n— Reducciones y adicionales acumulados (A01 y A02) —');
+  const caso = (actuacion: 'reduccion' | 'adicional', respuestas: Record<string, string>, tipo: 'servicios' | 'obra' = 'servicios'): Insumos => ({
+    actuacion,
+    tipo,
+    sistemaEntrega: null,
+    ficha: { monto_original: { valor: 'S/ 480,000.00' }, monto_vigente: { valor: 'S/ 480,000.00' } },
+    respuestas,
+    hoy: '2026-12-21',
+    regimen: 'ley_32069',
+  });
+  const red = (r: Record<string, string>) => calcular(caso('reduccion', r)).find((c) => /reducci/i.test(c.concepto));
+  const sola = red({ monto_reduccion: '60000' });
+  ok(!sola?.impide && /queda un margen de S\/ 60,000\.00/.test(sola?.detalle ?? '') && /S\/ 420,000\.00/.test(sola?.detalle ?? ''), 'una reducción del 12.5 %: margen de S/ 60,000 y nuevo vigente', sola);
+  const acum = red({ monto_reduccion: '60000', reducciones_previas: '70000' });
+  ok(!!acum?.impide && acum.concepto === 'Porcentaje acumulado de reducciones' && /se excede en S\/ 10,000\.00/.test(acum.detalle) && /hasta S\/ 50,000\.00/.test(acum.detalle), 'con S/ 70,000 anteriores el acumulado supera el 25 %: dice el exceso y lo que cabía', acum);
+  const justo = red({ monto_reduccion: '50000', reducciones_previas: '70000' });
+  ok(!justo?.impide && /margen de S\/ 0\.00/.test(justo?.detalle ?? ''), 'el 25 % exacto no excede', justo);
+  const centimo = red({ monto_reduccion: '50000.01', reducciones_previas: '70000' });
+  ok(!!centimo?.impide && centimo.resultado.startsWith('25.00 %'), 'un céntimo más ya excede aunque redondeado diga 25.00 %', centimo);
+  const ad = calcular(caso('adicional', { monto_adicional: '72000.01', adicionales_previos: '0' }, 'obra')).find((c) => /adicionales/.test(c.concepto));
+  ok(/Titular de la Entidad/.test(ad?.detalle ?? '') && /Hasta el 30 % quedan S\/ 71,999\.99/.test(ad?.detalle ?? ''), 'obra: 15 % y un céntimo ya es del Titular, con su margen hasta el 30 %', ad);
+
   console.log(fallas ? `\n❌ ${fallas} falla(s)` : '\n✅ Todo bien');
   process.exit(fallas ? 1 : 0);
 })();
