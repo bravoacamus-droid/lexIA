@@ -114,3 +114,23 @@ function nombreDe(campo: CampoFicha): string {
   };
   return nombres[campo] ?? campo;
 }
+
+/**
+ * El número del contrato para «Mis expedientes», con la misma regla que
+ * `reconstruirFicha` (lo corregido por el usuario primero; si no, el del
+ * documento de más rango que se leyó) pero sin traer los documentos
+ * enteros: la lista solo pide la ficha leída de cada uno.
+ */
+export function numeroDelContrato(
+  documentos: Array<{ origen: string; lectura: string | null; clase: ClaseDocumental | null; ficha: Array<{ campo: string; valor?: string }> | null }>,
+  delUsuario: Ficha | null,
+): string | null {
+  const propio = delUsuario?.numero_contrato?.valor?.trim();
+  if (propio) return propio;
+  const leidos = documentos.filter((d) => d.origen === 'cargado' && d.lectura === 'leido').sort((a, b) => rango(a.clase) - rango(b.clase));
+  for (const d of leidos) {
+    const f = (d.ficha ?? []).find((x) => x.campo === 'numero_contrato' && x.valor?.trim());
+    if (f) return f.valor!.trim();
+  }
+  return null;
+}

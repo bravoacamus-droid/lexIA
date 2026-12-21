@@ -99,7 +99,7 @@ export function SecuenciaDocumental({
 
       <div className="mt-3 border-t border-border pt-3">
         {act?.borrador && act.analisis ? (
-          <DocumentoSucesivo act={act} permitidos={permitidos} ocupado={ocupado} alContinuar={alContinuar} />
+          <DocumentoSucesivo act={act} actuaciones={actuaciones} permitidos={permitidos} ocupado={ocupado} alContinuar={alContinuar} alElegir={alElegir} />
         ) : (
           <p className="text-[12px] leading-relaxed text-muted-foreground">Genera y revisa el proyecto actual para continuar la secuencia.</p>
         )}
@@ -115,14 +115,18 @@ export function SecuenciaDocumental({
  */
 function DocumentoSucesivo({
   act,
+  actuaciones,
   permitidos,
   ocupado,
   alContinuar,
+  alElegir,
 }: {
   act: ActuacionDelExpediente;
+  actuaciones: ActuacionDelExpediente[];
   permitidos: Perfil[];
   ocupado: boolean;
   alContinuar: (perfil: Perfil, objetivo: string) => Promise<void>;
+  alElegir: (id: string) => void;
 }) {
   const { siguiente } = siguientePaso(act.analisis!, act.perfil);
   const propuesto = siguiente && permitidos.includes(siguiente.perfil as Perfil) ? (siguiente.perfil as Perfil) : permitidos.find((p) => p !== act.perfil);
@@ -130,6 +134,8 @@ function DocumentoSucesivo({
   const [perfil, setPerfil] = useState<Perfil | undefined>(propuesto);
   const [objetivo, setObjetivo] = useState('');
   const [enviando, setEnviando] = useState(false);
+  // El documento de ese perfil que ya continúa este, si lo hay.
+  const yaExiste = perfil ? actuaciones.find((x) => x.continua_de === act.id && x.perfil === perfil) : undefined;
   if (!propuesto) return null;
   if (!abierto)
     return (
@@ -172,6 +178,15 @@ function DocumentoSucesivo({
             ))}
         </select>
       </label>
+      {yaExiste && (
+        <p className="rounded-lg bg-amber-50 p-2.5 text-[12px] leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          Ya hay un documento de {PERFILES[yaExiste.perfil].nombre} que continúa este.{' '}
+          <button type="button" onClick={() => alElegir(yaExiste.id)} className="font-semibold underline underline-offset-2">
+            Abrirlo
+          </button>{' '}
+          o continuar para preparar otro.
+        </p>
+      )}
       <label className="block text-[12px] font-semibold">
         Objetivo del siguiente documento
         <textarea

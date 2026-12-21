@@ -198,7 +198,15 @@ export function VistaDelExpediente({
     return ok;
   };
 
-  const continuar = async (perfil: Perfil, objetivo?: string) => {
+  const continuar = async (perfil: Perfil, objetivo?: string, avisado = false) => {
+    // Si ese perfil ya continuó este documento, lo normal es abrir el que
+    // existe: crear otro deja dos documentos del mismo órgano sobre lo mismo.
+    const previo = estado.actuaciones.find((x) => x.continua_de === act.id && x.perfil === perfil);
+    if (previo && !avisado && !confirm(`Ya hay un documento de ${PERFILES[perfil].nombre} que continúa este. ¿Preparar otro de todas formas? (Cancelar abre el que ya existe.)`)) {
+      setActiva(previo.id);
+      setPaso(pasoInicial(previo));
+      return;
+    }
     await conOcupacion('analizando', async () => {
       const res = await fetch(`${base}/actuaciones`, {
         method: 'POST',
@@ -398,7 +406,7 @@ export function VistaDelExpediente({
           permitidos={permitidos}
           ocupado={ocupado !== null}
           alElegir={elegir}
-          alContinuar={continuar}
+          alContinuar={(p, objetivo) => continuar(p, objetivo, true)}
         />
       </div>
     </div>
