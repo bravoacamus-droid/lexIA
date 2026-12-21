@@ -35,7 +35,7 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
     status: 'draft',
     basesNombre: null,
     actualizado: '2026-12-21T15:00:00Z',
-    encabezado: { procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ/CS-1', objeto: 'Servicio de mantenimiento de una vía de ejemplo', participante: 'Empresa de ejemplo S.A.C. (ficticia)' },
+    encabezado: { procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ/CS-1', objeto: 'Servicio de mantenimiento de una vía de ejemplo', participante: 'Empresa de ejemplo S.A.C. (ficticia)', entidad: 'Entidad de ejemplo (ficticia)', referenciaBases: 'Bases administrativas · bases-de-ejemplo.pdf' },
     formulaciones: [
       {
         id: 'f1', numero: 1, tipo: 'observacion', participante: 'Empresa de ejemplo S.A.C. (ficticia)', tema: 'Experiencia del personal clave',
@@ -55,6 +55,7 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
         cuerpo: [referencia('Folio 65, numeral 19.'), { rotulo: 'Consulta', parrafos: ['¿En qué momento se presenta la declaración jurada de vicios ocultos?'] }],
         normaVulnerada: '',
         avisos: [],
+        registradaEnSeace: '2026-12-21T16:00:00Z',
       },
       {
         id: 'f3', numero: 3, tipo: 'observacion', participante: 'Empresa de ejemplo S.A.C. (ficticia)', tema: 'Equipamiento',

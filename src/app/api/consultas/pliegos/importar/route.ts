@@ -56,6 +56,8 @@ export async function POST(req: Request) {
       numero_procedimiento: e.numeroProcedimiento.slice(0, 120),
       objeto: e.objeto.slice(0, 4000),
       participante: (e.participante ?? '').slice(0, 300),
+      entidad: (e.entidad ?? '').slice(0, 200),
+      referencia_bases: (e.referenciaBases ?? '').slice(0, 300),
       bases_nombre: null,
     } as never)
     .select('id')

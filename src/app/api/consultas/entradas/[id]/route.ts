@@ -31,6 +31,8 @@ const Cambio = z.object({
   fundamentos: z.array(Tramo).max(20).optional(),
   conclusion: z.string().max(4000).optional(),
   precisionEnBases: z.string().max(8000).optional(),
+  /** La persona marca que ya la pegó en el SEACE; la hora la pone el servidor. */
+  registradaEnSeace: z.boolean().optional(),
 });
 
 /**
@@ -70,6 +72,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.fundamentos !== undefined) fila.fundamentos = d.fundamentos;
   if (d.conclusion !== undefined) fila.conclusion = d.conclusion;
   if (d.precisionEnBases !== undefined) fila.precision_en_bases = d.precisionEnBases;
+  if (d.registradaEnSeace !== undefined) fila.registrada_en_seace = d.registradaEnSeace ? new Date().toISOString() : null;
   if (Object.keys(fila).length === 0) return NextResponse.json({ ok: true });
 
   const { error } = await supabase

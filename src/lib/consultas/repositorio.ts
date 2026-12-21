@@ -33,6 +33,8 @@ interface FilaPliego {
   numero_procedimiento: string;
   objeto: string;
   participante: string;
+  entidad: string | null;
+  referencia_bases: string | null;
   bases_nombre: string | null;
   status: 'draft' | 'listo' | 'presentado';
   updated_at: string;
@@ -56,10 +58,11 @@ interface FilaEntrada {
   precision_en_bases: string;
   avisos_formulacion: AvisoDeCita[] | null;
   avisos_absolucion: AvisoDeCita[] | null;
+  registrada_en_seace: string | null;
 }
 
 const COLUMNAS_ENTRADA =
-  'id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, decision, fundamentos, conclusion, precision_en_bases, avisos_formulacion, avisos_absolucion';
+  'id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, decision, fundamentos, conclusion, precision_en_bases, avisos_formulacion, avisos_absolucion, registrada_en_seace';
 
 function aFormulacion(f: FilaEntrada): Formulacion {
   return {
@@ -77,6 +80,7 @@ function aFormulacion(f: FilaEntrada): Formulacion {
     cuerpo: Array.isArray(f.cuerpo) ? f.cuerpo : [],
     normaVulnerada: f.norma_vulnerada ?? '',
     avisos: Array.isArray(f.avisos_formulacion) ? f.avisos_formulacion : [],
+    registradaEnSeace: f.registrada_en_seace ?? null,
   };
 }
 
@@ -104,7 +108,7 @@ export async function leerPliego(id: string): Promise<PliegoGuardado | null> {
   const { data: p } = await supabase
     .from('pliegos_consultas')
     .select(
-      'id, cara, procedimiento, numero_procedimiento, objeto, participante, bases_nombre, status, updated_at',
+      'id, cara, procedimiento, numero_procedimiento, objeto, participante, entidad, referencia_bases, bases_nombre, status, updated_at',
     )
     .eq('id', id)
     .eq('user_id', user.id)
@@ -130,6 +134,8 @@ export async function leerPliego(id: string): Promise<PliegoGuardado | null> {
       numeroProcedimiento: fila.numero_procedimiento,
       objeto: fila.objeto,
       participante: fila.participante || undefined,
+      entidad: fila.entidad ?? '',
+      referenciaBases: fila.referencia_bases ?? '',
     },
     formulaciones: entradas.map(aFormulacion),
     absoluciones: entradas.map(aAbsolucion).filter((a): a is Absolucion => a !== null),

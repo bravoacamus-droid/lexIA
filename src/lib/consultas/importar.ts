@@ -21,6 +21,7 @@
 import * as cheerio from 'cheerio';
 import type { Element } from 'domhandler';
 import {
+  ROTULOS_DEL_ENCABEZADO,
   TRAMOS_DE_CONSULTA,
   TRAMOS_DE_OBSERVACION,
   type Decision,
@@ -339,16 +340,28 @@ function encabezadoDelDocumento($: cheerio.CheerioAPI, tabla: Element | null): E
     const t = $(el).text().replace(/\s+/g, ' ').trim();
     if (t && !/^(formulacion|absolucion|observaciones y\/o)/.test(sinTildes(t))) parrafos.push(t);
   }
-  const vacio: Encabezado = { procedimiento: '', numeroProcedimiento: '', objeto: '', participante: '' };
-  const participante = parrafos.find((p) => /^participante\s*:/i.test(p));
-  const resto = parrafos.filter((p) => p !== participante);
-  if (!resto.length) return { ...vacio, participante: participante?.replace(/^participante\s*:\s*/i, '') ?? '' };
+  // «Participante: …», «Entidad contratante: …», «Bases de referencia: …»:
+  // las líneas rotuladas que escribe `documento.ts` (y «Entidad: …» a mano).
+  const rotuladas = new Set<string>();
+  const rotulada = (...rotulos: string[]) => {
+    const r = new RegExp(`^(?:${rotulos.join('|')})\\s*:\\s*`, 'i');
+    const p = parrafos.find((x) => r.test(sinTildes(x)));
+    if (!p) return '';
+    rotuladas.add(p);
+    return p.replace(/^[^:]*:\s*/, '').trim();
+  };
+  const participante = rotulada(sinTildes(ROTULOS_DEL_ENCABEZADO.participante));
+  const entidad = rotulada(sinTildes(ROTULOS_DEL_ENCABEZADO.entidad), 'entidad');
+  const referenciaBases = rotulada(sinTildes(ROTULOS_DEL_ENCABEZADO.referenciaBases));
+  const vacio: Encabezado = { procedimiento: '', numeroProcedimiento: '', objeto: '', participante, entidad, referenciaBases };
+  const resto = parrafos.filter((p) => !rotuladas.has(p));
+  if (!resto.length) return vacio;
   const [linea, ...demas] = resto;
   const n = linea.match(/^(.*?)\s+N\s*[°º.]+\s*(\S.*)$/i);
   return {
+    ...vacio,
     procedimiento: (n ? n[1] : linea).trim(),
     numeroProcedimiento: n ? n[2].trim() : '',
     objeto: demas.join(' ').trim(),
-    participante: participante?.replace(/^participante\s*:\s*/i, '') ?? '',
   };
 }
