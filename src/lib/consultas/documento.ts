@@ -142,14 +142,16 @@ function celdaDeCuerpo(f: Formulacion, ancho: number): TableCell {
 }
 
 /** El cuerpo de una absolución: veredicto, fundamentos y cierre. */
-function celdaDeAbsolucion(a: Absolucion, ancho: number): TableCell {
+function celdaDeAbsolucion(a: Absolucion, ancho: number, tipo: 'consulta' | 'observacion'): TableCell {
   const hijos: Paragraph[] = [
     new Paragraph({
       spacing: { after: 60 },
       children: [
         new TextRun({ text: TEXTO_DECISION[a.decision], bold: true, size: 18 }),
         new TextRun({
-          text: ' la observación técnica formulada, bajo los siguientes fundamentos:',
+          // A una consulta se le absuelve «la consulta formulada»: el Word
+          // decía «la observación» en todas (César, doc 29, 21/12/2026).
+          text: ` ${tipo === 'consulta' ? 'la consulta formulada' : 'la observación formulada'}, bajo los siguientes fundamentos:`,
           size: 18,
         }),
       ],
@@ -280,7 +282,7 @@ export async function pliegoADocx(
           celdaTexto(f.ubicacion.numeral, ANCHOS[3], true),
           celdaTexto(f.ubicacion.literal, ANCHOS[4], true),
           celdaTexto(f.ubicacion.pagina, ANCHOS[5], true),
-          esAbsolucion && a ? celdaDeAbsolucion(a, ANCHOS[6]) : celdaDeCuerpo(f, ANCHOS[6]),
+          esAbsolucion && a ? celdaDeAbsolucion(a, ANCHOS[6], f.tipo) : celdaDeCuerpo(f, ANCHOS[6]),
           esAbsolucion
             ? celdaTexto(a?.precisionEnBases ?? '', ANCHOS[7])
             : celdaTexto(f.tipo === 'observacion' ? f.normaVulnerada : '', ANCHOS[7]),

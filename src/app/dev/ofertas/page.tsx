@@ -53,7 +53,12 @@ export default function Page({ searchParams }: { searchParams: { t?: string; cas
       evidencia: [ev('Anexo N.° 17', 'Folio 60')],
       items: [
         { item: 'Nutricionista', persona: 'Persona Ejemplo Uno', resultado: 'cumple', exigido: '24 meses como nutricionista en servicios de alimentación.', acreditado: '30 meses, sin traslapes.', observaciones: [], documentos: [ev('Constancia de trabajo', '71', 'se desempeñó como nutricionista del 1 de enero de 2022 al 30 de junio de 2024')] },
-        { item: 'Jefe de cocina', persona: 'Persona Ejemplo Dos', resultado: 'no_cumple', exigido: '24 meses como chef, jefe de cocina o asistente de cocina.', acreditado: '10 meses como jefe de cocina.', observaciones: ['No se computa la experiencia como «encargado de local» (folio 81): ningún documento de la oferta describe las funciones que cumplió.'], documentos: [ev('Certificado de trabajo', '80'), ev('Certificado de trabajo', '81', 'laboró como encargado de local')] },
+        { item: 'Jefe de cocina', persona: 'Persona Ejemplo Dos', resultado: 'no_cumple', exigido: '24 meses como chef, jefe de cocina o asistente de cocina.', acreditado: '10 meses como jefe de cocina.', observaciones: ['No se computa la experiencia como «encargado de local» (folio 81): ningún documento de la oferta describe las funciones que cumplió.'], documentos: [ev('Certificado de trabajo', '80'), ev('Certificado de trabajo', '81', 'laboró como encargado de local')],
+          meses: { exigidos: 24, acreditados: 10 },
+          certificados: [
+            { empleador: 'Restaurante de ejemplo S.A.C.', folio: '80', cargo: 'Jefe de cocina', desde: '01/03/2023', hasta: '31/12/2023', emitido: '05/01/2024', obra: 'Servicio de alimentación del comedor institucional', meses: 10, estado: 'computa', motivo: '' },
+            { empleador: 'Concesionaria de ejemplo E.I.R.L.', folio: '81', cargo: 'Encargado de local', desde: '01/01/2021', hasta: '31/12/2022', emitido: '10/01/2023', obra: '', meses: 0, estado: 'no_computa', motivo: 'el cargo («Encargado de local») es distinto del exigido y ningún documento de la oferta describe las funciones que cumplió' },
+          ] },
       ],
     });
   }

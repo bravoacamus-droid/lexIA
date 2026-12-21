@@ -16,6 +16,10 @@ const Tramo = z.object({
 });
 
 const Cambio = z.object({
+  // Quién la presenta y de qué trata (0063). Faltaban aquí: zod los
+  // descartaba sin error, la ruta respondía 200 y al recargar se perdían.
+  participante: z.string().max(300).optional(),
+  tema: z.string().max(300).optional(),
   tipo: z.enum(['consulta', 'observacion']).optional(),
   seccion: z.enum(['General', 'Específica']).optional(),
   numeral: z.string().max(60).optional(),
@@ -53,6 +57,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const d = leido.data;
 
   const fila: Record<string, unknown> = {};
+  if (d.participante !== undefined) fila.participante = d.participante;
+  if (d.tema !== undefined) fila.tema = d.tema;
   if (d.tipo !== undefined) fila.tipo = d.tipo;
   if (d.seccion !== undefined) fila.seccion = d.seccion;
   if (d.numeral !== undefined) fila.numeral = d.numeral;

@@ -111,6 +111,56 @@ export interface ItemDeFicha {
   acreditado?: string;
   observaciones: string[];
   documentos: Evidencia[];
+  /**
+   * Cada certificado o constancia del profesional con su propio resultado
+   * (César, doc 27, 21/12/2026: «la evaluación de cada uno de los
+   * certificados y/o constancia de trabajo debe estar en párrafos
+   * distintos»). Desde el 21/12/2026; las evaluaciones anteriores no lo traen.
+   */
+  certificados?: CertificadoEvaluado[];
+  /** Meses exigidos y acreditados por el código, cuando se contaron. */
+  meses?: { exigidos: number; acreditados: number };
+}
+
+/** Estado de un contrato o un certificado en su tarjeta. */
+export type EstadoDeLaPieza = 'computa' | 'por_verificar' | 'no_computa';
+
+export interface CertificadoEvaluado {
+  empleador: string;
+  folio: string;
+  cargo: string;
+  desde: string;
+  hasta: string;
+  emitido: string;
+  obra: string;
+  meses: number;
+  estado: EstadoDeLaPieza;
+  /** Por qué no computa o qué hay que verificar; vacío si computa sin observación. */
+  motivo: string;
+}
+
+/**
+ * Cada contratación de la experiencia del postor con su propio análisis
+ * (César, doc 27, 21/12/2026: «cada contrato debe estar en párrafos
+ * diferentes»). Desde el 21/12/2026.
+ */
+export interface ContratacionEvaluada {
+  n: string;
+  cliente: string;
+  objeto: string;
+  /** Las páginas de sus documentos, como las listó la lectura. */
+  folios: string;
+  /** Subespecialidad según la RD N° 0016-2025-EF/54.01, en obras. */
+  especialidad?: string;
+  montoDeclarado: number;
+  montoQueConsta: number | null;
+  /** Porcentaje del integrante en un consorcio anterior; 100 si la ejecutó solo. */
+  participacion: number;
+  /** Lo que se computa de esta contratación; 0 si no computa. */
+  importe: number;
+  documentoDeCierre: string;
+  estado: EstadoDeLaPieza;
+  observaciones: string[];
 }
 
 /**
@@ -161,6 +211,18 @@ export interface FichaRequisito {
    * (`precio.ts`, César, 11/12/2026).
    */
   montoRectificado?: number;
+  /** Experiencia del postor por contrato (`experiencia.ts`, César, doc 27). */
+  contrataciones?: ContratacionEvaluada[];
+  /** Experiencia del postor: los tres montos de la cabecera de su tarjeta. */
+  montosDeLaExperiencia?: { exigido: number | null; declarado: number; computable: number };
+  /** La conclusión y lo que no es de un contrato en particular: el sustento sin el detalle. */
+  sustentoBreve?: string;
+  /**
+   * Largo del hallazgo que escribió la cuenta. Lo que otro paso le agregue
+   * después (un aviso del puntaje) se muestra junto al sustento breve; si
+   * el comienzo cambió, la pantalla vuelve al hallazgo entero.
+   */
+  largoDelHallazgo?: number;
   /** Experiencia del postor: lo que suman las contrataciones válidas (`experiencia.ts`); sin él si quedó alguna por revisar. */
   montoComputable?: number;
   /** Personal clave: los meses contados por profesional (`personal.ts`), para el factor que los puntúa (`puntajes-por-cuenta.ts`). */

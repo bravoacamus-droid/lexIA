@@ -159,7 +159,9 @@ export function Expediente({
 
       <div className="mx-auto max-w-[1280px] space-y-6 px-4 pb-12 pt-7 sm:px-6">
         <header>
-          <h1 className="text-balance text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{proc.denominacion ?? titulo}</h1>
+          {/* De borde a borde: con «text-balance» el título largo se partía en
+              líneas parejas y quedaba a la mitad (César, doc 27, 21/12/2026). */}
+          <h1 className="text-pretty text-xl font-semibold leading-snug tracking-tight sm:text-2xl">{proc.denominacion ?? titulo}</h1>
           <p className="mt-2 text-pretty text-[14px] leading-relaxed text-muted-foreground">
             {[proc.entidad, resultado.expediente?.nomenclatura ?? proc.numero, `${resultado.postores.length} ${resultado.postores.length === 1 ? 'oferta' : 'ofertas'}`].filter(Boolean).join(' · ')}
           </p>
@@ -208,7 +210,7 @@ export function Expediente({
 
         {pestana === 'resumen' && <Resumen resultado={resultado} pendientes={pendientes} editar={() => setEditando(true)} />}
         {pestana === 'admision' && <EtapaDelExpediente resultado={resultado} etapa="admision" postor={postor} alElegir={setPostor} />}
-        {pestana === 'calificacion' && <CalificacionPorRequisito resultado={resultado} />}
+        {pestana === 'calificacion' && <CalificacionPorRequisito resultado={resultado} postor={postor} alElegir={setPostor} />}
         {pestana === 'tecnica' && <EtapaDelExpediente resultado={resultado} etapa="evaluacion" postor={postor} alElegir={setPostor} />}
         {pestana === 'economica' && <EvaluacionEconomica resultado={resultado} editar={() => setEditando(true)} />}
         {pestana === 'consolidado' && <Consolidado resultado={resultado} />}

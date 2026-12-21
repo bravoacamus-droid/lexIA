@@ -10,7 +10,7 @@
 import { especialidadExigida, incongruenciasLeidas, letrasQueNoCuadran, nombreDeLaObra } from '../../src/lib/evaluacion/experiencia';
 import { anexoDelPersonalSinLlenar, cargosDeBases, conLaEspecialidad, paginasDelCargo } from '../../src/lib/evaluacion/personal';
 import { cargosDeLaFicha } from '../../src/lib/evaluacion/verificacion';
-import { montosExigidos, participacionDelPostor, participacionEnLasPaginas } from '../../src/lib/evaluacion/experiencia';
+import { deUtilidades, montosExigidos, participacionDelPostor, participacionEnLasPaginas } from '../../src/lib/evaluacion/experiencia';
 import { plano } from '../../src/lib/evaluacion/equipos';
 import { clasificarObra, exigidaPorLasBases, fraseDelJuicio, juzgarEspecialidad, tramoDeLaEspecialidad } from '../../src/lib/evaluacion/especialidades-de-obra';
 
@@ -140,6 +140,16 @@ ok(participacionDelPostor([lecturaDe(60, '')], ['EMPRESA SIN RELACION S.A.C.'], 
 const clausula = ['CUARTA: PROPORCIÓN DE PARTICIPACIONES DE CADA CONSORCIADO. - PEDRO EJEMPLO RUIZ, ASUME EL 60% (SESENTA POR CIEN) DE LA PARTICIPACIÓN. - LUIS OTRO SALAS, ASUME EL 40% (CUARENTA POR CIEN).'];
 ok(participacionEnLasPaginas(clausula, ['PEDRO EJEMPLO RUIZ', 'MARIA NUEVA SOCIA'])?.porcentaje === 60, 'el código lee el 60 % del integrante en la cláusula del consorcio');
 ok(participacionEnLasPaginas(['OCTAVA.- EL PORCENTAJE DE PARTICIPACION ES: - OTRO SALAS LUIS : 50% (CINCUENTA) · SUPERVISIÓN - NUEVA SOCIA MARIA : 50% (CINCUENTA)'], ['PEDRO EJEMPLO RUIZ', 'MARIA NUEVA SOCIA'])?.porcentaje === 50, 'con el nombre al revés («NUEVA SOCIA MARIA : 50%»)');
+// El porcentaje de las utilidades no es el de las obligaciones (aviso del RESUMEN, 21/12/2026).
+ok(
+  participacionEnLasPaginas(
+    ['SEXTA.- PARTICIPACIÓN EN LAS OBLIGACIONES: PEDRO EJEMPLO RUIZ 60% · OTRO SALAS LUIS 40%. SÉPTIMA.- DISTRIBUCIÓN DE UTILIDADES Y PÉRDIDAS: PEDRO EJEMPLO RUIZ 50% · OTRO SALAS LUIS 50%.'],
+    ['PEDRO EJEMPLO RUIZ'],
+  )?.porcentaje === 60,
+  'con dos cuadros, toma el de las obligaciones y no el de las utilidades',
+);
+ok(participacionEnLasPaginas(['DISTRIBUCIÓN DE UTILIDADES: PEDRO EJEMPLO RUIZ 50% · OTRO SALAS LUIS 50%.'], ['PEDRO EJEMPLO RUIZ']) === null, 'solo con el de utilidades, no hay porcentaje de obligaciones');
+ok(deUtilidades('las utilidades se reparten así') && !deUtilidades('las utilidades … participación en las obligaciones'), 'reconoce el tramo de utilidades')
 ok(participacionEnLasPaginas(clausula, ['EMPRESA SIN RELACION S.A.C.']) === null, 'si el integrante no está, no decide');
 ok(participacionDelPostor([{ participaciones: [{ integrante: 'PEDRO EJEMPLO RUIZ', porcentaje: 70, cita: 'PEDRO EJEMPLO RUIZ asume el 70%' }] }], ['PEDRO EJEMPLO RUIZ'], textoConsorcio) === null, 'una cita que no está en la oferta no cuenta');
 

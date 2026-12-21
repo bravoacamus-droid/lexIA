@@ -177,7 +177,7 @@ console.log('— La redacción del acta (14/12/2026)');
   const acta = (r: string) => construirActa({ bases, postores: [postor(r)] } as never);
   ok(/orden de prelación es provisional/.test(acta('revision_humana')) && !/se otorga la buena pro/.test(acta('revision_humana')), 'con algo por decidir, el acta no otorga la buena pro');
   ok(/se otorga la buena pro/.test(acta('cumple')), 'sin nada pendiente, sí');
-  ok(/LECTURAS DE LA OFERTA QUE NO COINCIDEN/.test(acta('revision_humana')) && !/CRITERIOS DIVERGENTES/.test(acta('revision_humana')), 'dos lecturas distintas no son criterios del Tribunal');
+  ok(/EXTREMOS DE LA OFERTA QUE EL COMITÉ DEBE COTEJAR/.test(acta('revision_humana')) && !/CRITERIOS DIVERGENTES/.test(acta('revision_humana')), 'dos lecturas distintas no son criterios del Tribunal');
   ok(!/repetido/.test(acta('revision_humana')), 'el motivo no se repite debajo del cuadro');
 }
 

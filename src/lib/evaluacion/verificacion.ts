@@ -23,7 +23,7 @@
 import { generateText } from 'ai';
 import { chatModel, fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
-import type { FichaRequisito, ItemDeFicha, Resultado } from './etapas';
+import type { CertificadoEvaluado, FichaRequisito, ItemDeFicha, Resultado } from './etapas';
 import { TOPE_OFERTA } from './motor';
 import { conItems } from './items-de-ficha';
 import { contarUnidades, plano, revisarLocales, revisarUnidades, tablaDeEquipos, tipoDeEquipo } from './equipos';
@@ -647,7 +647,17 @@ Verifica ítem por ítem y devuelve el JSON.`,
       console.warn(`[evaluacion] verificación de «${ficha.requisito.slice(0, 60)}», intento ${intento}:`, (e as Error).message.slice(0, 120));
     }
   }
-  type Item = { item: string; persona?: string; exigido?: string; acreditado?: string; resultado: Resultado; observaciones: string[]; documentos: Array<Record<string, unknown>> };
+  type Item = {
+    item: string;
+    persona?: string;
+    exigido?: string;
+    acreditado?: string;
+    resultado: Resultado;
+    observaciones: string[];
+    documentos: Array<Record<string, unknown>>;
+    certificados?: CertificadoEvaluado[];
+    meses?: { exigidos: number; acreditados: number };
+  };
   const items: Item[] = (o.items ?? []).map((x) => ({
     item: String(x.item ?? '').trim(),
     persona: String(x.persona ?? '').trim() || undefined,
@@ -666,7 +676,6 @@ Verifica ítem por ítem y devuelve el JSON.`,
   if (clase === 'personal') {
     for (const r of await delPersonal) {
       const obs = observacionDeCargo(r);
-      if (!obs) continue;
       // «INGENIERO ESPECIALISTA EN ESTRUCTURAS» se busca por «estructuras»: con
       // «ingeniero», su observación acababa en el ítem del residente.
       const palabras = plano(r.cargo).split(/[^\p{L}]+/u).filter((w) => w.length >= 5);
@@ -675,7 +684,17 @@ Verifica ítem por ítem y devuelve el JSON.`,
         items.find((x) => clave && plano(x.item).includes(clave)) ??
         items.find((x) => /suelo|paviment/.test(clave) && /suelo|paviment/.test(plano(x.item))) ??
         items.find((x) => /ambient|ssoma/.test(clave) && /ambient|ssoma/.test(plano(x.item)));
+      // Cada certificado en su tarjeta, también cuando no hay nada que observar.
+      const deLaPersona = (x: Item) => {
+        if (r.certificados?.length) x.certificados = r.certificados;
+        x.meses = { exigidos: r.exigidos, acreditados: Math.round(r.delTipo * 10) / 10 };
+      };
+      if (!obs) {
+        if (it) deLaPersona(it);
+        continue;
+      }
       if (it) {
+        deLaPersona(it);
         if (obs.noCumple && it.resultado !== 'no_cumple') {
           it.resultado = 'no_cumple';
           corregido = true;
@@ -685,7 +704,9 @@ Verifica ítem por ítem y devuelve el JSON.`,
         }
         if (!it.observaciones.some((x) => /08305/.test(x) && /meses/.test(x))) it.observaciones.push(obs.observacion);
       } else {
-        items.push({ item: r.cargo, persona: r.profesional || undefined, resultado: obs.noCumple ? 'no_cumple' : obs.alComite ? 'revision_humana' : 'cumple', observaciones: [obs.observacion], documentos: [] });
+        const nuevo: Item = { item: r.cargo, persona: r.profesional || undefined, resultado: obs.noCumple ? 'no_cumple' : obs.alComite ? 'revision_humana' : 'cumple', observaciones: [obs.observacion], documentos: [] };
+        deLaPersona(nuevo);
+        items.push(nuevo);
         corregido = corregido || obs.noCumple || obs.alComite;
       }
     }
@@ -833,6 +854,8 @@ Verifica ítem por ítem y devuelve el JSON.`,
     acreditado: i.acreditado,
     resultado: i.resultado,
     observaciones: i.observaciones,
+    ...(i.certificados ? { certificados: i.certificados } : {}),
+    ...(i.meses ? { meses: i.meses } : {}),
     documentos: i.documentos.map((d) => ({ documento: String(d.documento ?? '').slice(0, 200), ubicacion: d.folio ? String(d.folio) : undefined, cita: String(d.cita ?? '').slice(0, 300) })),
   }));
   return {
