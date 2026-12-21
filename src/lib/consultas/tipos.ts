@@ -225,5 +225,47 @@ export function faltasDeAbsolucion(a: Absolucion): string[] {
     faltas.push('qué se incorpora a las bases integradas');
   }
   for (const aviso of a.avisos ?? []) faltas.push(`la cita «${aviso.cita}»`);
+  faltas.push(...cifrasQueNoCuadran(a));
+  return faltas;
+}
+
+/** «36 meses», «2 años», «1 500 m²», «8 UIT», «10 %», con la unidad normalizada. */
+const CIFRA = /(\d[\d.,\s]*\d|\d)\)?\s*(meses|mes|años|año|días|día|m²|m2|metros cuadrados|uit|%|por ciento)(?![a-záéíóúñ])/gi;
+const UNIDAD: Record<string, string> = { mes: 'meses', año: 'años', día: 'días', m2: 'm²', 'metros cuadrados': 'm²', 'por ciento': '%' };
+
+function cifras(texto: string): Map<string, Set<string>> {
+  const salida = new Map<string, Set<string>>();
+  for (const m of (texto ?? '').matchAll(CIFRA)) {
+    const unidad = UNIDAD[m[2].toLowerCase()] ?? m[2].toLowerCase();
+    // «1,500», «1.500» y «1 500» son mil quinientos: un separador seguido
+    // de tres cifras separa miles; si no, es el decimal.
+    const crudo = m[1].replace(/\s/g, '');
+    const numero = /^\d{1,3}([.,]\d{3})+$/.test(crudo) ? crudo.replace(/[.,]/g, '') : crudo.replace(/,/g, '.');
+    if (!salida.has(unidad)) salida.set(unidad, new Set());
+    salida.get(unidad)!.add(String(Number(numero)));
+  }
+  return salida;
+}
+
+/**
+ * La precisión que entra a las bases integradas tiene que decir lo mismo
+ * que la conclusión. En una absolución de los ejemplos del doc 29 de César
+ * (21/12/2026) se ratificaba «sesenta (60) meses» y el texto que se
+ * incorporaba decía «treinta y seis (36) meses». Solo se compara la misma unidad
+ * —meses con meses, m² con m²— y solo avisa: lo decide el comité.
+ */
+export function cifrasQueNoCuadran(a: Absolucion): string[] {
+  if (a.decision === 'no_acoge' || !a.precisionEnBases.trim() || !a.conclusion.trim()) return [];
+  const enLaConclusion = cifras(a.conclusion);
+  const enLaPrecision = cifras(a.precisionEnBases);
+  const faltas: string[] = [];
+  for (const [unidad, numeros] of enLaPrecision) {
+    const dice = enLaConclusion.get(unidad);
+    if (!dice) continue;
+    const distintas = [...numeros].filter((n) => !dice.has(n));
+    if (distintas.length) {
+      faltas.push(`la precisión dice ${distintas.map((n) => `${n} ${unidad}`).join(', ')} y la conclusión ${[...dice].map((n) => `${n} ${unidad}`).join(', ')}`);
+    }
+  }
   return faltas;
 }

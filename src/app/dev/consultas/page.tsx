@@ -1,0 +1,83 @@
+import { notFound } from 'next/navigation';
+import { EditorDePliego } from '@/components/app/consultas/editor-de-pliego';
+import { ListadoDePliegos } from '@/components/app/consultas/listado-de-pliegos';
+import { Pagina } from '@/components/app/seccion/piezas';
+import type { PliegoGuardado } from '@/lib/consultas/repositorio';
+
+/**
+ * Vista previa del módulo de consultas y observaciones con un pliego
+ * inventado. Solo en desarrollo. `?cara=absolucion` para el lado del
+ * comité, `?ver=lista` para la portada. Guardar o redactar desde aquí
+ * falla: las filas no existen en la base.
+ */
+export const metadata = { title: 'Vista previa · Consultas y observaciones', robots: { index: false, follow: false } };
+
+const referencia = (texto: string) => ({ rotulo: 'Referencia', parrafos: [texto] });
+
+export default function Page({ searchParams }: { searchParams: { cara?: string; ver?: string } }) {
+  if (process.env.NODE_ENV === 'production') notFound();
+  if (searchParams.ver === 'lista') {
+    return (
+      <Pagina className="max-w-[1100px]">
+        <ListadoDePliegos
+          puedeAbsolver
+          puedeFormular
+          pliegos={[{ id: 'a', cara: 'formulacion', procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ', entradas: 3, actualizado: '2026-12-21T15:00:00Z' }]}
+        />
+      </Pagina>
+    );
+  }
+  const esAbsolucion = searchParams.cara === 'absolucion';
+  const pliego: PliegoGuardado = {
+    id: 'ejemplo',
+    cara: esAbsolucion ? 'absolucion' : 'formulacion',
+    status: 'draft',
+    basesNombre: null,
+    actualizado: '2026-12-21T15:00:00Z',
+    encabezado: { procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ/CS-1', objeto: 'Servicio de mantenimiento de una vía de ejemplo', participante: 'Empresa de ejemplo S.A.C. (ficticia)' },
+    formulaciones: [
+      {
+        id: 'f1', numero: 1, tipo: 'observacion', participante: 'Empresa de ejemplo S.A.C. (ficticia)', tema: 'Experiencia del personal clave',
+        ubicacion: { seccion: 'Específica', numeral: '3.2', literal: 'B.3', pagina: '45' },
+        cuerpo: [
+          referencia('Sección Específica, Capítulo III, numeral 3.2, literal B.3 (folio 45).'),
+          { rotulo: '1. Sustento Fáctico', parrafos: ['Las bases exigen **sesenta (60) meses** de experiencia al residente, plazo que excede lo usual para un servicio de esta magnitud.'] },
+          { rotulo: '2. Sustento Jurídico', parrafos: ['Se vulneran:'], vinetas: [{ titulo: 'Libertad de concurrencia (art. 5 de la Ley N° 32069)', texto: 'las entidades promueven la participación de proveedores.' }] },
+          { rotulo: '3. Solicitud', parrafos: ['Se solicita al comité reducir el plazo a treinta y seis (36) meses.'] },
+        ],
+        normaVulnerada: 'Artículo 5 de la Ley N° 32069.',
+        avisos: [],
+      },
+      {
+        id: 'f2', numero: 2, tipo: 'consulta', participante: 'Otra empresa de ejemplo (ficticia)', tema: 'Vicios ocultos',
+        ubicacion: { seccion: 'Específica', numeral: '19.', literal: 'g), h), i) y j)', pagina: '65' },
+        cuerpo: [referencia('Folio 65, numeral 19.'), { rotulo: 'Consulta', parrafos: ['¿En qué momento se presenta la declaración jurada de vicios ocultos?'] }],
+        normaVulnerada: '',
+        avisos: [],
+      },
+      {
+        id: 'f3', numero: 3, tipo: 'observacion', participante: 'Empresa de ejemplo S.A.C. (ficticia)', tema: 'Equipamiento',
+        ubicacion: { seccion: 'Específica', numeral: '3.1', literal: 'C', pagina: '40' },
+        cuerpo: [],
+        normaVulnerada: '',
+        avisos: [],
+      },
+    ],
+    absoluciones: esAbsolucion
+      ? [
+          {
+            id: 'f1', numero: 1, decision: 'acoge_parcialmente',
+            fundamentos: [{ rotulo: 'Razonabilidad y Proporcionalidad', parrafos: ['El plazo de sesenta meses puede reducirse sin afectar la calidad del servicio.'] }],
+            conclusion: 'En consecuencia, se reduce la experiencia a cuarenta y ocho (48) meses.',
+            precisionEnBases: 'Literal B.3: «Acreditar una experiencia mínima de treinta y seis (36) meses».',
+            avisos: [],
+          },
+        ]
+      : [],
+  };
+  return (
+    <Pagina className="max-w-[1200px]">
+      <EditorDePliego pliego={pliego} />
+    </Pagina>
+  );
+}

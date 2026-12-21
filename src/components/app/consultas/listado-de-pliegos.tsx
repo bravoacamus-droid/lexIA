@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { FileText, MessagesSquare, Plus, ArrowRight, Loader2 } from 'lucide-react';
+import { FileText, MessagesSquare, Plus, ArrowRight, Loader2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { cn } from '@/lib/utils';
@@ -53,6 +53,32 @@ export function ListadoDePliegos({
     }
   }
 
+  /**
+   * Cargar el Word de una formulación o de una absolución en vez de
+   * transcribirlo (César, doc 29, 21/12/2026). Se lee por código.
+   */
+  const archivo = useRef<HTMLInputElement>(null);
+  const [cargando, setCargando] = useState(false);
+  async function cargar(f: File) {
+    setCargando(true);
+    try {
+      const datos = new FormData();
+      datos.append('archivo', f);
+      const res = await fetch('/api/consultas/pliegos/importar', { method: 'POST', body: datos });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j?.detail ?? 'No se pudo cargar el Word');
+      toast.success(`${j.filas} ${j.filas === 1 ? 'fila cargada' : 'filas cargadas'}`, {
+        description: j.avisos?.length ? `${j.avisos.length} para revisar: ${j.avisos[0]}` : undefined,
+      });
+      router.push(`/evaluar/consultas/${j.id}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+      setCargando(false);
+    } finally {
+      if (archivo.current) archivo.current.value = '';
+    }
+  }
+
   return (
     <>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -82,6 +108,38 @@ export function ListadoDePliegos({
             />
           </button>
         )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5">
+        <div className="space-y-1 text-[13px] leading-relaxed text-muted-foreground">
+          <p>¿Ya tienes el Word con la tabla de consultas y observaciones, o el de la absolución? Cárgalo y las filas se crean solas.</p>
+          {puedeFormular && (
+            // Lo que se consulta u observa sale de la evaluación de bases
+            // (César, doc 29, 21/12/2026): desde su resultado se eligen los
+            // hallazgos y el pliego nace con el escrito en borrador.
+            <p>
+              ¿Vas a formular sobre unas bases?{' '}
+              <Link href="/evaluar/bases" className="font-medium text-evaluar-600 underline-offset-2 hover:underline dark:text-evaluar-300">
+                Evalúalas primero
+              </Link>{' '}
+              y lleva los hallazgos a tu pliego con «Formular consultas u observaciones».
+            </p>
+          )}
+        </div>
+        <input
+          ref={archivo}
+          type="file"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void cargar(f);
+          }}
+        />
+        <Button variant="outline" className="ml-auto" disabled={cargando} onClick={() => archivo.current?.click()}>
+          {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          Cargar un Word
+        </Button>
       </div>
 
       {pliegos.length > 0 && (
