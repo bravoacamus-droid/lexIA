@@ -3,7 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { ArrowRight, FileSignature, Bot, MessagesSquare } from 'lucide-react';
 import { GENERATOR_PERFILES, type GeneratorPerfil } from '@/lib/ai/generator-perfiles';
 import { PERFILES_POR_ROL, type Actuacion, type Perfil, type RolDeUsuario } from '@/lib/ejecucion/catalogo';
-import type { SemaforoProcedencia } from '@/lib/ejecucion/tipos';
+import type { Ficha, SemaforoProcedencia } from '@/lib/ejecucion/tipos';
+import { numeroDelContrato } from '@/lib/ejecucion/ficha';
 import { ArranqueDelExpediente } from '@/components/app/ejecucion/arranque';
 import { ListaDeExpedientes, type FilaDeExpediente } from '@/components/app/ejecucion/lista-expedientes';
 import { Pagina, MigaDePan, EncabezadoDeSeccion, NotaDelCompanero } from '@/components/app/seccion/piezas';
@@ -29,7 +30,7 @@ export default async function GeneradorPage() {
     supabase.from('profiles').select('profile_role').eq('id', user.id).maybeSingle(),
     supabase
       .from('expedientes')
-      .select('id, titulo, updated_at, expediente_documentos(count), expediente_actuaciones(id, perfil, actuacion, analizada:analisis->>actuacion, semaforo:analisis->procedencia->>semaforo, created_at)')
+      .select('id, titulo, updated_at, ficha, docs:expediente_documentos(origen, lectura, clase, ficha:datos->ficha), expediente_actuaciones(id, perfil, actuacion, analizada:analisis->>actuacion, semaforo:analisis->procedencia->>semaforo, proyecto:borrador->>documentoId, created_at)')
       .eq('user_id', user.id)
       .order('updated_at', { ascending: false })
       .limit(40),
@@ -50,16 +51,18 @@ export default async function GeneradorPage() {
     id: string;
     titulo: string;
     updated_at: string;
-    expediente_documentos: Array<{ count: number }>;
-    expediente_actuaciones: Array<{ id: string; perfil: Perfil; actuacion: Actuacion | null; analizada: Actuacion | null; semaforo: SemaforoProcedencia | null; created_at: string }>;
+    ficha: Ficha | null;
+    docs: Parameters<typeof numeroDelContrato>[0];
+    expediente_actuaciones: Array<{ id: string; perfil: Perfil; actuacion: Actuacion | null; analizada: Actuacion | null; semaforo: SemaforoProcedencia | null; proyecto: string | null; created_at: string }>;
   }>).map((e) => ({
     id: e.id,
     titulo: e.titulo,
+    numero: numeroDelContrato(e.docs ?? [], e.ficha),
     updated_at: e.updated_at,
-    documentos: e.expediente_documentos?.[0]?.count ?? 0,
+    documentos: e.docs?.length ?? 0,
     actuaciones: [...(e.expediente_actuaciones ?? [])]
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .map((a) => ({ id: a.id, perfil: a.perfil, actuacion: a.analizada ?? a.actuacion, semaforo: a.semaforo })),
+      .map((a) => ({ id: a.id, perfil: a.perfil, actuacion: a.analizada ?? a.actuacion, semaforo: a.semaforo, proyecto: !!a.proyecto })),
   }));
 
   // El generador anterior, por conversación: cuántas conversaciones
