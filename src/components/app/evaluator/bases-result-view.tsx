@@ -333,7 +333,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
               {/* Por partes y con subtítulo: César, documento 25 (14/12/2026). */}
               <div className="mt-1 space-y-2.5">
                 {bloquesDelAnalisis(h.analisis).map((b, i) => (
-                  <div key={i} className="max-w-[85ch] text-[13px] leading-relaxed text-foreground/90">
+                  <div key={i} className="text-[13px] leading-relaxed text-foreground/90">
                     {b.subtitulo && <h5 className="font-semibold text-foreground">{b.subtitulo}</h5>}
                     <p className="whitespace-pre-line">{b.texto}</p>
                   </div>
@@ -345,7 +345,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
                 <dt className="text-[12px] font-semibold">
                   {lectura === 'proveedor' ? (h.paraElProveedor.tipo === 'consulta' ? 'Pregunta' : 'Solicitud') : 'Qué corregir antes de publicar'}
                 </dt>
-                <dd className="mt-0.5 max-w-[85ch] whitespace-pre-line text-[13px] leading-relaxed text-foreground/90">{lectura === 'proveedor' ? h.paraElProveedor.solicitud : h.paraLaEntidad}</dd>
+                <dd className="mt-0.5 whitespace-pre-line text-[13px] leading-relaxed text-foreground/90">{lectura === 'proveedor' ? h.paraElProveedor.solicitud : h.paraLaEntidad}</dd>
               </div>
               {h.norma && (
                 <div>

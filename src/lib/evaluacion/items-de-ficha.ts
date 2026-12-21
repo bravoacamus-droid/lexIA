@@ -99,3 +99,18 @@ export function conItems(f: Pick<FichaRequisito, 'items' | 'evidencia'>): ItemDe
   if (!f.items?.length) return undefined;
   return porPersonaOEquipo(f).items as ItemDeFicha[];
 }
+
+/**
+ * El sustento que se muestra de una ficha con tarjetas por contrato (César,
+ * doc 27): la conclusión sin el detalle de cada contrato, más lo que otro
+ * paso agregó después (un aviso del puntaje). Si algo reescribió el
+ * hallazgo, va entero y sin tarjetas: lo vigente manda.
+ */
+export function sustentoDeLaFicha(f: Pick<FichaRequisito, 'hallazgo' | 'contrataciones' | 'sustentoBreve' | 'largoDelHallazgo'>): { texto: string; conTarjetas: boolean } {
+  const largo = f.largoDelHallazgo ?? f.hallazgo.length;
+  const conTarjetas = !!f.contrataciones?.length && !!f.sustentoBreve && f.hallazgo.length >= largo && f.hallazgo.startsWith(f.sustentoBreve.slice(0, 60));
+  return {
+    texto: conTarjetas ? [f.sustentoBreve, f.hallazgo.slice(largo).trim()].filter(Boolean).join(' ') : f.hallazgo,
+    conTarjetas,
+  };
+}

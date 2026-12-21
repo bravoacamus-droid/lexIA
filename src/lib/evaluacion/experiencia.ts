@@ -41,7 +41,8 @@
 import { generateText } from 'ai';
 import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
-import type { FichaRequisito, Resultado } from './etapas';
+import type { ContratacionEvaluada, EstadoDeLaPieza, FichaRequisito, Resultado } from './etapas';
+import { aniosDeLaExperiencia, fechaDeReferencia, juzgarAntiguedad, type Antiguedad } from './antiguedad';
 import { plano } from './equipos';
 import { hayPromesaDeConsorcio } from './identificacion';
 import { preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
@@ -70,7 +71,7 @@ export function similaresIncluyenObras(extracto: string): boolean {
   return /ejecucion de obras?|obras? (en general|civiles|de edificacion)|edificaciones|obra publica/.test(similares);
 }
 
-interface Contratacion {
+export interface Contratacion {
   n: string;
   cliente: string;
   objeto: string;
@@ -100,6 +101,10 @@ interface Contratacion {
   incongruencias: string[];
   /** Un monto que en números y en letras no coincide: el monto que consta no es seguro. */
   montoIncongruente: boolean;
+  /** Conformada o pagada antes del período que admiten las Bases (`antiguedad.ts`). */
+  antiguedad?: Antiguedad;
+  /** El contratista que nombran sus documentos, si no es el postor ni uno de sus integrantes. */
+  contratistaAjeno?: string;
 }
 
 /**
@@ -117,9 +122,11 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "tipo": "obra" si es un contrato de ejecución de obra (o su acta de recepción de obra, liquidación de obra, valorizaciones); "servicio" si es un contrato u orden de servicio; "bien" si es una compra de bienes.
 · "montoQueConsta": el monto ejecutado, facturado o pagado que dice un documento de CIERRE (conformidad, constancia de prestación o de cumplimiento, acta de recepción que indique el monto, resolución de liquidación). Si ningún documento de cierre dice el monto —por ejemplo, un acta que solo certifica la entrega o la culminación—, null. En OBRAS, el monto del contrato original NO es monto que consta. En BIENES y SERVICIOS, una conformidad o constancia de cumplimiento que certifica que la prestación se cumplió POR COMPLETO y nombra el monto de esa orden o contrato («monto contractual S/ 12,995.00») sí acredita ese monto; una conformidad parcial (de una entrega) acredita solo el de esa entrega.
 · "pagosTotal": la SUMA de esos pagos.
-· "pagos": CADA comprobante de pago (factura) con el documento que acredita su cancelación: [{"comprobante": "número de la factura", "monto": número, "pagina": número, "medio": ""}]. "medio" es el documento de la cancelación: "deposito" (constancia de depósito o voucher bancario), "transferencia" (constancia de transferencia emitida por el BANCO), "nota_abono", "estado_cuenta" (reporte o estado de cuenta del banco), "cancelado_en_comprobante" (la factura dice «cancelado» con sello y firma), "retencion" (comprobante de retención electrónico de la SUNAT), "siaf" (comprobante de pago, constancia o reporte del SIAF de la Entidad, aunque mencione un banco o una «transferencia a cuenta de terceros»), u "otro". No sumes: lista.
+· "pagos": CADA comprobante de pago (factura) con el documento que acredita su cancelación: [{"comprobante": "número de la factura", "monto": número, "fecha": "fecha de EMISIÓN del comprobante, dd/mm/aaaa", "pagina": número, "medio": ""}]. "medio" es el documento de la cancelación: "deposito" (constancia de depósito o voucher bancario), "transferencia" (constancia de transferencia emitida por el BANCO), "nota_abono", "estado_cuenta" (reporte o estado de cuenta del banco), "cancelado_en_comprobante" (la factura dice «cancelado» con sello y firma), "retencion" (comprobante de retención electrónico de la SUNAT), "detraccion" (constancia de depósito de la DETRACCIÓN —SPOT— en la cuenta del Banco de la Nación: no es el pago al proveedor), "siaf" (comprobante de pago, constancia o reporte del SIAF de la Entidad, aunque mencione un banco o una «transferencia a cuenta de terceros»), u "otro". No sumes: lista.
 · "documentoDeCierre": cuál documento de cierre hay y su página («acta de recepción de obra, página 45, no indica monto»).
 · "paginasCierre": las páginas de los documentos de cierre (conformidad, constancia, acta) de los que tomaste "montoQueConsta".
+· "fechaCierre": la fecha de EMISIÓN de ese documento de cierre (la conformidad, la constancia o el acta), dd/mm/aaaa; si hay varios, la del que acredita la ejecución total o, si son parciales, la del último. Vacío si no tiene fecha.
+· "contratista": el nombre o la razón social del CONTRATISTA que figura en el contrato, la orden o la conformidad (quien ejecutó la prestación), copiado literal; vacío si no consta.
 · "enConsorcio": true si el contrato lo ejecutó un CONSORCIO del que el postor (o el integrante que aporta la experiencia) formó parte ANTES —el consorcio que postula ahora, con su promesa del Anexo N° 4, no cuenta—: el contrato, la orden o la conformidad nombran a un «CONSORCIO …» como contratista; false si lo ejecutó solo.
 · "participaciones": si se ejecutó EN CONSORCIO, el porcentaje de CADA consorciado de aquel consorcio, según su PROMESA FORMAL o su CONTRATO DE CONSORCIO: [{"integrante": "nombre o razón social", "porcentaje": número, "cita": "frase LITERAL donde consta"}]. Lista vacía si esos documentos no están o no lo dicen.
 · "participacion": si se ejecutó EN CONSORCIO, el porcentaje de las obligaciones que tuvo en aquel consorcio el postor o el integrante que la aporta; 100 si la ejecutó solo. "citaParticipacion": la frase LITERAL de la PROMESA FORMAL o del CONTRATO DE CONSORCIO de entonces donde consta ese porcentaje (vacío si esos documentos no están en las páginas o no lo dicen; lo que declara el postor en su anexo de experiencia o una constancia no cuentan).
@@ -134,7 +141,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "montosEnLetras": cada monto que el contrato, el acta, la conformidad, la constancia o la liquidación escriben en números Y en letras: [{"pagina": número, "enNumeros": "S/ 1,234,567.89" tal cual, "enLetras": "un millón doscientos… con 89/100 soles" tal cual}].
 · "incongruencias": lo que NO cuadra entre los documentos de esta contratación: el monto o la fecha que el contrato, el acta de recepción, la liquidación, las adendas, los adicionales, los deductivos o la constancia dicen distinto entre sí; un monto en números distinto del de letras; una fecha de recepción anterior al inicio o a la culminación; el contratista, la obra o el número de contrato distintos entre documentos. [{"que": "lo que no cuadra, con las dos cifras o fechas", "paginas": [números]}]. Lista vacía si todo cuadra. Las modificaciones sustentadas (un adicional aprobado que explica el monto final) no son incongruencias.
 Copia cifras sin separador de miles. No completes lo que no consta.
-Devuelve SOLO JSON: {"nombreDeLaObra": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
+Devuelve SOLO JSON: {"nombreDeLaObra": "", "contratista": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "fechaCierre": "", "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
 
 /**
  * Cuándo vale una conformidad PARCIAL, quién debe emitirla y si la
@@ -396,10 +403,16 @@ const esCierre = (pagina: string) =>
  * modelo, que en una corrida marcaba como «transferencia» la nota de pago
  * del SIAF de EDDU y en la siguiente como «siaf».
  */
-function medioPorLaPagina(pagina: string | undefined, medio: unknown): unknown {
+export function medioPorLaPagina(pagina: string | undefined, medio: unknown): unknown {
   if (!pagina) return medio;
   const siaf = /\bSIAF\b|NOTA\s+DE\s+PAGO|Expediente\s+SIAF|REGISTRO\s+SIAF/i.test(pagina);
   const banco = /ESTADO\s+DE\s+CUENTA|VOUCHER|NOTA\s+DE\s+ABONO|CONSTANCIA\s+DE\s+(?:DEP[ÓO]SITO|TRANSFERENCIA\s+(?:BANCARIA|INTERBANCARIA))/i.test(pagina);
+  // La constancia de depósito de la detracción es un depósito en el Banco de
+  // la Nación, pero no prueba el pago al proveedor: sola no acredita la
+  // cancelación (Resolución N° 5482-2025-TCP-S3; matriz del documento 22).
+  const detraccion = /DETRACCI[ÓO]N|SISTEMA\s+DE\s+PAGO\s+DE\s+OBLIGACIONES\s+TRIBUTARIAS|\bSPOT\b|D\.?\s*LEG(?:ISLATIVO)?\.?\s*N?[°º]?\s*940/i.test(pagina);
+  const abono = /ESTADO\s+DE\s+CUENTA|NOTA\s+DE\s+ABONO|TRANSFERENCIA\s+(?:BANCARIA|INTERBANCARIA)/i.test(pagina);
+  if (detraccion && !abono) return 'detraccion';
   return siaf && !banco ? 'siaf' : medio;
 }
 
@@ -670,6 +683,16 @@ export function incongruenciasLeidas(lecturas: Array<Record<string, unknown>>, n
  * otro consorciado aunque la cláusula decía «…, ASUME EL 60%». Null si no
  * aparece o si da dos porcentajes distintos.
  */
+/**
+ * El tramo habla de utilidades, pérdidas o aportes y no de obligaciones:
+ * lo último que nombra antes del porcentaje es eso.
+ */
+export function deUtilidades(antes: string): boolean {
+  const t = antes.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const ultima = (rx: RegExp) => Math.max(-1, ...[...t.matchAll(rx)].map((m) => m.index ?? -1));
+  return ultima(/utilidad|perdida|ganancia|aporte|beneficio/g) > ultima(/obligacion/g);
+}
+
 export function participacionEnLasPaginas(paginas: string[], propios: string[]): { porcentaje: number; integrante: string } | null {
   const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const texto = norm(paginas.join(' \n '));
@@ -685,6 +708,13 @@ export function participacionEnLasPaginas(paginas: string[], propios: string[]):
       if (j - i < Math.min(2, suyas.size) || j - i < Math.ceil(suyas.size / 2)) continue;
       const fin = palabras[j - 1].index! + palabras[j - 1][0].length;
       const m = texto.slice(fin, fin + 50).match(/^[^%\d]{0,40}?(\d{1,3}(?:[.,]\d{1,2})?)\s*%/);
+      // El que cuenta es el porcentaje de las OBLIGACIONES; un contrato de
+      // consorcio puede repartir también las utilidades o los aportes con
+      // otro porcentaje (aviso del RESUMEN de César, 21/12/2026).
+      if (m && deUtilidades(texto.slice(Math.max(0, palabras[i].index! - 300), palabras[i].index!))) {
+        i = j;
+        continue;
+      }
       if (m) {
         const pct = Number(m[1].replace(',', '.'));
         if (pct > 0 && pct <= 100) vistos.set(pct, nombre);
@@ -693,6 +723,83 @@ export function participacionEnLasPaginas(paginas: string[], propios: string[]):
     }
   }
   return vistos.size === 1 ? { porcentaje: [...vistos.keys()][0], integrante: [...vistos.values()][0] } : null;
+}
+
+const palabrasDelNombre = (t: string) => plano(t).split(' ').filter((w) => w.length >= 4 && !/^(?:consorcio|empresa|sociedad|anonima|cerrada|contratistas?|generales?|servicios|ingenieria|construcciones?|constructora)$/.test(w));
+/** Dos nombres son de la misma persona o empresa si comparten dos palabras propias, o todas las de uno. */
+export function mismoNombre(a: string, b: string): boolean {
+  const x = new Set(palabrasDelNombre(a));
+  const y = palabrasDelNombre(b);
+  const comunes = y.filter((w) => x.has(w)).length;
+  return comunes >= 2 || (comunes >= 1 && comunes === Math.min(x.size, y.length) && y.length > 0);
+}
+
+/**
+ * El contratista de la contratación, si no es el postor ni uno de sus
+ * integrantes: los documentos de cada contrato deben ser del postor o de
+ * un integrante (César, doc 27, 21/12/2026).
+ * Solo si TODAS las lecturas lo nombran y ninguna lo ve en un consorcio
+ * (ahí manda el porcentaje de la promesa). Los nombres se comparan por
+ * código y un cambio de razón social no se ve: por eso decide el comité.
+ */
+/**
+ * Las contrataciones que repiten otra anterior de la lista: las mismas
+ * páginas, o el mismo cliente, el mismo objeto y el mismo monto declarado
+ * (César, doc 27, 21/12/2026: «duplicidades»). No se descartan: dos
+ * órdenes mensuales del mismo cliente pueden ser iguales, y unas mismas
+ * páginas pueden ser un error de la lectura. Se cuentan y decide el comité.
+ */
+export function duplicadas(lista: Contratacion[]): Map<Contratacion, string> {
+  const salida = new Map<Contratacion, string>();
+  lista.forEach((c, i) => {
+    const antes = lista.slice(0, i).find(
+      (o) =>
+        (!!c.folio && c.folio === o.folio) ||
+        (c.montoDeclarado > 0 && Math.abs(c.montoDeclarado - o.montoDeclarado) <= 1 && plano(c.cliente) === plano(o.cliente) && plano(c.cliente) !== '' && plano(c.objeto) === plano(o.objeto)),
+    );
+    if (antes) {
+      salida.set(
+        c,
+        !!c.folio && c.folio === antes.folio
+          ? `se acredita con las mismas páginas que la contratación ${antes.n} (${c.folio})`
+          : `tiene el mismo cliente, el mismo objeto y el mismo monto declarado que la contratación ${antes.n}`,
+      );
+    }
+  });
+  return salida;
+}
+
+/** La contratación del anexo cuyas páginas no se ubicaron en la oferta. */
+export function sinDocumentos(c: Record<string, unknown>): Contratacion {
+  return {
+    n: String(c.n ?? ''),
+    cliente: String(c.cliente ?? ''),
+    objeto: String(c.objeto ?? ''),
+    tipo: 'otro',
+    folio: '',
+    montoDeclarado: Number(c.montoDeclarado) || 0,
+    montoQueConsta: null,
+    documentoDeCierre: 'la declara el anexo de experiencia y no se ubicaron sus documentos en la oferta',
+    participacion: 100,
+    consorcioSinPorcentaje: false,
+    tieneModificaciones: false,
+    sustentoModificaciones: '',
+    montoFinalCierto: null,
+    notas: [],
+    similarDudoso: '',
+    descartada: false,
+    incongruencias: [],
+    montoIncongruente: false,
+  };
+}
+
+export function contratistaAjeno(lecturas: Array<Record<string, unknown>>, propios: string[]): string | null {
+  if (!lecturas.length || !propios.length) return null;
+  const nombres = lecturas.map((l) => String(l.contratista ?? '').trim());
+  if (nombres.some((n) => palabrasDelNombre(n).length === 0)) return null;
+  if (lecturas.some((l) => l.enConsorcio === true || /consorcio/i.test(String(l.contratista ?? '')))) return null;
+  if (nombres.some((n) => propios.some((p) => mismoNombre(p, n)))) return null;
+  return nombres[0];
 }
 
 /**
@@ -713,6 +820,7 @@ export function participacionDelPostor(lecturas: Array<Record<string, unknown>>,
   const halladas = lecturas.flatMap((l) => (Array.isArray(l.participaciones) ? (l.participaciones as Array<Record<string, unknown>>) : []))
     .map((x) => ({ integrante: String(x.integrante ?? '').trim(), porcentaje: Number(x.porcentaje), cita: plano(String(x.cita ?? '')) }))
     .filter((x) => x.integrante && x.porcentaje > 0 && x.porcentaje <= 100 && x.cita.length >= 8 && textoPlano.includes(x.cita.slice(0, 25)) && x.cita.includes(String(Math.round(x.porcentaje))))
+    .filter((x) => !deUtilidades(x.cita))
     .filter((x) => esDelPostor(x.integrante));
   const distintos = [...new Set(halladas.map((x) => x.porcentaje))];
   return distintos.length === 1 ? { porcentaje: distintos[0], integrante: halladas[0].integrante } : null;
@@ -743,6 +851,9 @@ export async function verificarExperiencia(args: {
   // Lo que las Bases definen como similar, para que la revisión lo compare.
   const similares = definicionDeSimilares(extracto);
   const exigida = especialidadExigida(objeto, extracto, args.textoBases, similares);
+  // La ventana de antigüedad que fijan las Bases y desde cuándo se cuenta.
+  const anios = aniosDeLaExperiencia(extracto);
+  const referencia = anios ? fechaDeReferencia(args.textoBases, args.textoOferta) : null;
 
   // Las páginas que tratan la experiencia: el anexo y los documentos de
   // cada contratación.
@@ -784,7 +895,11 @@ ${paginas.join('\n').slice(0, 450_000)}`,
         // empezaba ahí y todas terminaban leyendo los documentos de la
         // primera.
         const { nums, suyas } = paginasDeLaContratacion(c.paginas, comunes, porNumero);
-        if (suyas.length === 0) return null;
+        // Declarada en el anexo y sin páginas propias: antes desaparecía de la
+        // cuenta en silencio. El anexo y los documentos deben tener las
+        // mismas contrataciones (César, doc 27, 21/12/2026): queda a la
+        // vista y, si de ella depende el monto, decide el comité.
+        if (suyas.length === 0) return sinDocumentos(c);
         try {
           // Con la lista de pagos la respuesta puede ser larga: cortada, el
           // JSON no se lee y la contratación se perdía en silencio (Kametsa
@@ -834,7 +949,10 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           const r = lecturas.sort((a, b) => evidenciaDe(b, aceptaSiaf) - evidenciaDe(a, aceptaSiaf))[0];
           const pagos = sumaDePagos(r, aceptaSiaf);
           const listados = Array.isArray(r.pagos) ? (r.pagos as Array<Record<string, unknown>>) : [];
-          const noValidos = listados.filter((x) => !medioValido(x.medio, aceptaSiaf));
+          // Un comprobante con su abono y además su detracción está pagado:
+          // la detracción no lo invalida, solo no basta sola.
+          const conAbono = new Set(listados.filter((x) => medioValido(x.medio, aceptaSiaf)).map((x) => String(x.comprobante ?? '').replace(/\W/g, '').toUpperCase()).filter(Boolean));
+          const noValidos = listados.filter((x) => !medioValido(x.medio, aceptaSiaf) && !conAbono.has(String(x.comprobante ?? '').replace(/\W/g, '').toUpperCase()));
           // El total que suma el modelo solo vale si todos sus pagos tienen un
           // medio admitido: si no, incluiría los del SIAF.
           const pagosTotal = noValidos.length === 0 ? Number(r.pagosTotal) || 0 : 0;
@@ -943,7 +1061,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             descarte ?? '',
             notaCierre,
             noValidos.length
-              ? `${noValidos.length === 1 ? 'el pago' : 'los pagos'} ${noValidos.map((x) => `${String(x.comprobante ?? '').trim() || 's/n'}${x.pagina ? ` (página ${x.pagina})` : ''}`).join(', ')} ${noValidos.length === 1 ? 'se acredita' : 'se acreditan'} solo con ${noValidos.some((x) => String(x.medio) === 'siaf') ? 'el comprobante del SIAF de la Entidad, que no es un documento emitido por una entidad del sistema financiero' : 'un documento que no es de los que admite la «Acreditación»'}; no se ${noValidos.length === 1 ? 'computa' : 'computan'}`
+              ? `${noValidos.length === 1 ? 'el pago' : 'los pagos'} ${noValidos.map((x) => `${String(x.comprobante ?? '').trim() || 's/n'}${x.pagina ? ` (página ${x.pagina})` : ''}`).join(', ')} ${noValidos.length === 1 ? 'se acredita' : 'se acreditan'} solo con ${noValidos.some((x) => String(x.medio) === 'siaf') ? 'el comprobante del SIAF de la Entidad, que no es un documento emitido por una entidad del sistema financiero' : noValidos.some((x) => String(x.medio) === 'detraccion') ? 'la constancia de depósito de la detracción, que no prueba el pago al proveedor (Resolución N° 5482-2025-TCP-S3)' : 'un documento que no es de los que admite la «Acreditación»'}; no se ${noValidos.length === 1 ? 'computa' : 'computan'}`
               : '',
           ].filter(Boolean);
           // El porcentaje de un consorcio anterior solo se aplica con su
@@ -963,6 +1081,8 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           const conCita = !!delPostor || conCitaLeida;
           const participacion = conCita && pct < 100 ? pct : 100;
           const consorcioSinPorcentaje = !conCita && lecturas.every((l) => l.enConsorcio === true) && nombraUnConsorcio(nums, porNumero);
+          const ajeno = contratistaAjeno(lecturas, propios);
+          const antiguedad = juzgarAntiguedad({ lecturas, anios, referencia, pagoValido: (x) => medioValido(x.medio, aceptaSiaf) });
           const finales = lecturas.map((l) => l.montoFinalCierto);
           const montoFinalCierto = finales.some((x) => x === true) ? true : finales.every((x) => x === false) ? false : null;
           return {
@@ -989,6 +1109,8 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             ...(juicio?.estado === 'corresponde' ? { especialidad: juicio.clase.subespecialidad } : {}),
             incongruencias,
             montoIncongruente: consta > 0 && letras.some((x) => [x.enNumeros, x.enLetras].some((m) => Math.abs(m - consta) <= 1)),
+            ...(antiguedad ? { antiguedad } : {}),
+            ...(ajeno ? { contratistaAjeno: ajeno } : {}),
           };
         } catch {
           return null;
@@ -1002,7 +1124,26 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     return declaradas.length === 0 ? ficha : { ...ficha, hallazgo: conAvisoDeCuenta(ficha.hallazgo), confianza: 'media' };
   }
 
-  const esMype = o?.esMype === true;
+  return cuentaDeLaExperiencia({ ficha, lista, extracto, objeto, esMype: o?.esMype === true, general, mype, fallidas });
+}
+
+/**
+ * La cuenta de la experiencia con las contrataciones ya leídas: qué se
+ * computa de cada una, la conclusión y las tarjetas de cada contrato. Va
+ * aparte de la lectura para probarla sin IA.
+ */
+export function cuentaDeLaExperiencia(args: {
+  ficha: FichaRequisito;
+  lista: Contratacion[];
+  extracto: string;
+  objeto: Objeto;
+  esMype: boolean;
+  general: number | null;
+  mype: number | null;
+  fallidas: number;
+}): FichaRequisito {
+  const { ficha, lista, extracto, objeto, esMype, general, mype, fallidas } = args;
+  const repetidas = duplicadas(lista);
   const exigido = esMype && mype ? mype : general;
   const incluyeObras = objeto === 'servicio' && similaresIncluyenObras(extracto);
 
@@ -1019,8 +1160,26 @@ ${suyas.join('\n').slice(0, 120_000)}`,
   // Lo que se dejó fuera por no ser similar sin una cuenta que cuadre.
   let excluido = 0;
   const excluidas: string[] = [];
+  const fmt = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const porContrato = new Map<(typeof lista)[number], { obs: string[]; estado: EstadoDeLaPieza; importe: number }>();
+  const deUnContrato = new Set<string>();
+  // Las que pueden estar fuera del período de antigüedad, sin certeza.
+  const fueraDeFecha: string[] = [];
+  // Las de un contratista que no es el postor ni un integrante.
+  const deOtro: string[] = [];
+  // Las que parecen repetir otra del anexo.
+  const duplicadasEnDuda: string[] = [];
   for (const c of lista) {
     const nombre = `Contratación ${c.n}${c.cliente ? ` (${c.cliente}` : ''}${c.folio ? `${c.cliente ? ', ' : ' ('}${c.folio}` : ''}${c.cliente || c.folio ? ')' : ''}`;
+    // Lo de cada contratación también va a su tarjeta (César, doc 27).
+    const fila = { obs: [] as string[], estado: 'computa' as EstadoDeLaPieza, importe: 0 };
+    porContrato.set(c, fila);
+    const anota = (t: string) => {
+      const o = `${nombre}: ${t}`;
+      observaciones.push(o);
+      deUnContrato.add(o);
+      fila.obs.push(t.replace(/\.$/, '') + '.');
+    };
     if (objeto === 'servicio' && c.tipo === 'obra') {
       // Aun si las Bases admiten obras como similares, su «Acreditación»
       // de servicios (contratos u órdenes de servicio con conformidad, o
@@ -1028,22 +1187,24 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       // liquidación de obra: es lo que la Resolución N° 5325-2026-TCP-S6
       // recoge como inconsistencia de las reglas.
       const sinFormaDeAcreditar = !/acta de recepci|liquidaci[oó]n de obra/i.test(extracto.slice(extracto.search(/Acreditaci[óo]n/i)));
-      observaciones.push(
-        `${nombre}: es un contrato de ejecución de OBRA y el objeto convocado es un SERVICIO; la obra es un objeto contractual distinto y no se computa como servicio similar (${RESOLUCIONES_OBJETO}).${
+      anota(
+        `es un contrato de ejecución de OBRA y el objeto convocado es un SERVICIO; la obra es un objeto contractual distinto y no se computa como servicio similar (${RESOLUCIONES_OBJETO}).${
           sinFormaDeAcreditar
             ? ' Además, la «Acreditación» de las Bases solo admite contratos u órdenes de servicio con su conformidad o comprobantes de pago cancelados, no actas de recepción ni liquidaciones de obra.'
             : ''
         }`,
       );
+      fila.estado = 'no_computa';
       continue;
     }
     if (objeto === 'bien' && c.tipo === 'obra') {
-      observaciones.push(`${nombre}: es un contrato de obra y el objeto convocado es un bien; no se computa.`);
+      anota(`es un contrato de obra y el objeto convocado es un bien; no se computa.`);
+      fila.estado = 'no_computa';
       continue;
     }
     if (c.montoQueConsta === null && c.tipo !== 'obra') {
-      observaciones.push(
-        `${nombre}: no consta el monto con la conformidad, la constancia de prestación o el comprobante de pago cancelado que pide la «Acreditación» de las Bases (${c.documentoDeCierre || 'sin documento de cierre'})${c.notas.length ? `: ${c.notas.join('; ')}` : ''}; no se computa.`,
+      anota(
+        `no consta el monto con la conformidad, la constancia de prestación o el comprobante de pago cancelado que pide la «Acreditación» de las Bases (${c.documentoDeCierre || 'sin documento de cierre'})${c.notas.length ? `: ${c.notas.join('; ')}` : ''}; no se computa.`,
       );
       // Si se descartó por algo comprobado —un cierre ilegible, pagos solo
       // con el SIAF—, no es que no se hallara: no va al comité por eso.
@@ -1051,21 +1212,36 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       // «aplicar siempre, dado que el reporte SIAF no proviene o no es
       // emitido de una entidad financiera», aun sabiendo que así el
       // Consorcio Mega (CP SER-SM-6-2026) no alcanza el monto.
+      fila.estado = 'no_computa';
       if (c.notas.length === 0) {
         sinMontoHallado += (c.montoDeclarado * 1) || 0;
         porRevisar.push(nombre);
+        fila.estado = 'por_verificar';
       }
       continue;
     }
-    if (c.notas.length) observaciones.push(`${nombre}: ${c.notas.join('; ').replace(/\.$/, '')}.`);
-    if (c.incongruencias.length) observaciones.push(`${nombre}: no cuadra entre sus documentos —${c.incongruencias.join('; ')}—; el comité debe revisarlo.`);
+    if (c.notas.length) anota(`${c.notas.join('; ').replace(/\.$/, '')}.`);
+    if (c.incongruencias.length) {
+      anota(`no cuadra entre sus documentos —${c.incongruencias.join('; ')}—; el comité debe revisarlo.`);
+      fila.estado = 'por_verificar';
+    }
     // Una carretera donde piden coliseos se excluye por eso: el acta decía
     // además que no presentó la liquidación, y sí la presentó (14/12/2026).
-    if (c.descartada) continue;
+    if (c.descartada) {
+      fila.estado = 'no_computa';
+      continue;
+    }
+    // Conformada o pagada antes del período que admiten las Bases.
+    if (c.antiguedad?.estado === 'fuera') {
+      anota(`${c.antiguedad.nota}.`);
+      fila.estado = 'no_computa';
+      continue;
+    }
     if (c.montoQueConsta === null) {
-      observaciones.push(
-        `${nombre}: ningún documento de cierre indica el monto ejecutado o facturado (${c.documentoDeCierre || 'no presenta documento de cierre'}); un acta que solo certifica la recepción o la culminación no acredita el monto (Acuerdo de Sala Plena N° 002-2023/TCE; Resoluciones N° 3723-2026-TCP-S4 y N° 2931-2025-TCP-S1). Debió presentar, por ejemplo, la resolución de liquidación.`,
+      anota(
+        `ningún documento de cierre indica el monto ejecutado o facturado (${c.documentoDeCierre || 'no presenta documento de cierre'}); un acta que solo certifica la recepción o la culminación no acredita el monto (Acuerdo de Sala Plena N° 002-2023/TCE; Resoluciones N° 3723-2026-TCP-S4 y N° 2931-2025-TCP-S1). Debió presentar, por ejemplo, la resolución de liquidación.`,
       );
+      fila.estado = 'no_computa';
       continue;
     }
     // Contrato modificado (César, pregunta 7): se excluye solo si no hay
@@ -1074,20 +1250,22 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     const sinCifraFinal =
       c.montoFinalCierto === false || (c.montoFinalCierto === null && !c.sustentoModificaciones && Math.abs(c.montoQueConsta - c.montoDeclarado) > 1);
     if (c.tieneModificaciones && sinCifraFinal) {
-      observaciones.push(
-        `${nombre}: el contrato tuvo modificaciones (adicionales, deductivos, reajustes o adendas) y no se presenta la liquidación, la constancia de prestación o el acta de recepción con el monto final ejecutado; no se computa por falta de certeza sobre la cifra final, no por haberse modificado el contrato (Resoluciones N° 5897-2025-TCP-S2, N° 1111-2026-TCP-S1 y N° 6601-2026-TCP-S3).`,
+      anota(
+        `el contrato tuvo modificaciones (adicionales, deductivos, reajustes o adendas) y no se presenta la liquidación, la constancia de prestación o el acta de recepción con el monto final ejecutado; no se computa por falta de certeza sobre la cifra final, no por haberse modificado el contrato (Resoluciones N° 5897-2025-TCP-S2, N° 1111-2026-TCP-S1 y N° 6601-2026-TCP-S3).`,
       );
+      fila.estado = 'no_computa';
       continue;
     }
     if (c.consorcioSinPorcentaje) {
-      observaciones.push(
-        `${nombre}: se ejecutó en un consorcio y no se adjunta la promesa formal o el contrato de aquel consorcio con el porcentaje de obligaciones del integrante; lo que declara el postor no lo sustituye. Se excluye y se recalcula la experiencia.`,
+      anota(
+        `se ejecutó en un consorcio y no se adjunta la promesa formal o el contrato de aquel consorcio con el porcentaje de obligaciones del integrante; lo que declara el postor no lo sustituye. Se excluye y se recalcula la experiencia.`,
       );
+      fila.estado = 'no_computa';
       continue;
     }
     if (c.tieneModificaciones) {
-      observaciones.push(
-        `${nombre}: el contrato tuvo modificaciones y el documento de conclusión precisa el monto final ejecutado: se computa ese monto (Resoluciones N° 893-2025-TCE-S5, N° 3597-2025-TCP-S5 y N° 9005-2026-TCP-S4).`,
+      anota(
+        `el contrato tuvo modificaciones y el documento de conclusión precisa el monto final ejecutado: se computa ese monto (Resoluciones N° 893-2025-TCE-S5, N° 3597-2025-TCP-S5 y N° 9005-2026-TCP-S4).`,
       );
     }
     // En un consorcio anterior se computa la parte del integrante (Consorcio
@@ -1096,23 +1274,56 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       const propio = (monto * c.participacion) / 100;
       return Math.min(propio, c.montoDeclarado || propio);
     };
-    const suyo = propioDe(c.parteSimilar ? c.parteSimilar.monto : c.montoQueConsta);
+    // De lo periódico, solo lo conformado o pagado dentro del período; si
+    // además solo una parte es similar, lo menor.
+    const dentro = c.antiguedad?.estado === 'parte' ? c.antiguedad.parte ?? 0 : null;
+    const base = c.parteSimilar ? c.parteSimilar.monto : c.montoQueConsta;
+    const suyo = propioDe(dentro !== null ? Math.min(dentro, base) : base);
+    // El anexo y los documentos, campo por campo (César, doc 27): un monto
+    // declarado que no es el de los documentos se dice. En una supervisión
+    // de obra (21/12/2026) el anexo decía S/ 10,769.00 y el contrato y su
+    // liquidación S/ 107,690.00: se computaba lo declarado sin explicarlo.
+    if (c.montoDeclarado > 0 && Math.abs(c.montoDeclarado - c.montoQueConsta) > Math.max(1, c.montoQueConsta * 0.005) && !c.tieneModificaciones) {
+      anota(
+        `el anexo de experiencia declara ${fmt(c.montoDeclarado)} y sus documentos acreditan ${fmt(c.montoQueConsta)}${c.montoDeclarado < c.montoQueConsta ? '; se computa como máximo lo declarado' : ''}.`,
+      );
+    }
+    if (c.antiguedad) anota(`${c.antiguedad.nota}.`);
     computable += suyo;
+    fila.importe = suyo;
     if (c.parteSimilar) {
-      observaciones.push(`${nombre}: ${c.parteSimilar.nota}.`);
+      anota(`${c.parteSimilar.nota}.`);
       if (!c.parteSimilar.cuadra) {
         excluido += propioDe(c.montoQueConsta);
         excluidas.push(nombre);
+        fila.estado = 'por_verificar';
       }
     }
-    if (c.similarDudoso) {
+    const igual = repetidas.get(c);
+    if (igual) {
+      dudoso += suyo;
+      duplicadasEnDuda.push(nombre);
+      anota(`${igual}; si es la misma, se computa una sola vez.`);
+      fila.estado = 'por_verificar';
+    } else if (c.contratistaAjeno) {
+      dudoso += suyo;
+      deOtro.push(nombre);
+      anota(`sus documentos nombran como contratista a «${c.contratistaAjeno}», que no es el postor ni uno de sus integrantes; la experiencia de un tercero no se computa, salvo que se acredite que es la misma persona (cambio de denominación, fusión o escisión).`);
+      fila.estado = 'por_verificar';
+    } else if (c.antiguedad?.estado === 'duda') {
+      dudoso += suyo;
+      fueraDeFecha.push(nombre);
+      fila.estado = 'por_verificar';
+    } else if (c.similarDudoso) {
       dudoso += suyo;
       dudosas.push(nombre);
-      observaciones.push(`${nombre}: ${c.similarDudoso}.`);
+      anota(`${c.similarDudoso}.`);
+      fila.estado = 'por_verificar';
     } else if (c.montoIncongruente) {
       // El monto que se computa es justo el que no cuadra en números y letras.
       dudoso += suyo;
       montosEnDuda.push(nombre);
+      fila.estado = 'por_verificar';
     }
   }
 
@@ -1122,7 +1333,6 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     );
   }
 
-  const fmt = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   let resultado: Resultado;
   let conclusion: string;
   if (exigido) {
@@ -1145,8 +1355,11 @@ ${suyas.join('\n').slice(0, 120_000)}`,
       const que = [
         dudosas.length ? `si ${dudosas.join('; ')} ${dudosas.length === 1 ? 'es similar' : 'son similares'} según las Bases` : '',
         montosEnDuda.length ? `qué monto vale en ${montosEnDuda.join('; ')}, que no dice lo mismo en números y en letras` : '',
+        fueraDeFecha.length ? `si ${fueraDeFecha.join('; ')} se ${fueraDeFecha.length === 1 ? 'conformó o pagó' : 'conformaron o pagaron'} dentro del período que admiten las Bases` : '',
+        deOtro.length ? `si ${deOtro.join('; ')} ${deOtro.length === 1 ? 'es experiencia' : 'son experiencia'} del postor o de un integrante` : '',
+        duplicadasEnDuda.length ? `si ${duplicadasEnDuda.join('; ')} ${duplicadasEnDuda.length === 1 ? 'es otra contratación' : 'son otras contrataciones'} y no la misma declarada dos veces` : '',
       ].filter(Boolean);
-      observaciones.push(`Sin ${dudosas.length + montosEnDuda.length === 1 ? 'esa contratación' : 'esas contrataciones'} se acreditan ${fmt(computable - dudoso)}, menos de lo exigido: el comité debe decidir ${que.join(' y ')}.`);
+      observaciones.push(`Sin ${dudosas.length + montosEnDuda.length + fueraDeFecha.length + deOtro.length + duplicadasEnDuda.length === 1 ? 'esa contratación' : 'esas contrataciones'} se acreditan ${fmt(computable - dudoso)}, menos de lo exigido: el comité debe decidir ${que.join(' y ')}.`);
     }
     // La regla es de César; que el documento no separe los importes, o que
     // el bien sea de otra clase, lo leyó el modelo. Si de eso depende que
@@ -1174,12 +1387,39 @@ ${suyas.join('\n').slice(0, 120_000)}`,
   const detalle = lista
     .map((c) => `${c.n}. ${c.objeto.slice(0, 120)} — ${c.tipo}${c.especialidad ? ` (${c.especialidad}, RD N° 0016-2025-EF/54.01)` : ''}; declarado ${fmt(c.montoDeclarado)}; ${c.descartada ? 'no se computa' : `consta ${c.montoQueConsta ? fmt(c.montoQueConsta) : 'sin monto'}`}${c.participacion < 100 ? ` (participación ${c.participacion} %)` : ''}${c.documentoDeCierre ? ` (${c.documentoDeCierre})` : ''}`)
     .join(' | ');
+  const contrataciones: ContratacionEvaluada[] = lista.map((c) => {
+    const f = porContrato.get(c) ?? { obs: [], estado: 'no_computa' as EstadoDeLaPieza, importe: 0 };
+    return {
+      n: c.n,
+      cliente: c.cliente,
+      objeto: c.objeto,
+      folios: c.folio,
+      ...(c.especialidad ? { especialidad: c.especialidad } : {}),
+      montoDeclarado: c.montoDeclarado,
+      montoQueConsta: c.montoQueConsta,
+      participacion: c.participacion,
+      importe: Math.round(f.importe * 100) / 100,
+      documentoDeCierre: c.documentoDeCierre,
+      estado: f.estado,
+      observaciones: f.obs,
+    };
+  });
+  const generales = observaciones.filter((o) => !deUnContrato.has(o));
+  const hallazgo = [conclusion, observaciones.join(' '), `Contrataciones revisadas: ${detalle}`].filter(Boolean).join(' ');
   return {
     ...ficha,
     resultado,
     subsanable: resultado === 'no_cumple' ? false : ficha.subsanable,
     naturalezaDefecto: resultado === 'cumple' ? 'ninguno' : 'sustancial',
-    hallazgo: [conclusion, observaciones.join(' '), `Contrataciones revisadas: ${detalle}`].filter(Boolean).join(' '),
+    hallazgo,
+    sustentoBreve: [conclusion, generales.join(' ')].filter(Boolean).join(' '),
+    largoDelHallazgo: hallazgo.length,
+    contrataciones,
+    montosDeLaExperiencia: {
+      exigido: exigido || null,
+      declarado: Math.round(lista.reduce((t, c) => t + (c.montoDeclarado || 0), 0) * 100) / 100,
+      computable: Math.round(computable * 100) / 100,
+    },
     confianza: resultado === 'cumple' ? ficha.confianza : 'media',
     verificada: true,
     // Para el factor que puntúa el monto: solo si la cuenta quedó cerrada.

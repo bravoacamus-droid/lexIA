@@ -42,6 +42,7 @@
 import {
   ETIQUETA_RESULTADO,
   NOMBRE_ETAPA,
+  type EstadoDeLaPieza,
   type Etapa,
   type FichaRequisito,
   type Resultado,
@@ -60,6 +61,7 @@ import { nombreDelRequisito } from './nombre-de-requisito';
 import { mismoPostor } from './precalificacion';
 import { MOTIVO_EN_OBRAS, apartarPorObjeto } from './calificacion-por-requisito';
 import { recortar } from './recortar';
+import { sustentoDeLaFicha } from './items-de-ficha';
 import { avisoDeMulta, constanciaDe } from './proveedores-oece';
 import { enSoles, fechaLarga, fichasPorDecidir, integrantesConNombre, ORGANO, type DatosDelExpediente } from './expediente';
 
@@ -159,6 +161,9 @@ function resultadoEnActa(p: ResultadoPostor, e: Etapa): string {
   if (e === 'admision' && excluidoPorImpedimento(p)) return `${ETIQUETA_RESULTADO[e].no_cumple} (${motivoDeExclusion(p)})`;
   return ETIQUETA_RESULTADO[e][etapa.resultado];
 }
+
+/** El resultado de cada contrato o certificado en su cuadro del acta. */
+const ESTADO_DE_LA_PIEZA: Record<EstadoDeLaPieza, string> = { computa: 'Se computa', por_verificar: 'Por verificar', no_computa: 'No se computa' };
 
 /** Lo que dice cada casilla de un anexo, con las palabras del modelo. */
 const CASILLA: Record<Resultado, string> = {
@@ -511,10 +516,50 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
           conContenido: et.fichas.length,
           filas: et.fichas.map((f) =>
             etapa === 'evaluacion'
-              ? [f.requisito, f.hallazgo, `${f.puntaje ?? 0} / ${f.puntajeMaximo ?? HUECO}`]
-              : [f.requisito, f.hallazgo, CASILLA[f.resultado]],
+              ? [f.requisito, sustentoDeLaFicha(f).texto, `${f.puntaje ?? 0} / ${f.puntajeMaximo ?? HUECO}`]
+              : [f.requisito, sustentoDeLaFicha(f).texto, CASILLA[f.resultado]],
           ),
         });
+        // Un cuadro por contrato y por certificado, no un párrafo con todo
+        // (César, doc 27, 21/12/2026: «una ficha por contrato y por
+        // profesional y certificado»).
+        for (const f of et.fichas) {
+          if (sustentoDeLaFicha(f).conTarjetas && f.contrataciones) {
+            parrafo(`*${enCorto(f.requisito).replace(/[.;]$/, '')} — evaluación de cada contratación:*`);
+            piezas.push({
+              clase: 'tabla',
+              columnas: ['N.°', 'Entidad / folios', 'Monto que consta', 'Participación', 'Importe acreditado', 'Resultado', 'Observación'],
+              conContenido: f.contrataciones.length,
+              filas: f.contrataciones.map((c) => [
+                c.n,
+                [c.cliente || 'Cliente no identificado', c.folios].filter(Boolean).join(' · '),
+                c.montoQueConsta === null ? 'Sin monto' : enSoles(c.montoQueConsta),
+                `${c.participacion} %`,
+                enSoles(c.importe),
+                ESTADO_DE_LA_PIEZA[c.estado],
+                c.observaciones.join(' ') || 'Sin observación.',
+              ]),
+            });
+          }
+          for (const it of f.items ?? []) {
+            if (!it.certificados?.length) continue;
+            parrafo(`*${it.item}${it.persona ? ` — ${it.persona}` : ''}: evaluación de cada certificado o constancia${it.meses ? ` (acredita ${it.meses.acreditados} de ${it.meses.exigidos} meses exigidos)` : ''}:*`);
+            piezas.push({
+              clase: 'tabla',
+              columnas: ['N.°', 'Emisor / folio', 'Cargo', 'Período', 'Meses', 'Resultado', 'Observación'],
+              conContenido: it.certificados.length,
+              filas: it.certificados.map((x, k) => [
+                String(k + 1).padStart(2, '0'),
+                [x.empleador || 'Emisor no identificado', x.folio ? `folio ${x.folio}` : ''].filter(Boolean).join(' · '),
+                x.cargo || '—',
+                x.desde || x.hasta ? `${x.desde || '¿?'} – ${x.hasta || '¿?'}` : '—',
+                x.estado === 'no_computa' ? '0' : String(x.meses),
+                ESTADO_DE_LA_PIEZA[x.estado],
+                x.motivo || 'Sin observación.',
+              ]),
+            });
+          }
+        }
       }
       // Lo que queda para el comité ya tiene su motivo en el cuadro: el
       // fundamento lo repetía entero, cortado a la mitad.
@@ -882,6 +927,11 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
     });
   }
 
+  // Si en este acto se otorga la buena pro: el acuerdo final no puede
+  // aprobarla cuando el apartado de la buena pro dice que es provisional
+  // (César, doc 27, 21/12/2026: «aún aparece "se otorga la buena pro" con
+  // verificaciones pendientes»).
+  let buenaProOtorgada = false;
   if (!lista) {
     // ── Resultado consolidado general ──
     apartado('RESULTADO CONSOLIDADO DE LA EVALUACIÓN DE OFERTAS');
@@ -943,6 +993,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
         'Ningún postor alcanzó la etapa de evaluación técnica con puntaje, por lo que no corresponde otorgar la buena pro en este acto.',
       );
     } else if (empatados.length > 1) {
+      buenaProOtorgada = !!finales?.buenaPro.empate && conDecisionPendiente(postores).length === 0;
       parrafo(
         finales?.buenaPro.empate
           ? finales.buenaPro.fundamento
@@ -957,6 +1008,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
           `**El orden de prelación es provisional.** Antes de otorgar la buena pro, el comité debe decidir los puntos pendientes de ${pendientes.map((p) => p.postor).join(', ').replace(/, ([^,]+)$/, (_, u: string) => ` ${/^h?i(?!e)/i.test(u) ? 'e' : 'y'} ${u}`)}, que se detallan en el apartado «Puntos que requieren pronunciamiento del comité»: según lo que decida, puede cambiar quién ocupa el primer lugar. Con lo evaluado hasta ahora:`,
         );
       } else {
+        buenaProOtorgada = true;
         parrafo(
           'De acuerdo con los resultados de la admisión, calificación y evaluación de ofertas se otorga la buena pro del presente procedimiento de selección, al siguiente postor:',
         );
@@ -1093,9 +1145,11 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
     });
   }
 
+  // El acta oficial no habla de «lecturas» ni de «revisiones» de la IA
+  // (César, doc 27, 21/12/2026): dice qué hay que cotejar y por qué.
   if (lecturas.length > 0) {
-    apartado('LECTURAS DE LA OFERTA QUE NO COINCIDEN');
-    parrafo('En los siguientes extremos dos revisiones de la misma oferta llegaron a conclusiones distintas. El comité los coteja con los documentos:');
+    apartado('EXTREMOS DE LA OFERTA QUE EL COMITÉ DEBE COTEJAR');
+    parrafo('En los siguientes extremos el análisis de la oferta admite conclusiones distintas. El comité los coteja con los documentos antes de decidir:');
     piezas.push({ clase: 'tabla', columnas: ['Postor', 'Etapa', 'Requisito', 'Conclusiones'], filas: lecturas, conContenido: lecturas.length });
   }
 
@@ -1106,7 +1160,13 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
 
   apartado('ACUERDO ADOPTADO');
   parrafo(
-    `${organo ? organo.conArticulo.charAt(0).toUpperCase() + organo.conArticulo.slice(1) : 'El comité'} da por aprobado los resultados de ${lista ? 'la admisión y la calificación de las ofertas iniciales y la lista de postores precalificados' : 'la admisión, calificación y evaluación de las ofertas y otorgamiento de la buena pro'}. El acuerdo adoptado fue por [Unanimidad o Mayoría, según corresponda.]`,
+    `${organo ? organo.conArticulo.charAt(0).toUpperCase() + organo.conArticulo.slice(1) : 'El comité'} da por aprobado los resultados de ${
+      lista
+        ? 'la admisión y la calificación de las ofertas iniciales y la lista de postores precalificados'
+        : buenaProOtorgada
+          ? 'la admisión, calificación y evaluación de las ofertas y otorgamiento de la buena pro'
+          : 'la admisión, calificación y evaluación de las ofertas; la buena pro no se otorga en este acto, por lo expuesto en el apartado «Otorgamiento de la buena pro»'
+    }. El acuerdo adoptado fue por [Unanimidad o Mayoría, según corresponda.]`,
   );
   parrafo(
     'No habiendo otro asunto que tratar, se da por finalizado el presente acto en la fecha enunciada al inicio, firmando los presentes en señal de conformidad.',

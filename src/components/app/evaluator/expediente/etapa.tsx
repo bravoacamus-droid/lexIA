@@ -13,10 +13,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ETIQUETA_RESULTADO, type Etapa, type Evidencia, type FichaRequisito, type ResultadoPostor } from '@/lib/evaluacion/etapas';
-import { porPersonaOEquipo, tituloDelDesglose } from '@/lib/evaluacion/items-de-ficha';
+import { porPersonaOEquipo, sustentoDeLaFicha, tituloDelDesglose } from '@/lib/evaluacion/items-de-ficha';
 import { cn } from '@/lib/utils';
 import { Campo } from './datos-del-expediente';
 import { Integrantes, Opciones, Pastilla, puntos, ResultadoDeEtapa, ResultadoDeFicha, useExpediente } from './piezas';
+import { CertificadosEvaluados, ContratacionesEvaluadas, MontosDeLaExperiencia } from './tarjetas-de-calificacion';
 import type { ResultadoEtapas } from './tipos';
 
 const ENCABEZADO: Record<Etapa, { titulo: string; bajada: string }> = {
@@ -204,7 +205,7 @@ function Desglose({ titulo, items }: { titulo: string; items: ReturnType<typeof 
                   </div>
                 )}
                 {x.observaciones.length > 0 && (
-                  <Dato etiqueta="Observaciones">
+                  <Dato etiqueta={x.certificados?.length ? 'Conclusión del cargo' : 'Observaciones'}>
                     <ul className="list-disc space-y-1 pl-5">
                       {x.observaciones.map((o, k) => (
                         <li key={k}>{o}</li>
@@ -212,6 +213,7 @@ function Desglose({ titulo, items }: { titulo: string; items: ReturnType<typeof 
                     </ul>
                   </Dato>
                 )}
+                {x.certificados?.length ? <CertificadosEvaluados lista={x.certificados} exigidos={x.meses?.exigidos} acreditados={x.meses?.acreditados} /> : null}
                 {x.documentos.length > 0 ? (
                   <Dato etiqueta="Dónde consta">
                     <Documentos lista={x.documentos} />
@@ -231,11 +233,16 @@ function Desglose({ titulo, items }: { titulo: string; items: ReturnType<typeof 
 export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; ficha: FichaRequisito; etapa: Etapa; postor: ResultadoPostor }) {
   const decision = postor.decisiones?.[f.id];
   const porDecidir = f.resultado === 'revision_humana' && f.id !== 'impedimento_oece';
-  const [abierta, setAbierta] = useState(f.resultado !== 'cumple');
+  // En la evaluación técnica todos los factores nacen cerrados: quien evalúa
+  // elige cuál abrir; abiertos de entrada saturaban la vista (César, video
+  // del 21/12/2026). En admisión y calificación se abre lo que no cumple.
+  const [abierta, setAbierta] = useState(etapa !== 'evaluacion' && f.resultado !== 'cumple');
   const id = `ficha-${postor.postor}-${f.id}`.replace(/[^\w-]/g, '_');
   const { items, comunes } = porPersonaOEquipo(f);
   // Cada ítem ya dice lo suyo: el bloque general repetiría todo junto.
   const separado = items.length > 1 && items.every((x) => x.exigido && x.acreditado);
+  // Con las tarjetas de cada contrato, el sustento ya no repite su detalle (César, doc 27).
+  const { texto: sustento, conTarjetas } = sustentoDeLaFicha(f);
   return (
     <li>
       <button type="button" aria-expanded={abierta} aria-controls={id} onClick={() => setAbierta((v) => !v)} className="flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
@@ -257,7 +264,9 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
       </button>
       {abierta && (
         <div id={id} className="space-y-4 px-5 pb-5 sm:pl-14">
-          <Dato etiqueta="Sustento de la evaluación">{f.hallazgo || 'Sin observaciones.'}</Dato>
+          {conTarjetas && f.montosDeLaExperiencia && <MontosDeLaExperiencia m={f.montosDeLaExperiencia} />}
+          <Dato etiqueta="Sustento de la evaluación">{sustento || 'Sin observaciones.'}</Dato>
+          {conTarjetas && <ContratacionesEvaluadas lista={f.contrataciones!} />}
           {!separado && (
             <div className="grid gap-4 md:grid-cols-2">
               {f.reglaBases && <Dato etiqueta="Lo que exigen las Bases">{f.reglaBases}</Dato>}
