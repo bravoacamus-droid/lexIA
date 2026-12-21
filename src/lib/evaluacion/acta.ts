@@ -1130,7 +1130,6 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
   // Que la jurisprudencia se divida es una cosa; que dos lecturas de la
   // oferta no coincidan, otra. Se presentaba todo como lo primero.
   const delTribunal = (c: string) => /Resoluci[oó]n|Acuerdo de Sala|\bSalas?\b|posici[oó]n A\b/i.test(c);
-  const lecturas = posiciones.filter((p) => !delTribunal(p[3]));
   posiciones.splice(0, posiciones.length, ...posiciones.filter((p) => delTribunal(p[3])));
   if (posiciones.length > 0) {
     apartado('CRITERIOS DIVERGENTES DEL TRIBUNAL');
@@ -1145,13 +1144,11 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
     });
   }
 
-  // El acta oficial no habla de «lecturas» ni de «revisiones» de la IA
-  // (César, doc 27, 21/12/2026): dice qué hay que cotejar y por qué.
-  if (lecturas.length > 0) {
-    apartado('EXTREMOS DE LA OFERTA QUE EL COMITÉ DEBE COTEJAR');
-    parrafo('En los siguientes extremos el análisis de la oferta admite conclusiones distintas. El comité los coteja con los documentos antes de decidir:');
-    piezas.push({ clase: 'tabla', columnas: ['Postor', 'Etapa', 'Requisito', 'Conclusiones'], filas: lecturas, conContenido: lecturas.length });
-  }
+  // Que dos revisiones de la oferta no coincidan es control interno, no
+  // motivación del acta: va al reporte de control (César, doc 27,
+  // 21/12/2026: «lecturas contradictorias de la IA» no van en el acta).
+  // Lo que de eso quede por decidir ya está en «Puntos que requieren
+  // pronunciamiento del comité».
 
   if (bases.advertencias.length > 0) {
     apartado('ADVERTENCIAS SOBRE LAS BASES');
@@ -1261,6 +1258,11 @@ export function construirActa(datos: DatosActa): string {
 }
 
 /** El acta en Word, con el formato del modelo de César. */
+/** El pie de cada hoja de los tres documentos: la nomenclatura o la denominación. */
+export function pieDelActa(datos: Pick<DatosActa, 'bases' | 'expediente'>): string {
+  return recortar(datos.expediente?.nomenclatura ?? datos.bases.procedimiento.numero ?? datos.bases.procedimiento.denominacion ?? 'Evaluación de ofertas', 90);
+}
+
 export function actaADocx(datos: DatosActa): Promise<Buffer> {
-  return piezasADocx(piezasDelActa(datos), FORMATO_ACTA);
+  return piezasADocx(piezasDelActa(datos), { ...FORMATO_ACTA, pie: pieDelActa(datos) });
 }

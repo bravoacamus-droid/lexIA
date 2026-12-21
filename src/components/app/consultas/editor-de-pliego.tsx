@@ -19,6 +19,8 @@ import {
   MessageCircleQuestion,
   TriangleAlert,
   Clock,
+  Sheet,
+  Copy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,6 +39,14 @@ import {
   type Tramo,
 } from '@/lib/consultas/tipos';
 import type { PliegoGuardado } from '@/lib/consultas/repositorio';
+import {
+  LIMITES_SEACE,
+  absolucionEnTextoSeace,
+  estadoEnElSeace,
+  faltasParaSeace,
+  faltasParaSeaceDeLaAbsolucion,
+  formulacionEnTextoSeace,
+} from '@/lib/consultas/seace';
 
 /**
  * El pliego de consultas y observaciones, sobre el mockup de César.
@@ -65,11 +75,12 @@ function unir(p: PliegoGuardado): Entrada[] {
 function estadoDe(e: Entrada, esAbsolucion: boolean) {
   if (esAbsolucion) {
     if (!e.absolucion) return { clave: 'pendiente', texto: 'Sin absolver' } as const;
-    return faltasDeAbsolucion(e.absolucion).length === 0
+    return faltasDeAbsolucion(e.absolucion).length + faltasParaSeaceDeLaAbsolucion(e.absolucion).length === 0
       ? ({ clave: 'lista', texto: 'Propuesta lista' } as const)
       : ({ clave: 'revisar', texto: 'Revisar' } as const);
   }
-  const faltas = faltasDeFormulacion(e);
+  // Lo que no cabe en el formulario del SEACE también deja la fila por revisar (César, doc 29).
+  const faltas = [...faltasDeFormulacion(e), ...faltasParaSeace(e)];
   if (e.cuerpo.length === 0) return { clave: 'pendiente', texto: 'Sin redactar' } as const;
   return faltas.length === 0
     ? ({ clave: 'lista', texto: 'Lista' } as const)
@@ -115,6 +126,12 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
     const revisar = entradas.filter((e) => estadoDe(e, esAbsolucion).clave !== 'lista').length;
     return { total: entradas.length, consultas, observaciones, revisar };
   }, [entradas, esAbsolucion]);
+
+  /** Solo lo marcado, si hay algo marcado. */
+  const seleccion =
+    marcadas.size > 0
+      ? `?numeros=${entradas.filter((e) => marcadas.has(e.id)).map((e) => e.numero).join(',')}`
+      : '';
 
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -480,10 +497,16 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
             : 'Todas las del pliego'}
         </span>
         <span className="text-[12.5px] text-muted-foreground">
-          Se descarga un documento en Word con la tabla del formato oficial.
+          Se descarga en Word con la tabla del formato oficial, o en Excel con los campos del SEACE.
         </span>
-        <Button asChild className="ml-auto">
-          <a href={`/api/consultas/pliegos/${pliego.id}/export`}>
+        <Button asChild variant="outline" className="ml-auto">
+          <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}${seleccion ? '&' : '?'}formato=excel`}>
+            <Sheet className="h-4 w-4" />
+            Excel para el SEACE
+          </a>
+        </Button>
+        <Button asChild>
+          <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}`}>
             <FileText className="h-4 w-4" />
             {esAbsolucion ? 'Generar proyecto de absolución' : 'Generar el escrito'}
             <ChevronRight className="h-4 w-4" />
@@ -955,6 +978,8 @@ function CajonDeEntrada({
             )
           )}
 
+          <ParaElSeace entrada={entrada} esAbsolucion={esAbsolucion} />
+
           <div className="border-t border-border pt-4">
             <Button variant="ghost" size="sm" onClick={onBorrar} className="text-destructive">
               <Trash2 className="h-3.5 w-3.5" />
@@ -975,6 +1000,85 @@ function CajonDeEntrada({
  * llevar una norma que un programa quitó por su cuenta, ni una que
  * nadie comprobó.
  */
+/**
+ * Cada campo del formulario del SEACE, en su orden, listo para copiar y
+ * pegar con la sesión de la persona (César, doc 29, 21/12/2026: «no estar
+ * copiando y pegando» todo el escrito). El SEACE no tiene carga masiva ni
+ * API, y A-LexIA no entra con sus credenciales.
+ */
+function ParaElSeace({ entrada, esAbsolucion }: { entrada: Entrada; esAbsolucion: boolean }) {
+  const a = entrada.absolucion;
+  if (esAbsolucion && !a) return null;
+  const u = entrada.ubicacion;
+  const campos: Array<{ rotulo: string; valor: string; limite?: number }> = esAbsolucion && a
+    ? [
+        { rotulo: 'Estado', valor: estadoEnElSeace(a.decision) ?? '' },
+        { rotulo: 'Análisis', valor: absolucionEnTextoSeace(a), limite: LIMITES_SEACE.texto },
+        { rotulo: 'Precisión de aquello que se incorporará en las Bases', valor: a.precisionEnBases.trim(), limite: LIMITES_SEACE.precision },
+      ]
+    : [
+        { rotulo: 'Tipo', valor: entrada.tipo === 'observacion' ? 'Observación' : 'Consulta' },
+        { rotulo: 'Sección', valor: u.seccion },
+        { rotulo: 'Numeral', valor: u.numeral.trim(), limite: LIMITES_SEACE.numeral },
+        { rotulo: 'Literal', valor: u.literal.trim(), limite: LIMITES_SEACE.literal },
+        { rotulo: 'Página', valor: u.pagina.trim(), limite: LIMITES_SEACE.pagina },
+        { rotulo: 'Consulta u observación', valor: formulacionEnTextoSeace(entrada), limite: LIMITES_SEACE.texto },
+        ...(entrada.tipo === 'observacion'
+          ? [{ rotulo: 'Artículo y norma que se vulnera', valor: entrada.normaVulnerada.trim(), limite: LIMITES_SEACE.norma }]
+          : []),
+      ];
+  const sinEstado = esAbsolucion && a && !estadoEnElSeace(a.decision);
+  return (
+    <details className="rounded-xl border border-border">
+      <summary className="cursor-pointer px-4 py-3 text-[13px] font-semibold">Para registrarla en el SEACE</summary>
+      <div className="space-y-3 border-t border-border px-4 py-3">
+        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          Cada campo en el orden del formulario, en texto plano. Abre el SEACE con tu sesión y pega cada uno.
+        </p>
+        {sinEstado && (
+          <p className="text-[12.5px] leading-relaxed text-amber-700 dark:text-amber-300">
+            El SEACE no tiene el estado «Se aclara»: elige en el formulario el que corresponda.
+          </p>
+        )}
+        {campos.map((c) => {
+          const largo = c.valor.length;
+          const pasa = c.limite !== undefined && largo > c.limite;
+          return (
+            <div key={c.rotulo} className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] font-semibold">{c.rotulo}</span>
+                {c.limite !== undefined && (
+                  <span className={cn('font-mono text-[11.5px]', pasa ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+                    {largo}/{c.limite}
+                  </span>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto h-7"
+                  disabled={!c.valor}
+                  onClick={() =>
+                    void navigator.clipboard.writeText(c.valor).then(
+                      () => toast.success(`«${c.rotulo}» copiado`),
+                      () => toast.error('No se pudo copiar'),
+                    )
+                  }
+                >
+                  <Copy className="h-3.5 w-3.5" /> Copiar
+                </Button>
+              </div>
+              <p className={cn('line-clamp-3 whitespace-pre-line rounded-lg bg-secondary/50 px-3 py-2 text-[12.5px]', !c.valor && 'text-muted-foreground')}>
+                {c.valor || 'Vacío'}
+              </p>
+              {pasa && <p className="text-[12px] text-destructive">No cabe: el SEACE admite {c.limite} caracteres. Acórtalo antes de registrarlo.</p>}
+            </div>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 function CitasPorRevisar({ avisos }: { avisos: AvisoDeCita[] }) {
   if (avisos.length === 0) return null;
   return (
