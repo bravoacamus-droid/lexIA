@@ -136,6 +136,18 @@ const REGLAS: Regla[] = [
     // 27/09/2026).
     resuelta: (e) => respondida(e, 'monto_reduccion'),
   },
+  {
+    // El 25 % se mide sobre todas las reducciones del contrato, no sobre la
+    // actual (César, doc 28, A02, 21/12/2026: «porcentaje acumulado respecto
+    // del monto original, monto vigente y saldo»). El deductivo vinculado a
+    // un adicional no va aquí: se resta en el cálculo del adicional.
+    id: 'reducciones_previas',
+    para: ['reduccion'],
+    texto: '¿Se aprobaron antes otras reducciones de este contrato? Indica el monto acumulado (0 si no hubo). No incluyas los deductivos vinculados a un adicional.',
+    porQue: 'El límite del 25 % se mide sobre el acumulado de las reducciones, no sobre la actual.',
+    cambia: ['procedencia', 'monto'],
+    resuelta: (e) => respondida(e, 'reducciones_previas'),
+  },
   // ── Complementario ──
   {
     id: 'monto_complementario',
@@ -279,6 +291,7 @@ export const DATOS_DETERMINANTES: Record<string, { formato: 'fecha' | 'monto' | 
   monto_adicional: { formato: 'monto' },
   adicionales_previos: { formato: 'monto' },
   monto_reduccion: { formato: 'monto' },
+  reducciones_previas: { formato: 'monto' },
   monto_complementario: { formato: 'monto' },
   dias_atraso: { formato: 'numero' },
   mora_previa: { formato: 'monto' },

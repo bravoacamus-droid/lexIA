@@ -101,6 +101,33 @@ function plazoDias(f: Ficha): number | null {
   return n && n > 0 ? Math.round(n) : null;
 }
 
+/**
+ * Las cuentas de una reducción contra el 25 % del monto original, en
+ * céntimos enteros. `disponible` es lo que aún podía reducirse antes de la
+ * actual; `saldo`, lo que queda después de ella.
+ */
+export function reduccionAcumulada(
+  original: number,
+  vigente: number,
+  monto: number,
+  previas: number,
+): { acumulado: number; pct: number; tope: number; excede: boolean; exceso: number; disponible: number; saldo: number; nuevoVigente: number } {
+  const oC = centimos(original);
+  const acC = centimos(previas) + centimos(monto);
+  const topeC = Math.floor((oC * 25) / 100);
+  const excede = acC > topeC;
+  return {
+    acumulado: acC / 100,
+    pct: r2((acC / oC) * 100),
+    tope: topeC / 100,
+    excede,
+    exceso: excede ? (acC - topeC) / 100 : 0,
+    disponible: Math.max(0, topeC - centimos(previas)) / 100,
+    saldo: excede ? 0 : (topeC - acC) / 100,
+    nuevoVigente: (centimos(vigente) - centimos(monto)) / 100,
+  };
+}
+
 /** El límite de adicionales y quién lo aprueba, según el tipo y el porcentaje. */
 export function limiteDeAdicionales(
   tipo: TipoContratacion | null,
@@ -338,32 +365,50 @@ export function calcular(i: Insumos): Calculo[] {
       const monto = aNumero(R.monto_adicional);
       const previos = aNumero(R.adicionales_previos) ?? 0;
       if (original && monto !== null) {
-        const acumulado = monto + previos;
-        const pct = r2((acumulado / original) * 100);
-        const lim = limiteDeAdicionales(i.tipo, i.sistemaEntrega, pct);
+        // En céntimos: la banda la decide el porcentaje exacto, no el
+        // redondeado (15,004 % ya no es de la autoridad de la gestión
+        // administrativa). Y el margen hasta el tope de la banda, que es lo
+        // que se mira antes del próximo adicional (César, doc 28, A01).
+        const oC = centimos(original);
+        const acC = centimos(monto) + centimos(previos);
+        const acumulado = acC / 100;
+        const pct = r2((acC / oC) * 100);
+        const lim = limiteDeAdicionales(i.tipo, i.sistemaEntrega, (acC * 100) / oC);
+        const margen = lim.excede ? 0 : (Math.floor((oC * lim.tope) / 100) - acC) / 100;
         out.push({
           concepto: 'Porcentaje acumulado de adicionales',
           resultado: `${porcentaje(pct)} del monto del contrato original`,
-          detalle: `Adicional de ${soles(monto)}${previos ? ` más ${soles(previos)} de adicionales anteriores netos de deductivos` : ''}: ${soles(acumulado)} sobre ${soles(original)}. Aprueba: ${lim.organo}.`,
+          detalle:
+            `Adicional de ${soles(monto)}${previos ? ` más ${soles(previos)} de adicionales anteriores netos de deductivos` : ''}: ${soles(acumulado)} sobre ${soles(original)}. Aprueba: ${lim.organo}.` +
+            (lim.excede ? '' : ` Hasta el ${lim.tope} % quedan ${soles(margen)}.`),
           base: lim.base,
           impide: lim.excede,
-          valores: [soles(monto), soles(acumulado), soles(original), porcentaje(pct), ...(previos ? [soles(previos)] : [])],
+          valores: [soles(monto), soles(acumulado), soles(original), porcentaje(pct), ...(previos ? [soles(previos)] : []), ...(lim.excede ? [] : [soles(margen)])],
         });
       }
       break;
     }
 
     case 'reduccion': {
+      // El acumulado y el saldo hasta el 25 %, en céntimos enteros: 25,004 %
+      // ya supera el límite aunque redondeado diga «25 %» (César, doc 28,
+      // A02, 21/12/2026).
       const monto = aNumero(R.monto_reduccion);
+      const previas = aNumero(R.reducciones_previas) ?? 0;
       if (original && monto !== null) {
-        const pct = r2((monto / original) * 100);
+        const r = reduccionAcumulada(original, vigente ?? original, monto, previas);
         out.push({
-          concepto: 'Porcentaje de la reducción',
-          resultado: `${porcentaje(pct)} del monto del contrato original`,
-          detalle: `Reducción de ${soles(monto)} sobre ${soles(original)}. El límite es el 25 %. El nuevo monto vigente sería ${soles(r2((vigente ?? original) - monto))}.`,
+          concepto: previas ? 'Porcentaje acumulado de reducciones' : 'Porcentaje de la reducción',
+          resultado: `${porcentaje(r.pct)} del monto del contrato original${r.excede ? ': supera el límite del 25 %' : ''}`,
+          detalle:
+            `${previas ? `Reducciones anteriores: ${soles(previas)}. ` : ''}Reducción actual: ${soles(monto)}.${previas ? ` Acumulado: ${soles(r.acumulado)}.` : ''} Sobre ${soles(original)}, el límite del 25 % es ${soles(r.tope)}` +
+            (r.excede
+              ? `: se excede en ${soles(r.exceso)}. Solo cabría reducir hasta ${soles(r.disponible)}.`
+              : `; queda un margen de ${soles(r.saldo)} para reducciones posteriores.`) +
+            ` El nuevo monto vigente sería ${soles(r.nuevoVigente)}.`,
           base: 'numeral 64.1 del artículo 64 de la Ley y numeral 109.1 del artículo 109 del Reglamento',
-          impide: pct > 25,
-          valores: [soles(monto), soles(original), porcentaje(pct), soles(r2((vigente ?? original) - monto))],
+          impide: r.excede,
+          valores: [soles(monto), soles(original), porcentaje(r.pct), soles(r.nuevoVigente), soles(r.tope), ...(r.excede ? [soles(r.exceso), soles(r.disponible)] : [soles(r.saldo)]), ...(previas ? [soles(previas), soles(r.acumulado)] : [])],
         });
       }
       break;
