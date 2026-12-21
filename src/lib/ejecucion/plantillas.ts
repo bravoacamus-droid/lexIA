@@ -244,7 +244,7 @@ function encabezadoDeOficio(d: DatosDelDocumento, o: { documento: string; para: 
     { clase: 'parrafo', texto: lugarYFecha(d.anio), alineacion: 'izquierda', pegado: true },
     { clase: 'parrafo', texto: `**${o.documento} N° ${HUECO}-${d.anio}-[SIGLAS]**`, alineacion: 'izquierda' },
     ...nota(d),
-    { clase: 'rotulo', etiqueta: o.para, lineas: ['**[Nombres y apellidos]**', destinatarioDelInforme(d.perfil)] },
+    { clase: 'rotulo', etiqueta: o.para, lineas: ['**[Nombres y apellidos]**', b.para?.trim() || destinatarioDelInforme(d.perfil)] },
     { clase: 'rotulo', etiqueta: 'ASUNTO', lineas: [b.asunto] },
     ...(b.referencias.length
       ? [{ clase: 'rotulo' as const, etiqueta: 'REFERENCIA', lineas: b.referencias.map((r, i) => `**${letra(i)})** ${r}`) }]

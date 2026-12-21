@@ -21,6 +21,10 @@ export async function POST(req: Request, { params }: { params: { id: string; aid
       // «Informe que evalúa y descarta motivadamente» la figura pedida
       // cuando el análisis concluye que no corresponde (César, 27/09/2026).
       enfoque: z.enum(['descarte']).optional(),
+      // «Instrucciones para mejorar el proyecto» y «Análisis y
+      // recomendación del evaluador» (prototipo de César, 21/12/2026).
+      instruccion: z.string().trim().max(2000).optional(),
+      nota: z.string().trim().max(4000).optional(),
     })
     .safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: 'invalid_payload' }, { status: 400 });
@@ -28,7 +32,10 @@ export async function POST(req: Request, { params }: { params: { id: string; aid
   const cobro = await usarHerramienta(s.user.id, 'documentos_ejecucion', { detalle: `actuación ${params.aid}` });
   if (!cobro.ok) return respuestaDeRechazo(cobro);
   try {
-    await redactar(s.supabase, params.id, params.aid, p.data.nivel, { id: s.user.id, nombre: s.nombre }, p.data.enfoque);
+    await redactar(s.supabase, params.id, params.aid, p.data.nivel, { id: s.user.id, nombre: s.nombre }, p.data.enfoque, {
+      instruccion: p.data.instruccion,
+      nota: p.data.nota,
+    });
     return NextResponse.json(await estadoDelExpediente(s.supabase, params.id));
   } catch (e) {
     await cobro.reembolsar('la redacción falló');

@@ -181,6 +181,62 @@ export type Actuacion =
   | 'liquidacion'
   | 'otro_informe';
 
+/**
+ * Qué pedir en «Precisiones técnicas de la actuación» y el próximo paso
+ * que se recomienda tras el diagnóstico. Textos del prototipo de César
+ * («typeDetails», 21/12/2026), uno por actuación.
+ */
+export const PRECISIONES_DE_LA_ACTUACION: Record<Actuacion, { pide: string; siguiente: string }> = {
+  diagnostico: {
+    pide: 'Antecedentes, alcance, decisión requerida y consecuencias.',
+    siguiente: 'Precisar la figura contractual y las fuentes que sustentan la actuación.',
+  },
+  adicional: {
+    pide: 'Prestaciones adicionales, necesidad, monto y plazo propuestos; adicionales anteriores si existen.',
+    siguiente: 'Evaluar la necesidad y alcance, estimación económica, acumulados y cobertura presupuestal.',
+  },
+  reduccion: {
+    pide: 'Prestaciones y cantidades a retirar, monto original y saldo, justificación y efecto en la finalidad pública.',
+    siguiente: 'Contrastar el alcance original, las modificaciones acumuladas y el efecto en la finalidad.',
+  },
+  ampliacion_plazo: {
+    pide: 'Fecha de solicitud, causal, plazo solicitado, fechas de inicio y fin del hecho y efecto sobre el cronograma.',
+    siguiente: 'Contrastar cronología, causal, plazo contractual y documentación de sustento.',
+  },
+  otra_modificacion: {
+    pide: 'Qué cláusula o condición cambia, hechos que lo motivan, efecto en plazo, monto y finalidad.',
+    siguiente: 'Contrastar condiciones originales, hechos, viabilidad técnica y presupuestal, y régimen aplicable.',
+  },
+  complementario: {
+    pide: 'Necesidad de continuidad, vigencia del contrato, monto y plazo propuestos, estado del nuevo procedimiento.',
+    siguiente: 'Verificar elegibilidad, disponibilidad y continuidad de la prestación.',
+  },
+  suspension: {
+    pide: 'Causal, fechas, estado del contrato y condiciones previstas para reinicio.',
+    siguiente: 'Contrastar evidencias de la causal, fechas y efectos sobre obligaciones.',
+  },
+  resolucion: {
+    pide: 'Obligación afectada, incumplimiento, comunicaciones, notificaciones y fechas.',
+    siguiente: 'Verificar causal, obligaciones, comunicaciones y procedimiento aplicable.',
+  },
+  penalidad: {
+    pide: 'Obligación, hecho, días, monto base y cálculo de penalidad.',
+    siguiente: 'Contrastar obligaciones, hechos acreditados y cálculo según contrato y norma aplicable.',
+  },
+  reconocimiento_pago: {
+    pide: 'Prestaciones realizadas, conformidad, obligaciones, importe y justificación.',
+    siguiente: 'Contrastar recepción, expediente, presupuesto y obligaciones.',
+  },
+  liquidacion: {
+    pide: 'Metrados o prestaciones, valorizaciones, pagos, saldos y fechas.',
+    siguiente: 'Verificar conceptos, cálculos y documentación de cierre.',
+  },
+  otro_informe: {
+    pide: 'Antecedentes, alcance, decisión requerida y consecuencias.',
+    siguiente: 'Precisar la figura contractual y las fuentes que sustentan la actuación.',
+  },
+};
+
 export const ACTUACIONES: Record<Actuacion, { nombre: string; descripcion: string }> = {
   diagnostico: {
     nombre: 'Diagnóstico contractual',
