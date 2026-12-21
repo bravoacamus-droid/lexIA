@@ -17,6 +17,7 @@ import { redactarDocumento } from './redaccion';
 import { hoyISO } from './regimen';
 import { borrarSubidas } from '@/lib/archivos/borrar-subidas';
 import type { ActuacionDelExpediente } from './estado';
+import { RESPUESTA_DESTINATARIO } from './tipos';
 import type {
   AnalisisDeActuacion,
   AuditoriaDelDocumento,
@@ -174,6 +175,7 @@ export async function redactar(
   nivelPedido: NivelDeSalida,
   usuario: { id: string; nombre: string },
   enfoque?: 'descarte',
+  indicaciones?: { instruccion?: string; nota?: string },
 ): Promise<Actuacion_> {
   const cargado = await cargarExpediente(supabase, expedienteId);
   if (!cargado) throw new Error('Expediente no encontrado');
@@ -204,7 +206,11 @@ export async function redactar(
       version,
       usuario: usuario.id,
       enfoque,
+      indicaciones,
     });
+    // El «Destinatario o jefatura» que escribió el usuario va en el PARA.
+    const para = (act.respuestas ?? []).find((r) => r.preguntaId === RESPUESTA_DESTINATARIO)?.respuesta.trim();
+    if (para) borrador.para = para;
     const auditoria = await auditarBorrador(cargado, act, borrador, ficha, usuario.id);
 
     // El documento de LexIA entra al expediente, en la carpeta 11, como

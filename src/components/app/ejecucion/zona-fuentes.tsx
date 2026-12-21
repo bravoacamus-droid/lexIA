@@ -27,16 +27,10 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CARPETAS, CLASES, ESTADOS_DOCUMENTO, LISTA_CLASES, type ClaseDocumental } from '@/lib/ejecucion/catalogo';
-import { CAMPOS_FICHA, LISTA_CAMPOS, type CampoFicha, type AnalisisDeActuacion, type Contradiccion, type Ficha } from '@/lib/ejecucion/tipos';
+import { CAMPOS_FICHA, LISTA_CAMPOS, type CampoFicha, type Contradiccion, type Ficha } from '@/lib/ejecucion/tipos';
 import type { DocumentoParaVer } from '@/lib/ejecucion/estado';
 import { CajaDeDocumentos, type ArchivoSubido } from './subida';
-import { Zona } from './zona';
-
-const NIVEL = {
-  1: { texto: 'Indispensable', clase: 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300' },
-  2: { texto: 'Necesaria según el caso', clase: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' },
-  3: { texto: 'Complementaria', clase: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' },
-} as const;
+import { Pildora, TarjetaDePaso } from './piezas';
 
 function formatoDato(campo: CampoFicha, valor: string): string {
   if (CAMPOS_FICHA[campo].formato === 'fecha' && /^\d{4}-\d{2}-\d{2}$/.test(valor)) {
@@ -51,23 +45,24 @@ export function ZonaFuentes({
   ficha,
   contradicciones,
   documentos,
-  analisis,
   ocupado,
   alCorregir,
   alSubir,
   alCambiarDocumento,
   alBorrar,
+  pie,
 }: {
   expedienteId: string;
   ficha: Ficha;
   contradicciones: Contradiccion[];
   documentos: DocumentoParaVer[];
-  analisis: AnalisisDeActuacion | null;
   ocupado: boolean;
   alCorregir: (campo: CampoFicha, valor: string) => Promise<void>;
   alSubir: (subidos: ArchivoSubido[]) => Promise<void>;
   alCambiarDocumento: (id: string, cambios: Record<string, unknown>) => Promise<void>;
   alBorrar: (id: string) => Promise<void>;
+  /** Los botones de abajo de la pestaña («Atrás», «Realizar diagnóstico»). */
+  pie?: React.ReactNode;
 }) {
   const [todas, setTodas] = useState(false);
   const campos = LISTA_CAMPOS.filter((c) => ficha[c]);
@@ -89,7 +84,7 @@ export function ZonaFuentes({
     .filter((c) => todas || porCarpeta.has(c));
 
   return (
-    <Zona numero="2" titulo="Fuentes" bajada="Lo que A-LexIA leyó, lo que identificó y lo que falta.">
+    <TarjetaDePaso titulo="Fuentes del expediente" bajada="PDF o Word. Lo que A-LexIA leyó y lo que identificó; lo que falta está en «Diagnóstico»." etiqueta={<Pildora tono="azul">{documentos.length} {documentos.length === 1 ? 'archivo' : 'archivos'}</Pildora>} pie={pie}>
       {/* Datos identificados */}
       <div>
         <h3 className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Datos identificados automáticamente</h3>
@@ -159,24 +154,7 @@ export function ZonaFuentes({
         </div>
       </div>
 
-      {/* Lo que falta */}
-      {analisis && analisis.faltantes.length > 0 && (
-        <div>
-          <h3 className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Documentos o datos faltantes</h3>
-          <ul className="mt-2 space-y-2">
-            {analisis.faltantes.map((f, i) => (
-              <li key={i} className="rounded-lg border border-border bg-card p-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn('rounded-full px-2 py-px text-[10.5px] font-semibold', NIVEL[f.nivel].clase)}>{NIVEL[f.nivel].texto}</span>
-                  <span className="text-[12.5px] font-medium">{f.texto}</span>
-                </div>
-                <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{f.porQue}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </Zona>
+    </TarjetaDePaso>
   );
 }
 

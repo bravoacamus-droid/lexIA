@@ -1,31 +1,52 @@
 'use client';
 
 /**
- * La pantalla del expediente contractual: las tres zonas de la sección
- * 17 —Caso, Fuentes, Resultado— y, arriba, las actuaciones del
- * expediente, una por perfil. Pasar del Área Usuaria a la DEC no abre
- * una conversación nueva: es otra actuación sobre el mismo expediente.
+ * La pantalla del expediente contractual, con la forma del prototipo de
+ * César (21/12/2026): cuatro pestañas libres —Datos del caso, Fuentes y
+ * adjuntos, Diagnóstico, Borrador— y, a la derecha, la «Secuencia
+ * documental» con los documentos de cada perfil que intervino. Pasar del
+ * Área Usuaria a la DEC no abre una conversación nueva: es otro documento
+ * del mismo expediente.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Check, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, ClipboardCheck, FolderOpen, Loader2, Pencil, Save, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { AvisoDePlanMostrado, avisoDePlan, creditosCambiaron, yaAvisado } from '@/lib/billing/aviso-de-plan';
 import { cn } from '@/lib/utils';
 import { ACTUACIONES, PERFILES, type Actuacion, type Perfil } from '@/lib/ejecucion/catalogo';
 import type { ActuacionDelExpediente, EstadoDelExpediente } from '@/lib/ejecucion/estado';
 import type { CampoFicha, NivelDeSalida, PreguntaDecisiva } from '@/lib/ejecucion/tipos';
-import { ICONO_PERFIL } from './perfiles';
-import { Luz } from './semaforos';
+import { BarraDePasos, type Paso } from './pasos';
+import { PasoDatos, datosDe, type DatosDelCaso } from './paso-datos';
+import { PasoBorrador, PasoDiagnostico, controlesDe, type Indicaciones, type Ocupacion } from './paso-resultado';
+import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from './piezas';
+import { SecuenciaDocumental, TONO, estadoDeLaActuacion } from './secuencia-documental';
 import type { ArchivoSubido } from './subida';
-import { ZonaCaso } from './zona-caso';
 import { ZonaFuentes } from './zona-fuentes';
-import { ZonaResultado, type Ocupacion } from './zona-resultado';
 
 /** Si una actuación lleva más que esto «analizando», el proceso murió. */
 const ANALISIS_COLGADO_MS = 6 * 60 * 1000;
 
-export function VistaDelExpediente({ inicial, permitidos }: { inicial: EstadoDelExpediente; permitidos: Perfil[] }) {
+/** La pestaña con que abre una actuación: donde está lo que sigue. */
+function pasoInicial(act: ActuacionDelExpediente | undefined): Paso {
+  if (!act) return 'datos';
+  if (act.borrador) return 'borrador';
+  if (act.analisis || act.estado === 'analizando') return 'diagnostico';
+  return 'datos';
+}
+
+export function VistaDelExpediente({
+  inicial,
+  permitidos,
+  vistaPrevia = false,
+}: {
+  inicial: EstadoDelExpediente;
+  permitidos: Perfil[];
+  /** `/dev/ejecucion`: no toca la URL ni analiza solo. */
+  vistaPrevia?: boolean;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const [estado, setEstado] = useState(inicial);
@@ -38,6 +59,25 @@ export function VistaDelExpediente({ inicial, permitidos }: { inicial: EstadoDel
   const arrancado = useRef(false);
   const base = `/api/expedientes/${estado.expediente.id}`;
   const act = estado.actuaciones.find((x) => x.id === activa) ?? estado.actuaciones[estado.actuaciones.length - 1];
+  const pedidoDePaso = params.get('paso') as Paso | null;
+  const [paso, setPaso] = useState<Paso>(pedidoDePaso && ['datos', 'fuentes', 'diagnostico', 'borrador'].includes(pedidoDePaso) ? pedidoDePaso : pasoInicial(act));
+  const [datos, setDatos] = useState<DatosDelCaso>(() => (act ? datosDe(act) : { pedido: '', precisiones: '', destinatario: '' }));
+  const [sucio, setSucio] = useState(false);
+  // Cambiar los datos del caso deja el diagnóstico atrás (prototipo de
+  // César: «cualquier cambio invalida el diagnóstico»), hasta volver a
+  // diagnosticar.
+  const [desactualizado, setDesactualizado] = useState(false);
+
+  // Otra actuación: sus propios datos y la pestaña donde está lo que sigue.
+  const actId = act?.id;
+  useEffect(() => {
+    const a = estado.actuaciones.find((x) => x.id === actId);
+    if (!a) return;
+    setDatos(datosDe(a));
+    setSucio(false);
+    setDesactualizado(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actId]);
 
   const llamar = useCallback(
     async (url: string, metodo: 'POST' | 'PATCH' | 'DELETE' = 'POST', cuerpo?: unknown): Promise<EstadoDelExpediente | null> => {
@@ -61,15 +101,17 @@ export function VistaDelExpediente({ inicial, permitidos }: { inicial: EstadoDel
   );
 
   const conOcupacion = useCallback(
-    async (que: Ocupacion, f: () => Promise<unknown>) => {
+    async (que: Ocupacion, f: () => Promise<unknown>): Promise<boolean> => {
       setOcupado(que);
       try {
         await f();
+        return true;
       } catch (e) {
         if (!yaAvisado(e)) toast.error((e as Error).message);
         // Lo que haya quedado en la base (el error de la actuación, por ejemplo).
         const r = await fetch(base).catch(() => null);
         if (r?.ok) setEstado(await r.json());
+        return false;
       } finally {
         setOcupado(null);
       }
@@ -78,35 +120,38 @@ export function VistaDelExpediente({ inicial, permitidos }: { inicial: EstadoDel
   );
 
   const analizar = useCallback(
-    (aid: string, como?: Actuacion) => conOcupacion('analizando', () => llamar(`${base}/actuaciones/${aid}/analizar`, 'POST', como ? { actuacion: como } : {})),
+    async (aid: string, como?: Actuacion) => {
+      const ok = await conOcupacion('analizando', () => llamar(`${base}/actuaciones/${aid}/analizar`, 'POST', como ? { actuacion: como } : {}));
+      if (ok) setDesactualizado(false);
+    },
     [base, conOcupacion, llamar],
   );
 
   // Una actuación recién creada —desde el arranque— se analiza sola. Una
   // que falló no: se reintenta con el botón, para no gastar sin avisar.
   useEffect(() => {
-    if (arrancado.current || !act) return;
+    if (vistaPrevia || arrancado.current || !act) return;
     arrancado.current = true;
     if (!act.analisis && act.estado === 'pendiente') void analizar(act.id);
-  }, [act, analizar]);
+  }, [act, analizar, vistaPrevia]);
 
   // Si otra pestaña está analizando, se espera a que termine.
   useEffect(() => {
-    if (!act || act.estado !== 'analizando' || ocupado) return;
+    if (vistaPrevia || !act || act.estado !== 'analizando' || ocupado) return;
     if (Date.now() - new Date(act.updated_at).getTime() > ANALISIS_COLGADO_MS) return;
     const id = setInterval(async () => {
       const r = await fetch(base).catch(() => null);
       if (r?.ok) setEstado(await r.json());
     }, 5000);
     return () => clearInterval(id);
-  }, [act, base, ocupado]);
+  }, [act, base, ocupado, vistaPrevia]);
 
   // La URL recuerda la actuación abierta, sin volver a analizar al recargar.
   useEffect(() => {
-    if (!act) return;
+    if (vistaPrevia || !act) return;
     const url = `/generador/expedientes/${estado.expediente.id}?a=${act.id}`;
     if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, '', url);
-  }, [act, estado.expediente.id]);
+  }, [act, estado.expediente.id, vistaPrevia]);
 
   const pendienteOficial = useMemo(() => {
     if (!act?.continua_de) return null;
@@ -121,10 +166,11 @@ export function VistaDelExpediente({ inicial, permitidos }: { inicial: EstadoDel
 
   if (!act) return <p className="text-sm text-muted-foreground">Este expediente no tiene actuaciones.</p>;
 
-  const respuestaCambia = async (p: PreguntaDecisiva, respuesta: string) =>
-    conOcupacion('respondiendo', () =>
+  const respuestaCambia = async (p: PreguntaDecisiva, respuesta: string) => {
+    await conOcupacion('respondiendo', () =>
       llamar(`${base}/actuaciones/${act.id}/responder`, 'POST', { preguntaId: p.id, pregunta: p.texto, respuesta, campo: p.campo }),
     );
+  };
 
   const subirYAnalizar = async (subidos: ArchivoSubido[], versionDe?: string) => {
     await conOcupacion('analizando', async () => {
@@ -134,13 +180,69 @@ export function VistaDelExpediente({ inicial, permitidos }: { inicial: EstadoDel
     });
   };
 
+  /** Guarda los datos del caso si cambiaron. Devuelve si quedó guardado. */
+  const guardarDatos = async (): Promise<boolean> => {
+    if (!sucio) return true;
+    const ok = await conOcupacion('guardando', () =>
+      llamar(`${base}/actuaciones/${act.id}`, 'PATCH', {
+        pedido: datos.pedido.trim() || undefined,
+        precisiones: datos.precisiones.trim(),
+        destinatario: datos.destinatario.trim(),
+      }),
+    );
+    if (ok) {
+      setSucio(false);
+      if (act.analisis) setDesactualizado(true);
+      toast.success('Datos del caso guardados');
+    }
+    return ok;
+  };
+
+  const continuar = async (perfil: Perfil, objetivo?: string) => {
+    await conOcupacion('analizando', async () => {
+      const res = await fetch(`${base}/actuaciones`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          perfil,
+          continuaDe: act.id,
+          // El objetivo del documento sucesivo se suma a los hechos: no los reemplaza.
+          ...(objetivo ? { pedido: `${act.pedido}\n\nObjetivo de este documento: ${objetivo}`.slice(0, 4000) } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.detail || json?.error || 'No se pudo continuar');
+      setActiva(json.actuacionId);
+      setPaso('diagnostico');
+      await llamar(`${base}/actuaciones/${json.actuacionId}/analizar`, 'POST', {});
+      toast.success(`Documento sucesivo: ${PERFILES[perfil].nombre}`);
+    });
+  };
+
+  const c = controlesDe(act.analisis);
+  const cuentas = { fuentes: undefined, diagnostico: c.faltan + (act.analisis?.pregunta ? 1 : 0) };
+  const figura = act.analisis?.actuacion ?? act.actuacion;
+  const e = estadoDeLaActuacion(act);
+  const elegir = (id: string) => {
+    if (ocupado) return;
+    if (sucio && !confirm('Hay cambios sin guardar en «Datos del caso». ¿Salir sin guardarlos?')) return;
+    const a = estado.actuaciones.find((x) => x.id === id);
+    setActiva(id);
+    setPaso(pasoInicial(a));
+  };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <Link href="/generador" className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-3.5 w-3.5" /> Mis expedientes
+      </Link>
       <Cabecera
         estado={estado}
+        subtitulo={[estado.ficha.numero_contrato?.valor ?? 'Contrato por identificar', PERFILES[act.perfil].nombre, figura ? ACTUACIONES[figura].nombre : 'Actuación por identificar'].join(' · ')}
+        etiqueta={<span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold', TONO[e.tono])}>{e.texto}</span>}
         alRenombrar={async (titulo) => {
           await llamar(base, 'PATCH', { titulo });
-          setEstado((e) => ({ ...e, expediente: { ...e.expediente, titulo } }));
+          setEstado((x) => ({ ...x, expediente: { ...x.expediente, titulo } }));
         }}
         alBorrar={async () => {
           await llamar(base, 'DELETE');
@@ -149,105 +251,170 @@ export function VistaDelExpediente({ inicial, permitidos }: { inicial: EstadoDel
         }}
       />
 
-      {/* Las actuaciones del expediente */}
-      <nav aria-label="Actuaciones del expediente" className="flex flex-wrap gap-2">
-        {estado.actuaciones.map((x) => (
-          <PestanaDeActuacion key={x.id} x={x} activa={x.id === act.id} alElegir={() => !ocupado && setActiva(x.id)} />
-        ))}
-      </nav>
+      <BarraDePasos paso={paso} alElegir={setPaso} cuentas={cuentas} />
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="min-w-0 space-y-5">
-          <ZonaCaso act={act} ficha={estado.ficha} />
-          <ZonaFuentes
-            expedienteId={estado.expediente.id}
-            ficha={estado.ficha}
-            contradicciones={estado.contradicciones}
-            documentos={estado.documentos}
-            analisis={act.analisis}
-            ocupado={ocupado !== null}
-            alCorregir={(campo: CampoFicha, valor: string) =>
-              conOcupacion('analizando', async () => {
-                await llamar(`${base}/ficha`, 'PATCH', { campo, valor });
-                await llamar(`${base}/actuaciones/${act.id}/analizar`, 'POST', {});
-              })
-            }
-            alSubir={(s) => subirYAnalizar(s)}
-            alCambiarDocumento={async (id, cambios) => {
-              await conOcupacion('subiendo', () => llamar(`${base}/documentos/${id}`, 'PATCH', cambios));
-            }}
-            alBorrar={async (id) => {
-              await conOcupacion('subiendo', () => llamar(`${base}/documentos/${id}`, 'DELETE'));
-            }}
-          />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_294px]">
+        <div className="min-w-0">
+          {paso === 'datos' && (
+            <section className="rounded-[14px] border border-border bg-card p-4 sm:p-5" aria-label="Datos del caso">
+              <header className="mb-4">
+                <h2 className="text-[18px] font-bold tracking-tight">Datos del documento</h2>
+                <p className="mt-0.5 text-[12.5px] text-muted-foreground">Quién lo prepara, qué actuación es y lo que no está en los documentos. Los datos del contrato se obtienen de las fuentes.</p>
+              </header>
+              <PasoDatos
+                act={act}
+                ficha={estado.ficha}
+                permitidos={permitidos}
+                ocupado={ocupado !== null}
+                datos={datos}
+                alCambiarDatos={(d) => {
+                  setDatos(d);
+                  setSucio(true);
+                }}
+                alCorregir={async (campo: CampoFicha, valor: string) => {
+                  await conOcupacion('analizando', async () => {
+                    await llamar(`${base}/ficha`, 'PATCH', { campo, valor });
+                    await llamar(`${base}/actuaciones/${act.id}/analizar`, 'POST', {});
+                  });
+                }}
+                alAnalizarComo={(como) => analizar(act.id, como)}
+                alOtroPerfil={(p) => {
+                  if (confirm(`¿Preparar un documento de ${PERFILES[p].nombre} en este mismo expediente? El documento actual se conserva.`)) void continuar(p);
+                }}
+              />
+              <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+                {sucio && (
+                  <button type="button" disabled={ocupado !== null} onClick={() => void guardarDatos()} className={BOTON_SECUNDARIO}>
+                    {ocupado === 'guardando' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Guardar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={ocupado !== null}
+                  onClick={async () => {
+                    if (await guardarDatos()) setPaso('fuentes');
+                  }}
+                  className={BOTON_PRIMARIO}
+                >
+                  <FolderOpen className="h-4 w-4" /> Continuar a fuentes
+                </button>
+              </div>
+            </section>
+          )}
+
+          {paso === 'fuentes' && (
+            <ZonaFuentes
+              expedienteId={estado.expediente.id}
+              ficha={estado.ficha}
+              contradicciones={estado.contradicciones}
+              documentos={estado.documentos}
+              ocupado={ocupado !== null}
+              alCorregir={async (campo: CampoFicha, valor: string) => {
+                await conOcupacion('analizando', async () => {
+                  await llamar(`${base}/ficha`, 'PATCH', { campo, valor });
+                  await llamar(`${base}/actuaciones/${act.id}/analizar`, 'POST', {});
+                });
+              }}
+              alSubir={(s) => subirYAnalizar(s)}
+              alCambiarDocumento={async (id, cambios) => {
+                await conOcupacion('subiendo', () => llamar(`${base}/documentos/${id}`, 'PATCH', cambios));
+              }}
+              alBorrar={async (id) => {
+                await conOcupacion('subiendo', () => llamar(`${base}/documentos/${id}`, 'DELETE'));
+              }}
+              pie={
+                <>
+                  <button type="button" onClick={() => setPaso('datos')} className={BOTON_SECUNDARIO}>
+                    <ArrowLeft className="h-4 w-4" /> Atrás
+                  </button>
+                  <button
+                    type="button"
+                    disabled={ocupado !== null}
+                    onClick={() => {
+                      setPaso('diagnostico');
+                      void analizar(act.id);
+                    }}
+                    className={cn(BOTON_PRIMARIO, 'ml-auto')}
+                  >
+                    <ClipboardCheck className="h-4 w-4" /> {act.analisis ? 'Volver a diagnosticar' : 'Realizar diagnóstico'}
+                  </button>
+                </>
+              }
+            />
+          )}
+
+          {paso === 'diagnostico' && (
+            <PasoDiagnostico
+              act={act}
+              ocupado={ocupado}
+              desactualizado={desactualizado}
+              pendienteOficial={pendienteOficial}
+              alResponder={respuestaCambia}
+              alAnalizar={(como) => analizar(act.id, como)}
+              alRedactar={async (nivel: NivelDeSalida, enfoque?: 'descarte') => {
+                setPaso('borrador');
+                await conOcupacion('redactando', async () => {
+                  await llamar(`${base}/actuaciones/${act.id}/redactar`, 'POST', { nivel, enfoque });
+                  creditosCambiaron();
+                });
+              }}
+              alSubirOficial={(s, versionDe) => subirYAnalizar(s, versionDe)}
+              alIrA={setPaso}
+            />
+          )}
+
+          {paso === 'borrador' && (
+            <PasoBorrador
+              expedienteId={estado.expediente.id}
+              act={act}
+              ficha={estado.ficha}
+              documentos={estado.documentos}
+              ocupado={ocupado}
+              permitidos={permitidos}
+              alRedactar={async (nivel: NivelDeSalida, enfoque?: 'descarte', indicaciones?: Indicaciones) => {
+                await conOcupacion('redactando', async () => {
+                  await llamar(`${base}/actuaciones/${act.id}/redactar`, 'POST', {
+                    nivel,
+                    enfoque,
+                    instruccion: indicaciones?.instruccion?.trim() || undefined,
+                    nota: indicaciones?.nota?.trim() || undefined,
+                  });
+                  creditosCambiaron();
+                });
+              }}
+              alAuditar={async () => {
+                await conOcupacion('auditando', () => llamar(`${base}/actuaciones/${act.id}/auditar`, 'POST'));
+              }}
+              alContinuar={(perfil) => continuar(perfil)}
+              alIrA={setPaso}
+            />
+          )}
         </div>
-        <ZonaResultado
+
+        <SecuenciaDocumental
           expedienteId={estado.expediente.id}
-          act={act}
-          ficha={estado.ficha}
-          ocupado={ocupado}
+          actuaciones={estado.actuaciones}
+          activa={act.id}
           permitidos={permitidos}
-          pendienteOficial={pendienteOficial}
-          alResponder={respuestaCambia}
-          alAnalizar={(como) => analizar(act.id, como)}
-          alRedactar={(nivel: NivelDeSalida, enfoque?: 'descarte') =>
-            conOcupacion('redactando', async () => {
-              await llamar(`${base}/actuaciones/${act.id}/redactar`, 'POST', { nivel, enfoque });
-              creditosCambiaron();
-            })
-          }
-          alAuditar={() => conOcupacion('auditando', () => llamar(`${base}/actuaciones/${act.id}/auditar`, 'POST'))}
-          alContinuar={(perfil) =>
-            conOcupacion('analizando', async () => {
-              const res = await fetch(`${base}/actuaciones`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ perfil, continuaDe: act.id }),
-              });
-              const json = await res.json();
-              if (!res.ok) throw new Error(json?.detail || json?.error || 'No se pudo continuar');
-              setActiva(json.actuacionId);
-              await llamar(`${base}/actuaciones/${json.actuacionId}/analizar`, 'POST', {});
-              toast.success(`Expediente continuado en el perfil ${PERFILES[perfil].nombre}`);
-            })
-          }
-          alSubirOficial={(s, versionDe) => subirYAnalizar(s, versionDe)}
+          ocupado={ocupado !== null}
+          alElegir={elegir}
+          alContinuar={continuar}
         />
       </div>
     </div>
   );
 }
 
-function PestanaDeActuacion({ x, activa, alElegir }: { x: ActuacionDelExpediente; activa: boolean; alElegir: () => void }) {
-  const Icono = ICONO_PERFIL[x.perfil];
-  const act = x.analisis?.actuacion ?? x.actuacion;
-  return (
-    <button
-      type="button"
-      onClick={alElegir}
-      aria-current={activa ? 'page' : undefined}
-      className={cn(
-        'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-[12.5px] transition-colors',
-        activa ? 'border-generar-500 bg-generar-50 dark:bg-generar-900/30' : 'border-border bg-card hover:border-generar-300',
-      )}
-    >
-      <Icono className={cn('h-4 w-4', activa ? 'text-generar-600' : 'text-muted-foreground')} />
-      <span>
-        <span className="block font-semibold">{PERFILES[x.perfil].nombre}</span>
-        <span className="block text-[11px] text-muted-foreground">{act ? ACTUACIONES[act].nombre : 'Por analizar'}</span>
-      </span>
-      {x.analisis && <Luz color={x.analisis.procedencia.semaforo} className="ml-1" />}
-      {x.estado === 'analizando' && <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-    </button>
-  );
-}
-
 function Cabecera({
   estado,
+  subtitulo,
+  etiqueta,
   alRenombrar,
   alBorrar,
 }: {
   estado: EstadoDelExpediente;
+  subtitulo: string;
+  etiqueta: React.ReactNode;
   alRenombrar: (t: string) => Promise<void>;
   alBorrar: () => Promise<void>;
 }) {
@@ -257,7 +424,7 @@ function Cabecera({
   return (
     <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-generar-700 dark:text-generar-400">Expediente contractual</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-generar-700 dark:text-generar-400">Expediente contractual</p>
         {editando ? (
           <form
             className="mt-1 flex items-center gap-2"
@@ -271,7 +438,7 @@ function Cabecera({
               }
             }}
           >
-            <input autoFocus value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={200} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-lg font-bold outline-none focus:border-generar-400" aria-label="Nombre del expediente" />
+            <input autoFocus value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={200} className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xl font-bold outline-none focus:border-generar-400" aria-label="Nombre del expediente" />
             <button type="submit" className="rounded-md bg-generar-500 p-1.5 text-white" aria-label="Guardar nombre">
               <Check className="h-4 w-4" />
             </button>
@@ -280,23 +447,27 @@ function Cabecera({
             </button>
           </form>
         ) : (
-          <h1 className="group mt-0.5 flex items-start gap-2 text-balance text-2xl font-bold tracking-tight">
+          <h1 className="group mt-0.5 flex items-start gap-2 text-balance text-[28px] font-bold leading-tight tracking-tight">
             <span className="min-w-0">{estado.expediente.titulo}</span>
-            <button type="button" onClick={() => setEditando(true)} className="mt-1.5 shrink-0 rounded p-1 text-muted-foreground opacity-60 hover:bg-secondary hover:text-foreground group-hover:opacity-100" aria-label="Renombrar el expediente">
+            <button type="button" onClick={() => setEditando(true)} className="mt-2 shrink-0 rounded p-1 text-muted-foreground opacity-60 hover:bg-secondary hover:text-foreground group-hover:opacity-100" aria-label="Renombrar el expediente">
               <Pencil className="h-3.5 w-3.5" />
             </button>
           </h1>
         )}
+        <p className="mt-0.5 text-[13px] text-muted-foreground">{subtitulo}</p>
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          if (confirm('¿Eliminar el expediente, sus documentos y sus análisis? No se puede deshacer.')) void alBorrar().catch((e) => toast.error((e as Error).message));
-        }}
-        className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg px-2.5 py-1.5 text-[12px] text-muted-foreground hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
-      >
-        <Trash2 className="h-3.5 w-3.5" /> Eliminar expediente
-      </button>
+      <div className="flex shrink-0 items-center gap-2 self-start">
+        {etiqueta}
+        <button
+          type="button"
+          onClick={() => {
+            if (confirm('¿Eliminar el expediente, sus documentos y sus análisis? No se puede deshacer.')) void alBorrar().catch((e) => toast.error((e as Error).message));
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] text-muted-foreground hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+        >
+          <Trash2 className="h-3.5 w-3.5" /> Eliminar
+        </button>
+      </div>
     </header>
   );
 }

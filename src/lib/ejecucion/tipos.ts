@@ -200,6 +200,18 @@ export interface Respuesta {
   fecha: string;
 }
 
+/**
+ * Lo que el usuario escribe en «Datos del caso» del prototipo de César
+ * (21/12/2026) viaja como respuestas suyas: llega al diagnóstico y a la
+ * redacción como declaración, sin migración.
+ */
+export const RESPUESTA_PRECISIONES = 'precisiones';
+export const RESPUESTA_DESTINATARIO = 'destinatario';
+export const PREGUNTA_DE_LA_RESPUESTA: Record<string, string> = {
+  [RESPUESTA_PRECISIONES]: 'Precisiones técnicas de la actuación',
+  [RESPUESTA_DESTINATARIO]: 'Destinatario o jefatura',
+};
+
 export interface Calculo {
   concepto: string;
   resultado: string;
@@ -293,6 +305,11 @@ export interface BorradorDeDocumento {
   considerandos?: string[];
   resuelve?: string[];
   destinatario?: { nombre: string; cargo?: string; entidad?: string };
+  /**
+   * «Destinatario o jefatura» que escribió el usuario (prototipo de César,
+   * 21/12/2026): va en el PARA del informe en lugar del cargo genérico.
+   */
+  para?: string;
   firmante?: { nombre: string; cargo: string };
   pendientes: string[];
   documentoId?: string;
