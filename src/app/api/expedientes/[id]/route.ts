@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { estadoDelExpediente, sesion } from '@/lib/ejecucion/api';
+import { eliminarRegistro } from '@/lib/papelera/registros';
+import { respuestaDeEliminar } from '@/lib/papelera/respuesta';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,15 +38,14 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   return NextResponse.json({ ok: true });
 }
 
-/** Borra el expediente, sus documentos y los archivos subidos. */
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+/**
+ * Mueve el expediente a la papelera (prototipo de César, 21/12/2026). Con
+ * `?definitivo=1`, borra para siempre uno que ya está en la papelera, con sus
+ * documentos y archivos.
+ */
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   const s = await sesion();
   if ('error' in s) return s.error;
-  if (!(await esSuyo(s.supabase, params.id))) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-  const { data: docs } = await s.supabase.from('expediente_documentos').select('ruta').eq('expediente_id', params.id);
-  const rutas = ((docs ?? []) as Array<{ ruta: string | null }>).map((d) => d.ruta).filter((r): r is string => !!r && r.startsWith(`${s.user.id}/`));
-  const { error } = await s.supabase.from('expedientes').delete().eq('id', params.id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  if (rutas.length) await s.supabase.storage.from('uploads').remove(rutas);
-  return NextResponse.json({ ok: true });
+  const definitivo = new URL(req.url).searchParams.get('definitivo') === '1';
+  return respuestaDeEliminar(await eliminarRegistro(s.supabase, 'expedientes', s.user.id, params.id, { definitivo }));
 }

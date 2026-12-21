@@ -23,6 +23,7 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
           puedeAbsolver
           puedeFormular
           pliegos={[{ id: 'a', cara: 'formulacion', procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ', entradas: 3, actualizado: '2026-12-21T15:00:00Z' }]}
+          papelera={[{ id: 'b', cara: 'absolucion', procedimiento: 'Licitación pública de ejemplo', numeroProcedimiento: '004-2026-EJ', entradas: 7, actualizado: '2026-12-12T15:00:00Z', eliminadoEn: '2026-12-14T10:00:00Z' }]}
         />
       </Pagina>
     );

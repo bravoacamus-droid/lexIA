@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { siguienteNumero } from '@/lib/consultas/repositorio';
+import { eliminarRegistro } from '@/lib/papelera/registros';
+import { respuestaDeEliminar } from '@/lib/papelera/respuesta';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,21 +46,19 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   return NextResponse.json({ ok: true });
 }
 
-/** DELETE — se lleva por delante sus entradas, por la clave foránea. */
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+/**
+ * DELETE — mueve el pliego a la papelera (prototipo de César, 21/12/2026).
+ * Con `?definitivo=1`, borra para siempre uno que ya está en la papelera; sus
+ * entradas se van por la clave foránea.
+ */
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
-
-  const { error } = await supabase
-    .from('pliegos_consultas')
-    .delete()
-    .eq('id', params.id)
-    .eq('user_id', user.id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true });
+  const definitivo = new URL(req.url).searchParams.get('definitivo') === '1';
+  return respuestaDeEliminar(await eliminarRegistro(supabase, 'pliegos_consultas', user.id, params.id, { definitivo }));
 }
 
 const NuevaEntrada = z.object({

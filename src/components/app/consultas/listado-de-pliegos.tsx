@@ -4,7 +4,18 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { FileText, MessagesSquare, Plus, ArrowRight, Loader2, Upload } from 'lucide-react';
+import { FileText, MessagesSquare, Plus, ArrowRight, ArrowLeft, Loader2, Trash2, Upload } from 'lucide-react';
+import { AccionesDePapelera, type PapeleraDe } from '@/components/app/evaluator/acciones-de-papelera';
+import { MoverAPapelera } from '@/components/app/papelera/mover-a-papelera';
+import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
+
+const PAPELERA: PapeleraDe = {
+  restaurar: (id) => `/api/consultas/pliegos/${id}/restaurar`,
+  borrar: (id) => `/api/consultas/pliegos/${id}?definitivo=1`,
+  restaurado: 'Pliego restaurado',
+  borrado: 'Pliego borrado definitivamente',
+  conSu: 'con todas sus consultas y observaciones',
+};
 import { Button } from '@/components/ui/button';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { cn } from '@/lib/utils';
@@ -17,6 +28,8 @@ export interface FilaDePliego {
   numeroProcedimiento: string;
   entradas: number;
   actualizado: string;
+  /** En la papelera desde (0096). */
+  eliminadoEn?: string | null;
 }
 
 /**
@@ -25,15 +38,19 @@ export interface FilaDePliego {
  * participante y desde el comité, así que se abren desde el mismo sitio.
  */
 export function ListadoDePliegos({
-  pliegos,
+  pliegos: activos,
+  papelera = [],
   puedeAbsolver,
   puedeFormular,
 }: {
   pliegos: FilaDePliego[];
+  papelera?: FilaDePliego[];
   puedeAbsolver: boolean;
   puedeFormular: boolean;
 }) {
   const router = useRouter();
+  const [enPapelera, setEnPapelera] = useState(false);
+  const pliegos = enPapelera ? papelera : activos;
   const [creando, setCreando] = useState<'formulacion' | 'absolucion' | null>(null);
 
   async function crear(cara: 'formulacion' | 'absolucion') {
@@ -142,18 +159,22 @@ export function ListadoDePliegos({
         </Button>
       </div>
 
-      {pliegos.length > 0 && (
+      {(pliegos.length > 0 || enPapelera) && (
         <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-          <header className="flex items-center gap-2.5">
-            <h2 className="text-[15px] font-bold tracking-tight">Continuar donde lo dejaste</h2>
+          <header className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-[15px] font-bold tracking-tight">{enPapelera ? 'Papelera' : 'Continuar donde lo dejaste'}</h2>
             {creando && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+            {(papelera.length > 0 || enPapelera) && (
+              <BotonDePapelera enPapelera={enPapelera} cuantos={papelera.length} alCambiar={() => setEnPapelera((v) => !v)} />
+            )}
           </header>
+          {enPapelera && pliegos.length === 0 && <p className="mt-3 text-[13px] text-muted-foreground">La papelera está vacía.</p>}
           <ul className="mt-3 space-y-2">
             {pliegos.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} className="flex items-center gap-1.5">
                 <Link
                   href={`/evaluar/consultas/${p.id}`}
-                  className="group flex items-center gap-3 rounded-xl border border-border bg-secondary/30 px-3.5 py-3 transition-colors hover:border-evaluar-300 hover:bg-evaluar-50/60 dark:hover:border-evaluar-800 dark:hover:bg-evaluar-900/20"
+                  className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-border bg-secondary/30 px-3.5 py-3 transition-colors hover:border-evaluar-300 hover:bg-evaluar-50/60 dark:hover:border-evaluar-800 dark:hover:bg-evaluar-900/20"
                 >
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-evaluar-500/12">
                     {p.cara === 'absolucion' ? (
@@ -169,8 +190,14 @@ export function ListadoDePliegos({
                     </span>
                     <span className="block text-[11.5px] text-muted-foreground">
                       {p.cara === 'absolucion' ? 'Absolución' : 'Formulación'} ·{' '}
-                      {p.entradas} {p.entradas === 1 ? 'solicitud' : 'solicitudes'} · editado{' '}
-                      <RelativeTime date={p.actualizado} />
+                      {p.entradas} {p.entradas === 1 ? 'solicitud' : 'solicitudes'} ·{' '}
+                      {enPapelera && p.eliminadoEn ? (
+                        quedaEnPapelera(p.eliminadoEn)
+                      ) : (
+                        <>
+                          editado <RelativeTime date={p.actualizado} />
+                        </>
+                      )}
                     </span>
                   </span>
                   <ArrowRight
@@ -180,18 +207,50 @@ export function ListadoDePliegos({
                     )}
                   />
                 </Link>
+                {enPapelera ? (
+                  <AccionesDePapelera id={p.id} titulo={p.procedimiento || 'Procedimiento sin nombre'} de={PAPELERA} />
+                ) : (
+                  <MoverAPapelera url={`/api/consultas/pliegos/${p.id}`} titulo={p.procedimiento || 'Procedimiento sin nombre'} incluidos="sus consultas y observaciones" />
+                )}
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {pliegos.length === 0 && (
+      {activos.length === 0 && papelera.length > 0 && !enPapelera && (
+        <p className="text-right">
+          <BotonDePapelera enPapelera={false} cuantos={papelera.length} alCambiar={() => setEnPapelera(true)} />
+        </p>
+      )}
+
+      {activos.length === 0 && !enPapelera && (
         <p className="rounded-2xl border border-dashed border-border px-5 py-10 text-center text-[13.5px] text-muted-foreground">
           <Plus className="mx-auto mb-2 h-5 w-5" />
           Todavía no has empezado ninguno. Elige arriba de qué lado trabajas.
         </p>
       )}
     </>
+  );
+}
+
+function BotonDePapelera({ enPapelera, cuantos, alCambiar }: { enPapelera: boolean; cuantos: number; alCambiar: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={enPapelera}
+      onClick={alCambiar}
+      className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] font-medium hover:bg-secondary"
+    >
+      {enPapelera ? (
+        <>
+          <ArrowLeft className="h-3.5 w-3.5" /> Activos
+        </>
+      ) : (
+        <>
+          <Trash2 className="h-3.5 w-3.5" /> Papelera ({cuantos})
+        </>
+      )}
+    </button>
   );
 }

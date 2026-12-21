@@ -10,7 +10,7 @@
  */
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { FileText, FolderOpen, Search } from 'lucide-react';
+import { ArrowLeft, FileText, FolderOpen, Search, Trash2 } from 'lucide-react';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { cn } from '@/lib/utils';
 import { ACTUACIONES, PERFILES, type Actuacion, type Perfil } from '@/lib/ejecucion/catalogo';
@@ -18,6 +18,17 @@ import type { SemaforoProcedencia } from '@/lib/ejecucion/tipos';
 import { COLOR_PERFIL } from './colores';
 import { ICONO_PERFIL } from './perfiles';
 import { Luz } from './semaforos';
+import { AccionesDePapelera, type PapeleraDe } from '@/components/app/evaluator/acciones-de-papelera';
+import { MoverAPapelera } from '@/components/app/papelera/mover-a-papelera';
+import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
+
+const PAPELERA: PapeleraDe = {
+  restaurar: (id) => `/api/expedientes/${id}/restaurar`,
+  borrar: (id) => `/api/expedientes/${id}?definitivo=1`,
+  restaurado: 'Expediente restaurado',
+  borrado: 'Expediente borrado definitivamente',
+  conSu: 'con sus documentos, sus borradores y sus archivos',
+};
 
 export interface FilaDeExpediente {
   id: string;
@@ -27,6 +38,8 @@ export interface FilaDeExpediente {
   updated_at: string;
   documentos: number;
   actuaciones: Array<{ id: string; perfil: Perfil; actuacion: Actuacion | null; semaforo: SemaforoProcedencia | null; proyecto?: boolean }>;
+  /** Cuándo se movió a la papelera (0096). */
+  eliminado_en?: string | null;
 }
 
 /** Sin tildes ni mayúsculas, para que «ampliacion» encuentre «Ampliación». */
@@ -37,7 +50,9 @@ function plano(s: string): string {
     .toLowerCase();
 }
 
-export function ListaDeExpedientes({ filas }: { filas: FilaDeExpediente[] }) {
+export function ListaDeExpedientes({ filas: activas, papelera = [] }: { filas: FilaDeExpediente[]; papelera?: FilaDeExpediente[] }) {
+  const [enPapelera, setEnPapelera] = useState(false);
+  const filas = enPapelera ? papelera : activas;
   const [perfil, setPerfil] = useState<Perfil | 'todos'>('todos');
   const [busqueda, setBusqueda] = useState('');
   const perfiles = useMemo(() => {
@@ -55,14 +70,32 @@ export function ListaDeExpedientes({ filas }: { filas: FilaDeExpediente[] }) {
     });
   }, [filas, perfil, busqueda]);
 
-  if (filas.length === 0) return null;
+  if (activas.length === 0 && papelera.length === 0) return null;
   return (
     <section className="overflow-hidden rounded-[14px] border border-border bg-card" aria-label="Mis expedientes">
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3.5 sm:px-5">
         <h2 className="flex items-center gap-2 text-[18px] font-bold tracking-tight">
-          Mis expedientes
+          {enPapelera ? 'Papelera' : 'Mis expedientes'}
           <span className="rounded-full bg-secondary px-2 py-0.5 text-[11.5px] font-semibold text-muted-foreground">{filas.length}</span>
         </h2>
+        {(papelera.length > 0 || enPapelera) && (
+          <button
+            type="button"
+            aria-pressed={enPapelera}
+            onClick={() => setEnPapelera((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-[9px] border border-border px-2.5 py-1.5 text-[12px] font-medium hover:bg-secondary"
+          >
+            {enPapelera ? (
+              <>
+                <ArrowLeft className="h-3.5 w-3.5" /> Activos
+              </>
+            ) : (
+              <>
+                <Trash2 className="h-3.5 w-3.5" /> Papelera ({papelera.length})
+              </>
+            )}
+          </button>
+        )}
         <div className="ml-auto flex w-full flex-wrap gap-2 sm:w-auto">
           <label className="relative min-w-0 flex-1 sm:w-[240px] sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -93,20 +126,22 @@ export function ListaDeExpedientes({ filas }: { filas: FilaDeExpediente[] }) {
         </div>
       </header>
 
-      <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_110px_120px_88px] gap-3 border-b border-border bg-secondary/40 px-5 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground md:grid">
+      <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_110px_120px_150px] gap-3 border-b border-border bg-secondary/40 px-5 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground md:grid">
         <span>Contrato</span>
         <span>Actuación</span>
         <span>Documentos</span>
-        <span>Actualización</span>
+        <span>{enPapelera ? 'Eliminado' : 'Actualización'}</span>
         <span className="text-right">Acciones</span>
       </div>
 
       {visibles.length === 0 ? (
-        <p className="px-5 py-6 text-[13px] text-muted-foreground">Ningún expediente coincide con la búsqueda.</p>
+        <p className="px-5 py-6 text-[13px] text-muted-foreground">
+          {filas.length === 0 ? (enPapelera ? 'La papelera está vacía.' : 'No tienes expedientes activos.') : 'Ningún expediente coincide con la búsqueda.'}
+        </p>
       ) : (
         <ul className="divide-y divide-border">
           {visibles.map((f) => (
-            <FilaDeLaLista key={f.id} f={f} />
+            <FilaDeLaLista key={f.id} f={f} enPapelera={enPapelera} />
           ))}
         </ul>
       )}
@@ -114,14 +149,14 @@ export function ListaDeExpedientes({ filas }: { filas: FilaDeExpediente[] }) {
   );
 }
 
-function FilaDeLaLista({ f }: { f: FilaDeExpediente }) {
+function FilaDeLaLista({ f, enPapelera }: { f: FilaDeExpediente; enPapelera: boolean }) {
   // La actuación en curso es la última: la que se abre al entrar.
   const actual = f.actuaciones[f.actuaciones.length - 1];
   const proyectos = f.actuaciones.filter((a) => a.proyecto).length;
   const Icono = actual ? ICONO_PERFIL[actual.perfil] : null;
   const color = actual ? COLOR_PERFIL[actual.perfil] : null;
   return (
-    <li className="relative grid grid-cols-1 gap-2 px-4 py-3.5 transition-colors hover:bg-secondary/30 sm:px-5 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_110px_120px_88px] md:items-center md:gap-3">
+    <li className="relative grid grid-cols-1 gap-2 px-4 py-3.5 transition-colors hover:bg-secondary/30 sm:px-5 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_110px_120px_150px] md:items-center md:gap-3">
       <div className="flex min-w-0 items-center gap-3">
         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-secondary text-generar-700 dark:text-generar-400">
           <FolderOpen className="h-4 w-4" />
@@ -154,13 +189,20 @@ function FilaDeLaLista({ f }: { f: FilaDeExpediente }) {
             {proyectos} {proyectos === 1 ? 'proyecto' : 'proyectos'}
           </span>
         </span>
-        <span className="md:block">
-          <RelativeTime date={f.updated_at} />
-        </span>
-        <span className="hidden md:flex md:justify-end">
-          <Link href={`/generador/expedientes/${f.id}`} tabIndex={-1} className="relative z-10 inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[12px] font-medium text-foreground hover:border-generar-300">
-            Abrir
-          </Link>
+        <span className="md:block">{enPapelera && f.eliminado_en ? quedaEnPapelera(f.eliminado_en) : <RelativeTime date={f.updated_at} />}</span>
+        <span className="ml-auto flex items-center gap-1 md:ml-0 md:justify-end">
+          {enPapelera ? (
+            <span className="relative z-10 flex items-center gap-1">
+              <AccionesDePapelera id={f.id} titulo={f.titulo} de={PAPELERA} />
+            </span>
+          ) : (
+            <>
+              <Link href={`/generador/expedientes/${f.id}`} tabIndex={-1} className="relative z-10 hidden items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[12px] font-medium text-foreground hover:border-generar-300 md:inline-flex">
+                Abrir
+              </Link>
+              <MoverAPapelera url={`/api/expedientes/${f.id}`} titulo={f.titulo} incluidos="sus documentos y borradores" />
+            </>
+          )}
         </span>
       </div>
     </li>

@@ -50,7 +50,10 @@ export default function Page({ searchParams }: { searchParams: { ver?: string } 
     return (
       <Pagina className="max-w-[1200px] space-y-6">
         <ArranqueDelExpediente permitidos={PERFILES_POR_ROL.consultant} />
-        <ListaDeExpedientes filas={FILAS} />
+        <ListaDeExpedientes
+          filas={FILAS}
+          papelera={[{ id: 'e9', titulo: 'Reducción · Mantenimiento de ejemplo', numero: '021-2026-EJ', updated_at: '2026-12-10T10:00:00Z', eliminado_en: '2026-12-15T10:00:00Z', documentos: 2, actuaciones: [{ id: 'z1', perfil: 'area_usuaria', actuacion: 'reduccion', semaforo: 'verde', proyecto: true }] }]}
+        />
       </Pagina>
     );
   return (

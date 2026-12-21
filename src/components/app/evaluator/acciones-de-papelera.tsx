@@ -2,7 +2,8 @@
 
 /**
  * Lo que se puede hacer con una evaluación de la papelera: restaurarla
- * (prototipo de César, 27/11/2026) o borrarla para siempre. Lo segundo no
+ * (prototipo de César, 27/11/2026) o borrarla para siempre. Desde la 0096,
+ * también con un expediente de ejecución o un pliego de consultas (`de`). Lo segundo no
  * está en el prototipo: antes de la papelera el usuario podía borrar de
  * verdad sus evaluaciones, y no debe perder eso.
  */
@@ -18,7 +19,25 @@ async function pedir(url: string, method: 'POST' | 'DELETE') {
   if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error ?? `HTTP ${r.status}`);
 }
 
-export function AccionesDePapelera({ id, titulo }: { id: string; titulo: string }) {
+/** Lo que cambia entre evaluaciones, expedientes y pliegos: rutas y palabras. */
+export interface PapeleraDe {
+  restaurar: (id: string) => string;
+  borrar: (id: string) => string;
+  restaurado: string;
+  borrado: string;
+  /** Qué se pierde al borrar para siempre. */
+  conSu: string;
+}
+
+const EVALUACION: PapeleraDe = {
+  restaurar: (id) => `/api/evaluations/${id}/restaurar`,
+  borrar: (id) => `/api/evaluations/${id}?definitivo=1`,
+  restaurado: 'Evaluación restaurada',
+  borrado: 'Evaluación borrada definitivamente',
+  conSu: 'con su resultado y sus archivos',
+};
+
+export function AccionesDePapelera({ id, titulo, de = EVALUACION }: { id: string; titulo: string; de?: PapeleraDe }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [ocupado, setOcupado] = useState<'restaurar' | 'borrar' | null>(null);
@@ -26,8 +45,8 @@ export function AccionesDePapelera({ id, titulo }: { id: string; titulo: string 
   async function restaurar() {
     setOcupado('restaurar');
     try {
-      await pedir(`/api/evaluations/${id}/restaurar`, 'POST');
-      toast.success('Evaluación restaurada');
+      await pedir(de.restaurar(id), 'POST');
+      toast.success(de.restaurado);
       router.refresh();
     } catch (e) {
       toast.error(`No se pudo restaurar: ${(e as Error).message}`);
@@ -39,8 +58,8 @@ export function AccionesDePapelera({ id, titulo }: { id: string; titulo: string 
   async function borrar() {
     setOcupado('borrar');
     try {
-      await pedir(`/api/evaluations/${id}?definitivo=1`, 'DELETE');
-      toast.success('Evaluación borrada definitivamente');
+      await pedir(de.borrar(id), 'DELETE');
+      toast.success(de.borrado);
       setAbierto(false);
       router.refresh();
     } catch (e) {
@@ -70,7 +89,7 @@ export function AccionesDePapelera({ id, titulo }: { id: string; titulo: string 
         <DialogContent>
           <DialogHeader>
             <DialogTitle>¿Borrar definitivamente?</DialogTitle>
-            <DialogDescription>«{titulo}» se borrará con su resultado y sus archivos. No se puede deshacer.</DialogDescription>
+            <DialogDescription>«{titulo}» se borrará {de.conSu}. No se puede deshacer.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAbierto(false)} disabled={ocupado !== null}>

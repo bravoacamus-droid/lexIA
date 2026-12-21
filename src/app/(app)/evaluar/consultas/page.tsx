@@ -36,32 +36,37 @@ export default async function ConsultasPage() {
   const puedeAbsolver = rol === 'entity' || rol === 'consultant' || rol === null;
   const puedeFormular = rol === 'provider' || rol === 'consultant' || rol === null;
 
-  const { data } = await supabase
-    .from('pliegos_consultas')
-    .select(
-      'id, cara, procedimiento, numero_procedimiento, updated_at, entradas_consulta(count)',
-    )
-    .eq('user_id', user.id)
-    .order('updated_at', { ascending: false })
-    .limit(20);
+  // Los activos y la papelera por separado (0096), como en las evaluaciones.
+  const consulta = () =>
+    supabase
+      .from('pliegos_consultas')
+      .select('id, cara, procedimiento, numero_procedimiento, updated_at, eliminado_en, entradas_consulta(count)')
+      .eq('user_id', user.id);
+  const [{ data }, { data: eliminados }] = await Promise.all([
+    consulta().is('eliminado_en', null).order('updated_at', { ascending: false }).limit(20),
+    consulta().not('eliminado_en', 'is', null).order('eliminado_en', { ascending: false }).limit(20),
+  ]);
 
-  const pliegos: FilaDePliego[] = (
-    (data ?? []) as Array<{
-      id: string;
-      cara: 'formulacion' | 'absolucion';
-      procedimiento: string;
-      numero_procedimiento: string;
-      updated_at: string;
-      entradas_consulta: Array<{ count: number }>;
-    }>
-  ).map((p) => ({
+  type Fila = {
+    id: string;
+    cara: 'formulacion' | 'absolucion';
+    procedimiento: string;
+    numero_procedimiento: string;
+    updated_at: string;
+    eliminado_en: string | null;
+    entradas_consulta: Array<{ count: number }>;
+  };
+  const aFila = (p: Fila): FilaDePliego => ({
     id: p.id,
+    eliminadoEn: p.eliminado_en,
     cara: p.cara,
     procedimiento: p.procedimiento,
     numeroProcedimiento: p.numero_procedimiento,
     entradas: p.entradas_consulta?.[0]?.count ?? 0,
     actualizado: p.updated_at,
-  }));
+  });
+  const pliegos = ((data ?? []) as Fila[]).map(aFila);
+  const papelera = ((eliminados ?? []) as Fila[]).map(aFila);
 
   return (
     <Pagina className="max-w-[1200px]">
@@ -88,6 +93,7 @@ export default async function ConsultasPage() {
 
       <ListadoDePliegos
         pliegos={pliegos}
+        papelera={papelera}
         puedeAbsolver={puedeAbsolver}
         puedeFormular={puedeFormular}
       />

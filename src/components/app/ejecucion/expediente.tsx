@@ -11,7 +11,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Check, ClipboardCheck, FolderOpen, Loader2, Pencil, Save, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, ClipboardCheck, FolderOpen, Loader2, Pencil, RotateCcw, Save, Trash2, X } from 'lucide-react';
+import { MoverAPapelera } from '@/components/app/papelera/mover-a-papelera';
+import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 import { toast } from 'sonner';
 import { AvisoDePlanMostrado, avisoDePlan, creditosCambiaron, yaAvisado } from '@/lib/billing/aviso-de-plan';
 import { cn } from '@/lib/utils';
@@ -252,12 +254,28 @@ export function VistaDelExpediente({
           await llamar(base, 'PATCH', { titulo });
           setEstado((x) => ({ ...x, expediente: { ...x.expediente, titulo } }));
         }}
-        alBorrar={async () => {
-          await llamar(base, 'DELETE');
-          toast.success('Expediente eliminado');
-          router.push('/generador');
-        }}
+        alMoverAPapelera={() => router.push('/generador')}
       />
+
+      {estado.expediente.eliminado_en && (
+        <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <Trash2 className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1">Este expediente está en la papelera. {quedaEnPapelera(estado.expediente.eliminado_en)}.</span>
+          <button
+            type="button"
+            disabled={ocupado !== null}
+            onClick={async () => {
+              const r = await fetch(`${base}/restaurar`, { method: 'POST' });
+              if (!r.ok) return toast.error('No se pudo restaurar');
+              setEstado((x) => ({ ...x, expediente: { ...x.expediente, eliminado_en: null } }));
+              toast.success('Expediente restaurado');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-[12.5px] font-semibold hover:bg-amber-100 dark:bg-transparent"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> Restaurar
+          </button>
+        </div>
+      )}
 
       <BarraDePasos paso={paso} alElegir={setPaso} cuentas={cuentas} />
 
@@ -418,13 +436,13 @@ function Cabecera({
   subtitulo,
   etiqueta,
   alRenombrar,
-  alBorrar,
+  alMoverAPapelera,
 }: {
   estado: EstadoDelExpediente;
   subtitulo: string;
   etiqueta: React.ReactNode;
   alRenombrar: (t: string) => Promise<void>;
-  alBorrar: () => Promise<void>;
+  alMoverAPapelera: () => void;
 }) {
   const [editando, setEditando] = useState(false);
   const [titulo, setTitulo] = useState(estado.expediente.titulo);
@@ -466,15 +484,17 @@ function Cabecera({
       </div>
       <div className="flex shrink-0 items-center gap-2 self-start">
         {etiqueta}
-        <button
-          type="button"
-          onClick={() => {
-            if (confirm('¿Eliminar el expediente, sus documentos y sus análisis? No se puede deshacer.')) void alBorrar().catch((e) => toast.error((e as Error).message));
-          }}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] text-muted-foreground hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
-        >
-          <Trash2 className="h-3.5 w-3.5" /> Eliminar
-        </button>
+        {!estado.expediente.eliminado_en && (
+          <MoverAPapelera
+            url={`/api/expedientes/${estado.expediente.id}`}
+            titulo={estado.expediente.titulo}
+            incluidos="sus documentos y borradores"
+            alMover={alMoverAPapelera}
+            className="h-auto gap-1.5 px-2.5 py-1.5 text-[12px] font-normal text-muted-foreground hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+          >
+            Eliminar
+          </MoverAPapelera>
+        )}
       </div>
     </header>
   );

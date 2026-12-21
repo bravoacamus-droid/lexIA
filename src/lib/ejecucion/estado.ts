@@ -33,7 +33,7 @@ export interface ActuacionDelExpediente {
 export type DocumentoParaVer = Omit<DocumentoDelExpediente, 'texto'> & { texto: null; caracteres: number };
 
 export interface EstadoDelExpediente {
-  expediente: { id: string; user_id: string; titulo: string; ficha: Ficha; created_at: string; updated_at: string };
+  expediente: { id: string; user_id: string; titulo: string; ficha: Ficha; created_at: string; updated_at: string; /** En la papelera desde (0096). */ eliminado_en?: string | null };
   ficha: Ficha;
   contradicciones: Contradiccion[];
   documentos: DocumentoParaVer[];
