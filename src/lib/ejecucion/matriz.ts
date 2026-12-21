@@ -720,7 +720,9 @@ const SUSPENSION: DefinicionDeActuacion = {
     ...(esObra(c) ? [{ perfil: 'supervisor' as const, documento: 'Informe del supervisor', condicion: 'Si la obra tiene supervisión' }] : []),
     { perfil: 'dec', documento: 'Informe de la DEC' },
     { perfil: 'aga', documento: 'Autorización previa', condicion: 'Solo si la causa es imputable a la Entidad', base: art('107.5', 107, REG) },
-    { perfil: 'dec', documento: 'Acta de suspensión suscrita por las partes', base: art('107.1', 107, REG) },
+    // El acta la suscriben la Entidad y el contratista; la DEC la sustenta
+    // con su informe (César, doc 28, 21/12/2026).
+    { perfil: 'aga', documento: 'Acta de suspensión que suscriben el funcionario facultado y el contratista', base: art('107.1', 107, REG) },
   ],
   explicacion: () =>
     'La suspensión se acuerda por escrito entre las partes y no reconoce mayores gastos, salvo los necesarios para viabilizarla. Al terminar el evento se suscribe el acta de reinicio.',
@@ -892,6 +894,8 @@ const PENALIDAD: DefinicionDeActuacion = {
       : [
           { perfil: 'area_usuaria', documento: 'Informe con las fechas de entrega y la conformidad' },
           { perfil: 'dec', documento: 'Informe de cálculo de la penalidad' },
+          // Se comunica al contratista; no se resuelve (César, doc 28).
+          { perfil: 'aga', documento: 'Comunicación de la penalidad al contratista', condicion: 'Según las normas de gestión interna' },
           { perfil: 'dec', documento: 'Deducción del pago o de la liquidación', base: art('119.3', 119, REG) },
         ],
   explicacion: (c) =>
@@ -1203,7 +1207,10 @@ export function documentoRecomendado(
         return { tipo: 'memorandum', titulo: `Memorándum que sustenta ${sobre}` };
       return { tipo: 'informe_tecnico', titulo: `Informe técnico sobre ${sobre}` };
     case 'dec':
-      if (actuacion === 'suspension') return { tipo: 'acta', titulo: 'Acta de suspensión del plazo de ejecución' };
+      // La DEC no firma el acta de suspensión: emite el informe técnico que
+      // la sustenta, y el acta la suscriben la Entidad y el contratista
+      // (César, doc 28 y su modelo de suspensión, 21/12/2026).
+      if (actuacion === 'suspension') return { tipo: 'informe_dec', titulo: 'Informe técnico de la DEC sobre la suspensión del plazo de ejecución' };
       if (actuacion === 'otra_modificacion') return { tipo: 'informe_dec', titulo: 'Informe de la DEC sobre la modificación contractual' };
       return { tipo: 'informe_dec', titulo: `Informe de la DEC sobre ${sobre}` };
     case 'asesoria_juridica':
@@ -1222,7 +1229,13 @@ export function documentoRecomendado(
           : { tipo: 'carta', titulo: 'Carta de requerimiento bajo apercibimiento de resolución' };
       if (actuacion === 'suspension') return { tipo: 'acta', titulo: 'Acta de suspensión del plazo de ejecución' };
       if (actuacion === 'otra_modificacion') return { tipo: 'adenda', titulo: 'Adenda al contrato' };
-      if (actuacion === 'penalidad' || actuacion === 'reconocimiento_pago' || actuacion === 'liquidacion')
+      // La penalidad no se resuelve: la DEC la calcula y se comunica al
+      // contratista; el complementario es un contrato nuevo que firma el
+      // funcionario delegado, sin resolución (César, doc 28 y sus modelos,
+      // 21/12/2026).
+      if (actuacion === 'penalidad') return { tipo: 'carta', titulo: 'Comunicación de la penalidad al contratista' };
+      if (actuacion === 'complementario') return { tipo: 'contrato', titulo: 'Contrato complementario' };
+      if (actuacion === 'reconocimiento_pago' || actuacion === 'liquidacion')
         return { tipo: 'resolucion', titulo: `Resolución sobre ${sobre}` };
       return { tipo: 'resolucion', titulo: `Resolución que se pronuncia sobre ${sobre}` };
     case 'supervisor':

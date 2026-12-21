@@ -66,6 +66,15 @@ export async function GET(req: Request, { params }: { params: { id: string; aid:
       ficha,
     });
     nombre = `Ficha-de-sustento-${nombreDeArchivo(act.borrador?.titulo ?? act.analisis.documento.titulo)}.docx`;
+  } else if (url.searchParams.get('version')) {
+    // Una versión anterior, tal como quedó (César, doc 28 §6.2). Sale
+    // siempre como borrador: fue sustituida.
+    const doc = c.documentos.find((d) => d.id === url.searchParams.get('version') && d.origen === 'lexia' && d.actuacion_id === act.id);
+    const previo = doc?.generacion?.borrador;
+    if (!previo) return NextResponse.json({ error: 'sin_documento' }, { status: 404 });
+    const borrador = previo.nivel === 'revision_final' ? { ...previo, nivel: 'borrador_condicionado' as const } : previo;
+    buffer = await documentoADocx({ borrador, perfil: act.perfil, ficha, anio: Number(hoyISO().slice(0, 4)) });
+    nombre = `${nombreDeArchivo(previo.titulo)}-v${previo.version}-sustituida.docx`;
   } else {
     if (!act.borrador) return NextResponse.json({ error: 'sin_documento' }, { status: 404 });
     let borrador = act.borrador;

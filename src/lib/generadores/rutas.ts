@@ -158,6 +158,9 @@ const UIT: Record<number, number> = { 2025: 5350, 2026: 5500 };
 export const anioEnLima = (ahora = new Date()) =>
   Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(ahora));
 
+/** La UIT de un año en soles, o null si todavía no está cargada. */
+export const uitDelAnio = (anio = anioEnLima()): number | null => UIT[anio] ?? null;
+
 /** 8 UIT en soles, o null si la UIT del año todavía no está cargada. */
 export function topeDeContratoMenor(anio = anioEnLima()): number | null {
   return UIT[anio] ? UIT[anio] * 8 : null;

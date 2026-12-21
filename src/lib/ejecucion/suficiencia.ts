@@ -36,7 +36,8 @@ export function evaluarRequisitos(
   porHecho: Record<string, EvaluacionDeHecho>,
 ): RequisitoEvaluado[] {
   const cargados = documentos.filter((d) => d.origen === 'cargado' && d.lectura === 'leido');
-  const borradores = documentos.filter((d) => d.origen === 'lexia');
+  // La versión vigente: las sustituidas quedan solo para volver a bajarlas.
+  const borradores = documentos.filter((d) => d.origen === 'lexia' && !d.generacion?.sustituida);
   return reglas.map((r) => {
     const base: RequisitoEvaluado = {
       id: r.id,

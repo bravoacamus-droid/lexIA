@@ -160,6 +160,7 @@ export function VistaDelExpediente({ inicial, permitidos }: { inicial: EstadoDel
         <div className="min-w-0 space-y-5">
           <ZonaCaso act={act} ficha={estado.ficha} />
           <ZonaFuentes
+            expedienteId={estado.expediente.id}
             ficha={estado.ficha}
             contradicciones={estado.contradicciones}
             documentos={estado.documentos}

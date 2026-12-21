@@ -41,8 +41,13 @@ comprobar('lee «S/ 40.00 × 48»', l.infracciones[0]?.total === 1920 && l.infra
 comprobar('lee «x 12»', l.infracciones[1]?.total === 330, l);
 comprobar('lee «por 2» con viñeta', l.infracciones[2]?.total === 160 && l.infracciones[2].descripcion === 'Retraso en guías', l);
 comprobar('un monto solo es una vez', l.infracciones[3]?.total === 330 && l.infracciones[3].veces === 1, l);
-const uit = otrasPenalidades('Por prenda: 0.5 % UIT × 12');
-comprobar('lo que va en % de la UIT no se inventa: se pide en soles', uit.infracciones.length === 0 && uit.sinLeer.length === 1, uit);
+// Como el modelo de César (doc 28): 0.5 % de la UIT 2026 = S/ 27.50 × 12 = S/ 330.00.
+const uit = otrasPenalidades('Por prenda: 0.5 % UIT × 12', 2026);
+comprobar('el % de la UIT se calcula con la UIT del año', uit.infracciones[0]?.unitario === 27.5 && uit.infracciones[0].total === 330 && /UIT 2026/.test(uit.infracciones[0].base ?? ''), uit);
+const uit25 = otrasPenalidades('Por prenda: 0.5 % de la UIT 2025 × 12', 2026);
+comprobar('o la del año que diga el renglón', uit25.infracciones[0]?.unitario === 26.75, uit25);
+comprobar('sin UIT cargada para ese año, se pide en soles', otrasPenalidades('Por prenda: 0.5 % UIT 2031 × 12').sinLeer.length === 1);
+comprobar('lo que va en % del contrato no se supone', otrasPenalidades('Retraso: 1 % del monto × 2').sinLeer.length === 1);
 
 console.log('\nE26 — otras penalidades, Ley N.° 32069');
 const e26 = insumos({ respuestas: { tipo_penalidad: 'Otras penalidades', otras_penalidades: 'Entrega extemporánea del Plan de Seguridad: S/ 40.00 × 48', mora_previa: '0', otras_previas: '0' } });

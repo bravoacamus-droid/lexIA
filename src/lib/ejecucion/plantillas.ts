@@ -59,7 +59,12 @@ export const CARGO_DEL_PERFIL: Record<Perfil, string> = {
   contratista: 'Representante legal',
 };
 
-const ORDINALES = ['PRIMERA', 'SEGUNDA', 'TERCERA', 'CUARTA', 'QUINTA', 'SEXTA', 'SÉPTIMA', 'OCTAVA', 'NOVENA', 'DÉCIMA'];
+const ORDINALES = [
+  'PRIMERA', 'SEGUNDA', 'TERCERA', 'CUARTA', 'QUINTA', 'SEXTA', 'SÉPTIMA', 'OCTAVA', 'NOVENA', 'DÉCIMA',
+  // El contrato complementario pasa de diez cláusulas.
+  'DÉCIMA PRIMERA', 'DÉCIMA SEGUNDA', 'DÉCIMA TERCERA', 'DÉCIMA CUARTA', 'DÉCIMA QUINTA', 'DÉCIMA SEXTA',
+  'DÉCIMA SÉPTIMA', 'DÉCIMA OCTAVA', 'DÉCIMA NOVENA', 'VIGÉSIMA', 'VIGÉSIMA PRIMERA', 'VIGÉSIMA SEGUNDA',
+];
 
 /**
  * Lo que dice arriba el acta de modificación de un contrato menor, bajo
@@ -512,6 +517,41 @@ function piezasDeLaAdenda(d: DatosDelDocumento): Pieza[] {
   ];
 }
 
+/**
+ * El contrato complementario: un contrato nuevo, con sus cláusulas, que
+ * firman el funcionario facultado y el contratista (César, doc 28 y sus
+ * modelos, 21/12/2026). No es una adenda al original.
+ */
+function piezasDelContrato(d: DatosDelDocumento): Pieza[] {
+  const b = d.borrador;
+  const original = d.ficha.numero_contrato?.valor ?? 'Contrato N.° [●]';
+  const objeto = d.ficha.objeto?.valor ?? '[objeto de la contratación]';
+  // «de el servicio» → «del servicio».
+  const deObjeto = /^el\s/i.test(objeto) ? `del ${objeto.slice(3)}` : `de ${objeto}`;
+  return [
+    { clase: 'titulo', rol: 'encabezado', nivel: 0, texto: `CONTRATO COMPLEMENTARIO N.° ${HUECO}` },
+    { clase: 'titulo', rol: 'subtitulo', nivel: 0, texto: `DERIVADO DEL ${original.toUpperCase()}` },
+    ...nota(d),
+    {
+      clase: 'parrafo',
+      texto: `Conste por el presente documento la contratación complementaria ${deObjeto}, que celebran, de una parte, **${d.ficha.entidad?.valor ?? '[Entidad]'}**, debidamente representada por [nombre y cargo del funcionario facultado, con la resolución de delegación], a quien en adelante se le denominará «LA ENTIDAD»; y, de la otra parte, **${d.ficha.contratista?.valor ?? '[Contratista]'}**${d.ficha.ruc_contratista?.valor ? `, con RUC N.° ${d.ficha.ruc_contratista.valor}` : ', con RUC N.° [●]'}, debidamente representada por [nombre del representante legal], a quien en adelante se le denominará «EL CONTRATISTA», en los términos y condiciones siguientes:`,
+    },
+    ...b.secciones.flatMap((s, i): Pieza[] => [
+      { clase: 'titulo', nivel: 1, texto: `CLÁUSULA ${ORDINALES[i] ?? i + 1}: ${s.titulo.toUpperCase()}` },
+      ...piezasDelApartado(s.parrafos),
+    ]),
+    ...pendientes(b),
+    { clase: 'parrafo', texto: `De acuerdo con las bases integradas, la oferta y las disposiciones del presente contrato, las partes lo firman por duplicado en señal de conformidad en [ciudad], a los [●] días del mes de [●] de ${d.anio}.` },
+    {
+      clase: 'firmas',
+      personas: [
+        { nombre: '[Nombres y apellidos]', cargo: 'LA ENTIDAD' },
+        { nombre: '[Nombres y apellidos]', cargo: 'EL CONTRATISTA' },
+      ],
+    },
+  ];
+}
+
 export function piezasDelDocumento(d: DatosDelDocumento): Pieza[] {
   switch (d.borrador.tipo) {
     case 'resolucion':
@@ -522,6 +562,8 @@ export function piezasDelDocumento(d: DatosDelDocumento): Pieza[] {
       return piezasDelActa(d);
     case 'adenda':
       return piezasDeLaAdenda(d);
+    case 'contrato':
+      return piezasDelContrato(d);
     case 'informe_legal':
       return piezasDelInformeLegal(d);
     case 'memorandum':

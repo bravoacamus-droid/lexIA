@@ -115,6 +115,15 @@ export interface DatosDeGeneracion {
   fuentes: string[];
   version: number;
   nivel: NivelDeSalida;
+  /**
+   * Cuando se redacta otra versión, la anterior no se pisa: guarda aquí su
+   * texto y queda como sustituida (César, doc 28 §6.2: «la propuesta
+   * anterior permanece inmutable»). Así se puede volver a bajar.
+   */
+  borrador?: BorradorDeDocumento;
+  sustituida?: boolean;
+  /** La fila de la versión anterior, en la nueva. */
+  anterior?: string | null;
 }
 
 export interface DatosDeFormalizacion {
@@ -260,6 +269,8 @@ export type TipoDeDocumento =
   | 'carta'
   | 'acta'
   | 'adenda'
+  /** El contrato complementario: un contrato nuevo, no una adenda (César, doc 28). */
+  | 'contrato'
   | 'descargo';
 
 export interface SeccionDeDocumento {

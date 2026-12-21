@@ -60,6 +60,7 @@ function formatoDe(b: BorradorDeDocumento): Formato {
     case 'acta':
       return FORMATO_ACTA_MODIFICACION;
     case 'adenda':
+    case 'contrato':
       return FORMATO_DOCUMENTO;
     default:
       return FORMATO_INFORME_DEC;
