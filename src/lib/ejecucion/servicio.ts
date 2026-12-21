@@ -54,7 +54,9 @@ export async function cargarExpediente(supabase: SupabaseClient, id: string) {
 
 /** Para mandar al navegador: sin el texto completo de cada documento. */
 export function sinTexto(d: DocumentoDelExpediente): Omit<DocumentoDelExpediente, 'texto'> & { texto: null; caracteres: number } {
-  return { ...d, texto: null, caracteres: d.texto?.length ?? 0 };
+  // El texto de las versiones sustituidas tampoco viaja: se baja aparte.
+  const generacion = d.generacion?.borrador ? { ...d.generacion, borrador: undefined } : d.generacion;
+  return { ...d, generacion, texto: null, caracteres: d.texto?.length ?? 0 };
 }
 
 const MIME: Record<string, string> = {
@@ -237,8 +239,23 @@ export async function redactar(
                       : 'acta_suspension'
                     : borrador.tipo === 'adenda'
                       ? 'adenda'
+                      // El complementario generado no es «el contrato» del
+                      // expediente: si se clasificara así, competiría con el
+                      // original al armar la ficha.
                       : 'otro';
-    const existente = cargado.documentos.find((d) => d.origen === 'lexia' && d.actuacion_id === act.id);
+    // La versión anterior no se pisa (César, doc 28 §6.2: «la propuesta
+    // anterior permanece inmutable»): su fila guarda su texto y queda como
+    // sustituida, y la nueva entra como otra fila que la nombra. Antes se
+    // actualizaba la misma fila y la versión anterior se perdía.
+    const anterior =
+      cargado.documentos.find((d) => d.origen === 'lexia' && d.actuacion_id === act.id && d.id === act.borrador?.documentoId) ??
+      cargado.documentos.find((d) => d.origen === 'lexia' && d.actuacion_id === act.id && !d.generacion?.sustituida);
+    if (anterior && act.borrador) {
+      await supabase
+        .from('expediente_documentos')
+        .update({ generacion: { ...(anterior.generacion ?? {}), borrador: act.borrador, sustituida: true } })
+        .eq('id', anterior.id);
+    }
     const fila = {
       nombre: `${borrador.titulo} (v${version})`,
       origen: 'lexia',
@@ -246,12 +263,14 @@ export async function redactar(
       carpeta: 11,
       clase,
       lectura: 'leido',
-      generacion,
+      generacion: { ...generacion, anterior: anterior?.id ?? null },
       actuacion_id: act.id,
     };
-    let documentoId = existente?.id;
-    if (existente) {
-      await supabase.from('expediente_documentos').update(fila).eq('id', existente.id);
+    let documentoId: string | undefined;
+    if (anterior && !act.borrador) {
+      // Una fila sin borrador que guardar (quedó a medias): se reutiliza.
+      await supabase.from('expediente_documentos').update(fila).eq('id', anterior.id);
+      documentoId = anterior.id;
     } else {
       const { data } = await supabase
         .from('expediente_documentos')

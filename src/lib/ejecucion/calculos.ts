@@ -19,6 +19,7 @@ import {
   vencimientoCalendario,
 } from './regimen';
 import type { Calculo, Ficha } from './tipos';
+import { anioEnLima, uitDelAnio } from '@/lib/generadores/rutas';
 
 export interface Insumos {
   actuacion: Actuacion;
@@ -71,7 +72,21 @@ export function porcentaje(n: number): string {
   return `${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
+/**
+ * Los céntimos de un monto, sin el error de la coma flotante: 1.005 da 101
+ * y no 100 (1.005 × 100 = 100.49999…). César pide decimal exacto (doc 28,
+ * §6.3); con dos decimales basta con redondear desde el texto del número.
+ */
+export function centimos(n: number): number {
+  if (!Number.isFinite(n)) return n;
+  const a = Math.abs(n);
+  const t = String(a);
+  const c = t.includes('e') ? Math.round(a * 100) : Math.round(Number(`${t}e2`));
+  return Math.sign(n) * c;
+}
+
+/** Redondeo a dos decimales, la mitad hacia arriba. */
+export const r2 = (n: number) => centimos(n) / 100 || 0;
 
 function montoOriginal(f: Ficha): number | null {
   return aNumero(f.monto_original?.valor) ?? aNumero(f.monto_vigente?.valor);
@@ -113,28 +128,68 @@ export function limiteDeAdicionales(
   return { organo: 'Ninguno: se supera el 25 % del monto del contrato original', base, excede: true, tope: 25 };
 }
 
+export interface Infraccion {
+  descripcion: string;
+  unitario: number;
+  veces: number;
+  total: number;
+  /** De dónde sale el unitario cuando no viene en soles: «0.5 % de la UIT 2026 (S/ 5,500.00)». */
+  base?: string;
+}
+
 /**
  * Las infracciones de «otras penalidades», una por renglón, como las
  * escribe César en su cuadro de cálculo: «Entrega tardía del plan de
  * seguridad: S/ 40.00 × 48», «Prendas excedentes: S/ 27.50 x 12», «Retraso
  * en guías: S/ 80.00 por 2», o un monto solo («S/ 330.00»).
  *
- * Lo que va en porcentaje de la UIT o del contrato no se convierte aquí:
- * falta el valor de la base y no se supone. Se devuelve aparte para que el
- * usuario lo escriba en soles.
+ * En porcentaje de la UIT («0.5 % UIT × 12») se calcula con la UIT del año
+ * que diga el renglón («UIT 2025») o, si no dice, la del año en curso, y el
+ * detalle lo dice: así lo calcula César en su modelo de penalidades (0.5 %
+ * de la UIT = S/ 27.50; doc 28, 21/12/2026). En porcentaje del contrato no
+ * se convierte: falta saber de qué monto (del contrato, del ítem, del
+ * entregable) y no se supone. Va aparte para que el usuario lo escriba en
+ * soles.
  */
-export function otrasPenalidades(texto: string | null | undefined): {
-  infracciones: Array<{ descripcion: string; unitario: number; veces: number; total: number }>;
+export function otrasPenalidades(
+  texto: string | null | undefined,
+  anio = anioEnLima(),
+): {
+  infracciones: Infraccion[];
   sinLeer: string[];
 } {
-  const infracciones: Array<{ descripcion: string; unitario: number; veces: number; total: number }> = [];
+  const infracciones: Infraccion[] = [];
   const sinLeer: string[] = [];
   const renglones = (texto ?? '')
     .split(/\n|;/)
     .map((l) => l.replace(/^\s*(?:[-•*]|\d+[.)]|[a-z]\))\s+/i, '').trim())
     .filter(Boolean);
   for (const l of renglones) {
-    if (/%|\bUIT\b/i.test(l)) {
+    if (/\bUIT\b/i.test(l)) {
+      const u = l.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:de\s+(?:la\s+)?)?(?:una\s+)?UIT\b/i);
+      const deAnio = Number(l.match(/\bUIT\D{0,12}(20\d\d)\b/i)?.[1] ?? anio);
+      const uit = uitDelAnio(deAnio);
+      const pct = aNumero(u?.[1]);
+      const resto = u ? l.slice((u.index ?? 0) + u[0].length) : '';
+      const v = resto.match(/(?:[x×*]|por)\s*(\d+(?:[.,]\d+)?)/i);
+      const veces = v ? aNumero(v[1]) : 1;
+      if (!u || pct === null || !uit || veces === null) {
+        sinLeer.push(l);
+        continue;
+      }
+      const unitario = r2((pct / 100) * uit);
+      const descripcion =
+        l.slice(0, u.index ?? 0).replace(/[:\-–—=]\s*$/, '').trim() || `Infracción N.° ${String(infracciones.length + 1).padStart(2, '0')}`;
+      infracciones.push({
+        descripcion,
+        unitario,
+        veces,
+        total: Math.round(centimos(unitario) * veces) / 100,
+        base: `${pct} % de la UIT ${deAnio} (${soles(uit)})`,
+      });
+      continue;
+    }
+    if (/%/.test(l)) {
       sinLeer.push(l);
       continue;
     }
@@ -150,7 +205,7 @@ export function otrasPenalidades(texto: string | null | undefined): {
     }
     const indice = (m ?? solo)!.index ?? 0;
     const descripcion = l.slice(0, indice).replace(/[:\-–—=]\s*$/, '').trim() || `Infracción N.° ${String(infracciones.length + 1).padStart(2, '0')}`;
-    infracciones.push({ descripcion, unitario, veces, total: r2(unitario * veces) });
+    infracciones.push({ descripcion, unitario, veces, total: Math.round(centimos(unitario) * veces) / 100 });
   }
   return { infracciones, sinLeer };
 }
@@ -363,8 +418,11 @@ export function calcular(i: Insumos): Calculo[] {
       const plazoBase = entregable ? aNumero(R.plazo_entregable) : plazo;
       if (conMora && !anterior && i.tipo && montoBase && plazoBase && dias !== null) {
         const F = factorF(i.tipo, plazoBase);
-        const diaria = r2((0.1 * montoBase) / (F * plazoBase));
-        mora = r2(diaria * dias);
+        // En céntimos enteros: 0.10 × M / (F × P) = 10 × M[céntimos] /
+        // (F[centésimos] × P) céntimos. Sin coma flotante en la cuenta.
+        const diariaC = Math.round((10 * centimos(montoBase)) / (Math.round(F * 100) * plazoBase));
+        const diaria = diariaC / 100;
+        mora = Math.round(diariaC * dias) / 100;
         out.push({
           concepto: 'Penalidad por mora',
           resultado: soles(mora),
@@ -377,15 +435,19 @@ export function calcular(i: Insumos): Calculo[] {
       if (conOtras) {
         const { infracciones, sinLeer } = otrasPenalidades(R.otras_penalidades);
         if (infracciones.length) {
-          otras = r2(infracciones.reduce((a, x) => a + x.total, 0));
+          otras = infracciones.reduce((a, x) => a + centimos(x.total), 0) / 100;
           out.push({
             concepto: 'Otras penalidades',
             resultado: soles(otras),
             detalle: `${infracciones
-              .map((x) => `${x.descripcion}: ${soles(x.unitario)}${x.veces !== 1 ? ` × ${x.veces}` : ''} = ${soles(x.total)}`)
+              .map((x) => `${x.descripcion}: ${x.base ? `${x.base} = ` : ''}${soles(x.unitario)}${x.veces !== 1 ? ` × ${x.veces}` : ''} = ${soles(x.total)}`)
               .join('; ')}.${sinLeer.length ? ` No se pudo leer, y no se sumó: «${sinLeer.join('»; «')}» (indica el monto en soles y las veces).` : ''}`,
             base: 'Tabla de otras penalidades del contrato o de las bases',
-            valores: [soles(otras), ...infracciones.flatMap((x) => [soles(x.unitario), soles(x.total)])],
+            valores: [
+              soles(otras),
+              ...infracciones.flatMap((x) => [soles(x.unitario), soles(x.total)]),
+              ...infracciones.flatMap((x) => (x.base ? [x.base] : [])),
+            ],
           });
         } else if (sinLeer.length) {
           out.push({

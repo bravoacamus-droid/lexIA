@@ -58,6 +58,30 @@ export const APARTADOS: Partial<Record<TipoDeDocumento, string[]>> = {
     'Perfeccionamiento de la Modificación',
   ],
   adenda: ['ANTECEDENTES', 'OBJETO DE LA ADENDA', 'MODIFICACIÓN', 'RATIFICACIÓN'],
+  // Las cláusulas del contrato complementario de los modelos de César
+  // (doc 28, 21/12/2026): un contrato nuevo con las condiciones del
+  // original, no una adenda.
+  contrato: [
+    'ANTECEDENTES',
+    'BASE LEGAL',
+    'OBJETO',
+    'MONTO CONTRACTUAL',
+    'FORMA DE PAGO',
+    'PLAZO DE EJECUCIÓN',
+    'PARTES INTEGRANTES DEL CONTRATO',
+    'GARANTÍAS',
+    'CONFORMIDAD DE LA PRESTACIÓN',
+    'GESTIÓN DE RIESGOS',
+    'RESPONSABILIDAD POR VICIOS OCULTOS',
+    'PENALIDAD POR MORA',
+    'OTRAS PENALIDADES',
+    'RESOLUCIÓN DEL CONTRATO',
+    'RESPONSABILIDAD DE LAS PARTES',
+    'ANTICORRUPCIÓN',
+    'MARCO LEGAL DEL CONTRATO',
+    'SOLUCIÓN DE CONTROVERSIAS',
+    'DOMICILIO Y COMUNICACIONES',
+  ],
 };
 
 /**
@@ -67,7 +91,12 @@ export const APARTADOS: Partial<Record<TipoDeDocumento, string[]>> = {
  * memorándum del área usuaria para otras modificaciones, los seis puntos
  * que la DEC le observa; el acta de suspensión, los suyos.
  */
-export function apartadosDe(tipo: TipoDeDocumento, actuacion: Actuacion | undefined): string[] {
+export function apartadosDe(tipo: TipoDeDocumento, actuacion: Actuacion | undefined, perfil?: Perfil): string[] {
+  // La comunicación de la penalidad al contratista (la carta del
+  // contratista sobre la penalidad es su descargo, con los apartados de
+  // toda carta).
+  if (tipo === 'carta' && actuacion === 'penalidad' && perfil !== 'contratista')
+    return ['Antecedentes', 'De la penalidad', 'Del importe y su aplicación'];
   if (tipo === 'informe_dec' && actuacion === 'penalidad') return ['ANTECEDENTES', 'ANÁLISIS', 'CONCLUSIÓN'];
   if (tipo === 'informe_dec' && actuacion === 'ampliacion_plazo') return ['ANTECEDENTES', 'ANÁLISIS', 'CONCLUSIÓN', 'RECOMENDACIÓN'];
   if (tipo === 'memorandum' && actuacion === 'otra_modificacion')
@@ -95,8 +124,8 @@ const ORDINAL_SUPUESTO = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'se
  */
 const MARCAS_DEL_CUERPO = `CÓMO SE ESCRIBEN LOS PÁRRAFOS DE "secciones": cada elemento de "parrafos" es un párrafo. Un subtítulo va solo, precedido de «## » (no se numera). Una cita textual —de un artículo que está en el SUSTENTO, de las bases, del contrato o de un documento del expediente— va precedida de «> », entre comillas y con «(…)» si se recorta. Un cuadro va en un solo elemento, en tabla Markdown («| Concepto | Dato |» y una fila por renglón). Una enumeración, un elemento por renglón con «a) », «b) » o «- ». No escribas números al inicio de los párrafos: los pone el sistema.`;
 
-function instruccionesDelTipo(tipo: TipoDeDocumento, a: AnalisisDeActuacion): string {
-  const apartados = apartadosDe(tipo, a.actuacion);
+function instruccionesDelTipo(tipo: TipoDeDocumento, a: AnalisisDeActuacion, perfil?: Perfil): string {
+  const apartados = apartadosDe(tipo, a.actuacion, perfil);
   const lista = apartados.map((t) => `«${t}»`).join(', ');
   const figura = NOMBRE_ACTUACION[a.actuacion];
   const supuestos = a.condiciones
@@ -116,6 +145,12 @@ function instruccionesDelTipo(tipo: TipoDeDocumento, a: AnalisisDeActuacion): st
 - "epigrafes": el epígrafe de cada artículo, en el mismo orden, en mayúsculas: «APROBACIÓN DE LA PRESTACIÓN ADICIONAL», «EJECUCIÓN», «NOTIFICACIÓN».
 "secciones" va vacío.`;
     case 'carta':
+      if (a.actuacion === 'penalidad' && perfil !== 'contratista')
+        return `Es la COMUNICACIÓN DE LA PENALIDAD al contratista: la Entidad le notifica el importe que se le aplica; no es una resolución (César, doc 28). "secciones" con los apartados ${lista}, en ese orden.
+- Antecedentes: el contrato u orden (número, fecha, objeto, monto), el hecho que configura la penalidad (entrega, conformidad u observación, con su documento y fecha) y el informe de cálculo de la dependencia encargada de las contrataciones, con su número y fecha si consta.
+- De la penalidad: si es penalidad por mora u «otras penalidades», la cláusula del contrato o el numeral de las bases que la establece y el artículo del Reglamento (si está en el SUSTENTO), y los días de retraso o las infracciones verificadas.
+- Del importe y su aplicación: el importe total en cifras y letras, con los valores de CÁLCULOS (no recalcules), y que se deduce del pago pendiente o de la liquidación. Solo si el contrato o las bases del expediente prevén que el contratista presente descargos, indícalo con esa cláusula y su plazo; si no consta, no menciones descargos.
+Redacta en primera persona de quien firma, formal y directo. Añade "destinatario": {"nombre": "...", "cargo": "...", "entidad": "..."} con los datos del contratista o huecos.`;
       return `Es una CARTA. "secciones" con los apartados ${lista} (puedes titularlos con más precisión, p. ej. «Del incumplimiento», «Del requerimiento»). Redacta en primera persona de quien firma, formal y directo. Añade "destinatario": {"nombre": "...", "cargo": "...", "entidad": "..."} con los datos del expediente o huecos.`;
     case 'acta':
       return `Es un ACTA bilateral que suscriben la Entidad y el contratista. "secciones" con los apartados ${lista}, en ese orden y con esos títulos (el de detalle puedes precisarlo: «Detalle de las Prestaciones y Variación del Monto», «Detalle del Nuevo Plazo de Ejecución»). El título, la apertura («En la ciudad de …, reunidos los representantes de las partes:»), la identificación de las partes, «EXPONEN:», el cierre y las firmas los pone el sistema: NO los escribas.
@@ -131,6 +166,14 @@ function instruccionesDelTipo(tipo: TipoDeDocumento, a: AnalisisDeActuacion): st
 Redacta en tercera persona, sin «ACUERDOS».`;
     case 'adenda':
       return `Es una ADENDA. "secciones" con las cláusulas ${lista}. El sistema las numera como PRIMERA, SEGUNDA...`;
+    case 'contrato':
+      return `Es el CONTRATO COMPLEMENTARIO: un contrato nuevo con el mismo contratista, para el mismo bien o servicio y en las mismas condiciones del contrato original (incluidas sus modificaciones aprobadas); no es una adenda ni se aprueba por resolución (César, doc 28 y sus modelos). "secciones" con las cláusulas ${lista}, en ese orden y con esos títulos; el sistema las numera como PRIMERA, SEGUNDA… y pone la introducción, el cierre y las firmas: NO los escribas.
+- ANTECEDENTES: el contrato original (número, fecha, objeto, monto en cifras y letras, plazo con fechas), sus modificaciones, la convocatoria del nuevo procedimiento (o que el complementario agota la necesidad), el requerimiento del área usuaria que dio la conformidad, la certificación de crédito presupuestario y, si abarca el año siguiente, la previsión presupuestal; cada documento con su número y fecha si constan.
+- BASE LEGAL: enumeración con «- », solo normas del SUSTENTO o del régimen del contrato.
+- OBJETO y MONTO CONTRACTUAL: el objeto y el monto en cifras y letras, con el porcentaje que representa respecto del monto del contrato original, con los valores de CÁLCULOS.
+- PLAZO DE EJECUCIÓN: los días y las fechas de inicio y término; el inicio es posterior a la suscripción.
+- PENALIDAD POR MORA: la fórmula «Penalidad diaria = 0.10 × monto vigente / (F × plazo en días)» con el factor F que corresponda; OTRAS PENALIDADES: las del contrato original, si las tiene.
+- Las demás cláusulas, como en el contrato original; lo que no conste va con [●].`;
     case 'memorandum':
       return `Es un MEMORÁNDUM del Área Usuaria, dirigido a la dependencia encargada de las contrataciones. "secciones" con los puntos ${lista}, en ese orden y con esos títulos (el sistema los numera 1., 2.… y les pone dos puntos). Prosa directa y concreta, con los datos en **negrita** (contrato, contratista, montos, plazos, fechas); dentro de cada punto, enumeraciones con «- » cuando haya varios elementos. El último punto dice con precisión qué se solicita. Sin base legal extensa: el análisis normativo es de la DEC. "apertura": una oración «Es grato dirigirme a usted …» que diga en atención a qué documento se escribe.`;
     case 'informe_legal':
@@ -156,7 +199,11 @@ Añade "remiteProyecto": "resolución" (o «contrato complementario», «adenda�
 - ANTECEDENTES: el primer párrafo es el contrato: «El [fecha], la Entidad suscribió con **[contratista]** (en adelante, el Contratista), el **Contrato N.° …**, cuyo objeto es «…», por el monto de **S/ … (… con 00/100 soles)** y un plazo de ejecución de **[n] días calendario**, del … al …». Luego un párrafo por documento, en orden, con su número y fecha en negrita, y al final el pedido que origina el informe.${base}
 - ANÁLISIS: primero el régimen («El Contrato N.° … fue perfeccionado bajo la vigencia de …; en adelante, "la Ley" y "el Reglamento"»). Luego «## Ejecución y posibles modificaciones contractuales» (una vez perfeccionado el contrato las partes quedan obligadas a ejecutar lo pactado; durante la ejecución pueden presentarse circunstancias que hagan necesario modificarlo; la regla general y la cita textual del artículo de ${figura} si está en el SUSTENTO). Luego «## Condiciones para la procedencia de ${figura}», con la enumeración de las condiciones de CONDICIONES, cada una con un rótulo breve en negrita tomado de la propia condición («1. **[rótulo]**: …»). Después un subtítulo por condición, en el orden de CONDICIONES: ${supuestos || '«## Respecto al cumplimiento del primer supuesto – …»'}. Cada uno verifica la condición con el documento que la acredita (cita entre comillas lo que dijo el área usuaria o el contratista) y cierra con «En consecuencia, …». Los montos y porcentajes, con los valores de CÁLCULOS, en renglones «- Monto del contrato original: **S/ …**». Termina con «## Competencia para la aprobación»: quién aprueba y con qué instrumento, con la delegación si consta.
 - CONCLUSIÓN: los hallazgos en orden; el último empieza «En consecuencia, corresponde …».
-- RECOMENDACIÓN: cada párrafo empieza con un verbo en infinitivo («Remitir …», «Emitir …», «Notificar …», «Registrar en la Pladicop …», «Encargar al área usuaria …»).
+- RECOMENDACIÓN: cada párrafo empieza con un verbo en infinitivo («Remitir …», «Emitir …», «Notificar …», «Registrar en la Pladicop …», «Encargar al área usuaria …»).${
+        a.actuacion === 'suspension'
+          ? '\n- En la SUSPENSIÓN, la DEC no suspende ni firma: recomienda gestionar el Acta de suspensión que suscriben la Entidad (el funcionario facultado) y el contratista, con el evento que la origina y el que la concluye. No afirmes que el contratista está de acuerdo si no consta, ni reconozcas gastos generales o mayores costos: eso se evalúa aparte (César, doc 28).'
+          : ''
+      }
 "apertura": una oración «Tengo el agrado de dirigirme a usted para remitir el informe técnico que sustenta …» o «Tengo a bien dirigirme a usted en atención al asunto y a los documentos de la referencia, …».`;
     }
     case 'informe_tecnico':
@@ -260,7 +307,7 @@ SUSTENTO NORMATIVO:
 ${a.sustento || '(sin sustento: no cites números de artículo; escribe «[precisar artículo]»)'}
 
 FORMA:
-${instruccionesDelTipo(d.tipo, a)}
+${instruccionesDelTipo(d.tipo, a, d.perfil)}
 ${d.tipo === 'resolucion' ? '' : `${MARCAS_DEL_CUERPO}
 `}
 Devuelve SOLO JSON:

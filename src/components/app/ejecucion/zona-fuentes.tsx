@@ -47,6 +47,7 @@ function formatoDato(campo: CampoFicha, valor: string): string {
 }
 
 export function ZonaFuentes({
+  expedienteId,
   ficha,
   contradicciones,
   documentos,
@@ -57,6 +58,7 @@ export function ZonaFuentes({
   alCambiarDocumento,
   alBorrar,
 }: {
+  expedienteId: string;
   ficha: Ficha;
   contradicciones: Contradiccion[];
   documentos: DocumentoParaVer[];
@@ -144,6 +146,7 @@ export function ZonaFuentes({
             <Carpeta
               key={c}
               numero={c}
+              expedienteId={expedienteId}
               documentos={porCarpeta.get(c) ?? []}
               ocupado={ocupado}
               alCambiar={alCambiarDocumento}
@@ -278,12 +281,14 @@ const ESTADO_PILL: Record<string, string> = {
 
 function Carpeta({
   numero,
+  expedienteId,
   documentos,
   ocupado,
   alCambiar,
   alBorrar,
 }: {
   numero: number;
+  expedienteId: string;
   documentos: DocumentoParaVer[];
   ocupado: boolean;
   alCambiar: (id: string, cambios: Record<string, unknown>) => Promise<void>;
@@ -308,7 +313,7 @@ function Carpeta({
       {abierta && documentos.length > 0 && (
         <ul className="space-y-1.5 border-t border-border px-3 py-2">
           {documentos.map((d) => (
-            <FilaDeDocumento key={d.id} d={d} ocupado={ocupado} alCambiar={alCambiar} alBorrar={alBorrar} />
+            <FilaDeDocumento key={d.id} d={d} expedienteId={expedienteId} ocupado={ocupado} alCambiar={alCambiar} alBorrar={alBorrar} />
           ))}
         </ul>
       )}
@@ -318,11 +323,13 @@ function Carpeta({
 
 function FilaDeDocumento({
   d,
+  expedienteId,
   ocupado,
   alCambiar,
   alBorrar,
 }: {
   d: DocumentoParaVer;
+  expedienteId: string;
   ocupado: boolean;
   alCambiar: (id: string, cambios: Record<string, unknown>) => Promise<void>;
   alBorrar: (id: string) => Promise<void>;
@@ -369,6 +376,17 @@ function FilaDeDocumento({
           {esDeLexia && d.generacion && (
             <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
               Generado por {d.generacion.usuario} el {fechaHoraLima(d.generacion.fecha)} · versión {d.generacion.version}. No es un documento oficial.
+              {d.generacion.sustituida && d.actuacion_id && (
+                <>
+                  {' '}Sustituida por una versión posterior.{' '}
+                  <a
+                    href={`/api/expedientes/${expedienteId}/actuaciones/${d.actuacion_id}/word?version=${d.id}`}
+                    className="font-medium text-generar-600 underline-offset-2 hover:underline dark:text-generar-300"
+                  >
+                    Descargar esta versión
+                  </a>
+                </>
+              )}
             </p>
           )}
           {esDeLexia && formalizando && (

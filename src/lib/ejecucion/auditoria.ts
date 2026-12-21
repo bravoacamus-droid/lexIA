@@ -13,6 +13,7 @@
  * inconsistencia que debe ser revisada antes de emitir el documento».
  */
 import { auditarCitas, type BuscarEnBiblioteca } from '@/lib/normativa/citas';
+import { numeroEnLetras } from '@/lib/evaluacion/precio';
 import { aNumero, soles } from './calculos';
 import { soloElNumero } from './ficha';
 import { pedirJSON } from './modelo';
@@ -66,6 +67,39 @@ export function montosDe(texto: string): Array<{ n: number; tal: string }> {
   for (const m of texto.matchAll(/S\/\.?\s*(\d(?:[\d'.,]*\d)?)/g)) {
     const n = aNumero(m[1]);
     if (n !== null) out.push({ n, tal: m[0].trim() });
+  }
+  return out;
+}
+
+/**
+ * Los montos que el documento escribe en cifras y en letras y no
+ * coinciden: «S/ 1,250.00 (mil doscientos cinco con 00/100 soles)» o al
+ * revés, las letras primero y la cifra entre paréntesis. Es uno de los
+ * casos de prueba de César (doc 28, §8.3: «monto en letras distinto») y,
+ * según §6.3, detiene el documento.
+ */
+export function montosQueNoCuadran(texto: string): Array<{ cifra: string; letras: string; dice: number }> {
+  const out: Array<{ cifra: string; letras: string; dice: number }> = [];
+  const pares: Array<[string, string]> = [];
+  for (const m of texto.matchAll(/(S\/\.?\s*\d(?:[\d'.,]*\d)?)\s*\(([^()]{6,240})\)/g)) pares.push([m[1], m[2]]);
+  for (const m of texto.matchAll(/([A-Za-zÁÉÍÓÚÑáéíóúñ][A-Za-zÁÉÍÓÚÑáéíóúñ\s]{4,200}?\d{1,2}\s*\/\s*100(?:\s+soles)?)\s*\((S\/\.?\s*\d(?:[\d'.,]*\d)?)\)/g))
+    pares.push([m[2], m[1]]);
+  for (const [cifra, letras] of pares) {
+    // Solo lo que de verdad es un monto en letras: «con NN/100» o «soles».
+    if (!/\/\s*100|\bsoles?\b/i.test(letras) || /\d{3}/.test(letras.replace(/\d{1,2}\s*\/\s*100/, ''))) continue;
+    const n = aNumero(cifra.replace(/^S\/\.?\s*/, ''));
+    // Las letras del modelo traen a veces lo que sigue («… soles, que
+    // representa…»): solo hasta los céntimos o «soles».
+    let corte = letras.match(/^.*?(?:\d{1,2}\s*\/\s*100(?:\s+soles)?|\bsoles?\b)/i)?.[0] ?? letras;
+    // Con las letras primero vienen las palabras de antes («la suma de
+    // trescientos…»): se quitan hasta que lo que queda se lee como número.
+    let dice = numeroEnLetras(corte);
+    for (let i = 0; dice === null && i < 8 && /\s/.test(corte.trim()); i++) {
+      corte = corte.trim().replace(/^\S+\s+/, '');
+      dice = numeroEnLetras(corte);
+    }
+    if (n === null || dice === null) continue;
+    if (Math.abs(n - dice) > 0.005) out.push({ cifra: cifra.trim(), letras: corte.trim(), dice });
   }
   return out;
 }
@@ -188,6 +222,12 @@ export async function auditoriaDeterminista(e: EntradaAuditoria): Promise<Hallaz
         : { tipo: 'economia', gravedad: 'error', texto: `El monto «${m.tal}» no consta en los documentos ni resulta de los cálculos.` },
     );
   }
+  for (const x of montosQueNoCuadran(e.texto))
+    h.push({
+      tipo: 'economia',
+      gravedad: 'error',
+      texto: `El monto «${x.cifra}» dice en letras «${x.letras}», que es ${soles(x.dice)}: no coinciden.`,
+    });
   const porcentajesPermitidos = new Set<string>();
   for (const c of a.calculos) for (const v of c.valores ?? []) for (const p of v.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)) porcentajesPermitidos.add(p[1].replace(',', '.'));
   for (const p of fuentes.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)) porcentajesPermitidos.add(p[1].replace(',', '.'));
