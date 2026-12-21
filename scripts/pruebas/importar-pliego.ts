@@ -110,7 +110,14 @@ async function word(titulo: string, cabecera: string[], filas: Array<Array<Parag
   console.log('\n— Lo que produce A-LexIA se vuelve a leer igual —');
   {
     const pliego: Pliego = {
-      encabezado: { procedimiento: 'Licitación pública de ejemplo', numeroProcedimiento: '002-2026-EJ', objeto: 'Adquisición de equipos de ejemplo', participante: '' },
+      encabezado: {
+        procedimiento: 'Licitación pública de ejemplo',
+        numeroProcedimiento: '002-2026-EJ',
+        objeto: 'Adquisición de equipos de ejemplo',
+        participante: 'Empresa de ejemplo S.A.C.',
+        entidad: 'Municipalidad Distrital de Ejemplo',
+        referenciaBases: 'Bases administrativas · bases-de-ejemplo.pdf',
+      },
       formulaciones: [
         {
           id: 'x', numero: 3, tipo: 'observacion', participante: '', tema: '',
@@ -130,6 +137,13 @@ async function word(titulo: string, cabecera: string[], filas: Array<Array<Parag
     const r = await leerPliegoDeWord(await pliegoADocx(pliego, 'formulacion'));
     const f = r.filas[0];
     ok(r.cara === 'formulacion' && r.encabezado.numeroProcedimiento === '002-2026-EJ', 'el encabezado vuelve');
+    ok(r.encabezado.objeto === 'Adquisición de equipos de ejemplo', 'el objeto vuelve sin las líneas rotuladas');
+    ok(
+      r.encabezado.entidad === 'Municipalidad Distrital de Ejemplo' &&
+        r.encabezado.referenciaBases === 'Bases administrativas · bases-de-ejemplo.pdf' &&
+        r.encabezado.participante === 'Empresa de ejemplo S.A.C.',
+      'la entidad, las bases de referencia y el participante vuelven (doc 29)',
+    );
     ok(f?.numero === 3 && f.ubicacion.seccion === 'General' && f.ubicacion.pagina === '42' && f.normaVulnerada === 'Artículo 5 de la Ley N° 32069.', 'la fila y la norma vuelven');
     ok(f?.cuerpo.find((t) => t.rotulo === '1. Sustento Fáctico')?.parrafos.join(' / ') === 'Se exige **sesenta (60) meses**. / Es excesivo.', 'los párrafos y las negritas vuelven');
     ok(f?.cuerpo.find((t) => t.rotulo === '2. Sustento Jurídico')?.vinetas?.[0].titulo === 'Artículo 5 de la Ley', 'la viñeta vuelve con su título');

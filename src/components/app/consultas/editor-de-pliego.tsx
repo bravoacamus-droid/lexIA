@@ -21,6 +21,7 @@ import {
   Clock,
   Sheet,
   Copy,
+  ClipboardCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,7 +66,7 @@ import {
  */
 
 type Entrada = Formulacion & { absolucion: Absolucion | null };
-type Filtro = 'todas' | 'consultas' | 'observaciones' | 'revisar';
+type Filtro = 'todas' | 'consultas' | 'observaciones' | 'revisar' | 'seace';
 
 function unir(p: PliegoGuardado): Entrada[] {
   const porNumero = new Map(p.absoluciones.map((a) => [a.numero, a]));
@@ -125,7 +126,8 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
     const consultas = entradas.filter((e) => e.tipo === 'consulta').length;
     const observaciones = entradas.filter((e) => e.tipo === 'observacion').length;
     const revisar = entradas.filter((e) => estadoDe(e, esAbsolucion).clave !== 'lista').length;
-    return { total: entradas.length, consultas, observaciones, revisar };
+    const registradas = entradas.filter((e) => e.registradaEnSeace).length;
+    return { total: entradas.length, consultas, observaciones, revisar, registradas };
   }, [entradas, esAbsolucion]);
 
   /** Solo lo marcado, si hay algo marcado. */
@@ -140,6 +142,7 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
       if (filtro === 'consultas' && e.tipo !== 'consulta') return false;
       if (filtro === 'observaciones' && e.tipo !== 'observacion') return false;
       if (filtro === 'revisar' && estadoDe(e, esAbsolucion).clave === 'lista') return false;
+      if (filtro === 'seace' && e.registradaEnSeace) return false;
       if (!q) return true;
       return [e.participante, e.tema, e.ubicacion.numeral, String(e.numero)]
         .join(' ')
@@ -155,6 +158,16 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
       body: JSON.stringify(cambio),
     });
     if (!res.ok) toast.error('No se pudo guardar');
+  }
+
+  /**
+   * La marca de lo que la persona ya pegó en el SEACE, una por una o lo
+   * marcado (doc 29). Es suya: A-LexIA no entra al SEACE a comprobarlo.
+   */
+  function marcarEnSeace(ids: string[], registrada: boolean) {
+    const hora = registrada ? new Date().toISOString() : null;
+    setEntradas((p) => p.map((x) => (ids.includes(x.id) ? { ...x, registradaEnSeace: hora } : x)));
+    for (const id of ids) void guardarEntrada(id, { registradaEnSeace: registrada });
   }
 
   /**
@@ -296,6 +309,34 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
             />
           </div>
         </div>
+        <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          <div>
+            <Label htmlFor="entidad" className="text-[12px]">
+              Entidad contratante
+            </Label>
+            <Input
+              id="entidad"
+              value={encabezado.entidad ?? ''}
+              onChange={(e) => setEncabezado((p) => ({ ...p, entidad: e.target.value }))}
+              placeholder="Como figura en las bases"
+              maxLength={200}
+              className="mt-1.5"
+            />
+          </div>
+          <div>
+            <Label htmlFor="referencia-bases" className="text-[12px]">
+              Bases de referencia
+            </Label>
+            <Input
+              id="referencia-bases"
+              value={encabezado.referenciaBases ?? ''}
+              onChange={(e) => setEncabezado((p) => ({ ...p, referenciaBases: e.target.value }))}
+              placeholder="Bases administrativas · nombre del archivo"
+              maxLength={300}
+              className="mt-1.5"
+            />
+          </div>
+        </div>
         <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_250px]">
           <div>
             <Label htmlFor="objeto" className="text-[12px]">
@@ -368,6 +409,10 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
               ['consultas', `Consultas (${cuentas.consultas})`],
               ['observaciones', `Observaciones (${cuentas.observaciones})`],
               ['revisar', `Requieren revisión (${cuentas.revisar})`],
+              // Aparece cuando ya se empezó a registrar en el SEACE.
+              ...(cuentas.registradas > 0
+                ? [['seace', `Sin registrar en el SEACE (${cuentas.total - cuentas.registradas})`]]
+                : []),
             ] as Array<[Filtro, string]>
           ).map(([clave, texto]) => (
             <button
@@ -530,6 +575,12 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
                           )}
                           {estado.texto}
                         </span>
+                        {e.registradaEnSeace && (
+                          <span className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            <ClipboardCheck className="h-3 w-3" />
+                            En el SEACE
+                          </span>
+                        )}
                       </td>
                       <td className="px-2 py-3 text-[12.5px] text-muted-foreground">
                         {e.ubicacion.pagina || '—'}
@@ -558,8 +609,15 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
         </span>
         <span className="text-[12.5px] text-muted-foreground">
           Se descarga en Word con la tabla del formato oficial, o en Excel con los campos del SEACE.
+          {cuentas.registradas > 0 && ` ${cuentas.registradas} de ${cuentas.total} registradas en el SEACE.`}
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
+          {marcadas.size > 0 && (
+            <Button variant="outline" onClick={() => marcarEnSeace([...marcadas], true)}>
+              <ClipboardCheck className="h-4 w-4" />
+              Marcar como registradas en el SEACE
+            </Button>
+          )}
           <Button asChild variant="outline">
           <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}${seleccion ? '&' : '?'}formato=excel`}>
             <Sheet className="h-4 w-4" />
@@ -583,6 +641,7 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
           esAbsolucion={esAbsolucion}
           onCerrar={() => setAbierta(null)}
           onGuardar={guardarEntrada}
+          onMarcarEnSeace={(r) => marcarEnSeace([entradaAbierta.id], r)}
           onBorrar={() => borrar(entradaAbierta.id)}
           onCambio={(nueva) =>
             setEntradas((p) => p.map((x) => (x.id === nueva.id ? nueva : x)))
@@ -625,6 +684,7 @@ function CajonDeEntrada({
   esAbsolucion,
   onCerrar,
   onGuardar,
+  onMarcarEnSeace,
   onBorrar,
   onCambio,
 }: {
@@ -632,6 +692,7 @@ function CajonDeEntrada({
   esAbsolucion: boolean;
   onCerrar: () => void;
   onGuardar: (id: string, cambio: Record<string, unknown>) => Promise<void>;
+  onMarcarEnSeace: (registrada: boolean) => void;
   onBorrar: () => void;
   onCambio: (e: Entrada) => void;
 }) {
@@ -1040,7 +1101,7 @@ function CajonDeEntrada({
             )
           )}
 
-          <ParaElSeace entrada={entrada} esAbsolucion={esAbsolucion} />
+          <ParaElSeace entrada={entrada} esAbsolucion={esAbsolucion} onMarcar={onMarcarEnSeace} />
 
           <div className="border-t border-border pt-4">
             <Button variant="ghost" size="sm" onClick={onBorrar} className="text-destructive">
@@ -1068,7 +1129,15 @@ function CajonDeEntrada({
  * copiando y pegando» todo el escrito). El SEACE no tiene carga masiva ni
  * API, y A-LexIA no entra con sus credenciales.
  */
-function ParaElSeace({ entrada, esAbsolucion }: { entrada: Entrada; esAbsolucion: boolean }) {
+function ParaElSeace({
+  entrada,
+  esAbsolucion,
+  onMarcar,
+}: {
+  entrada: Entrada;
+  esAbsolucion: boolean;
+  onMarcar: (registrada: boolean) => void;
+}) {
   const a = entrada.absolucion;
   if (esAbsolucion && !a) return null;
   const u = entrada.ubicacion;
@@ -1136,6 +1205,21 @@ function ParaElSeace({ entrada, esAbsolucion }: { entrada: Entrada; esAbsolucion
             </div>
           );
         })}
+        {entrada.registradaEnSeace ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            Marcaste que la registraste en el SEACE el{' '}
+            {new Date(entrada.registradaEnSeace).toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' })}.
+            <Button variant="ghost" size="sm" className="ml-auto h-7" onClick={() => onMarcar(false)}>
+              Desmarcar
+            </Button>
+          </div>
+        ) : (
+          <Button variant="outline" size="sm" onClick={() => onMarcar(true)}>
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            Ya la registré en el SEACE
+          </Button>
+        )}
       </div>
     </details>
   );

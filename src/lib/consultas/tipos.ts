@@ -93,6 +93,11 @@ export interface Formulacion {
   normaVulnerada: string;
   /** Citas de este escrito que el auditor no pudo respaldar. */
   avisos: AvisoDeCita[];
+  /**
+   * Cuándo la persona marcó que ya la registró en el SEACE, que no tiene
+   * API ni carga masiva (doc 29). `null`: falta registrarla.
+   */
+  registradaEnSeace?: string | null;
 }
 
 /** Qué decide el comité sobre una formulación. */
@@ -124,6 +129,13 @@ export interface Absolucion {
   avisos: AvisoDeCita[];
 }
 
+/** Los rótulos de las líneas del encabezado del Word, para escribirlas (`documento.ts`) y leerlas al importar (`importar.ts`). */
+export const ROTULOS_DEL_ENCABEZADO = {
+  entidad: 'Entidad contratante',
+  referenciaBases: 'Bases de referencia',
+  participante: 'Participante',
+} as const;
+
 /** La cabecera que comparten los dos documentos. */
 export interface Encabezado {
   /** «CONCURSO PÚBLICO PARA SERVICIO DE MANTENIMIENTO VIAL». */
@@ -134,6 +146,13 @@ export interface Encabezado {
   objeto: string;
   /** Quién presenta, en la formulación. Vacío en la absolución. */
   participante?: string;
+  /**
+   * La entidad contratante y qué bases se cuestionan («Bases
+   * administrativas · archivo.pdf»). Se leen de las bases o del Word
+   * importado (César, doc 29, 21/12/2026).
+   */
+  entidad?: string;
+  referenciaBases?: string;
 }
 
 /** El documento entero, en cualquiera de sus dos caras. */

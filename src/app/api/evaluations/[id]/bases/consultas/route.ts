@@ -21,6 +21,8 @@ import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
 import { conLoDelUsuario } from '@/lib/evaluacion/bases/del-usuario';
 import type { Tramo } from '@/lib/consultas/tipos';
+import { datosDeLasBases } from '@/lib/consultas/datos-de-las-bases';
+import type { BasesLeidas } from '@/lib/evaluacion/bases/leer';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
@@ -81,12 +83,13 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   if (!pedido.success) return NextResponse.json({ error: 'invalid_payload' }, { status: 400 });
 
   let hallazgos = c.ev.result.hallazgos;
+  let leidas: BasesLeidas | null = null;
   // Una evaluación de antes del 16/10/2026 no trae literal ni página. Se
   // ubican ahora, sin modelo, con lo que ya se había leído de las bases.
   if (!c.ev.result.paginacion && hallazgos.some((h) => pedido.data.hallazgos.includes(h.id) && !h.pagina)) {
     try {
       const admin = createAdminClient();
-      const leidas = await basesDeLaEvaluacion(admin, c.ev, { transcribir: false });
+      leidas = await basesDeLaEvaluacion(admin, c.ev, { transcribir: false });
       hallazgos = await ubicarHallazgosGuardados(c.ev.result, leidas);
       await admin
         .from('evaluations')
@@ -101,13 +104,27 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   const elegidos = conLoDelUsuario({ ...c.ev.result, hallazgos }).filter((h) => pedido.data.hallazgos.includes(h.id));
   if (elegidos.length === 0) return NextResponse.json({ error: 'sin_hallazgos' }, { status: 400 });
 
+  // La entidad, la nomenclatura y la referencia de las bases se leen de las
+  // bases que ya leyó la evaluación, sin volver a cargarlas (César, doc 29,
+  // 21/12/2026). Por código: lo que no se encuentra queda para la persona.
+  let datos = { entidad: '', procedimiento: '', numeroProcedimiento: '', referencia: '' };
+  try {
+    leidas ??= await basesDeLaEvaluacion(createAdminClient(), c.ev, { transcribir: false });
+    datos = datosDeLasBases(leidas.texto, c.ev.bases_file_path);
+  } catch (e) {
+    console.error('[bases/consultas] no se leyeron los datos del procedimiento:', (e as Error).message);
+  }
+
   const { data: pliego, error } = await c.supabase
     .from('pliegos_consultas')
     .insert({
       user_id: c.ev.user_id,
       cara: 'formulacion',
-      procedimiento: c.ev.result.estandar.titulo,
+      procedimiento: datos.procedimiento || c.ev.result.estandar.titulo,
+      numero_procedimiento: datos.numeroProcedimiento.slice(0, 120),
       objeto: c.ev.title,
+      entidad: datos.entidad,
+      referencia_bases: datos.referencia,
     } as never)
     .select('id')
     .single();

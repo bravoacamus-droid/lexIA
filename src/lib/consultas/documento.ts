@@ -31,6 +31,7 @@ import {
 import {
   COLUMNAS_ABSOLUCION,
   COLUMNAS_FORMULACION,
+  ROTULOS_DEL_ENCABEZADO,
   TEXTO_DECISION,
   tramoTieneTexto,
   type Absolucion,
@@ -241,13 +242,21 @@ function parrafosDeEncabezado(p: Pliego): Paragraph[] {
       }),
     );
   }
-  if (e.participante?.trim()) {
+  // La entidad y las bases de referencia (prototipo de César, doc 29): con
+  // el mismo rótulo que se lee al importar el Word (`importar.ts`).
+  const rotulados: Array<[string, string | undefined]> = [
+    [ROTULOS_DEL_ENCABEZADO.entidad, e.entidad],
+    [ROTULOS_DEL_ENCABEZADO.referenciaBases, e.referenciaBases],
+    [ROTULOS_DEL_ENCABEZADO.participante, e.participante],
+  ];
+  for (const [rotulo, valor] of rotulados) {
+    if (!valor?.trim()) continue;
     salida.push(
       new Paragraph({
         spacing: { after: 120 },
         children: [
-          new TextRun({ text: 'Participante: ', bold: true, size: 20 }),
-          new TextRun({ text: e.participante, size: 20 }),
+          new TextRun({ text: `${rotulo}: `, bold: true, size: 20 }),
+          new TextRun({ text: valor.trim(), size: 20 }),
         ],
       }),
     );

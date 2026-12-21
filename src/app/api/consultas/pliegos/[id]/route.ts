@@ -13,6 +13,8 @@ const Cambio = z.object({
   numeroProcedimiento: z.string().max(120).optional(),
   objeto: z.string().max(4000).optional(),
   participante: z.string().max(300).optional(),
+  entidad: z.string().max(200).optional(),
+  referenciaBases: z.string().max(300).optional(),
   status: z.enum(['draft', 'listo', 'presentado']).optional(),
 });
 
@@ -34,6 +36,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.numeroProcedimiento !== undefined) fila.numero_procedimiento = d.numeroProcedimiento;
   if (d.objeto !== undefined) fila.objeto = d.objeto;
   if (d.participante !== undefined) fila.participante = d.participante;
+  if (d.entidad !== undefined) fila.entidad = d.entidad;
+  if (d.referenciaBases !== undefined) fila.referencia_bases = d.referenciaBases;
   if (d.status !== undefined) fila.status = d.status;
   if (Object.keys(fila).length === 0) return NextResponse.json({ ok: true });
 

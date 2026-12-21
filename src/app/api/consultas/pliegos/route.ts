@@ -11,6 +11,8 @@ const Nuevo = z.object({
   numeroProcedimiento: z.string().max(120).default(''),
   objeto: z.string().max(4000).default(''),
   participante: z.string().max(300).default(''),
+  entidad: z.string().max(200).default(''),
+  referenciaBases: z.string().max(300).default(''),
 });
 
 /** POST — abre un pliego nuevo, de una cara o de la otra. */
@@ -40,6 +42,8 @@ export async function POST(req: Request) {
       numero_procedimiento: d.numeroProcedimiento,
       objeto: d.objeto,
       participante: d.participante,
+      entidad: d.entidad,
+      referencia_bases: d.referenciaBases,
     } as never)
     .select('id')
     .single();
