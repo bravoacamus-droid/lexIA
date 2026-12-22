@@ -78,7 +78,7 @@ interface Resumen {
   delDocumento?: number;
   sinUbicarDelProyecto?: number;
   deAnteriores?: string[];
-  propuestos?: Array<{ campo: string; texto: string; motivo: string }>;
+  propuestos?: Array<{ campo: string; etiqueta?: string; texto: string; motivo: string }>;
   naturaleza?: string[];
   preguntas?: string[];
 }
@@ -347,6 +347,7 @@ export function Entrevista({
               <p className="font-medium uppercase tracking-wide text-muted-foreground">Propuesto por A-LexIA: confírmalo</p>
               {resumen.propuestos!.map((p) => (
                 <div key={p.campo} className="rounded-md border border-sky-200 bg-sky-50/70 px-2 py-1.5 dark:border-sky-900 dark:bg-sky-950/30">
+                  {p.etiqueta && <span className="text-muted-foreground">{p.etiqueta}: </span>}
                   <span className="font-medium">{p.texto}</span>
                   <span className="block text-muted-foreground">{p.motivo}</span>
                 </div>

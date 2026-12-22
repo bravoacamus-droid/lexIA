@@ -3,6 +3,7 @@ import { InicioDeRequerimientos } from '@/components/app/requerimiento-plantilla
 import { FormularioRequerimiento } from '@/components/app/requerimiento-plantilla/formulario';
 import { ensamblarRequerimiento, normalizarRespuestas } from '@/lib/generadores/ensamblador';
 import { obtenerPlantilla } from '@/lib/generadores/plantillas';
+import { completarConElAsistente } from '@/lib/generadores/lo-que-ya-se-sabe';
 import { VistaDelAsistente } from './vista-del-asistente';
 import { EXPEDIENTE_DE_EJEMPLO } from './ejemplo';
 
@@ -26,6 +27,7 @@ export default function Page({ searchParams }: { searchParams: { ver?: string; e
       'Servicio de limpieza de oficinas de la sede central',
       plantilla,
     );
+    completarConElAsistente(plantilla, respuestas);
     const doc = ensamblarRequerimiento(plantilla, respuestas, { cuantia: 96000 });
     return (
       <FormularioRequerimiento

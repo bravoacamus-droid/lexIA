@@ -40,6 +40,7 @@ import {
 } from '../documentos/piezas';
 import { aRomano } from '../documentos/numeracion';
 import { controlesDelDocumento } from './controles-del-documento';
+import { plazoEnElDocumento } from './lo-que-ya-se-sabe';
 import { z } from 'zod';
 import type { Expediente } from './fichas/tipos';
 
@@ -712,7 +713,8 @@ export function ensamblarRequerimiento(
           break;
 
         case 'campo': {
-          const v = valorCampo(b, seccion);
+          const crudo = valorCampo(b, seccion);
+          const v = crudo !== null && b.tipo === 'dias' ? plazoEnElDocumento(crudo).texto : crudo;
           // Un campo opcional vacío no es un pendiente: es que no
           // corresponde. Salía en el Word como "Otra documentación
           // exigible para el pago: [PENDIENTE: ...]" aunque el formato
@@ -735,7 +737,18 @@ export function ensamblarRequerimiento(
             // Lo mismo dentro de un párrafo: el hueco opcional que
             // nadie rellenó desaparece y la frase se cierra sola.
             const relleno = v ?? (campo.obligatorio ? pendiente(campo.etiqueta) : '');
-            texto = texto.replaceAll(`{{${campo.id}}}`, relleno);
+            const hueco = `{{${campo.id}}}`;
+            if (v !== null && campo.tipo === 'dias') {
+              // «30» sale con sus letras y su unidad, sin repetir la que el
+              // formato ya trae detrás del hueco.
+              for (let i = texto.indexOf(hueco); i >= 0; i = texto.indexOf(hueco)) {
+                const sigue = texto.slice(i + hueco.length);
+                const p = plazoEnElDocumento(v, sigue || ' ');
+                texto = texto.slice(0, i) + p.texto + sigue.slice(p.sobra);
+              }
+              continue;
+            }
+            texto = texto.replaceAll(hueco, relleno);
           }
           partes.push(contraer(texto), '');
           piezas.push({ clase: 'parrafo', texto: contraer(texto) });

@@ -94,6 +94,7 @@ import { IndiceDocumento, irA } from './indice-documento';
 import { MigaDePan } from '@/components/app/seccion/piezas';
 import { expedienteVacio } from '@/lib/generadores/fichas/expediente';
 import { relatoDelExpediente } from '@/lib/generadores/fichas/reglas';
+import { seguirAlAsistente } from '@/lib/generadores/lo-que-ya-se-sabe';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
 import { tipoDePlantilla } from '@/lib/generadores/rutas';
 import { BarraDePasos } from './nuevo/barra-de-pasos';
@@ -254,12 +255,14 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
       const cambio = typeof c === 'function' ? c(previo) : c;
       const nuevo = { ...previo, ...cambio };
       expedienteActual.current = nuevo;
-      setR((p) => ({ ...p, expediente: nuevo }));
+      // Lo que se cambia en los pasos del asistente se cambia también en el
+      // documento, salvo que ahí se haya escrito otra cosa.
+      setR((p) => ({ ...seguirAlAsistente(plantilla, p, previo, nuevo), expediente: nuevo }));
       // El monto del paso 2 y la cuantía del documento son el mismo dato.
       if (cambio.monto !== undefined) setCuantia(cambio.monto);
       marcarSucio();
     },
-    [marcarSucio],
+    [marcarSucio, plantilla],
   );
 
   const irAlPaso = (n: number) => {
