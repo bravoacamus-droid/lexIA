@@ -37,6 +37,8 @@ export interface FilaImportada {
   tipo: TipoFormulacion;
   /** Solo en el Excel del SEACE, que trae a todos los participantes. */
   participante?: string;
+  ruc?: string;
+  tema?: string;
   ubicacion: Ubicacion;
   cuerpo: Tramo[];
   normaVulnerada: string;
@@ -51,22 +53,27 @@ export interface PliegoImportado {
   avisos: string[];
 }
 
-type Columna = 'participante' | 'numero' | 'tipo' | 'seccion' | 'numeral' | 'literal' | 'pagina' | 'texto' | 'norma' | 'precision';
+type Columna = 'participante' | 'ruc' | 'tema' | 'capitulo' | 'respuesta' | 'numero' | 'tipo' | 'seccion' | 'numeral' | 'literal' | 'pagina' | 'texto' | 'norma' | 'precision';
 
 const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 function columnaDe(cabecera: string): Columna | null {
   const c = sinTildes(cabecera);
   if (/^n\s*[.°º]*$|^n[°º.]|^numero$|^item$|^nro\b/.test(c)) return 'numero';
-  if (/razon social|^participante/.test(c)) return 'participante';
-  if (c.startsWith('tipo')) return 'tipo';
+  if (/razon social|^participante|^nombre del participante|^proveedor|^empresa/.test(c)) return 'participante';
+  if (/^ruc\b/.test(c)) return 'ruc';
+  if (/^tema\b/.test(c)) return 'tema';
+  if (c.startsWith('capitulo')) return 'capitulo';
+  // «Análisis respecto de la consulta u observación» no es la consulta.
+  if (/^analisis\b|^respuesta\b/.test(c)) return 'respuesta';
+  if (c.startsWith('tipo') && !c.includes('fuente')) return 'tipo';
   if (c.startsWith('seccion')) return 'seccion';
   if (c.startsWith('numeral')) return 'numeral';
   if (c.startsWith('literal')) return 'literal';
   if (c.startsWith('pagina') || c.startsWith('folio')) return 'pagina';
   if (c.startsWith('precision')) return 'precision';
   if (c.includes('norma que se vulnera') || c.startsWith('articulo')) return 'norma';
-  if (c.includes('consulta') || c.includes('observacion') || c.includes('absolucion')) return 'texto';
+  if (c.includes('consulta') || c.includes('observacion') || c.includes('absolucion') || c === 'detalle' || c === 'texto presentado') return 'texto';
   return null;
 }
 
@@ -268,8 +275,10 @@ export async function leerPliegoDeWord(buffer: Buffer): Promise<PliegoImportado>
     }
   }
 
-  const todo = sinTildes($('body').text());
-  const cara: PliegoImportado['cara'] = /absolucion de consultas/.test(todo) || columnas.includes('precision') ? 'absolucion' : 'formulacion';
+  // El título, no el cuerpo: una observación puede hablar de «la absolución de consultas».
+  const fuera = $('body').clone();
+  if (principal) fuera.find('table').eq(tablas.indexOf(principal)).remove();
+  const cara: PliegoImportado['cara'] = /absolucion de consultas/.test(sinTildes(fuera.text())) || columnas.includes('precision') ? 'absolucion' : 'formulacion';
   const encabezado = encabezadoDelDocumento($, principal);
   if (!principal) {
     return { cara, encabezado, filas: [], avisos: ['No se encontró la tabla de consultas y observaciones (con las columnas Tipo, Numeral y Consulta u Observación).'] };
@@ -302,15 +311,19 @@ export async function leerPliegoDeWord(buffer: Buffer): Promise<PliegoImportado>
         numeral: valor('numeral'),
         literal: valor('literal'),
         pagina: valor('pagina'),
+        capitulo: valor('capitulo'),
       };
+      const participante = valor('participante');
       if (cara === 'absolucion') {
         const a = absolucionDeLaCelda(lineas);
         if (!a) avisos.push(`Fila ${numero}: no empieza por «Se acoge», «Se acoge parcialmente» o «No se acoge»; elige la decisión a mano.`);
         filas.push({
           numero,
           tipo: tipoEscrito.startsWith('consulta') ? 'consulta' : tipoEscrito.startsWith('observ') ? 'observacion' : (a?.tipo ?? 'observacion'),
+          participante,
           ubicacion,
-          cuerpo: [],
+          // Sin veredicto, lo que hay en la celda es la solicitud por absolver.
+          cuerpo: a ? [] : tramosDelEscrito(lineas),
           normaVulnerada: '',
           // Sin veredicto reconocible la fila entra sin absolución: la
           // decisión no se adivina.
@@ -326,7 +339,7 @@ export async function leerPliegoDeWord(buffer: Buffer): Promise<PliegoImportado>
           : cuerpo.some((t) => t.rotulo === TRAMOS_DE_CONSULTA[1])
             ? 'consulta'
             : 'observacion';
-      filas.push({ numero, tipo, ubicacion, cuerpo, normaVulnerada: valor('norma') });
+      filas.push({ numero, tipo, participante, ubicacion, cuerpo, normaVulnerada: valor('norma') });
     });
 
   if (!filas.length) avisos.push('La tabla no tenía filas con texto.');
@@ -341,21 +354,26 @@ export async function leerPliegoDeWord(buffer: Buffer): Promise<PliegoImportado>
 export const signosDelSeace = (t: string): string =>
   t.replace(/ ¿ /g, ' – ').replace(/(^|[\s(])¿([^¿?\n]{1,300}?)¿(?=[\s.,;:)]|$)/g, '$1«$2»');
 
+/** Sobra cuando las filas se suman a un pliego que ya tiene sus datos. */
+export const SIN_PROCEDIMIENTO = 'El Excel del SEACE no trae el nombre del procedimiento: complétalo en «Datos del procedimiento».';
+
 /**
  * El Excel que la entidad descarga del SEACE con las consultas y
  * observaciones de todos los participantes (César mandó dos el 22/12/2026;
  * doc 30, pregunta 8): una fila por solicitud, con la numeración del SEACE.
- * Sirve para absolverlas; no trae el nombre del procedimiento.
+ * Sirve para absolverlas; no trae el nombre del procedimiento. También lee
+ * una matriz propia o un CSV con esos títulos (prototipo de César): hacen
+ * falta al menos el tipo y el texto.
  */
 export function leerPliegoDeHoja(hoja: string[][]): PliegoImportado {
   const encabezado: Encabezado = { procedimiento: '', numeroProcedimiento: '', objeto: '' };
   const avisos: string[] = [];
   const k = hoja.slice(0, 15).findIndex((f) => {
     const c = f.map(columnaDe);
-    return c.includes('tipo') && c.includes('numeral') && c.includes('texto');
+    return c.includes('tipo') && c.includes('texto');
   });
   if (k < 0) {
-    return { cara: 'absolucion', encabezado, filas: [], avisos: ['No se encontró la fila de títulos del SEACE (Tipo Formulación, Numeral, Consulta o comentario técnico).'] };
+    return { cara: 'absolucion', encabezado, filas: [], avisos: ['No se encontró la fila de títulos: hacen falta al menos las columnas «Tipo» y «Consulta u observación».'] };
   }
   const columnas = hoja[k].map(columnaDe);
   const filas: FilaImportada[] = [];
@@ -373,12 +391,14 @@ export function leerPliegoDeHoja(hoja: string[][]): PliegoImportado {
       numero,
       tipo: sinTildes(valor('tipo')).startsWith('consulta') ? 'consulta' : 'observacion',
       participante: valor('participante'),
-      ubicacion: { seccion: seccionDe(valor('seccion'), avisos, numero), numeral: valor('numeral'), literal: valor('literal'), pagina: valor('pagina') },
+      ruc: valor('ruc').match(/\b\d{11}\b/)?.[0] ?? '',
+      tema: valor('tema').slice(0, 300),
+      ubicacion: { seccion: seccionDe(valor('seccion'), avisos, numero), numeral: valor('numeral'), literal: valor('literal'), pagina: valor('pagina'), capitulo: valor('capitulo') },
       cuerpo: tramosDelEscrito(lineas),
       normaVulnerada: valor('norma'),
     });
   }
-  if (filas.length) avisos.push('El Excel del SEACE no trae el nombre del procedimiento: complétalo en «Datos del procedimiento».');
+  if (filas.length) avisos.push(SIN_PROCEDIMIENTO);
   else avisos.push('El Excel no tiene filas con texto.');
   return { cara: 'absolucion', encabezado, filas, avisos };
 }

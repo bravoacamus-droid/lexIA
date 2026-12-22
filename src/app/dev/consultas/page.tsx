@@ -2,15 +2,19 @@ import { notFound } from 'next/navigation';
 import { EditorDePliego } from '@/components/app/consultas/editor-de-pliego';
 import { ListadoDePliegos } from '@/components/app/consultas/listado-de-pliegos';
 import { Pagina } from '@/components/app/seccion/piezas';
+import type { ResumenCompleto } from '@/lib/consultas/resumen';
 import type { PliegoGuardado } from '@/lib/consultas/repositorio';
 
 /**
  * Vista previa del módulo de consultas y observaciones con un pliego
  * inventado. Solo en desarrollo. `?cara=absolucion` para el lado del
- * comité, `?ver=lista` para la portada. Guardar o redactar desde aquí
+ * comité, `?ver=lista` para la portada, `?ver=vacio` sin registros. Guardar o redactar desde aquí
  * falla: las filas no existen en la base.
  */
 export const metadata = { title: 'Vista previa · Consultas y observaciones', robots: { index: false, follow: false } };
+
+const RESUMEN: ResumenCompleto = { id: '', cara: 'formulacion', denominacion: '', nomenclatura: '', entidad: 'Entidad de ejemplo (ficticia)', referencia: 'Bases administrativas · bases-de-ejemplo.pdf', registros: 0, revisados: 0, creado: '2026-12-21T15:00:00Z', actualizado: '2026-12-21T15:00:00Z', eliminadoEn: null };
+const FORMULACION: ResumenCompleto = { ...RESUMEN, id: 'a', denominacion: 'Servicio de mantenimiento de una vía de ejemplo', nomenclatura: 'Concurso público N.° 001-2026-EJ/CS-1', registros: 3 };
 
 const referencia = (texto: string) => ({ rotulo: 'Referencia', parrafos: [texto] });
 
@@ -22,8 +26,11 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
         <ListadoDePliegos
           puedeAbsolver
           puedeFormular
-          pliegos={[{ id: 'c', cara: 'absolucion', procedimiento: 'Licitación pública abreviada de ejemplo para la compra de bienes', numeroProcedimiento: '007-2026-EJ', entradas: 39, actualizado: '2026-12-22T15:00:00Z' }, { id: 'a', cara: 'formulacion', procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ', entradas: 3, actualizado: '2026-12-21T15:00:00Z' }]}
-          papelera={[{ id: 'b', cara: 'absolucion', procedimiento: 'Licitación pública de ejemplo', numeroProcedimiento: '004-2026-EJ', entradas: 7, actualizado: '2026-12-12T15:00:00Z', eliminadoEn: '2026-12-14T10:00:00Z' }]}
+          pliegos={[
+            { ...RESUMEN, id: 'c', cara: 'absolucion', denominacion: 'Compra de bienes de ejemplo para un programa', nomenclatura: 'LP-ABR-7-2026-EJ-1', registros: 39, revisados: 12 },
+            FORMULACION,
+          ]}
+          papelera={[{ ...RESUMEN, id: 'b', cara: 'absolucion', denominacion: 'Suministro de ejemplo', nomenclatura: '004-2026-EJ', registros: 7, revisados: 7, eliminadoEn: '2026-12-14T10:00:00Z' }]}
         />
       </Pagina>
     );
@@ -33,8 +40,11 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
     id: 'ejemplo',
     cara: esAbsolucion ? 'absolucion' : 'formulacion',
     status: 'draft',
-    basesNombre: null,
+    basesNombre: esAbsolucion ? 'bases-de-ejemplo.pdf' : null,
+    conBases: esAbsolucion,
     actualizado: '2026-12-21T15:00:00Z',
+    creado: '2026-12-21T15:00:00Z',
+    eliminadoEn: null,
     encabezado: { procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ/CS-1', objeto: 'Servicio de mantenimiento de una vía de ejemplo', participante: 'Empresa de ejemplo S.A.C. (ficticia)', entidad: 'Entidad de ejemplo (ficticia)', referenciaBases: 'Bases administrativas · bases-de-ejemplo.pdf' },
     formulaciones: [
       {
@@ -87,7 +97,7 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
   };
   return (
     <Pagina className="max-w-[1200px]">
-      <EditorDePliego pliego={pliego} />
+      <EditorDePliego pliego={searchParams.ver === 'vacio' ? { ...pliego, formulaciones: [], absoluciones: [] } : pliego} otros={esAbsolucion ? [FORMULACION, { ...FORMULACION, id: 'd', denominacion: 'Otra contratación de ejemplo', nomenclatura: 'CP-ABR-9-2026-EJ-1' }] : []} />
     </Pagina>
   );
 }

@@ -15,6 +15,7 @@ const Cambio = z.object({
   participante: z.string().max(300).optional(),
   entidad: z.string().max(200).optional(),
   referenciaBases: z.string().max(300).optional(),
+  organoEvaluador: z.string().max(120).optional(),
   status: z.enum(['draft', 'listo', 'presentado']).optional(),
 });
 
@@ -38,6 +39,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.participante !== undefined) fila.participante = d.participante;
   if (d.entidad !== undefined) fila.entidad = d.entidad;
   if (d.referenciaBases !== undefined) fila.referencia_bases = d.referenciaBases;
+  if (d.organoEvaluador !== undefined) fila.organo_evaluador = d.organoEvaluador;
   if (d.status !== undefined) fila.status = d.status;
   if (Object.keys(fila).length === 0) return NextResponse.json({ ok: true });
 

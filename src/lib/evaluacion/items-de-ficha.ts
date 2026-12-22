@@ -12,6 +12,7 @@
  * separa las evaluaciones hechas antes.
  */
 import type { Evidencia, FichaRequisito, ItemDeFicha } from './etapas';
+import { separarExperiencia } from './experiencia-por-contrato';
 
 const plano = (t: string) =>
   t
@@ -100,17 +101,47 @@ export function conItems(f: Pick<FichaRequisito, 'items' | 'evidencia'>): ItemDe
   return porPersonaOEquipo(f).items as ItemDeFicha[];
 }
 
+export interface SustentoDeLaFicha {
+  /** Todo junto, para el acta. */
+  texto: string;
+  conTarjetas: boolean;
+  /** Lo que resolvió después una persona o la subsanación, aparte del análisis. */
+  despues: Array<{ rotulo: string; texto: string }>;
+  analisis: string;
+  contrataciones?: FichaRequisito['contrataciones'];
+  montos?: FichaRequisito['montosDeLaExperiencia'];
+}
+
+/** Lo que escriben `actuaciones.ts` y `ronda.ts` alrededor del análisis. */
+const ENVOLTURA = /^(Decisión de quien evalúa|Subsanación): ([\s\S]*?) \((Lo que advirtió el análisis|Observación original): ([\s\S]*)\)$/;
+
 /**
  * El sustento que se muestra de una ficha con tarjetas por contrato (César,
  * doc 27): la conclusión sin el detalle de cada contrato, más lo que otro
- * paso agregó después (un aviso del puntaje). Si algo reescribió el
- * hallazgo, va entero y sin tarjetas: lo vigente manda.
+ * paso agregó después (un aviso del puntaje).
+ *
+ * La decisión de quien evalúa envuelve el análisis, y las tarjetas
+ * desaparecían justo al decidir: todo volvía a un párrafo (César,
+ * 22/12/2026). Ahora se separa lo decidido de lo analizado. Si otro paso
+ * reescribió el análisis, va entero y sin tarjetas: lo vigente manda.
  */
-export function sustentoDeLaFicha(f: Pick<FichaRequisito, 'hallazgo' | 'contrataciones' | 'sustentoBreve' | 'largoDelHallazgo'>): { texto: string; conTarjetas: boolean } {
-  const largo = f.largoDelHallazgo ?? f.hallazgo.length;
-  const conTarjetas = !!f.contrataciones?.length && !!f.sustentoBreve && f.hallazgo.length >= largo && f.hallazgo.startsWith(f.sustentoBreve.slice(0, 60));
+export function sustentoDeLaFicha(f: Pick<FichaRequisito, 'hallazgo' | 'contrataciones' | 'sustentoBreve' | 'largoDelHallazgo' | 'montosDeLaExperiencia'>): SustentoDeLaFicha {
+  const despues: Array<{ rotulo: string; texto: string; enlace: string }> = [];
+  let original = f.hallazgo;
+  for (let m = ENVOLTURA.exec(original.trim()); m; m = ENVOLTURA.exec(original.trim())) {
+    despues.push({ rotulo: m[1], texto: m[2], enlace: m[3] });
+    original = m[4];
+  }
+  const largo = f.largoDelHallazgo ?? original.length;
+  const guardadas = !!f.contrataciones?.length && !!f.sustentoBreve && original.length >= largo && original.startsWith(f.sustentoBreve.slice(0, 60));
+  const leidas = guardadas ? null : separarExperiencia(original);
+  const analisis = guardadas ? [f.sustentoBreve, original.slice(largo).trim()].filter(Boolean).join(' ') : leidas?.breve ?? original;
   return {
-    texto: conTarjetas ? [f.sustentoBreve, f.hallazgo.slice(largo).trim()].filter(Boolean).join(' ') : f.hallazgo,
-    conTarjetas,
+    texto: despues.reduceRight((dentro, d) => `${d.rotulo}: ${d.texto} (${d.enlace}: ${dentro})`, analisis),
+    conTarjetas: guardadas || !!leidas,
+    despues: despues.map(({ rotulo, texto }) => ({ rotulo, texto })),
+    analisis,
+    contrataciones: guardadas ? f.contrataciones : leidas?.contrataciones,
+    montos: guardadas ? f.montosDeLaExperiencia : leidas?.montos,
   };
 }

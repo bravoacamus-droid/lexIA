@@ -51,14 +51,16 @@ function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string): Pieza[
   const piezas: Pieza[] = [{ clase: 'titulo', nivel: 3, numero, texto: `${recortar(f.requisito, 200)} — ${resultadoDe(f, etapa)}` }];
   if (f.reglaBases) piezas.push({ clase: 'campo', etiqueta: 'Lo que exigen las Bases', valor: f.reglaBases });
   if (f.documentoPresentado) piezas.push({ clase: 'campo', etiqueta: 'Lo que presentó', valor: f.documentoPresentado });
-  piezas.push({ clase: 'campo', etiqueta: 'Análisis', valor: sustentoDeLaFicha(f).texto || 'Sin observaciones.' });
+  const sustento = sustentoDeLaFicha(f);
+  for (const d of sustento.despues) piezas.push({ clase: 'campo', etiqueta: d.rotulo, valor: d.texto });
+  piezas.push({ clase: 'campo', etiqueta: 'Análisis', valor: sustento.analisis || 'Sin observaciones.' });
   if (f.norma) piezas.push({ clase: 'campo', etiqueta: 'Norma', valor: f.norma });
-  if (f.montosDeLaExperiencia) {
-    const m = f.montosDeLaExperiencia;
+  const m = sustento.montos ?? f.montosDeLaExperiencia;
+  if (m) {
     piezas.push({ clase: 'campo', etiqueta: 'Montos', valor: `exigido ${m.exigido ? enSoles(m.exigido) : '[●]'}; declarado ${enSoles(m.declarado)}; computable ${enSoles(m.computable)}` });
   }
-  if (f.contrataciones?.length && sustentoDeLaFicha(f).conTarjetas) {
-    for (const c of f.contrataciones) {
+  if (sustento.contrataciones?.length) {
+    for (const c of sustento.contrataciones) {
       piezas.push({
         clase: 'tabla',
         titulo: `Contratación N.° ${c.n}: ${c.cliente || 'cliente no identificado'}`,
@@ -72,7 +74,7 @@ function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string): Pieza[
           ['Monto declarado', enSoles(c.montoDeclarado)],
           ['Monto que consta', c.montoQueConsta === null ? 'Sin monto' : enSoles(c.montoQueConsta)],
           ['Participación', `${c.participacion} %`],
-          ['Importe acreditado', enSoles(c.importe)],
+          ['Importe acreditado', c.importe === null ? '—' : enSoles(c.importe)],
           ['Resultado', ESTADO[c.estado]],
           ['Fundamento', c.observaciones.join(' ') || 'Sin observación.'],
         ],
@@ -198,7 +200,7 @@ export function piezasDelReporte(datos: DatosActa): Pieza[] {
   const porVerificar = postores.flatMap((p) =>
     p.etapas.flatMap((e) =>
       e.fichas.flatMap((f) => [
-        ...(f.contrataciones ?? []).filter((c) => c.estado === 'por_verificar').map((c) => [p.postor, `Contratación N.° ${c.n} (${c.cliente || '—'})`, c.observaciones.join(' ') || '—']),
+        ...(sustentoDeLaFicha(f).contrataciones ?? []).filter((c) => c.estado === 'por_verificar').map((c) => [p.postor, `Contratación N.° ${c.n} (${c.cliente || '—'})`, c.observaciones.join(' ') || '—']),
         ...(f.items ?? []).flatMap((it) => (it.certificados ?? []).filter((x) => x.estado === 'por_verificar').map((x) => [p.postor, `${it.item}: ${x.empleador}${x.folio ? ` (folio ${x.folio})` : ''}`, x.motivo || '—'])),
       ]),
     ),

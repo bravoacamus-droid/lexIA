@@ -6,6 +6,7 @@
  * traducción vive aquí y no repartida por cada ruta.
  */
 import { createClient } from '@/lib/supabase/server';
+import type { FilaImportada } from '@/lib/consultas/importar';
 import type {
   Absolucion,
   AvisoDeCita,
@@ -25,6 +26,11 @@ export interface PliegoGuardado extends Pliego {
   status: 'draft' | 'listo' | 'presentado';
   basesNombre: string | null;
   actualizado: string;
+  creado: string;
+  /** En la papelera desde (0096). */
+  eliminadoEn: string | null;
+  /** Si el texto de las bases ya está en el pliego (0099). */
+  conBases: boolean;
   /** El informe del área usuaria con que se contrasta cada absolución (0098). */
   informe?: { nombre: string; caracteres: number } | null;
 }
@@ -41,11 +47,14 @@ interface FilaPliego {
   bases_nombre: string | null;
   informe_nombre: string | null;
   informe_area_usuaria: string | null;
+  organo_evaluador: string | null;
+  created_at: string;
+  eliminado_en: string | null;
   status: 'draft' | 'listo' | 'presentado';
   updated_at: string;
 }
 
-interface FilaEntrada {
+export interface FilaEntrada {
   id: string;
   numero: number;
   tipo: TipoFormulacion;
@@ -66,12 +75,15 @@ interface FilaEntrada {
   registrada_en_seace: string | null;
   termino: string | null;
   precisiones: PrecisionDeLaEntidad[] | null;
+  revisada_en: string | null;
+  ruc: string | null;
+  capitulo: string | null;
 }
 
-const COLUMNAS_ENTRADA =
-  'id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, decision, fundamentos, conclusion, precision_en_bases, avisos_formulacion, avisos_absolucion, registrada_en_seace, termino, precisiones';
+export const COLUMNAS_ENTRADA =
+  'id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, decision, fundamentos, conclusion, precision_en_bases, avisos_formulacion, avisos_absolucion, registrada_en_seace, termino, precisiones, revisada_en, ruc, capitulo';
 
-function aFormulacion(f: FilaEntrada): Formulacion {
+export function aFormulacion(f: FilaEntrada): Formulacion {
   return {
     id: f.id,
     numero: f.numero,
@@ -83,7 +95,10 @@ function aFormulacion(f: FilaEntrada): Formulacion {
       numeral: f.numeral,
       literal: f.literal,
       pagina: f.pagina,
+      capitulo: f.capitulo ?? '',
     },
+    ruc: f.ruc ?? '',
+    revisadaEn: f.revisada_en ?? null,
     cuerpo: Array.isArray(f.cuerpo) ? f.cuerpo : [],
     normaVulnerada: f.norma_vulnerada ?? '',
     avisos: Array.isArray(f.avisos_formulacion) ? f.avisos_formulacion : [],
@@ -117,7 +132,7 @@ export async function leerPliego(id: string): Promise<PliegoGuardado | null> {
   const { data: p } = await supabase
     .from('pliegos_consultas')
     .select(
-      'id, cara, procedimiento, numero_procedimiento, objeto, participante, entidad, referencia_bases, bases_nombre, informe_nombre, informe_area_usuaria, status, updated_at',
+      'id, cara, procedimiento, numero_procedimiento, objeto, participante, entidad, referencia_bases, bases_nombre, informe_nombre, informe_area_usuaria, organo_evaluador, status, created_at, updated_at, eliminado_en',
     )
     .eq('id', id)
     .eq('user_id', user.id)
@@ -138,6 +153,10 @@ export async function leerPliego(id: string): Promise<PliegoGuardado | null> {
     status: fila.status,
     basesNombre: fila.bases_nombre,
     actualizado: fila.updated_at,
+    creado: fila.created_at,
+    eliminadoEn: fila.eliminado_en ?? null,
+    // El texto no viaja a la pantalla: puede pasar de 300 000 caracteres.
+    conBases: !!fila.bases_nombre,
     informe: fila.informe_area_usuaria ? { nombre: fila.informe_nombre || 'Informe del área usuaria', caracteres: fila.informe_area_usuaria.length } : null,
     encabezado: {
       procedimiento: fila.procedimiento,
@@ -146,6 +165,7 @@ export async function leerPliego(id: string): Promise<PliegoGuardado | null> {
       participante: fila.participante || undefined,
       entidad: fila.entidad ?? '',
       referenciaBases: fila.referencia_bases ?? '',
+      organoEvaluador: fila.organo_evaluador ?? '',
     },
     formulaciones: entradas.map(aFormulacion),
     absoluciones: entradas.map(aAbsolucion).filter((a): a is Absolucion => a !== null),
@@ -182,4 +202,32 @@ export async function pliegoDeLaEntrada(
   };
   const p = Array.isArray(d.pliegos_consultas) ? d.pliegos_consultas[0] : d.pliegos_consultas;
   return { pliegoId: d.pliego_id, cara: p?.cara ?? 'formulacion' };
+}
+
+/** Una fila lista para `insert`, venga de un archivo o de otro pliego. */
+export function filaParaGuardar(pliegoId: string, f: FilaImportada) {
+  return {
+    pliego_id: pliegoId,
+    numero: f.numero,
+    tipo: f.tipo,
+    participante: (f.participante ?? '').slice(0, 300),
+    ruc: (f.ruc ?? '').slice(0, 11),
+    tema: (f.tema ?? '').slice(0, 300),
+    seccion: f.ubicacion.seccion,
+    capitulo: (f.ubicacion.capitulo ?? '').slice(0, 60),
+    numeral: f.ubicacion.numeral.slice(0, 60),
+    literal: f.ubicacion.literal.slice(0, 40),
+    pagina: f.ubicacion.pagina.slice(0, 20),
+    cuerpo: f.cuerpo,
+    norma_vulnerada: f.normaVulnerada.slice(0, 2000),
+    ...(f.absolucion
+      ? {
+          decision: f.absolucion.decision,
+          termino: f.absolucion.termino ?? '',
+          fundamentos: f.absolucion.fundamentos,
+          conclusion: f.absolucion.conclusion.slice(0, 4000),
+          precision_en_bases: f.absolucion.precisionEnBases.slice(0, 8000),
+        }
+      : {}),
+  };
 }

@@ -7,19 +7,16 @@ import {
   Trash2,
   Loader2,
   Sparkles,
-  ChevronRight,
-  Eye,
+  Check,
   Search,
   CircleAlert,
   CircleCheck,
-  CircleHelp,
-  CircleSlash,
   FileText,
+  Link2,
+  Pencil,
+  Upload,
   X,
-  MessageCircleQuestion,
   TriangleAlert,
-  Clock,
-  Sheet,
   Copy,
   ClipboardCheck,
 } from 'lucide-react';
@@ -31,75 +28,67 @@ import { avisoDePlan, creditosCambiaron } from '@/lib/billing/aviso-de-plan';
 import {
   TEXTO_DECISION,
   TERMINOS_DE_ACLARACION,
+  temaDe,
   veredictoDe,
+  type Encabezado,
   type PrecisionDeLaEntidad,
-  faltasDeAbsolucion,
-  faltasDeFormulacion,
   tramoTieneTexto,
-  type Absolucion,
   type AvisoDeCita,
   type Decision,
-  type Formulacion,
   type Tramo,
 } from '@/lib/consultas/tipos';
 import { AbrirSeace } from './abrir-seace';
 import type { PliegoGuardado } from '@/lib/consultas/repositorio';
+import { diagnosticar, estadoDelRegistro, TEXTO_ESTADO, type EntradaDelPliego, type EstadoDelRegistro } from '@/lib/consultas/diagnostico';
+import { denominacionDe, nomenclaturaDe } from '@/lib/consultas/incorporar';
 import { useConfirmarConsumo } from '@/components/app/billing/consumo-estimado';
 import {
   LIMITES_SEACE,
   absolucionEnTextoSeace,
   estadoEnElSeace,
-  faltasParaSeace,
-  faltasParaSeaceDeLaAbsolucion,
   formulacionEnTextoSeace,
 } from '@/lib/consultas/seace';
+import { Etiqueta, Tarjeta, Ventana, type Tono } from './piezas';
+import { DatosDelProcedimiento, DocumentosDeContraste, PortadaDelExpediente } from './cabecera-del-expediente';
+import { TarjetaDeIncorporar, VentanaDeIncorporar, type Incorporado, type QueIncorporar } from './incorporar';
+import { DiagnosticoDelPliego, ListaDeFaltas, PrepararSeace } from './diagnostico-y-seace';
+import { LlevarAAbsolucion } from './llevar-a-absolucion';
+import type { ResumenDePliego } from './nueva-absolucion';
 
 /**
- * El pliego de consultas y observaciones, sobre el mockup de César.
+ * El expediente de consultas y observaciones, con la forma del prototipo de
+ * César (alexia-consultas-observaciones, 21/12/2026): portada, datos del
+ * procedimiento, documentos de contraste, de dónde se incorporan las
+ * solicitudes, contadores, la matriz y, al pie, el Word y el SEACE.
  *
- * La pantalla es la tabla del documento —número, participante, tipo,
- * tema, resultado, folio— con sus contadores arriba y, al pulsar una
- * fila, un cajón lateral con el escrito entero. Es la misma forma que
- * él dibujó para la absolución y para la evaluación de ofertas.
- *
- * Dentro del cajón, el escrito **no** es una caja de texto: son sus
- * tramos —referencia, sustento fáctico, sustento jurídico, solicitud—
- * cada uno editable por separado. Esa estructura es la que viaja al
- * Word, y es lo que César viene reclamando: «los formatos que están en
- * el software aún no están de acuerdo a la estructura alcanzada».
+ * Al pulsar «Revisar», un cajón lateral con el registro entero. El escrito
+ * **no** es una caja de texto: son sus tramos —referencia, sustento fáctico,
+ * sustento jurídico, solicitud— cada uno editable por separado. Esa
+ * estructura es la que viaja al Word, y es lo que César viene reclamando:
+ * «los formatos que están en el software aún no están de acuerdo a la
+ * estructura alcanzada».
  */
 
-type Entrada = Formulacion & { absolucion: Absolucion | null };
-type Filtro = 'todas' | 'consultas' | 'observaciones' | 'revisar' | 'seace';
+type Entrada = EntradaDelPliego;
+type Filtro = 'todas' | 'consultas' | 'observaciones' | 'pendientes' | 'revisados' | 'seace';
 
 function unir(p: PliegoGuardado): Entrada[] {
   const porNumero = new Map(p.absoluciones.map((a) => [a.numero, a]));
   return p.formulaciones.map((f) => ({ ...f, absolucion: porNumero.get(f.numero) ?? null }));
 }
 
-/** En qué estado está una fila, con las palabras del mockup. */
-function estadoDe(e: Entrada, esAbsolucion: boolean) {
-  if (esAbsolucion) {
-    if (!e.absolucion) return { clave: 'pendiente', texto: 'Sin absolver' } as const;
-    return faltasDeAbsolucion(e.absolucion).length + faltasParaSeaceDeLaAbsolucion(e.absolucion).length === 0
-      ? ({ clave: 'lista', texto: 'Propuesta lista' } as const)
-      : ({ clave: 'revisar', texto: 'Revisar' } as const);
-  }
-  // Lo que no cabe en el formulario del SEACE también deja la fila por revisar (César, doc 29).
-  const faltas = [...faltasDeFormulacion(e), ...faltasParaSeace(e)];
-  if (e.cuerpo.length === 0) return { clave: 'pendiente', texto: 'Sin redactar' } as const;
-  return faltas.length === 0
-    ? ({ clave: 'lista', texto: 'Lista' } as const)
-    : ({ clave: 'revisar', texto: 'Revisar' } as const);
-}
+const TINTE_ESTADO: Record<EstadoDelRegistro, Tono> = { pendiente: 'ambar', por_validar: 'azul', revisado: 'verde' };
 
-const TINTE_ESTADO = {
-  lista: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
-  revisar: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
-  pendiente: 'bg-secondary text-muted-foreground',
-} as const;
-
-export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
+export function EditorDePliego({
+  pliego,
+  otros = [],
+  puedeAbsolver = true,
+}: {
+  pliego: PliegoGuardado;
+  /** Los pliegos propios de la otra cara: formulaciones que traer, o absoluciones a las que llevar. */
+  otros?: ResumenDePliego[];
+  puedeAbsolver?: boolean;
+}) {
   const esAbsolucion = pliego.cara === 'absolucion';
   const [encabezado, setEncabezado] = useState(pliego.encabezado);
   const [entradas, setEntradas] = useState<Entrada[]>(() => unir(pliego));
@@ -108,30 +97,42 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const [abierta, setAbierta] = useState<string | null>(null);
   const [anadiendo, setAnadiendo] = useState(false);
+  const [bases, setBases] = useState(pliego.basesNombre);
+  const [informe, setInforme] = useState<{ nombre: string } | null>(pliego.informe ?? null);
+  const [incorporando, setIncorporando] = useState<QueIncorporar>(null);
+  const [ventana, setVentana] = useState<'diagnostico' | 'seace' | null>(null);
+  const [porBorrar, setPorBorrar] = useState<Entrada | null>(null);
 
-  // El encabezado se guarda solo, un segundo después de dejar de teclear.
-  const primeraVez = useRef(true);
-  useEffect(() => {
-    if (primeraVez.current) {
-      primeraVez.current = false;
-      return;
+  async function guardarEncabezado(nuevo: Encabezado): Promise<boolean> {
+    const res = await fetch(`/api/consultas/pliegos/${pliego.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(nuevo),
+    }).catch(() => null);
+    if (!res?.ok) {
+      toast.error('No se pudieron guardar los datos. Vuelve a intentarlo.');
+      return false;
     }
-    const t = setTimeout(() => {
-      void fetch(`/api/consultas/pliegos/${pliego.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(encabezado),
-      });
-    }, 1000);
-    return () => clearTimeout(t);
-  }, [encabezado, pliego.id]);
+    setEncabezado(nuevo);
+    return true;
+  }
+
+  /** Lo que se cargó o se trajo entra a la matriz sin recargar la página. */
+  function alIncorporar(r: Incorporado) {
+    setEntradas((p) => [...p, ...r.entradas.map((f) => ({ ...f, absolucion: null }))].sort((a, b) => a.numero - b.numero));
+    setEncabezado((p) => ({ ...p, ...r.encabezado }));
+    if (r.basesNombre) setBases(r.basesNombre);
+    setFiltro('todas');
+    setBusqueda('');
+    setIncorporando(null);
+  }
 
   const cuentas = useMemo(() => {
     const consultas = entradas.filter((e) => e.tipo === 'consulta').length;
     const observaciones = entradas.filter((e) => e.tipo === 'observacion').length;
-    const revisar = entradas.filter((e) => estadoDe(e, esAbsolucion).clave !== 'lista').length;
+    const revisados = entradas.filter((e) => estadoDelRegistro(e, esAbsolucion) === 'revisado').length;
     const registradas = entradas.filter((e) => e.registradaEnSeace).length;
-    return { total: entradas.length, consultas, observaciones, revisar, registradas };
+    return { total: entradas.length, consultas, observaciones, revisados, pendientes: entradas.length - revisados, registradas };
   }, [entradas, esAbsolucion]);
 
   /** Solo lo marcado, si hay algo marcado. */
@@ -140,28 +141,44 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
       ? `?numeros=${entradas.filter((e) => marcadas.has(e.id)).map((e) => e.numero).join(',')}`
       : '';
 
+  const elegidas = marcadas.size > 0 ? entradas.filter((e) => marcadas.has(e.id)) : entradas;
+
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return entradas.filter((e) => {
       if (filtro === 'consultas' && e.tipo !== 'consulta') return false;
       if (filtro === 'observaciones' && e.tipo !== 'observacion') return false;
-      if (filtro === 'revisar' && estadoDe(e, esAbsolucion).clave === 'lista') return false;
+      if (filtro === 'pendientes' && estadoDelRegistro(e, esAbsolucion) === 'revisado') return false;
+      if (filtro === 'revisados' && estadoDelRegistro(e, esAbsolucion) !== 'revisado') return false;
       if (filtro === 'seace' && e.registradaEnSeace) return false;
       if (!q) return true;
-      return [e.participante, e.tema, e.ubicacion.numeral, String(e.numero)]
+      return [e.participante, e.ruc ?? '', temaDe(e), e.ubicacion.numeral, String(e.numero)]
         .join(' ')
         .toLowerCase()
         .includes(q);
     });
   }, [entradas, filtro, busqueda, esAbsolucion]);
 
-  async function guardarEntrada(id: string, cambio: Record<string, unknown>) {
-    const res = await fetch(`/api/consultas/entradas/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cambio),
+  const todasMarcadas = visibles.length > 0 && visibles.every((e) => marcadas.has(e.id));
+
+  // De a uno y en orden: al salir de un campo para marcar «He revisado…»
+  // salen dos cambios seguidos, y si el del campo llegara después borraría
+  // el visto.
+  const colaDeGuardado = useRef<Promise<unknown>>(Promise.resolve());
+  function guardarEntrada(id: string, cambio: Record<string, unknown>): Promise<boolean> {
+    const turno = colaDeGuardado.current.then(async () => {
+      const res = await fetch(`/api/consultas/entradas/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cambio),
+        // Lo último que se escribió se guarda aunque se cierre la pestaña.
+        keepalive: JSON.stringify(cambio).length < 20_000,
+      }).catch(() => null);
+      if (!res?.ok) toast.error('No se pudo guardar');
+      return !!res?.ok;
     });
-    if (!res.ok) toast.error('No se pudo guardar');
+    colaDeGuardado.current = turno;
+    return turno;
   }
 
   /**
@@ -210,7 +227,7 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
         setEntradas((p) =>
           p.map((x) =>
             x.id === e.id
-              ? { ...x, absolucion: { id: x.id, numero: x.numero, decision: j.decision, fundamentos: j.fundamentos, conclusion: j.conclusion, precisionEnBases: j.precisionEnBases, avisos: j.avisos ?? [], termino: j.termino ?? '', precisiones: j.precisiones ?? [] } }
+              ? { ...x, revisadaEn: null, absolucion: { id: x.id, numero: x.numero, decision: j.decision, fundamentos: j.fundamentos, conclusion: j.conclusion, precisionEnBases: j.precisionEnBases, avisos: j.avisos ?? [], termino: j.termino ?? '', precisiones: j.precisiones ?? [] } }
               : x,
           ),
         );
@@ -240,7 +257,9 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
         tipo: 'consulta',
         participante: esAbsolucion ? '' : (encabezado.participante ?? ''),
         tema: '',
-        ubicacion: { seccion: 'Específica', numeral: '', literal: '', pagina: '' },
+        ubicacion: { seccion: 'Específica', capitulo: '', numeral: '', literal: '', pagina: '' },
+        ruc: '',
+        revisadaEn: null,
         cuerpo: [],
         normaVulnerada: '',
         avisos: [],
@@ -274,249 +293,169 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
 
   return (
     <>
-      {/* ── Los datos del procedimiento, que encabezan el documento ── */}
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-evaluar-500/12">
-            <FileText className="h-4 w-4 text-evaluar-600 dark:text-evaluar-400" strokeWidth={2} />
-          </span>
-          <h2 className="text-[15px] font-bold tracking-tight">Datos del procedimiento</h2>
-          <span className="text-[12.5px] text-muted-foreground">
-            Encabezan el documento, como en el formato oficial.
-          </span>
-        </div>
-        <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_250px]">
-          <div>
-            <Label htmlFor="procedimiento" className="text-[12px]">
-              Denominación del procedimiento
-            </Label>
-            <Input
-              id="procedimiento"
-              value={encabezado.procedimiento}
-              onChange={(e) => setEncabezado((p) => ({ ...p, procedimiento: e.target.value }))}
-              placeholder="Concurso público para servicio de mantenimiento vial"
-              className="mt-1.5"
+      <PortadaDelExpediente
+        encabezado={encabezado}
+        esAbsolucion={esAbsolucion}
+        revisado={cuentas.total > 0 && cuentas.pendientes === 0}
+        accion={
+          !esAbsolucion &&
+          puedeAbsolver && (
+            <LlevarAAbsolucion
+              formulacion={{ id: pliego.id, denominacion: denominacionDe(encabezado), nomenclatura: nomenclaturaDe(encabezado), entidad: encabezado.entidad ?? '', referencia: encabezado.referenciaBases ?? '', registros: entradas.length }}
+              absoluciones={otros}
             />
-          </div>
-          <div>
-            <Label htmlFor="numero" className="text-[12px]">
-              Número
-            </Label>
-            <Input
-              id="numero"
-              value={encabezado.numeroProcedimiento}
-              onChange={(e) =>
-                setEncabezado((p) => ({ ...p, numeroProcedimiento: e.target.value }))
-              }
-              placeholder="006-2026-GRA-DRTCA/CS-1"
-              className="mt-1.5"
-            />
-          </div>
-        </div>
-        <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <div>
-            <Label htmlFor="entidad" className="text-[12px]">
-              Entidad contratante
-            </Label>
-            <Input
-              id="entidad"
-              value={encabezado.entidad ?? ''}
-              onChange={(e) => setEncabezado((p) => ({ ...p, entidad: e.target.value }))}
-              placeholder="Como figura en las bases"
-              maxLength={200}
-              className="mt-1.5"
-            />
-          </div>
-          <div>
-            <Label htmlFor="referencia-bases" className="text-[12px]">
-              Bases de referencia
-            </Label>
-            <Input
-              id="referencia-bases"
-              value={encabezado.referenciaBases ?? ''}
-              onChange={(e) => setEncabezado((p) => ({ ...p, referenciaBases: e.target.value }))}
-              placeholder="Bases administrativas · nombre del archivo"
-              maxLength={300}
-              className="mt-1.5"
-            />
-          </div>
-        </div>
-        <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_250px]">
-          <div>
-            <Label htmlFor="objeto" className="text-[12px]">
-              Objeto de la convocatoria
-            </Label>
-            <textarea
-              id="objeto"
-              value={encabezado.objeto}
-              onChange={(e) => setEncabezado((p) => ({ ...p, objeto: e.target.value }))}
-              rows={2}
-              placeholder="Contratación del servicio para la ejecución del proyecto denominado…"
-              className="mt-1.5 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-evaluar-400"
-            />
-          </div>
-          {!esAbsolucion && (
-            <div>
-              <Label htmlFor="participante" className="text-[12px]">
-                Participante que formula
-              </Label>
-              <Input
-                id="participante"
-                value={encabezado.participante ?? ''}
-                onChange={(e) => setEncabezado((p) => ({ ...p, participante: e.target.value }))}
-                placeholder="Razón social del postor"
-                className="mt-1.5"
-              />
-            </div>
-          )}
-        </div>
-      </section>
+          )
+        }
+      />
 
-      {esAbsolucion && <InformeDelAreaUsuaria pliegoId={pliego.id} inicial={pliego.informe ?? null} />}
+      <DatosDelProcedimiento encabezado={encabezado} esAbsolucion={esAbsolucion} creado={pliego.creado} alGuardar={guardarEncabezado} />
 
-      {/* ── Los contadores ── */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Contador
-          icono={FileText}
-          valor={cuentas.total}
-          rotulo={esAbsolucion ? 'Solicitudes' : 'Formulaciones'}
-          tinte="text-evaluar-600 dark:text-evaluar-400"
-          fondo="bg-evaluar-500/12"
-        />
-        <Contador
-          icono={MessageCircleQuestion}
-          valor={cuentas.consultas}
-          rotulo="Consultas"
-          tinte="text-sky-600 dark:text-sky-400"
-          fondo="bg-sky-500/12"
-        />
-        <Contador
-          icono={TriangleAlert}
-          valor={cuentas.observaciones}
-          rotulo="Observaciones"
-          tinte="text-amber-600 dark:text-amber-400"
-          fondo="bg-amber-500/12"
-        />
-        <Contador
-          icono={Clock}
-          valor={cuentas.revisar}
-          rotulo="Requieren revisión"
-          tinte="text-rose-600 dark:text-rose-400"
-          fondo="bg-rose-500/12"
-        />
-      </div>
+      <DocumentosDeContraste
+        pliegoId={pliego.id}
+        esAbsolucion={esAbsolucion}
+        basesNombre={bases}
+        referencia={encabezado.referenciaBases ?? ''}
+        informe={informe}
+        alCargarBases={(nombre, e) => {
+          setBases(nombre);
+          setEncabezado((p) => ({ ...p, ...e }));
+        }}
+        alCambiarInforme={(i) => {
+          // Un informe nuevo deja por validar lo que se revisó sin él.
+          if (i) setEntradas((p) => p.map((x) => ({ ...x, revisadaEn: null })));
+          setInforme(i);
+        }}
+      />
 
-      {/* ── Pestañas, buscador y la tabla ── */}
-      <section className="rounded-2xl border border-border bg-card shadow-soft">
-        <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+      {esAbsolucion && <TarjetaDeIncorporar alAbrir={setIncorporando} formulaciones={otros.length} />}
+
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {(
+          [
+            ['Registros', cuentas.total],
+            ['Consultas', cuentas.consultas],
+            ['Observaciones', cuentas.observaciones],
+            ['Revisados', cuentas.revisados],
+          ] as const
+        ).map(([rotulo, valor]) => (
+          <div key={rotulo} className="rounded-2xl border border-border bg-card px-4 py-3.5">
+            <dt className="text-[13px] text-muted-foreground">{rotulo}</dt>
+            <dd className="mt-1 text-2xl font-bold leading-none tabular-nums">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {/* ── La matriz ── */}
+      <Tarjeta
+        titulo={esAbsolucion ? 'Matriz de absolución' : 'Solicitudes del participante'}
+        bajada="Selecciona registros, comprueba sus fuentes y prepara el documento."
+        accion={
+          <>
+            {esAbsolucion && porAbsolver.length > 0 && (
+              <Button variant="outline" onClick={absolverTodas} disabled={enLote !== null || objetivo.length === 0}>
+                {enLote ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {enLote
+                  ? `Absolviendo ${enLote.hechas + 1} de ${enLote.total}…`
+                  : `Absolver ${objetivo.length === 1 ? 'la pendiente' : `las ${objetivo.length} pendientes`}${marcadas.size > 0 ? ' marcadas' : ''} con A-LexIA`}
+              </Button>
+            )}
+            <Button onClick={anadir} loading={anadiendo}>
+              <Plus className="h-4 w-4" />
+              Añadir registro
+            </Button>
+            {!esAbsolucion && (
+              <Button variant="outline" onClick={() => setIncorporando('archivo')}>
+                <Upload className="h-4 w-4" /> Importar
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="mt-4 flex flex-wrap gap-2 border-b border-border pb-3">
           {(
             [
-              ['todas', `Todas (${cuentas.total})`],
+              ['todas', `Todos (${cuentas.total})`],
               ['consultas', `Consultas (${cuentas.consultas})`],
               ['observaciones', `Observaciones (${cuentas.observaciones})`],
-              ['revisar', `Requieren revisión (${cuentas.revisar})`],
+              ['pendientes', `Pendientes (${cuentas.pendientes})`],
+              ['revisados', `Revisados (${cuentas.revisados})`],
               // Aparece cuando ya se empezó a registrar en el SEACE.
-              ...(cuentas.registradas > 0
-                ? [['seace', `Sin registrar en el SEACE (${cuentas.total - cuentas.registradas})`]]
-                : []),
+              ...(cuentas.registradas > 0 ? [['seace', `Sin registrar en el SEACE (${cuentas.total - cuentas.registradas})`]] : []),
             ] as Array<[Filtro, string]>
           ).map(([clave, texto]) => (
             <button
               key={clave}
               type="button"
+              aria-pressed={filtro === clave}
               onClick={() => setFiltro(clave)}
               className={cn(
-                'rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors',
-                filtro === clave
-                  ? 'bg-evaluar-500 text-white'
-                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                'h-9 rounded-lg border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                filtro === clave ? 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-200' : 'border-border bg-background hover:bg-secondary',
               )}
             >
               {texto}
             </button>
           ))}
-          <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-xs">
-            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por participante, tema o numeral…"
-              className="h-9 pl-8 text-[12.5px]"
-            />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por tema, participante o numeral" aria-label="Buscar en la matriz" className="pl-9" />
           </div>
-          {esAbsolucion && porAbsolver.length > 0 && (
-            <Button size="sm" variant="outline" onClick={absolverTodas} disabled={enLote !== null || objetivo.length === 0}>
-              {enLote ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {enLote
-                ? `Absolviendo ${enLote.hechas + 1} de ${enLote.total}…`
-                : `Absolver ${objetivo.length === 1 ? 'la pendiente' : `las ${objetivo.length} pendientes`}${marcadas.size > 0 ? ' marcadas' : ''}`}
-            </Button>
-          )}
-          <Button size="sm" onClick={anadir} loading={anadiendo}>
-            <Plus className="h-3.5 w-3.5" />
-            Añadir
+          <Button
+            variant="subtle"
+            disabled={!visibles.length}
+            onClick={() => setMarcadas(todasMarcadas ? new Set() : new Set(visibles.map((e) => e.id)))}
+          >
+            <Check className="h-4 w-4" /> {todasMarcadas ? 'Quitar selección' : 'Seleccionar visibles'}
           </Button>
-        </header>
+        </div>
         {dialogo}
 
-        {visibles.length === 0 ? (
-          <p className="px-5 py-12 text-center text-[13.5px] text-muted-foreground">
-            {entradas.length === 0
-              ? 'Todavía no hay ninguna. Pulsa «Añadir» para empezar la primera.'
-              : 'Ninguna coincide con el filtro.'}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table
-              className={cn(
-                'w-full text-left',
-                esAbsolucion ? 'min-w-[820px]' : 'min-w-[660px]',
+
+        {entradas.length === 0 ? (
+          <div className="py-12 text-center">
+            <p className="text-[15px] font-semibold">{esAbsolucion ? 'Todavía no hay nada que absolver' : 'Todavía no hay consultas ni observaciones'}</p>
+            <p className="mx-auto mt-1 max-w-md text-[13.5px] text-muted-foreground">
+              {esAbsolucion ? 'Carga el archivo del SEACE o trae las que formulaste con A-LexIA. También puedes añadirlas una por una.' : 'Añade la primera, impórtalas de un archivo o tráelas desde la evaluación de las bases.'}
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button variant="subtle" onClick={() => setIncorporando('archivo')}>
+                <Upload className="h-4 w-4" /> Cargar archivo
+              </Button>
+              {esAbsolucion && (
+                <Button variant="subtle" onClick={() => setIncorporando('alexia')}>
+                  <Link2 className="h-4 w-4" /> Traer formulación
+                </Button>
               )}
-            >
+            </div>
+          </div>
+        ) : visibles.length === 0 ? (
+          <p className="py-12 text-center text-[13.5px] text-muted-foreground">Ningún registro coincide con el filtro.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[860px] text-left text-[13.5px]">
               <thead>
-                <tr className="border-b border-border text-[11.5px] uppercase tracking-wider text-muted-foreground">
-                  <th className="w-10 px-4 py-2.5">
-                    <input
-                      type="checkbox"
-                      aria-label="Marcar todas"
-                      checked={visibles.length > 0 && visibles.every((e) => marcadas.has(e.id))}
-                      onChange={(ev) =>
-                        setMarcadas(
-                          ev.target.checked ? new Set(visibles.map((e) => e.id)) : new Set(),
-                        )
-                      }
-                      className="h-4 w-4 rounded border-border accent-[#7A4FEE]"
-                    />
-                  </th>
-                  <th className="w-12 px-2 py-2.5 font-semibold">N.°</th>
-                  {esAbsolucion && (
-                    <th className="px-2 py-2.5 font-semibold">Participante</th>
-                  )}
-                  <th className="w-32 px-2 py-2.5 font-semibold">Tipo</th>
-                  <th className="px-2 py-2.5 font-semibold">Tema / numeral cuestionado</th>
-                  <th className="w-36 px-2 py-2.5 font-semibold">
-                    {esAbsolucion ? 'Resultado' : 'Estado'}
-                  </th>
-                  <th className="w-16 px-2 py-2.5 font-semibold">Folio</th>
-                  <th className="w-12 px-2 py-2.5" />
+                <tr className="bg-secondary/70 text-[12.5px] text-muted-foreground">
+                  <th className="w-20 px-3 py-3 font-semibold">Selección</th>
+                  <th className="w-32 px-3 py-3 font-semibold">N.° / Tipo</th>
+                  <th className="px-3 py-3 font-semibold">Tema y participante</th>
+                  <th className="w-52 px-3 py-3 font-semibold">Ubicación</th>
+                  <th className="w-44 px-3 py-3 font-semibold">Estado</th>
+                  <th className="w-44 px-3 py-3 font-semibold">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {visibles.map((e) => {
-                  const estado = estadoDe(e, esAbsolucion);
+                  const estado = estadoDelRegistro(e, esAbsolucion);
+                  const u = e.ubicacion;
+                  const donde = [u.capitulo && `Cap. ${u.capitulo}`, u.numeral && `Num. ${u.numeral}`, u.literal && `Lit. ${u.literal}`, u.pagina && `Pág. ${u.pagina}`].filter(Boolean).join(' · ');
                   return (
-                    <tr
-                      key={e.id}
-                      className={cn(
-                        'cursor-pointer transition-colors hover:bg-secondary/40',
-                        abierta === e.id && 'bg-evaluar-50/60 dark:bg-evaluar-900/20',
-                      )}
-                      onClick={() => setAbierta(e.id)}
-                    >
-                      <td className="px-4 py-3" onClick={(ev) => ev.stopPropagation()}>
+                    <tr key={e.id} className={cn('align-top', (abierta === e.id || marcadas.has(e.id)) && 'bg-brand-50/50 dark:bg-brand-950/30')}>
+                      <td className="px-3 py-4">
                         <input
                           type="checkbox"
-                          aria-label={`Marcar la solicitud ${e.numero}`}
+                          aria-label={`Seleccionar el registro ${e.numero}`}
                           checked={marcadas.has(e.id)}
                           onChange={(ev) =>
                             setMarcadas((m) => {
@@ -526,73 +465,43 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
                               return n;
                             })
                           }
-                          className="h-4 w-4 rounded border-border accent-[#7A4FEE]"
+                          className="h-4 w-4 rounded border-border accent-brand-600"
                         />
                       </td>
-                      <td className="px-2 py-3 font-mono text-[12.5px] text-muted-foreground">
-                        {String(e.numero).padStart(2, '0')}
-                      </td>
-                      {esAbsolucion && (
-                        <td className="px-2 py-3 text-[13px]">
-                          {e.participante || (
-                            <span className="text-muted-foreground">Sin indicar</span>
-                          )}
-                        </td>
-                      )}
-                      <td className="px-2 py-3">
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] font-medium',
-                            e.tipo === 'observacion'
-                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
-                              : 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
-                          )}
-                        >
-                          {e.tipo === 'observacion' ? (
-                            <TriangleAlert className="h-3 w-3" />
-                          ) : (
-                            <CircleHelp className="h-3 w-3" />
-                          )}
+                      <td className="px-3 py-4">
+                        <span className="block font-bold tabular-nums">{e.numero}</span>
+                        <Etiqueta tono={e.tipo === 'observacion' ? 'ambar' : 'azul'} className="mt-1">
                           {e.tipo === 'observacion' ? 'Observación' : 'Consulta'}
-                        </span>
+                        </Etiqueta>
                       </td>
-                      <td className="px-2 py-3 text-[13px]">
-                        {e.tema || (
-                          <span className="text-muted-foreground">
-                            {e.ubicacion.numeral
-                              ? `Numeral ${e.ubicacion.numeral}`
-                              : 'Sin tema'}
-                          </span>
+                      <td className="px-3 py-4">
+                        <span className="line-clamp-2 font-semibold">{temaDe(e) || 'Sin tema'}</span>
+                        <span className="mt-0.5 block text-[12.5px] text-muted-foreground">{e.participante || (esAbsolucion ? 'Participante sin indicar' : encabezado.participante)}</span>
+                      </td>
+                      <td className="px-3 py-4">
+                        {u.seccion}
+                        <span className="mt-0.5 block text-[12.5px] text-muted-foreground">{donde || 'Sin ubicación'}</span>
+                      </td>
+                      <td className="px-3 py-4">
+                        <Etiqueta tono={TINTE_ESTADO[estado]}>{TEXTO_ESTADO[estado]}</Etiqueta>
+                        {esAbsolucion && (
+                          <span className="mt-1 block text-[12.5px] text-muted-foreground">{e.absolucion ? sentencia(veredictoDe(e.absolucion)) : 'Sin absolver'}</span>
                         )}
-                      </td>
-                      <td className="px-2 py-3">
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] font-medium',
-                            TINTE_ESTADO[estado.clave],
-                          )}
-                        >
-                          {estado.clave === 'lista' ? (
-                            <CircleCheck className="h-3 w-3" />
-                          ) : estado.clave === 'revisar' ? (
-                            <CircleAlert className="h-3 w-3" />
-                          ) : (
-                            <CircleSlash className="h-3 w-3" />
-                          )}
-                          {estado.texto}
-                        </span>
                         {e.registradaEnSeace && (
-                          <span className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                            <ClipboardCheck className="h-3 w-3" />
-                            En el SEACE
+                          <span className="mt-1 flex items-center gap-1 text-[12px] font-medium text-emerald-700 dark:text-emerald-300">
+                            <ClipboardCheck className="h-3.5 w-3.5" /> En el SEACE
                           </span>
                         )}
                       </td>
-                      <td className="px-2 py-3 text-[12.5px] text-muted-foreground">
-                        {e.ubicacion.pagina || '—'}
-                      </td>
-                      <td className="px-2 py-3">
-                        <Eye className="h-4 w-4 text-evaluar-500" />
+                      <td className="px-3 py-3">
+                        <div className="flex gap-2">
+                          <Button variant="subtle" onClick={() => setAbierta(e.id)}>
+                            <Pencil className="h-4 w-4" /> Revisar
+                          </Button>
+                          <Button variant="outline" size="icon" className="h-10 w-10 text-destructive hover:text-destructive" aria-label={`Eliminar el registro ${e.numero}`} onClick={() => setPorBorrar(e)}>
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -601,45 +510,102 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
             </table>
           </div>
         )}
-      </section>
+      </Tarjeta>
 
-      {/* ── La barra de abajo, con lo marcado ── */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-evaluar-100 bg-evaluar-50/60 px-4 py-3.5 dark:border-evaluar-900/60 dark:bg-evaluar-900/20">
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-evaluar-500 text-[12px] font-bold text-white">
-          {marcadas.size || entradas.length}
-        </span>
-        <span className="text-[13px] font-semibold">
-          {marcadas.size > 0
-            ? `${marcadas.size} ${marcadas.size === 1 ? 'marcada' : 'marcadas'}`
-            : 'Todas las del pliego'}
-        </span>
-        <span className="text-[12.5px] text-muted-foreground">
-          Se descarga en Word con la tabla del formato oficial, o en Excel con los campos del SEACE.
-          {cuentas.registradas > 0 && ` ${cuentas.registradas} de ${cuentas.total} registradas en el SEACE.`}
-        </span>
-        <div className="ml-auto flex flex-wrap gap-2">
-          {marcadas.size > 0 && (
-            <Button variant="outline" onClick={() => marcarEnSeace([...marcadas], true)}>
-              <ClipboardCheck className="h-4 w-4" />
-              Marcar como registradas en el SEACE
-            </Button>
-          )}
-          <AbrirSeace />
-          <Button asChild variant="outline">
-          <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}${seleccion ? '&' : '?'}formato=excel`}>
-            <Sheet className="h-4 w-4" />
-            Excel para el SEACE
-          </a>
-        </Button>
-        <Button asChild>
-          <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}`}>
-            <FileText className="h-4 w-4" />
-            {esAbsolucion ? 'Generar proyecto de absolución' : 'Generar el escrito'}
-            <ChevronRight className="h-4 w-4" />
-          </a>
-        </Button>
+      <Tarjeta
+        titulo="Validación y fuentes normativas"
+        bajada={esAbsolucion ? 'Comprueba que las respuestas tengan sustento, estén motivadas y no dejen extremos sin atender.' : 'Comprueba que cada solicitud tenga su sustento y pida algo concreto.'}
+        accion={
+          <Button variant="outline" onClick={() => setVentana('diagnostico')}>
+            <Search className="h-4 w-4" /> Diagnóstico del pliego
+          </Button>
+        }
+      >
+        <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
+          {esAbsolucion
+            ? 'El diagnóstico exige una fuente identificable, la decisión motivada y el texto que se incorpora a las bases, y señala cuando no se menciona la finalidad pública o el principio aplicable.'
+            : 'El diagnóstico exige el numeral y el folio, el sustento, la norma que se vulnera si es una observación y lo que se solicita, dentro de los límites del SEACE.'} Las citas se comprueban contra la biblioteca normativa de A-LexIA.
+        </p>
+      </Tarjeta>
+
+      {/* ── La barra de abajo, con lo seleccionado ── */}
+      <div className="sticky bottom-20 z-20 md:bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-noche-950 px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl">
+        <div>
+          <p className="text-[14px] font-bold">
+            {marcadas.size > 0 ? `${marcadas.size} ${marcadas.size === 1 ? 'registro seleccionado' : 'registros seleccionados'}` : entradas.length === 1 ? 'El único registro' : `Todos los ${entradas.length} registros`}
+          </p>
+          <p className="hidden text-[12.5px] text-white/70 sm:block">
+            Word institucional y preparación para el SEACE
+            {cuentas.registradas > 0 && ` · ${cuentas.registradas} de ${cuentas.total} ya en el SEACE`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild className="bg-white text-noche-900 hover:bg-brand-50 dark:bg-white dark:hover:bg-brand-50">
+            <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}`}>
+              <FileText className="h-4 w-4" /> Descargar Word
+            </a>
+          </Button>
+          <Button onClick={() => setVentana('seace')}>
+            <Link2 className="h-4 w-4" /> <span><span className="hidden sm:inline">Preparar exportación</span><span className="sm:hidden">Pasar al</span> SEACE</span>
+          </Button>
         </div>
       </div>
+
+      {incorporando && (
+        <VentanaDeIncorporar
+          abierta={incorporando}
+          alCerrar={() => setIncorporando(null)}
+          pliegoId={pliego.id}
+          nomenclatura={nomenclaturaDe(encabezado)}
+          formulaciones={esAbsolucion ? otros : []}
+          alIncorporar={alIncorporar}
+        />
+      )}
+      <DiagnosticoDelPliego
+        abierta={ventana === 'diagnostico'}
+        alCerrar={() => setVentana(null)}
+        entradas={elegidas}
+        esAbsolucion={esAbsolucion}
+        alRevisar={(id) => {
+          setVentana(null);
+          setAbierta(id);
+        }}
+      />
+      <PrepararSeace
+        abierta={ventana === 'seace'}
+        alCerrar={() => setVentana(null)}
+        entradas={elegidas}
+        esAbsolucion={esAbsolucion}
+        nomenclatura={nomenclaturaDe(encabezado)}
+        excel={`/api/consultas/pliegos/${pliego.id}/export${seleccion}${seleccion ? '&' : '?'}formato=excel`}
+        alDiagnostico={() => setVentana('diagnostico')}
+        alMarcar={() => marcarEnSeace(elegidas.map((e) => e.id), true)}
+      />
+      <Ventana
+        abierta={porBorrar !== null}
+        alCerrar={() => setPorBorrar(null)}
+        titulo={`¿Eliminar el registro ${porBorrar?.numero ?? ''}?`}
+        bajada="Se borra con su respuesta y no se puede recuperar. El resto del expediente no cambia."
+        ancho="sm:max-w-lg"
+        acciones={
+          <>
+            <Button variant="outline" onClick={() => setPorBorrar(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (porBorrar) void borrar(porBorrar.id);
+                setPorBorrar(null);
+              }}
+            >
+              <Trash2 className="h-4 w-4" /> Eliminar registro
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[14px]">{porBorrar ? temaDe(porBorrar) || 'Sin tema' : ''}</p>
+      </Ventana>
 
       {/* ── El cajón con el detalle ── */}
       {entradaAbierta && (
@@ -649,41 +615,18 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
           onCerrar={() => setAbierta(null)}
           onGuardar={guardarEntrada}
           onMarcarEnSeace={(r) => marcarEnSeace([entradaAbierta.id], r)}
-          onBorrar={() => borrar(entradaAbierta.id)}
-          onCambio={(nueva) =>
-            setEntradas((p) => p.map((x) => (x.id === nueva.id ? nueva : x)))
-          }
+          onBorrar={() => setPorBorrar(entradaAbierta)}
+          onRevisar={(revisada) => setEntradas((p) => p.map((x) => (x.id === entradaAbierta.id ? { ...x, revisadaEn: revisada ? new Date().toISOString() : null } : x)))}
+          // Un cambio devuelve el registro a «Por validar», como en el servidor.
+          onCambio={(nueva) => setEntradas((p) => p.map((x) => (x.id === nueva.id ? { ...nueva, revisadaEn: null } : x)))}
         />
       )}
     </>
   );
 }
 
-function Contador({
-  icono: Icono,
-  valor,
-  rotulo,
-  tinte,
-  fondo,
-}: {
-  icono: typeof FileText;
-  valor: number;
-  rotulo: string;
-  tinte: string;
-  fondo: string;
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-soft">
-      <span className={cn('inline-flex h-10 w-10 items-center justify-center rounded-xl', fondo)}>
-        <Icono className={cn('h-5 w-5', tinte)} strokeWidth={1.9} />
-      </span>
-      <span className="min-w-0">
-        <span className={cn('block text-2xl font-bold leading-none', tinte)}>{valor}</span>
-        <span className="mt-1 block truncate text-[12px] text-muted-foreground">{rotulo}</span>
-      </span>
-    </div>
-  );
-}
+/** «NO SE ACOGE» → «No se acoge»: en la tabla las mayúsculas gritan. */
+const sentencia = (t: string) => t.charAt(0) + t.slice(1).toLowerCase();
 
 /** El cajón lateral con el escrito de una solicitud. */
 function CajonDeEntrada({
@@ -693,14 +636,16 @@ function CajonDeEntrada({
   onGuardar,
   onMarcarEnSeace,
   onBorrar,
+  onRevisar,
   onCambio,
 }: {
   entrada: Entrada;
   esAbsolucion: boolean;
   onCerrar: () => void;
-  onGuardar: (id: string, cambio: Record<string, unknown>) => Promise<void>;
+  onGuardar: (id: string, cambio: Record<string, unknown>) => Promise<boolean>;
   onMarcarEnSeace: (registrada: boolean) => void;
   onBorrar: () => void;
+  onRevisar: (revisada: boolean) => void;
   onCambio: (e: Entrada) => void;
 }) {
   const [relato, setRelato] = useState('');
@@ -755,6 +700,25 @@ function CajonDeEntrada({
       }, 1000),
     };
   }
+
+  /**
+   * «He revisado…» se guarda junto con lo que quedara por escribir: si no,
+   * ese cambio llegaría después y lo volvería a dejar sin revisar.
+   */
+  async function marcarRevisada(revisada: boolean) {
+    const p = pendiente.current;
+    const cambios = p && p.id === entrada.id ? p.cambios : {};
+    if (p && p.id === entrada.id) {
+      clearTimeout(p.reloj);
+      pendiente.current = null;
+    }
+    onRevisar(revisada);
+    if (!(await onGuardar(entrada.id, { ...cambios, revisada }))) onRevisar(!revisada);
+  }
+
+  const [editandoTexto, setEditandoTexto] = useState(false);
+  useEffect(() => setEditandoTexto(false), [entrada.id]);
+  const diagnostico = diagnosticar(entrada, esAbsolucion);
 
   // Al cerrar el cajón no se pierde el último segundo de escritura.
   useEffect(() => () => guardarYa.current(), []);
@@ -833,7 +797,7 @@ function CajonDeEntrada({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end">
+    <div className="fixed inset-0 z-40 !mt-0 flex justify-end">
       <div
         className="absolute inset-0 bg-noche-950/40 backdrop-blur-[2px]"
         onClick={onCerrar}
@@ -845,12 +809,12 @@ function CajonDeEntrada({
         className="relative flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-border bg-background shadow-2xl"
       >
         <header className="sticky top-0 z-10 flex items-start gap-3 border-b border-border bg-background/95 px-5 py-4 backdrop-blur">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-evaluar-500 text-[13px] font-bold text-white">
-            {String(entrada.numero).padStart(2, '0')}
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[13px] font-bold text-white">
+            {entrada.numero}
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-bold tracking-tight">
-              {entrada.tema || (entrada.tipo === 'observacion' ? 'Observación' : 'Consulta')}
+              Revisar {entrada.tipo === 'observacion' ? 'observación' : 'consulta'} · {temaDe(entrada) || 'Sin tema'}
             </h2>
             <p className="text-[12.5px] text-muted-foreground">
               Sección {entrada.ubicacion.seccion}
@@ -866,7 +830,7 @@ function CajonDeEntrada({
 
         <div className="space-y-5 px-5 py-5">
           {/* Quién y de qué */}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-[1fr_150px]">
             <CampoCorto
               rotulo="Participante"
               valor={entrada.participante}
@@ -877,6 +841,17 @@ function CajonDeEntrada({
               }}
             />
             <CampoCorto
+              rotulo="RUC"
+              valor={entrada.ruc ?? ''}
+              ejemplo="20000000001"
+              onGuardar={(v) => {
+                const ruc = v.replace(/\D/g, '').slice(0, 11);
+                onCambio({ ...entrada, ruc });
+                void onGuardar(entrada.id, { ruc });
+              }}
+            />
+            <div className="sm:col-span-2">
+            <CampoCorto
               rotulo="Tema"
               valor={entrada.tema}
               ejemplo="Experiencia del personal clave"
@@ -885,10 +860,11 @@ function CajonDeEntrada({
                 void onGuardar(entrada.id, { tema: v });
               }}
             />
+            </div>
           </div>
 
           {/* Dónde recae */}
-          <div className="grid gap-3 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.6fr_1.4fr_1fr_1fr_1fr_1fr]">
             <div>
               <Label className="text-[11.5px]">Tipo</Label>
               <select
@@ -921,26 +897,22 @@ function CajonDeEntrada({
             </div>
             {(
               [
+                ['capitulo', 'Capítulo', 'III'],
                 ['numeral', 'Numeral', '3.5.1'],
                 ['literal', 'Literal', 'A.'],
-                ['pagina', 'Folio', '67'],
+                ['pagina', 'Página', '67'],
               ] as const
             ).map(([clave, rotulo, ejemplo]) => (
-              <div key={clave}>
-                <Label className="text-[11.5px]">{rotulo}</Label>
-                <Input
-                  value={entrada.ubicacion[clave]}
-                  placeholder={ejemplo}
-                  onChange={(e) =>
-                    onCambio({
-                      ...entrada,
-                      ubicacion: { ...entrada.ubicacion, [clave]: e.target.value },
-                    })
-                  }
-                  onBlur={(e) => void onGuardar(entrada.id, { [clave]: e.target.value })}
-                  className="mt-1 h-9 text-[13px]"
-                />
-              </div>
+              <CampoCorto
+                key={clave}
+                rotulo={rotulo}
+                valor={entrada.ubicacion[clave] ?? ''}
+                ejemplo={ejemplo}
+                onGuardar={(v) => {
+                  onCambio({ ...entrada, ubicacion: { ...entrada.ubicacion, [clave]: v } });
+                  void onGuardar(entrada.id, { [clave]: v });
+                }}
+              />
             ))}
           </div>
 
@@ -952,34 +924,44 @@ function CajonDeEntrada({
               trabajar. */}
           {esAbsolucion && (
             <div>
-              <Label className="text-[11.5px]">Lo que presentó el participante</Label>
-              <textarea
-                value={entrada.cuerpo
-                  .map((t) => t.parrafos.join('\n\n'))
-                  .join('\n\n')}
-                onChange={(e) => {
-                  const parrafos = e.target.value
-                    .split(/\n\n+/)
-                    .filter((x) => x.trim());
-                  const cuerpo: Tramo[] =
-                    parrafos.length > 0 ? [{ rotulo: null, parrafos }] : [];
-                  onCambio({ ...entrada, cuerpo });
-                }}
-                onBlur={() => void onGuardar(entrada.id, { cuerpo: entrada.cuerpo })}
-                rows={5}
-                placeholder="Transcribe o pega aquí la consulta u observación tal como la presentó el postor."
-                className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13px] leading-relaxed outline-none focus:border-evaluar-400"
-              />
-              {entrada.cuerpo.length === 0 && (
-                <p className="mt-1 text-[11.5px] text-amber-600 dark:text-amber-400">
-                  Sin esto no se puede absolver: A-LexIA necesita saber qué se le pregunta.
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[12.5px]" htmlFor="texto-presentado">
+                  Texto presentado por el participante
+                </Label>
+                {entrada.cuerpo.some(tramoTieneTexto) && !editandoTexto && (
+                  <Button variant="ghost" size="sm" onClick={() => setEditandoTexto(true)}>
+                    <Pencil className="h-3.5 w-3.5" /> Corregir
+                  </Button>
+                )}
+              </div>
+              {entrada.cuerpo.some(tramoTieneTexto) && !editandoTexto ? (
+                // Lo importado se enseña entero, con sus rótulos y sus normas.
+                <p id="texto-presentado" className="mt-1 max-h-80 overflow-y-auto whitespace-pre-line break-words rounded-lg border border-border bg-secondary/30 px-3 py-2.5 text-[13px] leading-relaxed">
+                  {formulacionEnTextoSeace(entrada)}
                 </p>
+              ) : (
+                <AreaDeParrafos
+                  id="texto-presentado"
+                  parrafos={entrada.cuerpo.length === 1 && !entrada.cuerpo[0].rotulo && !entrada.cuerpo[0].vinetas?.length ? entrada.cuerpo[0].parrafos : formulacionEnTextoSeace(entrada).split(/\n\n+/).filter((x) => x.trim())}
+                  alCambiar={(parrafos) => {
+                    const cuerpo: Tramo[] = parrafos.length > 0 ? [{ rotulo: null, parrafos }] : [];
+                    setEditandoTexto(true);
+                    onCambio({ ...entrada, cuerpo });
+                    guardarConRetardo({ cuerpo });
+                  }}
+                  filas={6}
+                  placeholder="Transcribe o pega aquí la consulta u observación tal como la presentó el participante."
+                  className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13px] leading-relaxed outline-none focus:border-brand-400 focus-visible:ring-2 focus-visible:ring-ring"
+                />
               )}
+              <p className="mt-1 text-[12px] text-muted-foreground">
+                {entrada.cuerpo.length === 0 ? 'Sin esto no se puede absolver: A-LexIA necesita saber qué se pregunta.' : 'Conserva el texto original completo.'}
+              </p>
             </div>
           )}
 
           {/* Lo que se le cuenta a A-LexIA */}
-          <div className="rounded-xl border border-evaluar-100 bg-evaluar-50/50 p-4 dark:border-evaluar-900/60 dark:bg-evaluar-900/15">
+          <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-4 dark:border-brand-900 dark:bg-brand-950/30">
             {esAbsolucion && (
               <div className="mb-3 sm:max-w-xs">
                 <Label className="text-[11.5px]">Decisión del comité</Label>
@@ -1011,7 +993,7 @@ function CajonDeEntrada({
                   ? 'Ej.: la exigencia se sostiene por la envergadura del tramo, 91 km y S/ 5.3 millones…'
                   : 'Ej.: las bases limitan la experiencia a vías departamentales y dejan fuera la red vecinal, que es técnicamente idéntica…'
               }
-              className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13px] outline-none focus:border-evaluar-400"
+              className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13px] outline-none focus:border-brand-400"
             />
             <details className="mt-2">
               <summary className="cursor-pointer text-[12px] font-medium text-muted-foreground hover:text-foreground">
@@ -1022,7 +1004,7 @@ function CajonDeEntrada({
                 onChange={(e) => setBases(e.target.value)}
                 rows={4}
                 placeholder="Copia aquí el texto del numeral, tal como figura en las bases."
-                className="mt-2 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[12.5px] outline-none focus:border-evaluar-400"
+                className="mt-2 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[12.5px] outline-none focus:border-brand-400"
               />
             </details>
             <Button
@@ -1146,80 +1128,42 @@ function CajonDeEntrada({
 
           <ParaElSeace entrada={entrada} esAbsolucion={esAbsolucion} onMarcar={onMarcarEnSeace} />
 
-          <div className="border-t border-border pt-4">
-            <Button variant="ghost" size="sm" onClick={onBorrar} className="text-destructive">
-              <Trash2 className="h-3.5 w-3.5" />
-              Eliminar esta solicitud
+          <Button variant="ghost" size="sm" onClick={onBorrar} className="text-destructive">
+            <Trash2 className="h-3.5 w-3.5" />
+            Eliminar este registro
+          </Button>
+        </div>
+
+        {/* El visto de la persona, siempre a la mano (prototipo de César):
+            no se puede dar mientras falte algo. */}
+        <footer className="sticky bottom-0 z-10 mt-auto space-y-3 border-t border-border bg-background px-5 py-4">
+          <details open={diagnostico.faltan.length > 0 && diagnostico.faltan.length <= 4}>
+            <summary className="flex cursor-pointer items-center gap-2 text-[13.5px] font-bold">
+              {diagnostico.faltan.length ? <CircleAlert className="h-4 w-4 text-amber-600" /> : <CircleCheck className="h-4 w-4 text-emerald-600" />}
+              Diagnóstico del sustento: {diagnostico.faltan.length === 0 ? 'completo' : diagnostico.faltan.length === 1 ? 'un punto por resolver' : `${diagnostico.faltan.length} puntos por resolver`}
+            </summary>
+            <div className="max-h-32 overflow-y-auto">
+              <ListaDeFaltas faltan={diagnostico.faltan} conviene={diagnostico.conviene} completo="Tiene lo que exige el formato. Revísalo y dale tu visto." />
+            </div>
+          </details>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className={cn('flex min-w-0 flex-1 basis-64 items-start gap-2.5 text-[13px]', diagnostico.faltan.length ? 'text-muted-foreground' : 'cursor-pointer')}>
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-border accent-brand-600"
+                disabled={diagnostico.faltan.length > 0 || redactando}
+                checked={!!entrada.revisadaEn && diagnostico.faltan.length === 0}
+                onChange={(e) => void marcarRevisada(e.target.checked)}
+              />
+              He revisado el texto, la evidencia y la aplicabilidad de las fuentes.
+            </label>
+            <Button onClick={onCerrar}>
+              <Check className="h-4 w-4" /> Guardar y cerrar
             </Button>
           </div>
-        </div>
+        </footer>
       </aside>
     </div>
-  );
-}
-
-/**
- * El informe del área usuaria o técnica, para todas las filas del pliego.
- * César, doc 30, pregunta 9 (22/12/2026): si lo hay, cada absolución se
- * contrasta con él; si no, A-LexIA actúa como área técnica estratégica.
- */
-function InformeDelAreaUsuaria({ pliegoId, inicial }: { pliegoId: string; inicial: { nombre: string; caracteres: number } | null }) {
-  const [informe, setInforme] = useState(inicial);
-  const [ocupado, setOcupado] = useState(false);
-  const archivo = useRef<HTMLInputElement>(null);
-  const url = `/api/consultas/pliegos/${pliegoId}/informe`;
-  async function enviar(f: File | null) {
-    setOcupado(true);
-    try {
-      const datos = new FormData();
-      if (f) datos.append('archivo', f);
-      const res = await fetch(url, f ? { method: 'POST', body: datos } : { method: 'DELETE' });
-      const j = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(j?.detail ?? 'No se pudo cargar el informe');
-      setInforme(f ? { nombre: j.nombre, caracteres: j.caracteres } : null);
-      toast.success(f ? 'Informe cargado: las próximas absoluciones se contrastan con él.' : 'Informe quitado');
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setOcupado(false);
-      if (archivo.current) archivo.current.value = '';
-    }
-  }
-  return (
-    <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4 shadow-soft">
-      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-evaluar-500/12">
-        <ClipboardCheck className="h-4 w-4 text-evaluar-600 dark:text-evaluar-400" />
-      </span>
-      <div className="min-w-0 flex-1 basis-72">
-        <h2 className="text-[14px] font-bold tracking-tight">Informe del área usuaria</h2>
-        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {informe
-            ? `${informe.nombre}: cada absolución que redactes se contrasta con lo que responde.`
-            : 'Opcional. Sin informe, A-LexIA responde como área técnica estratégica con casos similares de la biblioteca, y te pregunta solo lo que únicamente la entidad puede definir.'}
-        </p>
-      </div>
-      <input
-        ref={archivo}
-        type="file"
-        accept=".pdf,.docx"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void enviar(f);
-        }}
-      />
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" disabled={ocupado} onClick={() => archivo.current?.click()}>
-          {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
-          {informe ? 'Cambiar' : 'Cargar informe'}
-        </Button>
-        {informe && (
-          <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => void enviar(null)}>
-            Quitar
-          </Button>
-        )}
-      </div>
-    </section>
   );
 }
 
@@ -1449,24 +1393,22 @@ function TramosEditables({
         >
           <p
             data-rotulo-tramo
-            className="text-[11px] font-bold uppercase tracking-[0.1em] text-evaluar-600 dark:text-evaluar-400"
+            className="text-[11px] font-bold uppercase tracking-[0.1em] text-brand-700 dark:text-brand-300"
           >
             {t.rotulo ?? 'Cierre'}
           </p>
-          <textarea
-            value={t.parrafos.join('\n\n')}
-            onChange={(e) => {
-              const parrafos = e.target.value.split(/\n\n+/).filter((x) => x.trim());
-              onCambio(tramos.map((x, j) => (j === i ? { ...x, parrafos } : x)));
-            }}
-            rows={Math.min(14, Math.max(3, Math.ceil(t.parrafos.join(' ').length / 90)))}
+          <AreaDeParrafos
+            etiqueta={t.rotulo ?? 'Cierre'}
+            parrafos={t.parrafos}
+            alCambiar={(parrafos) => onCambio(tramos.map((x, j) => (j === i ? { ...x, parrafos } : x)))}
+            filas={Math.min(14, Math.max(3, Math.ceil(t.parrafos.join(' ').length / 90)))}
             className="mt-1.5 w-full resize-y bg-transparent text-[13px] leading-relaxed outline-none"
           />
           {(t.vinetas ?? []).length > 0 && (
             <ul className="mt-2 space-y-2.5 border-t border-border pt-2.5">
               {(t.vinetas ?? []).map((v, k) => (
                 <li key={k} className="flex gap-2">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-evaluar-400" />
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-400" />
                   <div className="min-w-0 flex-1">
                     <input
                       value={v.titulo ?? ''}
@@ -1548,8 +1490,39 @@ function CampoLargo({
         onBlur={() => texto !== valor && onGuardar(texto)}
         rows={2}
         placeholder={ejemplo}
-        className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13px] outline-none focus:border-evaluar-400"
+        className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13px] outline-none focus:border-brand-400"
       />
     </div>
+  );
+}
+
+/**
+ * Un texto de varios párrafos. Guarda lo que se teclea tal cual y entrega los
+ * párrafos: con el valor atado a la lista, la línea en blanco desaparecía al
+ * escribirla y no se podía empezar un párrafo nuevo.
+ */
+function AreaDeParrafos({ parrafos, alCambiar, filas, etiqueta, ...resto }: { parrafos: string[]; alCambiar: (p: string[]) => void; filas: number; etiqueta?: string; id?: string; placeholder?: string; className?: string }) {
+  const partir = (t: string) => t.split(/\n\n+/).filter((x) => x.trim());
+  const [texto, setTexto] = useState(() => parrafos.join('\n\n'));
+  const fuera = parrafos.join('\n\n');
+  const ultimo = useRef(fuera);
+  useEffect(() => {
+    // Solo si cambió desde fuera (otra fila, o A-LexIA volvió a redactar).
+    if (fuera !== ultimo.current) setTexto(fuera);
+    ultimo.current = fuera;
+  }, [fuera]);
+  return (
+    <textarea
+      {...resto}
+      aria-label={etiqueta}
+      rows={filas}
+      value={texto}
+      onChange={(e) => {
+        setTexto(e.target.value);
+        const p = partir(e.target.value);
+        ultimo.current = p.join('\n\n');
+        alCambiar(p);
+      }}
+    />
   );
 }

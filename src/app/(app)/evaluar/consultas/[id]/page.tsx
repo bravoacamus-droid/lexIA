@@ -1,14 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
-import { MessagesSquare, FileText, HelpCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import type { ProfileRole } from '@/lib/auth/session';
 import { leerPliego } from '@/lib/consultas/repositorio';
+import { resumenDePliego, COLUMNAS_RESUMEN, type FilaDeResumen } from '@/lib/consultas/resumen';
 import { EditorDePliego } from '@/components/app/consultas/editor-de-pliego';
-import {
-  Pagina,
-  MigaDePan,
-  EncabezadoDeSeccion,
-  NotaDelCompanero,
-} from '@/components/app/seccion/piezas';
+import { Pagina, MigaDePan } from '@/components/app/seccion/piezas';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,13 +18,23 @@ export default async function PliegoPage({ params }: { params: { id: string } })
   const pliego = await leerPliego(params.id);
   if (!pliego) notFound();
 
-  const esAbsolucion = pliego.cara === 'absolucion';
-  const titulo = esAbsolucion
-    ? 'Absolución de consultas y observaciones'
-    : 'Formulación de consultas y observaciones';
+  // Los de la otra cara: qué formulación traer, o a qué absolución llevarla.
+  const [{ data: perfil }, { data: otros }] = await Promise.all([
+    supabase.from('profiles').select('profile_role').eq('id', user.id).maybeSingle(),
+    supabase
+      .from('pliegos_consultas')
+      .select(COLUMNAS_RESUMEN)
+      .eq('user_id', user.id)
+      .eq('cara', pliego.cara === 'absolucion' ? 'formulacion' : 'absolucion')
+      .is('eliminado_en', null)
+      .order('updated_at', { ascending: false })
+      .limit(60),
+  ]);
+  const rol = (perfil?.profile_role as ProfileRole | null) || null;
+  const resumenes = ((otros ?? []) as unknown as FilaDeResumen[]).map(resumenDePliego);
 
   return (
-    <Pagina className="max-w-[1400px]">
+    <Pagina className="max-w-[1240px]">
       <MigaDePan
         trozos={[
           { label: 'Inicio', href: '/app' },
@@ -37,25 +43,12 @@ export default async function PliegoPage({ params }: { params: { id: string } })
           { label: pliego.encabezado.numeroProcedimiento || 'Sin número' },
         ]}
       />
-
-      <EncabezadoDeSeccion
-        icono={esAbsolucion ? MessagesSquare : FileText}
-        familia="evaluar"
-        titulo={titulo}
-        bajada={
-          esAbsolucion
-            ? 'Analiza las solicitudes de los participantes y prepara propuestas de absolución con su sustento.'
-            : 'Formula tus consultas y observaciones a las bases, con la estructura que exige el formato oficial.'
-        }
-        aside={
-          <NotaDelCompanero icono={HelpCircle} familia="evaluar" className="max-w-[320px]">
-            Cada escrito se arma por tramos —referencia, sustento y solicitud— y así es como sale
-            en el Word.
-          </NotaDelCompanero>
-        }
+      <EditorDePliego
+        pliego={pliego}
+        // Una formulación vacía no tiene nada que traer.
+        otros={pliego.cara === 'absolucion' ? resumenes.filter((r) => r.registros > 0) : resumenes}
+        puedeAbsolver={rol !== 'provider'}
       />
-
-      <EditorDePliego pliego={pliego} />
     </Pagina>
   );
 }

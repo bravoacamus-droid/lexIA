@@ -156,8 +156,8 @@ export interface ContratacionEvaluada {
   montoQueConsta: number | null;
   /** Porcentaje del integrante en un consorcio anterior; 100 si la ejecutó solo. */
   participacion: number;
-  /** Lo que se computa de esta contratación; 0 si no computa. */
-  importe: number;
+  /** Lo que se computa de esta contratación; 0 si no computa. `null` si se separó de un texto anterior y no se pudo deducir. */
+  importe: number | null;
   documentoDeCierre: string;
   estado: EstadoDeLaPieza;
   observaciones: string[];

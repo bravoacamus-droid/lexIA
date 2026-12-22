@@ -13,6 +13,9 @@
  */
 import { nomenclaturaDeLasBases } from '@/lib/evaluacion/caratula';
 
+/** Unas bases largas rondan los 300 000 caracteres. */
+export const TOPE_BASES = 400_000;
+
 export interface DatosDeLasBases {
   entidad: string;
   /** La nomenclatura partida como el encabezado del pliego. */

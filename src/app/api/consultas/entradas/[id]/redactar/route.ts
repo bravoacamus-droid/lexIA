@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { respuestaDeRechazo, usarHerramienta, type UsoAutorizado } from '@/lib/billing/creditos';
 import { redactarAbsolucion, redactarFormulacion } from '@/lib/consultas/redactor';
+import { extremoDeLasBases } from '@/lib/consultas/extremo-de-las-bases';
 import type { Formulacion, Tramo } from '@/lib/consultas/tipos';
 
 export const runtime = 'nodejs';
@@ -26,6 +27,7 @@ interface PliegoDeLaFila {
   procedimiento: string;
   objeto: string | null;
   informe_area_usuaria: string | null;
+  bases_texto: string | null;
   user_id: string;
 }
 
@@ -79,7 +81,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const { data } = await supabase
     .from('entradas_consulta')
     .select(
-      'id, pliego_id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, precisiones, pliegos_consultas!inner(procedimiento, objeto, informe_area_usuaria, user_id)',
+      'id, pliego_id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, precisiones, pliegos_consultas!inner(procedimiento, objeto, informe_area_usuaria, bases_texto, user_id)',
     )
     .eq('id', params.id)
     .maybeSingle();
@@ -110,6 +112,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     return uso;
   };
   let cobro: UsoAutorizado | null = null;
+  // Lo que la persona pega manda; si no, el extremo se busca en las bases del pliego.
+  const deLasBases = (cuerpo: Tramo[]) => p.textoDeBases || extremoDeLasBases(pliego.bases_texto ?? '', { tema: fila.tema ?? '', cuerpo, ubicacion }) || undefined;
   try {
     if (p.que === 'formulacion') {
       const uso = await cobrar();
@@ -118,7 +122,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
         tipo: fila.tipo,
         ubicacion,
         relato: p.relato,
-        textoDeBases: p.textoDeBases,
+        textoDeBases: deLasBases([{ rotulo: null, parrafos: [p.relato] }]),
         procedimiento: pliego.procedimiento,
       });
       await supabase
@@ -127,6 +131,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
           cuerpo: salida.cuerpo,
           norma_vulnerada: salida.normaVulnerada,
           avisos_formulacion: salida.avisos,
+          revisada_en: null,
         } as never)
         .eq('id', fila.id);
       return NextResponse.json(salida);
@@ -158,7 +163,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       formulacion,
       decision: p.decision,
       postura: p.relato || undefined,
-      textoDeBases: p.textoDeBases,
+      textoDeBases: deLasBases(formulacion.cuerpo),
       procedimiento: pliego.procedimiento,
       objeto: pliego.objeto ?? undefined,
       informe: pliego.informe_area_usuaria ?? undefined,
@@ -174,6 +179,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
         conclusion: salida.conclusion,
         precision_en_bases: salida.precisionEnBases,
         avisos_absolucion: salida.avisos,
+        revisada_en: null,
       } as never)
       .eq('id', fila.id);
     return NextResponse.json(salida);

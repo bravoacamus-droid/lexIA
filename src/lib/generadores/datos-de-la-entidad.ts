@@ -34,6 +34,9 @@ export const CAMPOS_DE_LA_ENTIDAD = [
   'canal_entregables',
   'canal_entregables_medio',
   'lugar_presentacion',
+  // «Es un parámetro a consignar por la Entidad»: no lo fija la norma ni
+  // cambia por contrato (César, 22/12/2026; numeral 192.2 del Reglamento).
+  'plazo_respuesta',
 ] as const;
 
 /** Cuadros que son de la entidad: los árbitros que admite no cambian por contrato. */
@@ -123,7 +126,7 @@ export function datosDeTusRequerimientos(
   const out: DatosHeredados = { campos: {}, tablas: {}, ids: [] };
   for (const id of CAMPOS_DE_LA_ENTIDAD) {
     if (!delFormato.has(id) || (actuales.campos[id] ?? '').trim()) continue;
-    const valor = previos.map((p) => (p?.campos?.[id] ?? '').trim()).find((v) => v && !pareceRelleno(v));
+    const valor = previos.map((p) => (p?.campos?.[id] ?? '').trim()).find((v) => v && (id === 'plazo_respuesta' ? /^\d{1,2}$|\d+\)?\s*d[ií]as/i.test(v) : !pareceRelleno(v)));
     if (valor) {
       out.campos[id] = valor;
       out.ids.push(id);

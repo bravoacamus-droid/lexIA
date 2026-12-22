@@ -550,32 +550,32 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
               id: 'modalidad_pago',
               etiqueta: 'Modalidad de pago',
               instruccion:
-                'Precisar el sistema de contratación que corresponda, de conformidad con el artículo 130 del Reglamento',
+                'Precisar el sistema de contratación que corresponda, de conformidad con el artículo 161 del Reglamento',
               opciones: [
                 {
                   valor: 'suma_alzada',
                   texto:
-                    'El contrato se rige por la modalidad de pago de Suma Alzada, de conformidad con el artículo 130 del Reglamento. Es aplicable cuando las cantidades, magnitudes y calidades de la prestación están definidas en los términos de referencia.',
+                    'El contrato se rige por la modalidad de pago de Suma Alzada, de conformidad con el artículo 161 del Reglamento. Es aplicable cuando las cantidades, magnitudes y calidades de la prestación están definidas en los términos de referencia.',
                 },
                 {
                   valor: 'precios_unitarios',
                   texto:
-                    'El contrato se rige por la modalidad de pago de Precios Unitarios, de conformidad con el artículo 130 del Reglamento. Es aplicable cuando no puede conocerse con exactitud o precisión las cantidades o magnitudes requeridas.',
+                    'El contrato se rige por la modalidad de pago de Precios Unitarios, de conformidad con el artículo 161 del Reglamento. Es aplicable cuando no puede conocerse con exactitud o precisión las cantidades o magnitudes requeridas.',
                 },
                 {
                   valor: 'esquema_mixto',
                   texto:
-                    'El contrato se rige por un Esquema mixto, de conformidad con el artículo 130 del Reglamento. Es aplicable cuando la entidad contratante puede utilizar más de una modalidad de pago en un mismo contrato.',
+                    'El contrato se rige por un Esquema mixto, de conformidad con el artículo 161 del Reglamento. Es aplicable cuando la entidad contratante puede utilizar más de una modalidad de pago en un mismo contrato.',
                 },
                 {
                   valor: 'costo_reembolsable',
                   texto:
-                    'El contrato se rige por la modalidad de Costo reembolsable, de conformidad con el artículo 130 del Reglamento. Es aplicable cuando la entidad contratante requiere reembolsar al contratista los costos reales en que incurre durante la ejecución del contrato.',
+                    'El contrato se rige por la modalidad de Costo reembolsable, de conformidad con el artículo 161 del Reglamento. Es aplicable cuando la entidad contratante requiere reembolsar al contratista los costos reales en que incurre durante la ejecución del contrato.',
                 },
                 {
                   valor: 'tarifas',
                   texto:
-                    'El contrato se rige por la modalidad de pago de Tarifas, de conformidad con el artículo 130 del Reglamento. Es aplicable cuando no puede conocerse con precisión el tiempo de prestación del servicio.',
+                    'El contrato se rige por la modalidad de pago de Tarifas, de conformidad con el artículo 161 del Reglamento. Es aplicable cuando no puede conocerse con precisión el tiempo de prestación del servicio.',
                 },
               ],
             },
