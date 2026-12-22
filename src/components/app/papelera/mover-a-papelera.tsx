@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * El botón de la papelera en una fila de la lista, con la confirmación del
- * prototipo de César (21/12/2026): «Se ocultará… Podrás restaurarlo desde
- * la papelera, incluidos sus documentos».
+ * El botón de la papelera en una fila de la lista, con la confirmación que
+ * César pidió igual para todos los módulos (doc 30, respuesta 20,
+ * 22/12/2026): «¿Eliminar expediente? El expediente y todos sus documentos
+ * asociados se trasladarán a la papelera…».
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -16,7 +17,8 @@ import { DIAS_EN_PAPELERA } from '@/lib/evaluacion/plazo-papelera';
 export function MoverAPapelera({
   url,
   titulo,
-  incluidos,
+  que,
+  asociados,
   alMover,
   className,
   children,
@@ -24,8 +26,10 @@ export function MoverAPapelera({
   /** La ruta DELETE que lo mueve a la papelera. */
   url: string;
   titulo: string;
-  /** «sus documentos», «sus consultas y observaciones». */
-  incluidos: string;
+  /** «expediente», «pliego». */
+  que: string;
+  /** «todos sus documentos asociados». */
+  asociados: string;
   /** Si no se da, se refresca la página. */
   alMover?: () => void;
   className?: string;
@@ -72,9 +76,9 @@ export function MoverAPapelera({
       <Dialog open={abierto} onOpenChange={setAbierto}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>¿Mover a la papelera?</DialogTitle>
+            <DialogTitle>¿Eliminar {que}?</DialogTitle>
             <DialogDescription>
-              «{titulo}» se ocultará de tu lista. Podrás restaurarlo desde la papelera, incluidos {incluidos}, durante {DIAS_EN_PAPELERA} días; después se borra solo.
+              El {que} «{titulo}» y {asociados} se trasladarán a la papelera. Podrás recuperarlos durante los próximos {DIAS_EN_PAPELERA} días.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -5,24 +5,24 @@
 @layer base {
   /*
    * LexIA v2 — Paleta corporativa
-   * Brand: #0583F2 (azul primario) · #021D40 (azul profundo) · #FFFFFF
-   * HSL: primary = 209 96% 49% · dark = 218 95% 13%
+   * Brand: #0583F2 (azul primario) · #192D50 (azul oscuro; César, 22/12/2026) · #FFFFFF
+   * HSL: primary = 209 96% 49% · dark = 218 52% 21%
    */
   :root {
     --background: 0 0% 100%;
-    --foreground: 218 95% 13%;          /* #021D40 — texto principal con identidad */
+    --foreground: 218 52% 21%;          /* #192D50 — texto principal con identidad */
 
     --card: 209 100% 98.5%;             /* #F5FAFF apenas teñido de azul */
-    --card-foreground: 218 95% 13%;
+    --card-foreground: 218 52% 21%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 218 95% 13%;
+    --popover-foreground: 218 52% 21%;
 
     --primary: 209 96% 49%;             /* #0583F2 — brand */
     --primary-foreground: 0 0% 100%;
 
     --secondary: 209 60% 96%;           /* azul muy pálido para fondos sutiles */
-    --secondary-foreground: 218 95% 13%;
+    --secondary-foreground: 218 52% 21%;
 
     --muted: 210 30% 96%;
     --muted-foreground: 215 20% 42%;
@@ -93,7 +93,7 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
-    font-feature-settings: 'rlig' 1, 'calt' 1, 'ss01' 1, 'cv11' 1;
+    font-feature-settings: 'rlig' 1, 'calt' 1;
   }
   ::selection {
     @apply bg-brand-200 text-brand-900;

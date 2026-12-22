@@ -3,7 +3,8 @@
  * lectura de cada documento, el análisis de cada actuación, el borrador
  * y su auditoría.
  */
-import type { Actuacion, ClaseDocumental, EstadoDocumento, Perfil, TipoContratacion } from './catalogo';
+import { FINALIDADES } from './catalogo';
+import type { Actuacion, ClaseDocumental, EstadoDocumento, Perfil, TipoContratacion, Finalidad } from './catalogo';
 
 // ── La ficha maestra del contrato (fase 2, «Reconstrucción») ─────────
 
@@ -124,6 +125,8 @@ export interface DatosDeGeneracion {
   sustituida?: boolean;
   /** La fila de la versión anterior, en la nueva. */
   anterior?: string | null;
+  /** Para qué se generó: una simulación nunca es antecedente de otro documento. */
+  finalidad?: Finalidad;
 }
 
 export interface DatosDeFormalizacion {
@@ -152,6 +155,12 @@ export interface RequisitoEvaluado {
   documento?: string;
   /** Lo que respondió el usuario, si lo declaró. */
   declaracion?: string;
+  /**
+   * Lo cubre un borrador de A-LexIA de este mismo expediente: sirve para
+   * seguir redactando, no para el documento concluido (César, doc 30,
+   * respuesta 3, 22/12/2026).
+   */
+  borrador?: boolean;
 }
 
 export type EstadoCondicion = 'cumple' | 'no_cumple' | 'no_acreditado' | 'declarado' | 'no_aplica';
@@ -207,10 +216,21 @@ export interface Respuesta {
  */
 export const RESPUESTA_PRECISIONES = 'precisiones';
 export const RESPUESTA_DESTINATARIO = 'destinatario';
+/** La «Finalidad de la generación» (César, doc 30, respuesta 18, 22/12/2026). */
+export const RESPUESTA_FINALIDAD = 'finalidad';
 export const PREGUNTA_DE_LA_RESPUESTA: Record<string, string> = {
   [RESPUESTA_PRECISIONES]: 'Precisiones técnicas de la actuación',
   [RESPUESTA_DESTINATARIO]: 'Destinatario o jefatura',
+  [RESPUESTA_FINALIDAD]: 'Finalidad de la generación',
 };
+
+/** La finalidad se guarda como una respuesta más de la persona. */
+export const respuestaDeFinalidad = (f: Finalidad): Respuesta => ({
+  preguntaId: RESPUESTA_FINALIDAD,
+  pregunta: PREGUNTA_DE_LA_RESPUESTA[RESPUESTA_FINALIDAD],
+  respuesta: FINALIDADES[f].nombre,
+  fecha: new Date().toISOString(),
+});
 
 export interface Calculo {
   concepto: string;
@@ -223,6 +243,8 @@ export interface Calculo {
   valores?: string[];
   /** Una advertencia para quien revisa; no va al documento. */
   aviso?: string;
+  /** Quién es competente según esta cuenta (las bandas de los adicionales). */
+  organo?: string;
 }
 
 export interface PasoDeLaCadena {
@@ -313,6 +335,10 @@ export interface BorradorDeDocumento {
   firmante?: { nombre: string; cargo: string };
   pendientes: string[];
   documentoId?: string;
+  /** Proyecto, simulación o análisis preventivo; sin dato, es un proyecto. */
+  finalidad?: Finalidad;
+  /** Concluye que lo pedido no procede (César, doc 30, respuesta 17). */
+  improcedencia?: boolean;
   /** La actuación que se redactó: da la forma del acta y del informe de penalidad. */
   actuacion?: Actuacion;
   /** La frase de cortesía con que abre el informe o el memorándum. */

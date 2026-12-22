@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { respuestaDeRechazo, usarHerramienta } from '@/lib/billing/creditos';
 import { ORDEN_ACTUACIONES } from '@/lib/ejecucion/catalogo';
+import { respuestaDeFinalidad } from '@/lib/ejecucion/tipos';
 import { perfilPermitido, sesion } from '@/lib/ejecucion/api';
 
 export const runtime = 'nodejs';
@@ -21,6 +22,8 @@ const Crear = z.object({
   perfil: z.string(),
   actuacion: z.enum(ORDEN_ACTUACIONES as [string, ...string[]]).nullable().optional(),
   pedido: z.string().max(4000).default(''),
+  /** Proyecto, simulación o análisis preventivo (César, doc 30, 18). */
+  finalidad: z.enum(['proyecto', 'simulacion', 'preventivo']).default('proyecto'),
   archivos: z.array(Archivo).max(30).default([]),
 });
 
@@ -46,7 +49,7 @@ export async function POST(req: Request) {
 
   const p = Crear.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: 'invalid_payload', detail: p.error.flatten() }, { status: 400 });
-  const { perfil, actuacion, pedido, archivos } = p.data;
+  const { perfil, actuacion, pedido, archivos, finalidad } = p.data;
   if (!perfilPermitido(s.permitidos, perfil)) return NextResponse.json({ error: 'perfil_no_permitido' }, { status: 403 });
   if (!pedido.trim() && archivos.length === 0 && !actuacion)
     return NextResponse.json({ error: 'vacio', detail: 'Describe el caso o adjunta un documento.' }, { status: 400 });
@@ -71,7 +74,14 @@ export async function POST(req: Request) {
   }
   const { data: act, error: e3 } = await s.supabase
     .from('expediente_actuaciones')
-    .insert({ expediente_id: id, user_id: s.user.id, perfil, actuacion: actuacion ?? null, pedido: pedido.trim() })
+    .insert({
+      expediente_id: id,
+      user_id: s.user.id,
+      perfil,
+      actuacion: actuacion ?? null,
+      pedido: pedido.trim(),
+      respuestas: finalidad === 'proyecto' ? [] : [respuestaDeFinalidad(finalidad)],
+    })
     .select('id')
     .single();
   if (e3 || !act) return NextResponse.json({ error: e3?.message ?? 'no se pudo crear' }, { status: 500 });

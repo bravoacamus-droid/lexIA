@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { estadoDelExpediente, sesion } from '@/lib/ejecucion/api';
-import { PREGUNTA_DE_LA_RESPUESTA, RESPUESTA_DESTINATARIO, RESPUESTA_PRECISIONES, type Respuesta } from '@/lib/ejecucion/tipos';
+import { FINALIDADES } from '@/lib/ejecucion/catalogo';
+import { PREGUNTA_DE_LA_RESPUESTA, RESPUESTA_DESTINATARIO, RESPUESTA_FINALIDAD, RESPUESTA_PRECISIONES, type Respuesta } from '@/lib/ejecucion/tipos';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,7 @@ const Cuerpo = z.object({
   pedido: z.string().trim().min(3).max(6000).optional(),
   precisiones: z.string().trim().max(4000).optional(),
   destinatario: z.string().trim().max(300).optional(),
+  finalidad: z.enum(['proyecto', 'simulacion', 'preventivo']).optional(),
 });
 
 export async function PATCH(req: Request, { params }: { params: { id: string; aid: string } }) {
@@ -45,6 +47,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string; ai
   };
   poner(RESPUESTA_PRECISIONES, p.data.precisiones);
   poner(RESPUESTA_DESTINATARIO, p.data.destinatario);
+  if (p.data.finalidad) poner(RESPUESTA_FINALIDAD, FINALIDADES[p.data.finalidad].nombre);
 
   const cambios: Record<string, unknown> = { respuestas, updated_at: new Date().toISOString() };
   if (p.data.pedido !== undefined) cambios.pedido = p.data.pedido;

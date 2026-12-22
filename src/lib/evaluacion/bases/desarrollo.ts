@@ -32,6 +32,7 @@
 import { generateText } from 'ai';
 import { generatorModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
+import { REGLA_DE_POSICIONES } from '@/lib/normativa/criterios-resueltos';
 import { extraerCitas } from '@/lib/normativa/citas';
 import { citaEnElFragmento, sinCodigos } from '@/lib/evaluacion/requerimiento/cita-textual';
 import { bloquesDelAnalisis, unirBloques, type BloqueDeAnalisis } from './analisis-en-bloques';
@@ -82,6 +83,7 @@ REGLAS QUE NO SE NEGOCIAN
 5. No declares nulo el procedimiento: di qué regla se incumple y qué riesgo trae. La estrategia de contratación y el estudio de mercado no se revisan aquí: no digas que faltan; si importan, pide confirmarlos.
 6. Escribe claro: oraciones cortas, en voz activa, una idea por oración. Explica el término técnico la primera vez que salga. Sin adjetivos de relleno («grave», «flagrante», «evidente») ni frases hechas («cabe precisar que», «en ese orden de ideas»). Registro formal, español del Perú.
 7. No nombres códigos internos, documentos de revisión ni a quien los escribió.
+8. ${REGLA_DE_POSICIONES}
 
 Devuelve SOLO este JSON:
 {"observaciones":[{"id":"<id>","que_dicen":"…","normas":[{"norma":"…","explicacion":"…"}],"por_que":"…","consecuencia":"…","solicitud":"…","para_la_entidad":"…","lo_permite":null}]}`;

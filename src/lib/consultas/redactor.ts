@@ -15,13 +15,21 @@ import { generatorModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { sustentoNormativo } from '@/lib/generadores/sustento';
 import { auditarCitas, type Aviso } from '@/lib/normativa/citas';
+import { bloqueDeCriterios } from '@/lib/normativa/criterios-resueltos';
+import { precedentesParaTexto } from '@/lib/evaluacion/requerimiento/contrastar';
+import { NOMBRE_DE_FUENTE, type TipoDeFuente } from '@/lib/evaluacion/bases/fuentes';
+import { createClient } from '@/lib/supabase/server';
 import {
+  cifrasSinRespaldo,
+  terminoDeAclaracion,
+  TERMINOS_DE_ACLARACION,
   TEXTO_DECISION,
   TRAMOS_DE_CONSULTA,
   TRAMOS_DE_OBSERVACION,
   type Absolucion,
   type Decision,
   type Formulacion,
+  type PrecisionDeLaEntidad,
   type TipoFormulacion,
   type Tramo,
   type Ubicacion,
@@ -71,7 +79,9 @@ const FORMA_ABSOLUCION = `
     { "rotulo": "<nombre del fundamento>", "parrafos": ["…"] }
   ],
   "conclusion": "En consecuencia, …",
-  "precisionEnBases": "<qué se incorpora a las bases integradas, o cadena vacía si no se acoge>"
+  "precisionEnBases": "<qué se incorpora a las bases integradas, o cadena vacía si no se acoge>",
+  "termino": "<solo si decision es \"aclara\": ${TERMINOS_DE_ACLARACION.join(' | ')}>",
+  "porDefinir": ["<pregunta a la entidad>"]
 }
 `.trim();
 
@@ -213,6 +223,164 @@ export interface PeticionDeAbsolucion {
   postura?: string;
   textoDeBases?: string;
   procedimiento?: string;
+  /** El objeto de la convocatoria: con él se buscan contrataciones similares. */
+  objeto?: string;
+  /** El informe del área usuaria o técnica, si lo hay. */
+  informe?: string;
+  /** Lo que la entidad ya respondió a preguntas anteriores. */
+  precisiones?: PrecisionDeLaEntidad[];
+}
+
+/** El cuerpo de la solicitud en texto corrido. */
+const enTexto = (f: Formulacion) =>
+  f.cuerpo
+    .map((t) => `${t.rotulo ? t.rotulo + ': ' : ''}${t.parrafos.join(' ')} ${(t.vinetas ?? []).map((v) => `${v.titulo ?? ''} ${v.texto}`).join(' ')}`)
+    .join('\n');
+
+/**
+ * La parte del informe que habla de esta solicitud. Un informe responde a
+ * todas las del pliego y puede tener decenas de páginas: se dan los párrafos
+ * que comparten numeral o palabras con ella, y los primeros si nada coincide.
+ */
+export function parteDelInforme(informe: string, f: Formulacion, tope = 14_000): string {
+  if (informe.length <= tope) return informe;
+  const plano = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const palabras = new Set(plano(`${f.tema} ${enTexto(f)}`).match(/[a-z]{6,}/g) ?? []);
+  const numeral = f.ubicacion.numeral.replace(/\.$/, '').trim();
+  const parrafos = informe.split(/\n+/).filter((p) => p.trim());
+  const puntos = parrafos.map((p, i) => {
+    const t = plano(p);
+    let n = 0;
+    for (const w of new Set(t.match(/[a-z]{6,}/g) ?? [])) if (palabras.has(w)) n++;
+    if (numeral.length >= 3 && t.includes(plano(numeral))) n += 6;
+    if (new RegExp(`(?:consulta|observacion)[^.]{0,20}\\b0*${f.numero}\\b`).test(t)) n += 10;
+    return { i, n };
+  });
+  // El párrafo que coincide y los dos siguientes: la respuesta va debajo.
+  const elegidos = new Set<number>();
+  let largo = 0;
+  for (const { i, n } of [...puntos].sort((a, b) => b.n - a.n)) {
+    if (n === 0 && elegidos.size) break;
+    for (const k of [i, i + 1, i + 2]) {
+      if (!parrafos[k] || elegidos.has(k)) continue;
+      if (largo + parrafos[k].length > tope) return [...elegidos].sort((a, b) => a - b).map((x) => parrafos[x]).join('\n');
+      elegidos.add(k);
+      largo += parrafos[k].length;
+    }
+  }
+  return [...elegidos].sort((a, b) => a - b).map((x) => parrafos[x]).join('\n');
+}
+
+/**
+ * Lo que se le pide al modelo. Aparte y sin red, para poder probarlo.
+ *
+ * César, doc 30, pregunta 9 (22/12/2026). Sin informe, «A-LexIA debe actuar
+ * como área técnica estratégica y como experto en contratación pública»;
+ * con informe, «debe contrastar… la respuesta del área usuaria» y preparar la
+ * absolución con ella. En los dos casos pregunta solo lo que únicamente
+ * define la entidad, y nunca inventa.
+ */
+export function promptDeAbsolucion(p: PeticionDeAbsolucion, sustento: string): string {
+  const f = p.formulacion;
+  const cuerpoPlano = enTexto(f);
+  const informe = p.informe?.trim() ? parteDelInforme(p.informe, f) : '';
+  const respondidas = (p.precisiones ?? []).filter((x) => x.respuesta.trim());
+
+  return `${REGLAS_COMUNES}
+
+Preparas la absolución del COMITÉ DE SELECCIÓN para una ${f.tipo === 'consulta' ? 'consulta' : 'observación'}
+presentada por un participante. Actúas a la vez como área técnica
+estratégica y como experto en contratación pública.
+
+CÓMO SE ANALIZA
+${
+  informe
+    ? `  · Hay INFORME DEL ÁREA USUARIA. Contrástalo con la solicitud, con las
+    bases y con el sustento: di qué responde, si está fundamentado y si es
+    conforme a la norma. La absolución parte de esa respuesta. Si el informe
+    no trata este punto, o su respuesta contraviene la norma, dilo en un
+    fundamento con el rótulo «Contraste con el informe del área usuaria» y
+    propón la respuesta que corresponde.`
+    : `  · No hay informe del área usuaria: resuelve tú el aspecto técnico a partir
+    de casos similares del sustento, de la norma y de las normas técnicas,
+    reglamentos y normas metrológicas OBLIGATORIAS del objeto.`
+}
+  · Una norma técnica VOLUNTARIA solo se exige si: i) asegura el requisito
+    funcional o técnico; ii) existe en el mercado quien acredite su
+    cumplimiento; iii) se basa en normas internacionales, cuando existan; y
+    iv) no contraviene normas técnicas obligatorias.
+  · Compara con contrataciones de objeto similar: lo que ahí se admitió u
+    observó es el mejor respaldo de la respuesta.
+  · NUNCA presumas ni inventes un dato. Lo que solo puede definir la entidad
+    —lugar, plazo, color, medida, cantidad, horario— y no esté en las bases,
+    en el informe ni en lo que ya precisó, va como pregunta en «porDefinir»
+    (de cero a tres, directas y con la información concreta que falta), y en
+    el texto escribes «[precisar: …]» en ese lugar. No preguntes lo que se
+    resuelve con la norma ni lo que ya consta: si no falta nada, lista vacía.
+  · ${bloqueDeCriterios(`${cuerpoPlano}\n${p.textoDeBases ?? ''}`).replace(/\n/g, '\n    ')}
+
+ESTRUCTURA
+  · Empieza por el veredicto. Lo pone el sistema delante, así que NO lo
+    repitas dentro de los fundamentos.
+  · «fundamentos»: entre dos y cinco, cada uno con su rótulo propio y
+    pertinente a este caso —por ejemplo «Sustento técnico», «Razonabilidad y
+    proporcionalidad», «Libertad de concurrencia», «Sujeción a las bases
+    estándar», «Criterio del Tribunal»— y uno o dos párrafos con su norma o
+    su precedente.
+  · «conclusion»: una sola frase que empiece por «En consecuencia,».
+  · «precisionEnBases»: si se acoge, se acoge en parte o se aclara algo que
+    las bases deben decir, el texto exacto que entra en las bases integradas.
+    Si no se acoge, cadena vacía.
+
+Decisiones posibles: ${Object.entries(TEXTO_DECISION)
+    .map(([k, v]) => `"${k}" (${v})`)
+    .join(' · ')}.
+${
+  f.tipo === 'consulta'
+    ? `Es una consulta: normalmente la decisión es "aclara", y "termino" dice cómo
+según lo que se pregunta: SE CONFIRMA si el participante entendió bien, SE
+PRECISA si se detalla lo que las bases no detallaban, SE ACLARA si era confuso,
+o su combinación.`
+    : ''
+}
+${p.decision ? `El comité ya decidió: ${TEXTO_DECISION[p.decision]}. Argumenta esa decisión.` : 'Decide tú a partir del sustento, y sé honesto: si la observación tiene razón, acógela.'}
+
+DATOS DEL CASO
+· Procedimiento: ${p.procedimiento || '(no indicado)'}
+${p.objeto ? `· Objeto: ${p.objeto.slice(0, 600)}\n` : ''}· Recae sobre: sección ${f.ubicacion.seccion}, numeral ${f.ubicacion.numeral}${f.ubicacion.literal ? ` literal ${f.ubicacion.literal}` : ''}, folio ${f.ubicacion.pagina}
+${f.normaVulnerada ? `· Norma que el participante invoca: ${f.normaVulnerada}` : ''}
+
+LO QUE PRESENTÓ EL PARTICIPANTE
+${cuerpoPlano}
+
+${p.postura ? `POSTURA DEL COMITÉ\n${p.postura}\n` : ''}
+${informe ? `INFORME DEL ÁREA USUARIA\n${informe}\n` : ''}
+${respondidas.length ? `LO QUE PRECISÓ LA ENTIDAD\n${respondidas.map((x) => `· ${x.pregunta} → ${x.respuesta}`).join('\n')}\n` : ''}
+${p.textoDeBases ? `EXTREMO DE LAS BASES\n${p.textoDeBases.slice(0, 6000)}\n` : ''}
+${sustento ? `SUSTENTO DISPONIBLE\n${sustento}\n` : 'No hay sustento normativo disponible: no cites ninguna norma.\n'}
+
+FORMA DE LA RESPUESTA
+${FORMA_ABSOLUCION}`;
+}
+
+/**
+ * La norma y los casos similares. Los precedentes se traen por tipo
+ * (pronunciamientos, resoluciones, acuerdos de Sala Plena, informes de vicio
+ * de nulidad, opiniones y dictámenes), con el mismo buscador de la evaluación
+ * de bases: antes solo entraban cinco fragmentos de cualquier tipo.
+ */
+async function sustentoDeLaAbsolucion(p: PeticionDeAbsolucion): Promise<string> {
+  const f = p.formulacion;
+  const muestra = `${f.tema} ${enTexto(f)}`.trim().slice(0, 1_800);
+  const consulta = [p.objeto?.slice(0, 200), muestra.slice(0, 900)].filter(Boolean).join(' · ');
+  const [norma, casos] = await Promise.all([
+    sustentoNormativo(`${muestra.slice(0, 700)} · requerimiento, requisitos de calificación, bases estándar`),
+    precedentesParaTexto(createClient() as never, { muestra, consulta, expresiones: f.tema ? [[f.tema]] : [], etiqueta: `absolución ${f.numero}` }).catch(() => ({ fragmentos: [] })),
+  ]);
+  const similares = casos.fragmentos
+    .slice(0, 12)
+    .map((c) => `[${NOMBRE_DE_FUENTE[c.tipo as TipoDeFuente] ?? c.tipo} ${c.numero}]\n${c.content.replace(/\s+/g, ' ').slice(0, 1_200)}`);
+  return [norma, similares.length ? `CASOS SIMILARES DE LA BIBLIOTECA\n${similares.join('\n\n')}` : ''].filter(Boolean).join('\n\n');
 }
 
 /**
@@ -221,63 +389,29 @@ export interface PeticionDeAbsolucion {
 export async function redactarAbsolucion(
   p: PeticionDeAbsolucion,
 ): Promise<Omit<Absolucion, 'id' | 'numero'> & { avisos: Aviso[] }> {
-  const f = p.formulacion;
-  const cuerpoPlano = f.cuerpo
-    .map((t) => `${t.rotulo ? t.rotulo + ': ' : ''}${t.parrafos.join(' ')} ${(t.vinetas ?? []).map((v) => `${v.titulo ?? ''} ${v.texto}`).join(' ')}`)
-    .join('\n');
+  const sustento = await sustentoDeLaAbsolucion(p);
+  const { text } = await generateText({ model: generatorModel, prompt: promptDeAbsolucion(p, sustento) });
+  return absolucionDelModelo(text, p, sustento);
+}
 
-  const sustento = await sustentoNormativo(
-    `${cuerpoPlano.slice(0, 700)} · facultad discrecional de la entidad, requisitos de calificación, bases estándar`,
-  );
-
-  const prompt = `${REGLAS_COMUNES}
-
-Eres el COMITÉ DE SELECCIÓN y absuelves una ${f.tipo === 'consulta' ? 'consulta' : 'observación'}
-presentada por un participante. Redacta la absolución con esta estructura:
-
-  · Empieza por el veredicto. Lo pone el sistema delante, así que NO lo
-    repitas dentro de los fundamentos.
-  · «fundamentos»: entre tres y cinco, cada uno con su rótulo propio
-    —por ejemplo «Facultad Discrecional y Rigor Técnico», «Razonabilidad
-    y Proporcionalidad», «Libertad de Concurrencia», «Sujeción a las
-    Bases Estándar»— y uno o dos párrafos de desarrollo con su norma.
-  · «conclusion»: una sola frase que empiece por «En consecuencia,».
-  · «precisionEnBases»: si se acoge o se acoge en parte, qué texto entra
-    en las bases integradas. Si no se acoge, cadena vacía.
-
-Decisiones posibles: ${Object.entries(TEXTO_DECISION)
-    .map(([k, v]) => `"${k}" (${v})`)
-    .join(' · ')}.
-${p.decision ? `El comité ya decidió: ${TEXTO_DECISION[p.decision]}. Argumenta esa decisión.` : 'Decide tú a partir del sustento, y sé honesto: si la observación tiene razón, acógela.'}
-
-DATOS DEL CASO
-· Procedimiento: ${p.procedimiento || '(no indicado)'}
-· Recae sobre: sección ${f.ubicacion.seccion}, numeral ${f.ubicacion.numeral}${f.ubicacion.literal ? ` literal ${f.ubicacion.literal}` : ''}, folio ${f.ubicacion.pagina}
-${f.normaVulnerada ? `· Norma que el participante invoca: ${f.normaVulnerada}` : ''}
-
-LO QUE PRESENTÓ EL PARTICIPANTE
-${cuerpoPlano}
-
-${p.postura ? `POSTURA DEL COMITÉ\n${p.postura}\n` : ''}
-${p.textoDeBases ? `EXTREMO DE LAS BASES\n${p.textoDeBases.slice(0, 4000)}\n` : ''}
-${sustento ? `SUSTENTO NORMATIVO DISPONIBLE\n${sustento}\n` : 'No hay sustento normativo disponible: no cites ninguna norma.\n'}
-
-FORMA DE LA RESPUESTA
-${FORMA_ABSOLUCION}`;
-
-  const { text } = await generateText({ model: generatorModel, prompt });
+/** Lo que devolvió el modelo, comprobado. */
+export async function absolucionDelModelo(text: string, p: PeticionDeAbsolucion, sustento: string): Promise<Omit<Absolucion, 'id' | 'numero'> & { avisos: Aviso[] }> {
   const salida = parseJsonLoose<{
     decision?: unknown;
     fundamentos?: unknown;
     conclusion?: unknown;
     precisionEnBases?: unknown;
+    termino?: unknown;
+    porDefinir?: unknown;
   }>(text);
 
   const decision: Decision =
     p.decision ??
     (typeof salida.decision === 'string' && salida.decision in TEXTO_DECISION
       ? (salida.decision as Decision)
-      : 'no_acoge');
+      : p.formulacion.tipo === 'consulta'
+        ? 'aclara'
+        : 'no_acoge');
 
   const fundamentos = limpiarTramos(salida.fundamentos);
   const conclusion = typeof salida.conclusion === 'string' ? salida.conclusion.trim() : '';
@@ -288,16 +422,33 @@ ${FORMA_ABSOLUCION}`;
         ? salida.precisionEnBases.trim()
         : '';
 
+  // Lo ya respondido se conserva; lo nuevo entra sin respuesta.
+  const respondidas = (p.precisiones ?? []).filter((x) => x.respuesta.trim());
+  const nuevas = (Array.isArray(salida.porDefinir) ? salida.porDefinir : [])
+    .filter((x): x is string => typeof x === 'string' && x.trim().length > 5)
+    .map((x) => x.trim().slice(0, 500))
+    .filter((x) => !respondidas.some((r) => r.pregunta === x))
+    .slice(0, 3)
+    .map((pregunta) => ({ pregunta, respuesta: '' }));
+
+  const respaldo = [enTexto(p.formulacion), p.postura, p.textoDeBases, p.informe, p.objeto, ...respondidas.map((x) => x.respuesta), sustento].filter(Boolean).join('\n');
   return {
     decision,
+    termino: decision === 'aclara' ? terminoDeAclaracion(salida.termino) : '',
+    precisiones: [...respondidas, ...nuevas],
     fundamentos,
     conclusion,
     precisionEnBases,
-    avisos: (
-      await auditarCitas(
-        `${aplanar(fundamentos)}\n${conclusion}\n${precisionEnBases}`,
-        sustento,
-      )
-    ).avisos,
+    avisos: [
+      ...(
+        await auditarCitas(
+          `${aplanar(fundamentos)}\n${conclusion}\n${precisionEnBases}`,
+          // El numeral de las bases que se discute no es un artículo de la
+          // norma: salía avisado como «no aparece en el sustento».
+          sustento.trim() ? `${sustento}\nnumeral ${p.formulacion.ubicacion.numeral}\n${p.textoDeBases ?? ''}` : sustento,
+        )
+      ).avisos,
+      ...(cifrasSinRespaldo({ conclusion, precisionEnBases }, respaldo) as Aviso[]),
+    ],
   };
 }

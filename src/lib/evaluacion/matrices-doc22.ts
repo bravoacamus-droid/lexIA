@@ -19,6 +19,7 @@
  * `CORRECCIONES` y `LO_POSTERIOR`.
  */
 import type { Etapa } from './etapas';
+import { criterioEnTexto, criteriosDe, REGLA_DE_POSICIONES } from '@/lib/normativa/criterios-resueltos';
 import type { ExigenciaBases } from './motor';
 
 const plano = (t: string) =>
@@ -147,6 +148,13 @@ const LO_POSTERIOR: Record<Etapa, string> = {
     'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3). Y el documento que acredita un factor y que el postor no adjuntó no se subsana, aunque lo haya declarado y ya existiera: 0 puntos por él. Solo se subsana un defecto formal de un documento que ya obra en la oferta (art. 78 del Reglamento). César, 14/12/2026: si las Bases piden constancia de siembra para el factor de componentes nacionales, vale la de la Gerencia o Dirección Regional de Agricultura de un gobierno regional; cada insumo nacional declarado que se siembra necesita la suya y solo cuenta la proporción del insumo acreditado; el que no se siembra (fosfato, vitaminas, minerales) se acredita con la declaración jurada, que se presume veraz salvo prueba en contrario.',
 };
 
+/** Qué criterios de `criterios-resueltos.ts` tocan a cada etapa. */
+const CRITERIOS_DE_LA_ETAPA: Record<Etapa, string[]> = {
+  admision: ['hito_del_plazo'],
+  calificacion: ['licencia_infraestructura', 'monto_contratado'],
+  evaluacion: ['monto_contratado', 'iso_37001', 'hito_del_plazo'],
+};
+
 /** Los estados del 22 en los cuatro resultados de la ficha. */
 const ESTADOS: Record<Etapa, string> = {
   admision: `  Admitido, Cumple → "cumple" · Subsanable → "subsanable" · No admitido → "no_cumple"
@@ -159,6 +167,9 @@ const ESTADOS: Record<Etapa, string> = {
 /** El bloque de matrices para la consulta de una etapa. Vacío si nada coincide. */
 export function matricesParaEtapa(etapa: Etapa, exigencias: ExigenciaBases[]): string {
   const ids = [...new Set(exigencias.flatMap((e) => capitulosDe(etapa, e)))];
+  // Los puntos en que las salas se contradicen y que César ya revisó (doc
+  // 30, 22/12/2026): mandan sobre la matriz si dicen otra cosa.
+  const deCesar = criteriosDe(exigencias.map((e) => `${e.requisito} ${e.reglaBases ?? ''} ${e.documento ?? ''}`).join('\n'), CRITERIOS_DE_LA_ETAPA[etapa]);
   if (ids.length === 0) return '';
   // Import diferido: son 500 KB que no hacen falta al solo leer las Bases.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -178,6 +189,7 @@ supuesto igual, razona con el más cercano y dilo.
 ${ESTADOS[etapa]}
   Verificación pendiente, Posible vicio o Revisión de bases, Criterio controvertido → "revision_humana"
 · No copies el rótulo «documento 22» ni «matriz» en la ficha: cita la norma, las Bases o la resolución.${LO_POSTERIOR[etapa] ? `\n· ${LO_POSTERIOR[etapa]}` : ''}
+· ${REGLA_DE_POSICIONES}${deCesar.map((c) => `\n· ${criterioEnTexto(c)}${c.unificado ? '' : ` ${c.regla}`}`).join('')}
 
 ${bloques.join('\n\n---\n\n')}`;
 }

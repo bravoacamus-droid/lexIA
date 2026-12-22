@@ -122,6 +122,8 @@ export interface EntradaAuditoria {
   documentos: DocumentoDelExpediente[];
   respuestas: Respuesta[];
   pedido: string;
+  /** Borradores de A-LexIA que se dieron como antecedente: lo que dicen consta. */
+  antecedentes?: string[];
   perfil: string;
   hoy: string;
   buscarEnBiblioteca?: BuscarEnBiblioteca;
@@ -133,6 +135,7 @@ export async function auditoriaDeterminista(e: EntradaAuditoria): Promise<Hallaz
   const fuentes = [
     ...e.documentos.filter((d) => d.origen === 'cargado').map((d) => d.texto ?? ''),
     e.pedido,
+    ...(e.antecedentes ?? []),
     ...e.respuestas.map((r) => r.respuesta),
     ...Object.values(e.ficha).map((v) => v!.valor),
   ].join('\n');

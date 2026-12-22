@@ -49,7 +49,7 @@ import {
   type PreguntaDecisiva,
   type RequisitoEvaluado,
 } from '@/lib/ejecucion/tipos';
-import { SemaforoDeInformacion, SemaforoDeProcedencia } from './semaforos';
+import { ResultadoDelAnalisis } from './resultado-del-analisis';
 import { FASES_DE_LA_REDACCION, FASES_DEL_ANALISIS, Progreso } from './progreso';
 import { CajaDeDocumentos, type ArchivoSubido } from './subida';
 import { RutaDeHabilitacion } from './ruta-de-habilitacion';
@@ -173,28 +173,7 @@ export function PasoDiagnostico({
         </p>
       )}
 
-      {/* La franja del prototipo */}
-      <div
-        className={cn(
-          'flex items-center gap-4 rounded-[12px] border p-4',
-          listo ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/25' : 'border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/25',
-        )}
-      >
-        <div className="min-w-0 flex-1">
-          <p className={cn('text-[11px] font-bold uppercase tracking-[0.12em]', listo ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300')}>
-            {listo ? 'Control documental completado' : 'Atención requerida'}
-          </p>
-          <p className="mt-0.5 text-[18px] font-bold tracking-tight">{listo ? 'Datos y fuentes registrados' : c.faltan === 1 ? 'Falta 1 elemento' : `Faltan ${c.faltan} elementos`}</p>
-          <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            {listo ? 'Puedes preparar el documento. No implica que la figura proceda: eso lo dice el análisis de abajo.' : 'Completa los pendientes o genera un borrador condicionado.'}
-            {c.porValidar > 0 && (c.porValidar === 1 ? ' Un elemento está solo declarado: falta el documento que lo acredite.' : ` ${c.porValidar} elementos están solo declarados: falta el documento que los acredite.`)}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="text-[28px] font-bold leading-none">{c.registrados}</p>
-          <p className="text-[11.5px] text-muted-foreground">/ {c.lista.length} registrados</p>
-        </div>
-      </div>
+      <ResultadoDelAnalisis a={a} registrados={c.registrados} total={c.lista.length} porValidar={c.porValidar} />
 
       {pendienteOficial && (
         <div className="rounded-xl border border-sky-300 bg-sky-50 p-4 dark:border-sky-900/60 dark:bg-sky-950/30">
@@ -220,11 +199,6 @@ export function PasoDiagnostico({
           ))}
         </ul>
       )}
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        <SemaforoDeProcedencia color={a.procedencia.semaforo} razon={a.procedencia.razon} />
-        <SemaforoDeInformacion color={a.semaforoInformacion} suficiencia={a.suficiencia} mensaje={a.mensajeSuficiencia} />
-      </div>
 
       {a.entendimiento && (
         <div className="rounded-lg border border-generar-200 bg-generar-50/50 p-3 dark:border-generar-900/60 dark:bg-generar-900/15">
@@ -271,7 +245,7 @@ function FilaDeControl({ r, alAdjuntar }: { r: RequisitoEvaluado; alAdjuntar: ()
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <Pildora tono={hecho ? 'verde' : declarado ? 'ambar' : 'rojo'}>{hecho ? 'Registrado' : declarado ? 'Por validar' : 'Pendiente'}</Pildora>
+        <Pildora tono={hecho ? 'verde' : declarado ? 'ambar' : 'rojo'}>{hecho ? 'Registrado' : r.borrador ? 'Borrador de A-LexIA' : declarado ? 'Por validar' : 'Pendiente'}</Pildora>
         {!hecho && <Pildora tono={nivel.tono}>{nivel.texto}</Pildora>}
         {!hecho && (
           <button type="button" onClick={alAdjuntar} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11.5px] font-medium hover:bg-secondary">
@@ -768,9 +742,15 @@ function DocumentoGenerado({
             </a>
           </>
         ) : (
-          <a href={`${base}?que=documento`} className="inline-flex items-center gap-1.5 rounded-lg bg-generar-500 px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-generar-600">
+          <>
+          <a href={`${base}?que=documento`} title="Con la forma de los modelos de la entidad" className="inline-flex items-center gap-1.5 rounded-lg bg-generar-500 px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-generar-600">
             <FileDown className="h-4 w-4" /> Descargar Word
           </a>
+          {/* Las dos presentaciones (César, doc 30, respuesta 11). */}
+          <a href={`${base}?que=documento&diseno=a-lexia`} title="Con la franja, el recuadro de datos y el logotipo de A-LexIA" className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3.5 py-2 text-[12.5px] font-semibold hover:bg-secondary">
+            <FileDown className="h-4 w-4" /> Word con diseño A-LexIA
+          </a>
+          </>
         )}
       </div>
 

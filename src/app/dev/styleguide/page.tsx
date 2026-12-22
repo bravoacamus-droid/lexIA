@@ -21,7 +21,7 @@ const BRAND_SCALE: Array<{ k: string; hex: string }> = [
   { k: '700', hex: '#035DAE' },
   { k: '800', hex: '#02488A' },
   { k: '900', hex: '#02335F' },
-  { k: '950', hex: '#021D40' },
+  { k: '950', hex: '#192D50' },
 ];
 
 export default function StyleguidePage() {
@@ -84,7 +84,7 @@ export default function StyleguidePage() {
           </div>
           <p className="text-xs text-muted-foreground mt-4">
             Anclas: <span className="font-mono">brand-500 = #0583F2</span> (azul
-            principal), <span className="font-mono">brand-950 = #021D40</span>{' '}
+            principal), <span className="font-mono">brand-950 = #192D50</span>{' '}
             (azul profundo de marca). Fondo blanco puro.
           </p>
         </Section>
@@ -93,7 +93,7 @@ export default function StyleguidePage() {
           <Card className="p-8 space-y-6">
             <div>
               <p className="text-xs font-mono uppercase tracking-widest text-muted-foreground mb-1">
-                Plus Jakarta Sans · UI principal
+                Inter · UI principal
               </p>
               <p className="text-4xl font-bold tracking-tight">
                 La IA a la vanguardia de las contrataciones

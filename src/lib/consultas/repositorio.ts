@@ -12,6 +12,7 @@ import type {
   Decision,
   Formulacion,
   Pliego,
+  PrecisionDeLaEntidad,
   TipoFormulacion,
   Tramo,
 } from '@/lib/consultas/tipos';
@@ -24,6 +25,8 @@ export interface PliegoGuardado extends Pliego {
   status: 'draft' | 'listo' | 'presentado';
   basesNombre: string | null;
   actualizado: string;
+  /** El informe del área usuaria con que se contrasta cada absolución (0098). */
+  informe?: { nombre: string; caracteres: number } | null;
 }
 
 interface FilaPliego {
@@ -36,6 +39,8 @@ interface FilaPliego {
   entidad: string | null;
   referencia_bases: string | null;
   bases_nombre: string | null;
+  informe_nombre: string | null;
+  informe_area_usuaria: string | null;
   status: 'draft' | 'listo' | 'presentado';
   updated_at: string;
 }
@@ -59,10 +64,12 @@ interface FilaEntrada {
   avisos_formulacion: AvisoDeCita[] | null;
   avisos_absolucion: AvisoDeCita[] | null;
   registrada_en_seace: string | null;
+  termino: string | null;
+  precisiones: PrecisionDeLaEntidad[] | null;
 }
 
 const COLUMNAS_ENTRADA =
-  'id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, decision, fundamentos, conclusion, precision_en_bases, avisos_formulacion, avisos_absolucion, registrada_en_seace';
+  'id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, decision, fundamentos, conclusion, precision_en_bases, avisos_formulacion, avisos_absolucion, registrada_en_seace, termino, precisiones';
 
 function aFormulacion(f: FilaEntrada): Formulacion {
   return {
@@ -94,6 +101,8 @@ function aAbsolucion(f: FilaEntrada): Absolucion | null {
     conclusion: f.conclusion ?? '',
     precisionEnBases: f.precision_en_bases ?? '',
     avisos: Array.isArray(f.avisos_absolucion) ? f.avisos_absolucion : [],
+    termino: f.termino ?? '',
+    precisiones: Array.isArray(f.precisiones) ? f.precisiones : [],
   };
 }
 
@@ -108,7 +117,7 @@ export async function leerPliego(id: string): Promise<PliegoGuardado | null> {
   const { data: p } = await supabase
     .from('pliegos_consultas')
     .select(
-      'id, cara, procedimiento, numero_procedimiento, objeto, participante, entidad, referencia_bases, bases_nombre, status, updated_at',
+      'id, cara, procedimiento, numero_procedimiento, objeto, participante, entidad, referencia_bases, bases_nombre, informe_nombre, informe_area_usuaria, status, updated_at',
     )
     .eq('id', id)
     .eq('user_id', user.id)
@@ -129,6 +138,7 @@ export async function leerPliego(id: string): Promise<PliegoGuardado | null> {
     status: fila.status,
     basesNombre: fila.bases_nombre,
     actualizado: fila.updated_at,
+    informe: fila.informe_area_usuaria ? { nombre: fila.informe_nombre || 'Informe del área usuaria', caracteres: fila.informe_area_usuaria.length } : null,
     encabezado: {
       procedimiento: fila.procedimiento,
       numeroProcedimiento: fila.numero_procedimiento,

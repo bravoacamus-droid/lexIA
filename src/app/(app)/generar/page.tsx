@@ -19,6 +19,7 @@ import {
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/session';
 import { enOracion } from '@/lib/utils';
+import { Companero, ROBOT_DE } from '@/components/marca/companero';
 import {
   Pagina,
   MigaDePan,
@@ -148,6 +149,7 @@ export default async function GenerarPage() {
             titulo="Requerimientos"
             descripcion="Construye tu requerimiento paso a paso, conforme a la normativa vigente y sobre los quince formatos oficiales."
             llamada="Crear requerimiento"
+            robot={<Companero pose={ROBOT_DE.generarRequerimiento} alto={112} halo={false} />}
             pastillas={[
               { icono: Package, texto: 'Bienes' },
               { icono: Wrench, texto: 'Servicios' },
@@ -161,9 +163,10 @@ export default async function GenerarPage() {
           icono={FileSignature}
           familia="generar"
           acabado="suave"
-          titulo="Documentos de ejecución contractual"
+          titulo="Ejecución Contractual Inteligente"
           descripcion="Cuenta tu caso y adjunta lo que tengas: A-LexIA identifica la figura, pide solo lo indispensable y proyecta el documento del perfil que lo emite, con su ficha de control."
           llamada="Analizar mi caso"
+          robot={<Companero pose={ROBOT_DE.generarEjecucion} alto={112} halo={false} />}
           className="border-amber-200/80 dark:border-amber-900/50"
           pastillas={[
             { icono: Clock, texto: 'Ampliaciones' },

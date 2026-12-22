@@ -13,11 +13,11 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Check, ClipboardCheck, FolderOpen, Loader2, Pencil, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import { MoverAPapelera } from '@/components/app/papelera/mover-a-papelera';
-import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
+import { fechaDePapelera, quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 import { toast } from 'sonner';
 import { AvisoDePlanMostrado, avisoDePlan, creditosCambiaron, yaAvisado } from '@/lib/billing/aviso-de-plan';
 import { cn } from '@/lib/utils';
-import { ACTUACIONES, PERFILES, type Actuacion, type Perfil } from '@/lib/ejecucion/catalogo';
+import { ACTUACIONES, finalidadDe, finalidadSugerida, PERFILES, type Actuacion, type Perfil, type RolDeUsuario } from '@/lib/ejecucion/catalogo';
 import type { ActuacionDelExpediente, EstadoDelExpediente } from '@/lib/ejecucion/estado';
 import type { CampoFicha, NivelDeSalida, PreguntaDecisiva } from '@/lib/ejecucion/tipos';
 import { BarraDePasos, type Paso } from './pasos';
@@ -42,10 +42,12 @@ function pasoInicial(act: ActuacionDelExpediente | undefined): Paso {
 export function VistaDelExpediente({
   inicial,
   permitidos,
+  rol,
   vistaPrevia = false,
 }: {
   inicial: EstadoDelExpediente;
   permitidos: Perfil[];
+  rol: RolDeUsuario;
   /** `/dev/ejecucion`: no toca la URL ni analiza solo. */
   vistaPrevia?: boolean;
 }) {
@@ -63,7 +65,7 @@ export function VistaDelExpediente({
   const act = estado.actuaciones.find((x) => x.id === activa) ?? estado.actuaciones[estado.actuaciones.length - 1];
   const pedidoDePaso = params.get('paso') as Paso | null;
   const [paso, setPaso] = useState<Paso>(pedidoDePaso && ['datos', 'fuentes', 'diagnostico', 'borrador'].includes(pedidoDePaso) ? pedidoDePaso : pasoInicial(act));
-  const [datos, setDatos] = useState<DatosDelCaso>(() => (act ? datosDe(act) : { pedido: '', precisiones: '', destinatario: '' }));
+  const [datos, setDatos] = useState<DatosDelCaso>(() => (act ? datosDe(act) : { pedido: '', precisiones: '', destinatario: '', finalidad: 'proyecto' }));
   const [sucio, setSucio] = useState(false);
   // Cambiar los datos del caso deja el diagnóstico atrás (prototipo de
   // César: «cualquier cambio invalida el diagnóstico»), hasta volver a
@@ -190,6 +192,7 @@ export function VistaDelExpediente({
         pedido: datos.pedido.trim() || undefined,
         precisiones: datos.precisiones.trim(),
         destinatario: datos.destinatario.trim(),
+        finalidad: datos.finalidad,
       }),
     );
     if (ok) {
@@ -216,6 +219,9 @@ export function VistaDelExpediente({
         body: JSON.stringify({
           perfil,
           continuaDe: act.id,
+          // Lo que sigue a un análisis preventivo también lo es; si no, se
+          // propone según de quién es el documento, y se cambia en «Datos».
+          finalidad: finalidadDe(act.respuestas) === 'preventivo' ? 'preventivo' : finalidadSugerida(rol, perfil),
           // El objetivo del documento sucesivo se suma a los hechos: no los reemplaza.
           ...(objetivo ? { pedido: `${act.pedido}\n\nObjetivo de este documento: ${objetivo}`.slice(0, 4000) } : {}),
         }),
@@ -260,7 +266,7 @@ export function VistaDelExpediente({
       {estado.expediente.eliminado_en && (
         <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
           <Trash2 className="h-4 w-4 shrink-0" />
-          <span className="min-w-0 flex-1">Este expediente está en la papelera. {quedaEnPapelera(estado.expediente.eliminado_en)}.</span>
+          <span className="min-w-0 flex-1">{fechaDePapelera(estado.expediente.eliminado_en)}. {quedaEnPapelera(estado.expediente.eliminado_en)}.</span>
           <button
             type="button"
             disabled={ocupado !== null}
@@ -488,7 +494,8 @@ function Cabecera({
           <MoverAPapelera
             url={`/api/expedientes/${estado.expediente.id}`}
             titulo={estado.expediente.titulo}
-            incluidos="sus documentos y borradores"
+            que="expediente"
+            asociados="todos sus documentos asociados"
             alMover={alMoverAPapelera}
             className="h-auto gap-1.5 px-2.5 py-1.5 text-[12px] font-normal text-muted-foreground hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
           >

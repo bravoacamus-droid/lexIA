@@ -9,6 +9,7 @@ import {
 } from '@/lib/ai/generacion-en-bloque';
 import { embedOne } from '@/lib/ai/embeddings';
 import { chatModel, fastModel, CHAT_MODEL_ID, FAST_MODEL_ID } from '@/lib/ai/gemini';
+import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '@/lib/ai/acuerdos-que-unifican';
 import { buildChatSystemPrompt, TITLE_SYSTEM_PROMPT } from '@/lib/ai/prompts';
 import type { ChatSource, NormativeDocType } from '@/lib/supabase/types';
 import type { ProfileRole } from '@/lib/auth/session';
@@ -1412,6 +1413,22 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     }
   }
 
+  // El acuerdo de Sala Plena que ya unificó el punto va primero, y antes de
+  // numerar las fuentes (`acuerdos-que-unifican.ts`; César, 22/12/2026).
+  let avisoUnificado = '';
+  const unificados = puntosUnificados(lastUser.content);
+  if (unificados.length > 0) {
+    const delAcuerdo = await acuerdosQueUnifican(supabase, unificados);
+    if (delAcuerdo.length > 0) {
+      const suyos = new Set(delAcuerdo.map((f) => f.id));
+      sources = [
+        ...delAcuerdo.map((f) => ({ chunk_id: f.id, doc_id: f.document_id, doc_title: f.title, doc_type: 'acuerdo_sala_plena' as ChatSource['doc_type'], doc_number: f.number, snippet: f.content })),
+        ...sources.filter((s) => !suyos.has(s.chunk_id) && !quedoAtras(s.doc_type, s.snippet, unificados)),
+      ];
+      avisoUnificado = avisoDelAcuerdo(unificados, delAcuerdo.map((_, i) => i + 1));
+    }
+  }
+
   // La lista «Otras fuentes de la biblioteca sobre este tema»: los
   // documentos del tema que no están ya entre las fuentes. No van al
   // prompt —el modelo solo recibe el aviso de que existen— y se guardan
@@ -1499,7 +1516,8 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     avisoEnumeracion +
     avisoCriterio +
     avisoConsecuencia +
-    avisoTema;
+    avisoTema +
+    avisoUnificado;
   const trimmedHistory = messages.slice(-MAX_HISTORY);
 
   // 5. Stream

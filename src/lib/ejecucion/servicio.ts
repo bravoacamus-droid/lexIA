@@ -7,7 +7,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DocumentoIlegibleError, extraerTextoDocumento } from '@/lib/ai/texto-documento';
-import { CLASES, type Actuacion, type Perfil } from './catalogo';
+import { CLASES, finalidadDe, type Actuacion, type Perfil } from './catalogo';
 import { auditarDocumento } from './auditoria';
 import { comprenderActuacion, componerAnalisis, interpretarConModelo, prepararCaso } from './diagnostico';
 import { documentoEnMarkdown } from './documento';
@@ -185,9 +185,14 @@ export async function redactar(
   // justamente decir por qué no. Solo tiene sentido si el análisis
   // concluyó que no corresponde.
   let nivel = nivelPedido;
+  // Concluir sobre una figura que no corresponde es descartarla.
+  if (nivel === 'revision_final' && act.analisis.procedencia.semaforo === 'negro') enfoque = 'descarte';
+  const finalidad = finalidadDe(act.respuestas);
   if (enfoque === 'descarte') {
     if (act.analisis.figura.corresponde) throw new Error('La figura solicitada corresponde: no hay nada que descartar');
-    nivel = 'borrador_condicionado';
+    // Con la documentación completa, el descarte también se concluye (César,
+    // doc 30, respuesta 17).
+    nivel = act.analisis.nivelesPermitidos.includes('revision_final') ? 'revision_final' : 'borrador_condicionado';
   } else if (!act.analisis.nivelesPermitidos.includes(nivel)) {
     throw new Error('El expediente no alcanza ese nivel de salida');
   }
@@ -207,6 +212,8 @@ export async function redactar(
       usuario: usuario.id,
       enfoque,
       indicaciones,
+      finalidad,
+      antecedentes: antecedentesDe(cargado, act),
     });
     // El «Destinatario o jefatura» que escribió el usuario va en el PARA.
     const para = (act.respuestas ?? []).find((r) => r.preguntaId === RESPUESTA_DESTINATARIO)?.respuesta.trim();
@@ -223,6 +230,7 @@ export async function redactar(
       fuentes: cargado.documentos.filter((d) => d.origen === 'cargado' && d.lectura === 'leido').map((d) => d.nombre),
       version,
       nivel,
+      ...(finalidad !== 'proyecto' ? { finalidad } : {}),
     };
     const clase =
       borrador.tipo === 'informe_tecnico' || borrador.tipo === 'memorandum'
@@ -240,7 +248,7 @@ export async function redactar(
                     ? 'solicitud_contratista'
                     : 'carta_entidad'
                   : borrador.tipo === 'acta'
-                    ? /reinicio/i.test(act.respuestas?.find((r) => r.preguntaId === 'suspension_o_reinicio')?.respuesta ?? '')
+                    ? act.analisis.actuacion === 'reinicio' || /reinicio/i.test(act.respuestas?.find((r) => r.preguntaId === 'suspension_o_reinicio')?.respuesta ?? '')
                       ? 'acta_reinicio'
                       : 'acta_suspension'
                     : borrador.tipo === 'adenda'
@@ -296,6 +304,36 @@ export async function redactar(
   }
 }
 
+/** Cuántos borradores de otros perfiles se le dan al modelo, y cuánto de cada uno. */
+const ANTECEDENTES_MAX = 3;
+const ANTECEDENTE_CARACTERES = 7000;
+
+/**
+ * Los borradores de A-LexIA de los otros perfiles del expediente, para que
+ * el documento siguiente se apoye en ellos (César, doc 30, respuesta 3,
+ * 22/12/2026). No van las simulaciones, ni aquel cuya versión firmada ya
+ * está en el expediente: manda la firmada.
+ */
+function antecedentesDe(cargado: NonNullable<Awaited<ReturnType<typeof cargarExpediente>>>, act: Actuacion_) {
+  const { ficha } = reconstruirFicha(cargado.documentos, cargado.expediente.ficha ?? {});
+  const firmado = (id?: string) => !!id && cargado.documentos.some((d) => d.version_de === id && d.origen === 'cargado');
+  return cargado.actuaciones
+    .filter(
+      (x) =>
+        x.id !== act.id &&
+        x.borrador &&
+        x.borrador.nivel !== 'diagnostico' &&
+        finalidadDe(x.respuestas) === 'proyecto' &&
+        !firmado(x.borrador.documentoId),
+    )
+    .slice(-ANTECEDENTES_MAX)
+    .map((x) => ({
+      titulo: x.borrador!.titulo,
+      perfil: x.perfil,
+      texto: documentoEnMarkdown({ borrador: x.borrador!, perfil: x.perfil, ficha, anio: Number(hoyISO().slice(0, 4)) }).slice(0, ANTECEDENTE_CARACTERES),
+    }));
+}
+
 async function auditarBorrador(
   cargado: NonNullable<Awaited<ReturnType<typeof cargarExpediente>>>,
   act: Actuacion_,
@@ -311,6 +349,7 @@ async function auditarBorrador(
     documentos: cargado.documentos,
     respuestas: act.respuestas ?? [],
     pedido: act.pedido,
+    antecedentes: antecedentesDe(cargado, act).map((x) => x.texto),
     perfil: act.perfil,
     hoy: hoyISO(),
     version: borrador.version,

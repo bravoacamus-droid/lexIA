@@ -217,7 +217,7 @@ export const MENU_SECTIONS: MenuSection[] = [
             color: 'generar',
           },
           {
-            label: 'Documentos de ejecución contractual',
+            label: 'Ejecución Contractual Inteligente',
             href: '/generador',
             icon: FileSignature,
             description:

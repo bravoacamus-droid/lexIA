@@ -18,7 +18,16 @@ const Peticion = z.object({
   textoDeBases: z.string().max(20000).optional(),
   /** Para la absolución: la postura ya tomada, si la hay. */
   decision: z.enum(['acoge', 'acoge_parcialmente', 'no_acoge', 'aclara']).optional(),
+  /** Lo que la entidad respondió a lo que A-LexIA preguntó (César, doc 30, pregunta 9). */
+  precisiones: z.array(z.object({ pregunta: z.string().max(500), respuesta: z.string().max(2000) })).max(10).optional(),
 });
+
+interface PliegoDeLaFila {
+  procedimiento: string;
+  objeto: string | null;
+  informe_area_usuaria: string | null;
+  user_id: string;
+}
 
 interface FilaEntrada {
   id: string;
@@ -33,6 +42,7 @@ interface FilaEntrada {
   pagina: string;
   cuerpo: Tramo[] | null;
   norma_vulnerada: string;
+  precisiones: Array<{ pregunta: string; respuesta: string }> | null;
 }
 
 /**
@@ -69,7 +79,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const { data } = await supabase
     .from('entradas_consulta')
     .select(
-      'id, pliego_id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, pliegos_consultas!inner(procedimiento, user_id)',
+      'id, pliego_id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, precisiones, pliegos_consultas!inner(procedimiento, objeto, informe_area_usuaria, user_id)',
     )
     .eq('id', params.id)
     .maybeSingle();
@@ -77,8 +87,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   const fila = data as unknown as FilaEntrada & {
     pliegos_consultas:
-      | { procedimiento: string; user_id: string }
-      | Array<{ procedimiento: string; user_id: string }>;
+      | PliegoDeLaFila
+      | PliegoDeLaFila[];
   };
   const pliego = Array.isArray(fila.pliegos_consultas)
     ? fila.pliegos_consultas[0]
@@ -150,11 +160,16 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       postura: p.relato || undefined,
       textoDeBases: p.textoDeBases,
       procedimiento: pliego.procedimiento,
+      objeto: pliego.objeto ?? undefined,
+      informe: pliego.informe_area_usuaria ?? undefined,
+      precisiones: p.precisiones ?? (Array.isArray(fila.precisiones) ? fila.precisiones : []),
     });
     await supabase
       .from('entradas_consulta')
       .update({
         decision: salida.decision,
+        termino: salida.termino ?? '',
+        precisiones: salida.precisiones ?? [],
         fundamentos: salida.fundamentos,
         conclusion: salida.conclusion,
         precision_en_bases: salida.precisionEnBases,

@@ -27,6 +27,7 @@ import {
   type Decision,
   type Encabezado,
   type TipoFormulacion,
+  terminoDeAclaracion,
   type Tramo,
   type Ubicacion,
 } from './tipos';
@@ -34,10 +35,12 @@ import {
 export interface FilaImportada {
   numero: number;
   tipo: TipoFormulacion;
+  /** Solo en el Excel del SEACE, que trae a todos los participantes. */
+  participante?: string;
   ubicacion: Ubicacion;
   cuerpo: Tramo[];
   normaVulnerada: string;
-  absolucion?: { decision: Decision; fundamentos: Tramo[]; conclusion: string; precisionEnBases: string };
+  absolucion?: { decision: Decision; termino?: string; fundamentos: Tramo[]; conclusion: string; precisionEnBases: string };
 }
 
 export interface PliegoImportado {
@@ -48,13 +51,14 @@ export interface PliegoImportado {
   avisos: string[];
 }
 
-type Columna = 'numero' | 'tipo' | 'seccion' | 'numeral' | 'literal' | 'pagina' | 'texto' | 'norma' | 'precision';
+type Columna = 'participante' | 'numero' | 'tipo' | 'seccion' | 'numeral' | 'literal' | 'pagina' | 'texto' | 'norma' | 'precision';
 
 const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 function columnaDe(cabecera: string): Columna | null {
   const c = sinTildes(cabecera);
-  if (/^n\s*[.°º]*$|^n[°º.]|^numero$|^item$/.test(c)) return 'numero';
+  if (/^n\s*[.°º]*$|^n[°º.]|^numero$|^item$|^nro\b/.test(c)) return 'numero';
+  if (/razon social|^participante/.test(c)) return 'participante';
   if (c.startsWith('tipo')) return 'tipo';
   if (c.startsWith('seccion')) return 'seccion';
   if (c.startsWith('numeral')) return 'numeral';
@@ -195,17 +199,19 @@ const VEREDICTO: Array<[RegExp, Decision]> = [
   [/^no se acoge\b/, 'no_acoge'],
   [/^se acoge parcialmente\b/, 'acoge_parcialmente'],
   [/^se acoge\b/, 'acoge'],
-  [/^se aclara\b|^se absuelve\b/, 'aclara'],
+  [/^se (?:aclara|precisa|confirma|absuelve)\b/, 'aclara'],
 ];
 const CIERRE = /^(en consecuencia|por lo expuesto|por tanto|por consiguiente|en ese sentido, se (ratifica|acoge|mantiene))/;
 
 /** La absolución de una fila: veredicto, fundamentos y cierre. */
-export function absolucionDeLaCelda(lineas: Linea[]): { decision: Decision; fundamentos: Tramo[]; conclusion: string; tipo?: TipoFormulacion } | null {
+export function absolucionDeLaCelda(lineas: Linea[]): { decision: Decision; termino?: string; fundamentos: Tramo[]; conclusion: string; tipo?: TipoFormulacion } | null {
   if (!lineas.length) return null;
   const primera = sinTildes(plano(lineas[0].texto));
   const veredicto = VEREDICTO.find(([p]) => p.test(primera));
   if (!veredicto) return null;
   const tipo: TipoFormulacion | undefined = /la consulta/.test(primera) ? 'consulta' : /la observacion/.test(primera) ? 'observacion' : undefined;
+  // «Se precisa y se confirma la consulta formulada…»: el término se conserva (César, doc 30, pregunta 7).
+  const termino = terminoDeAclaracion(primera.match(/^se (?:aclara|precisa|confirma)(?:(?:,| y| e) (?:se )?(?:aclara|precisa|confirma)\b)*/)?.[0]);
   const fundamentos: Tramo[] = [];
   const cierre: string[] = [];
   let actual: Tramo | null = null;
@@ -230,7 +236,7 @@ export function absolucionDeLaCelda(lineas: Linea[]): { decision: Decision; fund
     if (l.vineta) (actual.vinetas ??= []).push(vineta(l.texto));
     else actual.parrafos.push(l.texto);
   }
-  return { decision: veredicto[1], fundamentos, conclusion: cierre.join(' '), tipo };
+  return { decision: veredicto[1], termino, fundamentos, conclusion: cierre.join(' '), tipo };
 }
 
 /** La sección como la guarda la base: «General» o «Específica». */
@@ -308,7 +314,7 @@ export async function leerPliegoDeWord(buffer: Buffer): Promise<PliegoImportado>
           normaVulnerada: '',
           // Sin veredicto reconocible la fila entra sin absolución: la
           // decisión no se adivina.
-          absolucion: a ? { decision: a.decision, fundamentos: a.fundamentos, conclusion: a.conclusion, precisionEnBases: valor('precision') } : undefined,
+          absolucion: a ? { decision: a.decision, termino: a.termino, fundamentos: a.fundamentos, conclusion: a.conclusion, precisionEnBases: valor('precision') } : undefined,
         });
         return;
       }
@@ -325,6 +331,56 @@ export async function leerPliegoDeWord(buffer: Buffer): Promise<PliegoImportado>
 
   if (!filas.length) avisos.push('La tabla no tenía filas con texto.');
   return { cara, encabezado, filas, avisos };
+}
+
+/**
+ * Los signos que el SEACE no guarda (comillas y guiones largos) salen en su
+ * Excel como «¿». Se reponen solo donde no puede ser una pregunta: entre
+ * espacios, un guion; y alrededor de un texto sin «?», comillas.
+ */
+export const signosDelSeace = (t: string): string =>
+  t.replace(/ ¿ /g, ' – ').replace(/(^|[\s(])¿([^¿?\n]{1,300}?)¿(?=[\s.,;:)]|$)/g, '$1«$2»');
+
+/**
+ * El Excel que la entidad descarga del SEACE con las consultas y
+ * observaciones de todos los participantes (César mandó dos el 22/12/2026;
+ * doc 30, pregunta 8): una fila por solicitud, con la numeración del SEACE.
+ * Sirve para absolverlas; no trae el nombre del procedimiento.
+ */
+export function leerPliegoDeHoja(hoja: string[][]): PliegoImportado {
+  const encabezado: Encabezado = { procedimiento: '', numeroProcedimiento: '', objeto: '' };
+  const avisos: string[] = [];
+  const k = hoja.slice(0, 15).findIndex((f) => {
+    const c = f.map(columnaDe);
+    return c.includes('tipo') && c.includes('numeral') && c.includes('texto');
+  });
+  if (k < 0) {
+    return { cara: 'absolucion', encabezado, filas: [], avisos: ['No se encontró la fila de títulos del SEACE (Tipo Formulación, Numeral, Consulta o comentario técnico).'] };
+  }
+  const columnas = hoja[k].map(columnaDe);
+  const filas: FilaImportada[] = [];
+  const vistos = new Set<number>();
+  for (const f of hoja.slice(k + 1)) {
+    const crudo = (c: Columna) => signosDelSeace((f[columnas.indexOf(c)] ?? '').replace(/\r\n?/g, '\n'));
+    // Un punto suelto es como se llena en el SEACE un campo obligatorio que no aplica.
+    const valor = (c: Columna) => crudo(c).replace(/\s+/g, ' ').trim().replace(/^[.\-–]$/, '');
+    const lineas: Linea[] = crudo('texto').split('\n').map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).map((texto) => ({ texto, vineta: false, nivel: 0 }));
+    if (!lineas.length) continue;
+    let numero = Number.parseInt(valor('numero'), 10);
+    if (!Number.isFinite(numero) || numero <= 0 || vistos.has(numero)) numero = Math.max(0, ...vistos) + 1;
+    vistos.add(numero);
+    filas.push({
+      numero,
+      tipo: sinTildes(valor('tipo')).startsWith('consulta') ? 'consulta' : 'observacion',
+      participante: valor('participante'),
+      ubicacion: { seccion: seccionDe(valor('seccion'), avisos, numero), numeral: valor('numeral'), literal: valor('literal'), pagina: valor('pagina') },
+      cuerpo: tramosDelEscrito(lineas),
+      normaVulnerada: valor('norma'),
+    });
+  }
+  if (filas.length) avisos.push('El Excel del SEACE no trae el nombre del procedimiento: complétalo en «Datos del procedimiento».');
+  else avisos.push('El Excel no tiene filas con texto.');
+  return { cara: 'absolucion', encabezado, filas, avisos };
 }
 
 /**

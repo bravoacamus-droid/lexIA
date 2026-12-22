@@ -49,7 +49,8 @@ const config: Config = {
           foreground: 'hsl(var(--card-foreground))',
         },
         // Brand — LexIA v2 (paleta corporativa azul)
-        // Anclas: 500 = #0583F2 (primary), 950 = #021D40 (dark).
+        // Anclas: 500 = #0583F2 (primary), 950 = #192D50, el azul oscuro que
+        // eligió César (doc 30, pregunta 10, 22/12/2026); antes #021D40.
         // Tonos intermedios calculados por luminosidad/saturación.
         brand: {
           50: '#EAF4FE',
@@ -62,7 +63,7 @@ const config: Config = {
           700: '#035DAE',
           800: '#02488A',
           900: '#02335F',
-          950: '#021D40',
+          950: '#192D50',
         },
         // Las tres familias de acción — mockups de César (setiembre 2026).
         // La portada, la barra lateral y cada centro de sección se pintan
@@ -96,12 +97,13 @@ const config: Config = {
           700: '#5029AE',
           900: '#2C1663',
         },
-        // El azul profundo de la barra lateral y de las bandas de pie.
+        // El azul profundo de la barra lateral y de las bandas de pie:
+        // #192D50 (César, 22/12/2026) y sus vecinos.
         noche: {
-          700: '#062B5C',
-          800: '#04244E',
-          900: '#031C3D',
-          950: '#02142C',
+          700: '#29477C',
+          800: '#203A66',
+          900: '#192D50',
+          950: '#122039',
         },
         // Semantic
         success: 'hsl(var(--success))',
@@ -115,7 +117,7 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['var(--font-jakarta)', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
         serif: ['var(--font-instrument-serif)', 'Georgia', 'serif'],
         mono: ['var(--font-jetbrains-mono)', 'monospace'],
       },
@@ -130,7 +132,7 @@ const config: Config = {
         sm: 'calc(var(--radius) - 4px)',
       },
       boxShadow: {
-        'soft': '0 1px 2px rgba(2, 29, 64, 0.05), 0 1px 3px rgba(2, 29, 64, 0.08)',
+        'soft': '0 1px 2px rgba(25, 45, 80, 0.05), 0 1px 3px rgba(25, 45, 80, 0.08)',
         'glow': '0 0 0 1px rgba(5, 131, 242, 0.12), 0 4px 16px rgba(5, 131, 242, 0.14)',
         'glow-strong': '0 0 0 1px rgba(5, 131, 242, 0.22), 0 8px 32px rgba(5, 131, 242, 0.26)',
       },

@@ -22,7 +22,32 @@ import { cn } from '@/lib/utils';
  * que es donde el gesto deja de ser simpático y empieza a estorbar.
  */
 
-export type PoseDelCompanero = 'saludo' | 'senala' | 'mesa';
+/**
+ * Las seis últimas son los robots que mandó César el 22/12/2026, uno por
+ * funcionalidad: «en cada funcionalidad, en la parte de inicio, poner en un
+ * lugar estratégico cada uno de los robots». El nombre dice el gesto; qué
+ * funcionalidad lo usa está en `ROBOT_DE`.
+ */
+export type PoseDelCompanero =
+  | 'saludo'
+  | 'senala'
+  | 'mesa'
+  | 'lee'
+  | 'responde'
+  | 'compara'
+  | 'revisa'
+  | 'redacta'
+  | 'entrega';
+
+/** Qué robot recibe en cada funcionalidad. */
+export const ROBOT_DE = {
+  generarRequerimiento: 'redacta',
+  generarEjecucion: 'entrega',
+  evaluarRequerimiento: 'revisa',
+  evaluarBases: 'lee',
+  evaluarOfertas: 'compara',
+  consultasYObservaciones: 'responde',
+} as const satisfies Record<string, PoseDelCompanero>;
 export type EstadoDelCompanero =
   | 'quieto'
   | 'pensando'
@@ -49,6 +74,12 @@ const POSES: Record<PoseDelCompanero, { src: string; ancho: number; alto: number
     alto: 792,
     alt: 'El compañero de A-LexIA, sentado, trabaja con la normativa',
   },
+  lee: { src: '/marca/companero-lee.webp', ancho: 645, alto: 800, alt: 'El robot de A-LexIA lee unas bases' },
+  responde: { src: '/marca/companero-responde.webp', ancho: 677, alto: 800, alt: 'El robot de A-LexIA responde consultas y observaciones' },
+  compara: { src: '/marca/companero-compara.webp', ancho: 735, alto: 800, alt: 'El robot de A-LexIA compara dos ofertas' },
+  revisa: { src: '/marca/companero-revisa.webp', ancho: 594, alto: 800, alt: 'El robot de A-LexIA revisa un requerimiento con lupa' },
+  redacta: { src: '/marca/companero-redacta.webp', ancho: 428, alto: 800, alt: 'El robot de A-LexIA redacta un requerimiento' },
+  entrega: { src: '/marca/companero-entrega.webp', ancho: 646, alto: 800, alt: 'El robot de A-LexIA entrega un documento de ejecución contractual' },
 };
 
 interface Props {
@@ -92,7 +123,7 @@ export function Companero({
         priority={prioridad}
         draggable={false}
         className={cn(
-          'relative z-10 h-full w-auto select-none drop-shadow-[0_18px_28px_rgba(2,29,64,0.22)]',
+          'relative z-10 h-full w-auto select-none drop-shadow-[0_18px_28px_rgba(25,45,80,0.22)]',
           estado === 'celebrando'
             ? 'motion-safe:animate-companero-rebote'
             : 'motion-safe:animate-companero-levita',

@@ -12,13 +12,14 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, Clock, FileText, ScanSearch, Search, ShieldCheck, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Companero, ROBOT_DE } from '@/components/marca/companero';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { TdrAuditWizard } from './tdr-audit-wizard';
 import { EliminarEvaluacion } from './eliminar-evaluacion';
 import { AccionesDePapelera } from './acciones-de-papelera';
-import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
+import { fechaDePapelera, quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 
 export interface FilaDeRequerimiento {
   id: string;
@@ -94,9 +95,12 @@ export function ListaDeRequerimientos({ filas, papelera = [] }: { filas: FilaDeR
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Evaluación de requerimientos</h1>
           <p className="mt-1.5 text-[15px] text-muted-foreground">Detecta riesgos, entiende el sustento y mejora tu documento.</p>
         </div>
-        <Button size="lg" onClick={() => setNueva(true)}>
-          <Upload className="h-4 w-4" /> Evaluar requerimiento
-        </Button>
+        <div className="flex shrink-0 items-end gap-5">
+          <Companero pose={ROBOT_DE.evaluarRequerimiento} alto={148} prioridad className="hidden sm:inline-flex" />
+          <Button size="lg" onClick={() => setNueva(true)}>
+            <Upload className="h-4 w-4" /> Evaluar requerimiento
+          </Button>
+        </div>
       </header>
 
       <div className="flex items-center gap-4 rounded-xl border border-brand-200 bg-brand-50/60 px-5 py-4 dark:border-brand-900 dark:bg-brand-950/20">
@@ -183,7 +187,7 @@ export function ListaDeRequerimientos({ filas, papelera = [] }: { filas: FilaDeR
                 <div>
                   <Estado fila={f} />
                 </div>
-                <p className="text-[12.5px] text-muted-foreground">{enPapelera && f.eliminada_en ? `Eliminada ${fechaCorta(f.eliminada_en)}. ${quedaEnPapelera(f.eliminada_en)}` : fechaCorta(f.completed_at ?? f.created_at)}</p>
+                <p className="text-[12.5px] text-muted-foreground">{enPapelera && f.eliminada_en ? `${fechaDePapelera(f.eliminada_en, true)} · ${quedaEnPapelera(f.eliminada_en)}` : fechaCorta(f.completed_at ?? f.created_at)}</p>
                 <div className="flex items-center gap-1 md:justify-end">
                   {enPapelera ? (
                     <AccionesDePapelera id={f.id} titulo={f.title} />

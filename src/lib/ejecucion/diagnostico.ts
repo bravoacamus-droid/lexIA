@@ -27,7 +27,7 @@ import {
   type Perfil,
   type TipoContratacion,
 } from './catalogo';
-import { calcular, limiteDeAdicionales, aNumero, type Insumos } from './calculos';
+import { aNumero, calcular, type Insumos } from './calculos';
 import { reconstruirFicha } from './ficha';
 import {
   MATRIZ,
@@ -312,10 +312,12 @@ export async function interpretarConModelo(
 // ── La composición: pura, se prueba sin modelo ──────────────────────
 
 /** Qué condición resuelve cada cálculo. */
-const CALCULO_DE_CONDICION: Partial<Record<Actuacion, Record<string, string>>> = {
+const CALCULO_DE_CONDICION: Partial<Record<Actuacion, Record<string, string | string[]>>> = {
   ampliacion_plazo: { oportunidad: 'Oportunidad de la solicitud' },
   adicional: { limite: 'Porcentaje acumulado de adicionales' },
-  reduccion: { limite: 'Porcentaje de la reducción' },
+  // Con reducciones anteriores el concepto es el acumulado.
+  reduccion: { limite: ['Porcentaje de la reducción', 'Porcentaje acumulado de reducciones'] },
+  mayores_metrados: { limite: 'Incidencia acumulada de mayores metrados y adicionales' },
   complementario: { limite: 'Porcentaje del complementario', plazo: 'Plazo para la contratación complementaria' },
   penalidad: { formula: 'Penalidad por mora', tope: 'Tope de penalidades', tope_anterior: 'Tope de otras penalidades' },
   liquidacion: { oportunidad: 'Oportunidad de la liquidación' },
@@ -396,7 +398,7 @@ export function componerAnalisis(caso: Caso, lectura: LecturaDelModelo, sustento
   const mapa = CALCULO_DE_CONDICION[caso.actuacion] ?? {};
   for (const cond of condiciones) {
     const concepto = mapa[cond.id];
-    const calc = concepto ? calculos.find((x) => x.concepto === concepto) : undefined;
+    const calc = concepto ? calculos.find((x) => [concepto].flat().includes(x.concepto)) : undefined;
     if (!calc) continue;
     cond.estado = calc.impide ? 'no_cumple' : 'cumple';
     cond.sustento = `${calc.resultado}. ${calc.detalle}`;
@@ -492,11 +494,8 @@ export function componerAnalisis(caso: Caso, lectura: LecturaDelModelo, sustento
   let competencia = def.organo(c);
   if (caso.actuacion === 'adicional') {
     const calc = calculos.find((x) => x.concepto === 'Porcentaje acumulado de adicionales');
-    const pct = calc ? aNumero(calc.resultado.split('%')[0]) : null;
-    if (pct !== null) {
-      const lim = limiteDeAdicionales(caso.tipo, c.sistemaEntrega, pct);
-      competencia = { organo: lim.organo, base: lim.base, verificar: competencia.verificar };
-    }
+    // La banda la decidió el porcentaje exacto; el del texto está redondeado.
+    if (calc?.organo) competencia = { organo: calc.organo, base: calc.base, verificar: competencia.verificar };
   }
 
   // El contrato menor se modifica por acta que firman las partes, no por
@@ -576,7 +575,6 @@ export function componerAnalisis(caso: Caso, lectura: LecturaDelModelo, sustento
     preguntaModelo,
   );
 
-  const suf = calcularSuficiencia(requisitos, semaforo);
 
   // Advertencias para la revisión humana.
   if (caso.regimen.clave === 'ley_30225')
@@ -596,7 +594,7 @@ export function componerAnalisis(caso: Caso, lectura: LecturaDelModelo, sustento
     advertencias.push(
       'Una prestación ejecutada sin contrato o fuera de él no se paga por las reglas del contrato: solo puede reconocerse, de forma excepcional, como indemnización por enriquecimiento sin causa (artículo 1954 del Código Civil), si se acreditan sus cuatro elementos. No es una regularización del contrato. Si deriva de adicionales no aprobados, la pretensión es de competencia del Poder Judicial (numeral 76.3 del artículo 76 de la Ley).',
     );
-  for (const r of requisitos) if (r.declaracion && r.estado === 'falta' && r.declaracion.startsWith('Existe el borrador')) advertencias.push(r.declaracion);
+  for (const r of requisitos) if (r.borrador && r.declaracion) advertencias.push(r.declaracion);
   if (figura.alternativa && !figura.corresponde)
     advertencias.push(`La figura que correspondería es «${ACTUACIONES[figura.alternativa].nombre}»: puedes analizar el caso con esa actuación.`);
 
@@ -605,6 +603,8 @@ export function componerAnalisis(caso: Caso, lectura: LecturaDelModelo, sustento
     ...(lectura.contradicciones ?? []).filter((x) => x.descripcion?.trim()).map((x) => ({ descripcion: x.descripcion!.trim() })),
   ];
   if (contradicciones.length && semaforo === 'verde') semaforo = 'amarillo';
+  // Con el semáforo ya cerrado: lo que se puede generar depende de él.
+  const suf = calcularSuficiencia(requisitos, semaforo, caso.perfil);
 
   return {
     generadoEn: new Date().toISOString(),

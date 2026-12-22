@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { ORDEN_ACTUACIONES } from '@/lib/ejecucion/catalogo';
 import { perfilPermitido, sesion, sinPlanDeEjecucion } from '@/lib/ejecucion/api';
-import type { Respuesta } from '@/lib/ejecucion/tipos';
+import { respuestaDeFinalidad, RESPUESTA_FINALIDAD, type Respuesta } from '@/lib/ejecucion/tipos';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,10 +19,11 @@ const Cuerpo = z.object({
   actuacion: z.enum(ORDEN_ACTUACIONES as [string, ...string[]]).nullable().optional(),
   pedido: z.string().max(4000).optional(),
   continuaDe: z.string().uuid().optional(),
+  finalidad: z.enum(['proyecto', 'simulacion', 'preventivo']).default('proyecto'),
 });
 
 /** Lo declarado que depende de quién emite no pasa al siguiente perfil. */
-const PROPIAS_DEL_PERFIL = new Set(['delegacion']);
+const PROPIAS_DEL_PERFIL = new Set(['delegacion', RESPUESTA_FINALIDAD]);
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const s = await sesion();
@@ -49,6 +50,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     pedido = pedido || v.pedido;
     respuestas = (v.respuestas ?? []).filter((r) => !PROPIAS_DEL_PERFIL.has(r.preguntaId) && !r.preguntaId.startsWith('modelo_'));
   }
+  if (p.data.finalidad !== 'proyecto') respuestas.push(respuestaDeFinalidad(p.data.finalidad));
   const { data, error } = await s.supabase
     .from('expediente_actuaciones')
     .insert({

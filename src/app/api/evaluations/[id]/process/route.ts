@@ -30,6 +30,7 @@ import { leerPaginasDelRequerimiento } from '@/lib/evaluacion/requerimiento/leer
 import { sinDeclararNulidad } from '@/lib/evaluacion/requerimiento/normas';
 import { evaluarIndice, indiceSinEvaluar } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import { leerEnConjunto, sumarConjunto } from '@/lib/evaluacion/requerimiento/lectura-de-conjunto';
+import { contrastarConFichas } from '@/lib/evaluacion/requerimiento/fichas-del-objeto';
 import { conLaAcreditacion } from '@/lib/evaluacion/requerimiento/acreditacion-de-distribuidor';
 import { sinLoQueEsValido } from '@/lib/evaluacion/criterios-validos';
 import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
@@ -334,10 +335,25 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
           paraElModelo,
           { regimen: ev.regimen, objeto: ev.objeto_contratacion, conPaginas, ilegibles, transcritas },
           { alUsar: usoDe('lectura_de_conjunto'), limiteMs: Math.min(150_000, paraRevisar) },
-        ).catch((e) => {
-          console.error('[tdr-audit] la lectura de conjunto falló:', (e as Error).message);
-          return { hallazgos: [], fallidas: [] };
-        }),
+        )
+          .then(async (c) => {
+            // Con lo que se contrata ya identificado, sus fichas (César, doc 31).
+            const fichas = await contrastarConFichas(c.nombres, paraElModelo, {
+              regimen: ev.regimen,
+              objeto: ev.objeto_contratacion,
+              conPaginas,
+              limiteMs: Math.min(60_000, quedan() - PARA_LA_BIBLIOTECA - PARA_EL_RESUMEN),
+              alUsar: usoDe('fichas'),
+            }).catch((e) => {
+              console.error('[tdr-audit] el contraste con las fichas falló:', (e as Error).message);
+              return { hallazgos: [], consultas: [] };
+            });
+            return { hallazgos: [...c.hallazgos, ...fichas.hallazgos], consultas: fichas.consultas };
+          })
+          .catch((e) => {
+            console.error('[tdr-audit] la lectura de conjunto falló:', (e as Error).message);
+            return { hallazgos: [], consultas: [] };
+          }),
       ]);
       void recordAiUsage({
         userId: ev.user_id,
@@ -365,7 +381,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         },
         contraste,
       );
-      const auditado = await conLaAcreditacion(supabase, sinLoQueEsValido(sumarConjunto(fusionado, conjunto.hallazgos)), paraElModelo);
+      const auditado = await conLaAcreditacion(supabase, sinLoQueEsValido(sumarConjunto(fusionado, conjunto.hallazgos, conjunto.consultas)), paraElModelo);
       // La biblioteca (Tribunal, Sala Plena, OECE) para cada hallazgo y el
       // control de obras como servicios similares (documento 14 de César).
       // Si algo falla, queda la auditoría tal como vino.

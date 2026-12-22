@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { terminoDeAclaracion } from '@/lib/consultas/tipos';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,9 @@ const Cambio = z.object({
   cuerpo: z.array(Tramo).max(20).optional(),
   normaVulnerada: z.string().max(2000).optional(),
   decision: z.enum(['acoge', 'acoge_parcialmente', 'no_acoge', 'aclara']).nullable().optional(),
+  /** «SE PRECISA Y SE CONFIRMA»: vacío, el de la decisión. */
+  termino: z.string().max(60).refine((t) => !t || !!terminoDeAclaracion(t)).optional(),
+  precisiones: z.array(z.object({ pregunta: z.string().max(500), respuesta: z.string().max(2000) })).max(10).optional(),
   fundamentos: z.array(Tramo).max(20).optional(),
   conclusion: z.string().max(4000).optional(),
   precisionEnBases: z.string().max(8000).optional(),
@@ -69,6 +73,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.cuerpo !== undefined) fila.cuerpo = d.cuerpo;
   if (d.normaVulnerada !== undefined) fila.norma_vulnerada = d.normaVulnerada;
   if (d.decision !== undefined) fila.decision = d.decision;
+  if (d.termino !== undefined) fila.termino = terminoDeAclaracion(d.termino);
+  if (d.precisiones !== undefined) fila.precisiones = d.precisiones;
   if (d.fundamentos !== undefined) fila.fundamentos = d.fundamentos;
   if (d.conclusion !== undefined) fila.conclusion = d.conclusion;
   if (d.precisionEnBases !== undefined) fila.precision_en_bases = d.precisionEnBases;

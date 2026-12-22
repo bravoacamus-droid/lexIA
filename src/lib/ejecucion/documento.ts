@@ -12,7 +12,9 @@
  */
 import type { Pieza } from '@/lib/documentos/piezas';
 import { aRomano } from '@/lib/documentos/numeracion';
+import { LOGO_A_LEXIA } from '@/lib/documentos/logo-a-lexia.generado';
 import {
+  FORMATO_A_LEXIA,
   FORMATO_ACTA_MODIFICACION,
   FORMATO_CARTA,
   FORMATO_DOCUMENTO,
@@ -67,8 +69,64 @@ function formatoDe(b: BorradorDeDocumento): Formato {
   }
 }
 
-export function documentoADocx(d: DatosDelDocumento): Promise<Buffer> {
-  return piezasADocx(piezasDelDocumento(d), formatoDe(d.borrador));
+/**
+ * Con qué forma sale el Word: la de los modelos de cada entidad o el diseño
+ * A-LexIA. «Quedaría las dos opciones» (César, doc 30, respuesta 11,
+ * 22/12/2026).
+ */
+export type DisenoDelWord = 'entidad' | 'a-lexia';
+
+const FRANJA: Record<BorradorDeDocumento['tipo'], string> = {
+  informe_tecnico: 'INFORME TÉCNICO',
+  informe_dec: 'INFORME DE LA DEC',
+  informe_legal: 'INFORME LEGAL',
+  informe_supervisor: 'INFORME DEL SUPERVISOR',
+  informe_diagnostico: 'DIAGNÓSTICO PRELIMINAR',
+  memorandum: 'MEMORÁNDUM',
+  descargo: 'DESCARGO',
+  carta: 'CARTA',
+  resolucion: 'PROYECTO DE RESOLUCIÓN',
+  acta: 'ACTA',
+  adenda: 'ADENDA',
+  contrato: 'CONTRATO COMPLEMENTARIO',
+};
+
+/** El logotipo, a 3,4 cm de ancho (en píxeles de 96 por pulgada). */
+const ANCHO_DEL_LOGO = 128;
+
+function formatoALexia(d: DatosDelDocumento): Formato {
+  const b = d.borrador;
+  const f = d.ficha;
+  const contrato = f.numero_contrato?.valor;
+  const datos = [
+    { etiqueta: 'Contrato u orden', valor: contrato ?? '[●]' },
+    { etiqueta: 'Contratista', valor: f.contratista?.valor ?? '[●]' },
+    ...(f.objeto?.valor ? [{ etiqueta: 'Denominación', valor: f.objeto.valor }] : []),
+    { etiqueta: 'Emite', valor: PERFILES[d.perfil].nombre },
+    ...(b.actuacion ? [{ etiqueta: 'Actuación', valor: ACTUACIONES[b.actuacion].nombre }] : []),
+    // «Quitar la marca de borrador únicamente al exportar la revisión
+    // final»: el estado va escrito, no solo en color.
+    { etiqueta: 'Estado', valor: b.finalidad === 'simulacion' ? 'Simulación' : b.finalidad === 'preventivo' ? 'Análisis preventivo' : TEXTO_NIVEL[b.nivel] },
+  ];
+  const quien = d.perfil === 'contratista' ? f.contratista?.valor : d.perfil === 'supervisor' ? undefined : f.entidad?.valor;
+  return {
+    ...FORMATO_A_LEXIA,
+    pie: [b.titulo, contrato].filter(Boolean).join(' · ').slice(0, 90),
+    marca: {
+      franja: FRANJA[b.tipo],
+      datos,
+      emisor: quien ?? (d.perfil === 'contratista' ? '[Contratista]' : d.perfil === 'supervisor' ? '[Supervisor o inspector]' : '[Entidad]'),
+      logo: {
+        png: Buffer.from(LOGO_A_LEXIA.png, 'base64'),
+        ancho: ANCHO_DEL_LOGO,
+        alto: Math.round((LOGO_A_LEXIA.alto * ANCHO_DEL_LOGO) / LOGO_A_LEXIA.ancho),
+      },
+    },
+  };
+}
+
+export function documentoADocx(d: DatosDelDocumento, diseno: DisenoDelWord = 'entidad'): Promise<Buffer> {
+  return piezasADocx(piezasDelDocumento(d), diseno === 'a-lexia' ? formatoALexia(d) : formatoDe(d.borrador));
 }
 
 /** El texto del documento, para auditarlo y para enseñarlo en pantalla. */

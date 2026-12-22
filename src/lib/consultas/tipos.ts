@@ -110,6 +110,34 @@ export const TEXTO_DECISION: Record<Decision, string> = {
   aclara: 'SE ACLARA',
 };
 
+/**
+ * Cómo empieza la respuesta a una consulta. César, doc 30, pregunta 7
+ * (22/12/2026): «se aclara, se precisa o se confirma y entre otros términos
+ * que se puede combinar de acuerdo al sentido de la pregunta». La decisión
+ * sigue siendo «aclara»; esto es solo la palabra con que se dice.
+ */
+export const TERMINOS_DE_ACLARACION = ['SE ACLARA', 'SE PRECISA', 'SE CONFIRMA', 'SE ACLARA Y SE PRECISA', 'SE CONFIRMA Y SE PRECISA', 'SE ACLARA Y SE CONFIRMA'] as const;
+
+/** «se precisa y confirma» → «SE PRECISA Y CONFIRMA»; vacío si no es un término de estos. */
+export function terminoDeAclaracion(texto: unknown): string {
+  const t = typeof texto === 'string' ? texto.replace(/[*.:]/g, '').replace(/\s+/g, ' ').trim().toUpperCase() : '';
+  return /^SE (?:ACLARA|PRECISA|CONFIRMA)(?:(?:,| Y| E) (?:SE )?(?:ACLARA|PRECISA|CONFIRMA)){0,2}$/.test(t) ? t : '';
+}
+
+/**
+ * Algo que solo puede definir la entidad —lugar, plazo, colores, medidas— y
+ * que A-LexIA pregunta en vez de inventar (César, doc 30, pregunta 9).
+ */
+export interface PrecisionDeLaEntidad {
+  pregunta: string;
+  /** Vacía mientras la persona no conteste. */
+  respuesta: string;
+}
+
+/** El veredicto con que se abre la absolución. */
+export const veredictoDe = (a: Pick<Absolucion, 'decision' | 'termino'>): string =>
+  a.decision === 'aclara' && a.termino ? a.termino : TEXTO_DECISION[a.decision];
+
 /** La respuesta del comité a una formulación. */
 export interface Absolucion {
   id: string;
@@ -127,6 +155,10 @@ export interface Absolucion {
   precisionEnBases: string;
   /** Citas de la absolución que el auditor no pudo respaldar. */
   avisos: AvisoDeCita[];
+  /** «SE PRECISA Y SE CONFIRMA». Vacío: el texto de la decisión. */
+  termino?: string;
+  /** Lo que tiene que precisar la entidad, con lo que ya respondió. */
+  precisiones?: PrecisionDeLaEntidad[];
 }
 
 /** Los rótulos de las líneas del encabezado del Word, para escribirlas (`documento.ts`) y leerlas al importar (`importar.ts`). */
@@ -243,6 +275,7 @@ export function faltasDeAbsolucion(a: Absolucion): string[] {
   ) {
     faltas.push('qué se incorpora a las bases integradas');
   }
+  for (const p of a.precisiones ?? []) if (!p.respuesta.trim()) faltas.push(`lo que debe precisar la entidad: ${p.pregunta}`);
   for (const aviso of a.avisos ?? []) faltas.push(`la cita «${aviso.cita}»`);
   faltas.push(...cifrasQueNoCuadran(a));
   return faltas;
@@ -287,4 +320,25 @@ export function cifrasQueNoCuadran(a: Absolucion): string[] {
     }
   }
   return faltas;
+}
+
+/**
+ * Cifras de la absolución que no salen de ningún documento del caso.
+ *
+ * César, doc 30, pregunta 9: «en ninguno de los casos A-LexIA DEBE presumir o
+ * inventar una respuesta sin respaldo». El respaldo es lo que presentó el
+ * participante, las bases, el informe del área usuaria, lo que precisó la
+ * entidad y las fuentes de la biblioteca. Avisa; no borra.
+ */
+export function cifrasSinRespaldo(a: Pick<Absolucion, 'conclusion' | 'precisionEnBases'>, respaldo: string): AvisoDeCita[] {
+  const conocidas = cifras(respaldo);
+  const avisos: AvisoDeCita[] = [];
+  for (const [unidad, numeros] of cifras(`${a.conclusion}\n${a.precisionEnBases}`)) {
+    for (const n of numeros) {
+      if (!conocidas.get(unidad)?.has(n)) {
+        avisos.push({ cita: `${n} ${unidad}`, motivo: 'la cifra no consta en las bases, en el informe ni en lo que precisó la entidad: confírmala o quítala' });
+      }
+    }
+  }
+  return avisos;
 }

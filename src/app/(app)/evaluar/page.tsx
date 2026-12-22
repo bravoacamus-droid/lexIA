@@ -14,7 +14,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/session';
-import { Companero } from '@/components/marca/companero';
+import { Companero, ROBOT_DE, type PoseDelCompanero } from '@/components/marca/companero';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { cn } from '@/lib/utils';
 import { rutaDeEvaluacion } from '@/lib/evaluacion/rutas';
@@ -47,6 +47,7 @@ interface Paso {
   icono: LucideIcon;
   href: string | null;
   llamada: string;
+  robot: PoseDelCompanero;
   /** Roles que lo ven; vacío = todos. */
   roles?: ProfileRole[];
   nota?: string;
@@ -63,6 +64,7 @@ const PASOS: Paso[] = [
     icono: ScanSearch,
     href: '/revisor-tdr',
     llamada: 'Evaluar requerimiento',
+    robot: ROBOT_DE.evaluarRequerimiento,
     roles: ['entity', 'consultant'],
   },
   {
@@ -76,6 +78,7 @@ const PASOS: Paso[] = [
     // enlace, y un enlace dentro de otro rompe la hidratación.
     href: '/evaluar/bases',
     llamada: 'Evaluar bases',
+    robot: ROBOT_DE.evaluarBases,
   },
   {
     numero: '03',
@@ -85,6 +88,7 @@ const PASOS: Paso[] = [
     icono: Users,
     href: '/evaluador',
     llamada: 'Evaluar ofertas',
+    robot: ROBOT_DE.evaluarOfertas,
     roles: ['entity', 'consultant'],
   },
   {
@@ -95,6 +99,7 @@ const PASOS: Paso[] = [
     icono: MessagesSquare,
     href: '/evaluar/consultas',
     llamada: 'Evaluar y absolver',
+    robot: ROBOT_DE.consultasYObservaciones,
   },
 ];
 
@@ -234,6 +239,7 @@ function TarjetaDePaso({ paso, ultimo }: { paso: Paso; ultimo: boolean }) {
             strokeWidth={1.9}
           />
         </span>
+        {disponible && <Companero pose={paso.robot} alto={88} halo={false} className="-my-3 ml-auto" />}
         {!disponible && (
           <span className="ml-auto rounded-full bg-muted px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
             Pronto

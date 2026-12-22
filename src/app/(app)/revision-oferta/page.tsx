@@ -5,6 +5,7 @@ import { RelativeTime } from '@/components/ui/relative-time';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ShieldCheck, Plus, FileCheck2, Clock, AlertCircle, HelpCircle } from 'lucide-react';
+import { Companero, ROBOT_DE } from '@/components/marca/companero';
 import {
   Pagina,
   MigaDePan,
@@ -76,9 +77,12 @@ export default async function RevisionOfertaListPage() {
         titulo="Revisión de mi oferta"
         bajada="Antes de presentarla, A-LexIA contrasta tu propuesta con las bases del proceso y te dice qué te puede observar el comité y qué puede dejarte fuera."
         aside={
-          <NotaDelCompanero icono={HelpCircle} familia="evaluar" className="max-w-[300px]">
-            Lo mismo que mirará el comité, pero a tiempo para corregirlo.
-          </NotaDelCompanero>
+          <div className="flex items-end justify-end gap-3">
+            <NotaDelCompanero icono={HelpCircle} familia="evaluar" className="max-w-[220px]">
+              Lo mismo que mirará el comité, pero a tiempo para corregirlo.
+            </NotaDelCompanero>
+            <Companero pose={ROBOT_DE.evaluarOfertas} alto={150} prioridad className="hidden sm:inline-flex" />
+          </div>
         }
       />
 

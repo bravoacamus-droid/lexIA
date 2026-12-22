@@ -10,10 +10,10 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Loader2, Plus, Search, Trash2 } from 'lucide-react';
-import { Companero } from '@/components/marca/companero';
+import { Companero, ROBOT_DE } from '@/components/marca/companero';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
+import { fechaDePapelera, quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 import { AccionesDePapelera } from './acciones-de-papelera';
 import { EliminarEvaluacion } from './eliminar-evaluacion';
 
@@ -69,7 +69,7 @@ export function ListaDeOfertas({ filas: activas, papelera }: { filas: FilaDeOfer
             </div>
           </div>
           <div className="hidden shrink-0 md:block">
-            <Companero pose="saludo" alto={216} prioridad />
+            <Companero pose={ROBOT_DE.evaluarOfertas} alto={216} prioridad />
           </div>
         </div>
       </section>
@@ -120,7 +120,7 @@ export function ListaDeOfertas({ filas: activas, papelera }: { filas: FilaDeOfer
                     {[
                       f.procedimiento,
                       `${f.ofertas} ${f.ofertas === 1 ? 'oferta' : 'ofertas'}`,
-                      enPapelera && f.eliminada_en ? `Eliminada el ${fecha(f.eliminada_en)}, ${quedaEnPapelera(f.eliminada_en)}` : fecha(f.completed_at ?? f.created_at),
+                      enPapelera && f.eliminada_en ? `${fechaDePapelera(f.eliminada_en, true)} · ${quedaEnPapelera(f.eliminada_en)}` : fecha(f.completed_at ?? f.created_at),
                     ]
                       .filter(Boolean)
                       .join(' · ')}

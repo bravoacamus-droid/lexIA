@@ -55,7 +55,7 @@ export default async function ConversacionLibrePage() {
         trozos={[
           { label: 'Inicio', href: '/app' },
           { label: 'Generar', href: '/generar' },
-          { label: 'Documentos de ejecución contractual', href: '/generador' },
+          { label: 'Ejecución Contractual Inteligente', href: '/generador' },
           { label: 'Redacción libre' },
         ]}
       />

@@ -33,6 +33,12 @@ import type { FichaRequisito } from './etapas';
 const ALTERNATIVO =
   /\b(?:o|y\/o|u)\s+(?:desde\s+|a\s+partir\s+de\s+)?(?:la\s+|el\s+)?(?:notificaci[óo]n|recepci[óo]n|emisi[óo]n|entrega)\s+de\s+(?:la\s+)?orden\s+de\s+(?:compra|servicio)(?:\s+seg[úu]n\s+corresponda)?|a\s+partir\s+de\s+la\s+(?:recepci[óo]n|entrega)\s+del?\s+(?:adelanto|terreno|orden)/i;
 
+/** «entre 10 y 15 días», «de 10 a 15 días calendario», «10 (diez) a 15 (quince) días». */
+const RANGO_DE_DIAS = /\bentre\s+\d+(?:\s*\([^)]{1,30}\))?\s+y\s+\d+(?:\s*\([^)]{1,30}\))?\s+d[íi]as|\b\d+(?:\s*\([^)]{1,30}\))?\s*(?:a|-|–|hasta)\s*\d+(?:\s*\([^)]{1,30}\))?\s+d[íi]as/i;
+const DICE_DESDE_CUANDO = /contad[oa]s?|comput|a\s+partir|desde|siguiente|suscripci[óo]n|perfeccionamiento/i;
+/** El hallazgo la rechazó por no decir desde cuándo corre el plazo. */
+const PORQUE_NO_DICE_EL_HITO = /(?:no\s+(?:precis|indic|consign|señal|especific|dic)\w*|omit\w*|sin\s+(?:precis|indic|consign|señal)\w*)[^.]{0,90}(?:hito|inicio|desde\s+cu[áa]ndo|c[óo]mputo|a\s+partir)/i;
+
 /** El compromiso del Anexo de plazo: «me comprometo a entregar … en el plazo de …». */
 export function compromisoDePlazo(texto: string): { frase: string; pagina: number | null } | null {
   const principal = texto.split(/^=== TOMO \d+/m)[0];
@@ -79,6 +85,46 @@ export function revisarPlazo(ficha: FichaRequisito, textoOferta: string, textoBa
   if (!compromiso) return ficha;
   const hito = hitoDeLasBases(textoBases);
   const extra = compromiso.frase.match(ALTERNATIVO)?.[0];
+  const cita = { documento: 'Declaración jurada de plazo', ubicacion: compromiso.pagina ? `Página ${compromiso.pagina}` : undefined, cita: compromiso.frase.slice(0, 400) };
+  const enLaPagina = compromiso.pagina ? ` (página ${compromiso.pagina})` : '';
+
+  // Un rango de días no dice cuál es el plazo (César, doc 30, respuesta 15,
+  // 22/12/2026): «la oferta es inválida por indeterminación del objeto
+  // contractual». Sin puntaje; la no admisión la declara el comité.
+  const rango = compromiso.frase.match(RANGO_DE_DIAS)?.[0];
+  if (rango) {
+    return {
+      ...ficha,
+      resultado: 'revision_humana',
+      puntaje: 0,
+      naturalezaDefecto: 'sustancial',
+      subsanable: false,
+      confianza: 'alta',
+      verificada: true,
+      conflicto: 'La oferta fija un rango de días y no un plazo cierto: el comité debe declarar si no se admite.',
+      hallazgo:
+        `El Anexo de plazo${enLaPagina} dice: «${compromiso.frase.slice(0, 420)}». Ofrece un rango («${rango}») y no un plazo cierto: no se sabe cuándo vence ni desde cuándo se aplicarían penalidades. ` +
+        `Es una indeterminación del objeto contractual, no es subsanable y el factor no otorga puntaje (0 puntos). Corresponde no admitir la oferta; la decisión la toma el comité.`,
+      evidencia: [cita, ...(ficha.evidencia ?? [])],
+    };
+  }
+  // No decir desde cuándo se cuenta no es motivo de descalificación si nada
+  // contradice a las Bases (César, doc 30, respuesta 15; Resolución
+  // N° 3718-2026-TCP-S5). Si la evaluación lo dio por incumplido solo por
+  // eso, lo revisa quien evalúa: el puntaje depende de los días ofertados.
+  if (!extra && !DICE_DESDE_CUANDO.test(compromiso.frase) && /\d+/.test(compromiso.frase) && ficha.resultado !== 'cumple' && PORQUE_NO_DICE_EL_HITO.test(ficha.hallazgo ?? '')) {
+    return {
+      ...ficha,
+      resultado: 'revision_humana',
+      naturalezaDefecto: undefined,
+      verificada: true,
+      hallazgo:
+        `El Anexo de plazo${enLaPagina} dice: «${compromiso.frase.slice(0, 420)}». No precisa desde cuándo se cuenta el plazo, pero nada de lo que dice contradice ${hito ? `lo que fijan las Bases (${hito})` : 'a las Bases'}. ` +
+        `Esa omisión no incumple lo exigido ni da lugar a la descalificación (Resolución N° 3718-2026-TCP-S5): el plazo se cuenta como lo fijan las Bases. Asigna el puntaje que corresponde a los días ofertados.`,
+      jurisprudencia: [{ resolucion: 'Resolución N° 3718-2026-TCP-S5', criterio: 'Omitir el hito inicial del plazo no incumple lo exigido si nada en el anexo contradice la condición de las Bases.', aplicable: 'El anexo indica los días calendario y no agrega otro inicio.' }],
+      evidencia: [cita, ...(ficha.evidencia ?? [])],
+    };
+  }
   // Si las Bases mismas prevén la orden como inicio, no hay alteración.
   if (!extra || (hito && /orden\s+de\s+(?:compra|servicio)/i.test(hito) && /orden/i.test(extra))) return ficha;
 
