@@ -79,7 +79,7 @@ export function separarExperiencia(hallazgo: string): ExperienciaSeparada | null
       // Nunca más de lo que el postor declara (la regla de la cuenta).
       importe: Math.min(propio, montoDeclarado || propio),
       documentoDeCierre: resto.trim().replace(/^\(([\s\S]*)\)$/, '$1'),
-      estado: mencionada || SIN_HALLAR.test(texto) || (!fuera && /el comité debe revisarlo|por verificar/i.test(texto)) ? 'por_verificar' : fuera ? 'no_computa' : 'computa',
+      estado: mencionada || SIN_HALLAR.test(texto) || (!fuera && /el comité debe revisarlo|por verificar|no es seguro que sea igual o similar/i.test(texto)) ? 'por_verificar' : fuera ? 'no_computa' : 'computa',
       observaciones: (o?.notas ?? []).filter(Boolean),
     };
   });

@@ -95,6 +95,9 @@ export interface Contratacion {
   parteSimilar?: ParteSimilar;
   /** Se descartó entera por una regla de César: su razón ya está en `notas`. */
   descartada: boolean;
+  /** El tipo y número del contrato u orden, comprobado en sus páginas (maqueta de César, 22/12/2026). */
+  contrato?: string;
+  montoDelContrato?: number;
   /** La subespecialidad de la obra según la RD N° 0016-2025-EF/54.01, para el detalle. */
   especialidad?: string;
   /** Lo que no cuadra entre los documentos del contrato (César, doc 26). */
@@ -159,6 +162,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "documentoDeCierre": cuál documento de cierre hay y su página («acta de recepción de obra, página 45, no indica monto»).
 · "paginasCierre": las páginas de los documentos de cierre (conformidad, constancia, acta) de los que tomaste "montoQueConsta".
 · "fechaCierre": la fecha de EMISIÓN de ese documento de cierre (la conformidad, la constancia o el acta), dd/mm/aaaa; si hay varios, la del que acredita la ejecución total o, si son parciales, la del último. Vacío si no tiene fecha.
+· "contrato": el tipo y el número del contrato u orden, copiado literal («Contrato N° 012-2024-ENTIDAD», «Orden de Servicio N° 451»); vacío si no consta.
 · "contratista": el nombre o la razón social del CONTRATISTA que figura en el contrato, la orden o la conformidad (quien ejecutó la prestación), copiado literal; vacío si no consta.
 · "enConsorcio": true si el contrato lo ejecutó un CONSORCIO del que el postor (o el integrante que aporta la experiencia) formó parte ANTES —el consorcio que postula ahora, con su promesa del Anexo N° 4, no cuenta—: el contrato, la orden o la conformidad nombran a un «CONSORCIO …» como contratista; false si lo ejecutó solo.
 · "participaciones": si se ejecutó EN CONSORCIO, el porcentaje de CADA consorciado de aquel consorcio, según su PROMESA FORMAL o su CONTRATO DE CONSORCIO: [{"integrante": "nombre o razón social", "porcentaje": número, "cita": "frase LITERAL donde consta"}]. Lista vacía si esos documentos no están o no lo dicen.
@@ -174,7 +178,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "montosEnLetras": cada monto que el contrato, el acta, la conformidad, la constancia o la liquidación escriben en números Y en letras: [{"pagina": número, "enNumeros": "S/ 1,234,567.89" tal cual, "enLetras": "un millón doscientos… con 89/100 soles" tal cual}].
 · "incongruencias": lo que NO cuadra entre los documentos de esta contratación: el monto o la fecha que el contrato, el acta de recepción, la liquidación, las adendas, los adicionales, los deductivos o la constancia dicen distinto entre sí; un monto en números distinto del de letras; una fecha de recepción anterior al inicio o a la culminación; el contratista, la obra o el número de contrato distintos entre documentos. [{"que": "lo que no cuadra, con las dos cifras o fechas", "paginas": [números]}]. Lista vacía si todo cuadra. Las modificaciones sustentadas (un adicional aprobado que explica el monto final) no son incongruencias.
 Copia cifras sin separador de miles. No completes lo que no consta.
-Devuelve SOLO JSON: {"nombreDeLaObra": "", "contratista": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "montoContratado": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "fechaCierre": "", "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
+Devuelve SOLO JSON: {"nombreDeLaObra": "", "contrato": "", "contratista": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "montoContratado": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "fechaCierre": "", "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
 
 /**
  * Cuándo vale una conformidad PARCIAL, quién debe emitirla y si la
@@ -802,6 +806,13 @@ export function duplicadas(lista: Contratacion[]): Map<Contratacion, string> {
   return salida;
 }
 
+/** ¿El número que leyó el modelo está escrito en las páginas del contrato? Uno inventado es peor que ninguno. */
+export function contratoEnSusPaginas(leido: string, paginas: string[]): boolean {
+  const numero = leido.match(/[\w./-]*\d[\w./-]*(?:\s*[-/]\s*[\w./-]+)*/)?.[0] ?? '';
+  const junto = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return leido.trim().length <= 120 && junto(numero).length >= 3 && paginas.some((p) => junto(p).includes(junto(numero)));
+}
+
 /** La contratación del anexo cuyas páginas no se ubicaron en la oferta. */
 export function sinDocumentos(c: Record<string, unknown>): Contratacion {
   return {
@@ -1152,6 +1163,8 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             descartada: !!descarte,
             ...(parte ? { parteSimilar: parte } : {}),
             similarDudoso: [dudaRD, descarte || parte || dudaRD ? '' : similarEnDuda(similitud ? [...lecturas, similitud] : lecturas, similares)].filter(Boolean).join('; '),
+            ...(contratoEnSusPaginas(String(r.contrato ?? ''), nums.map((x) => porNumero.get(x) ?? '')) ? { contrato: String(r.contrato).trim() } : {}),
+            ...(Number(r.montoContratado) > 0 ? { montoDelContrato: Number(r.montoContratado) } : {}),
             ...(juicio?.estado === 'corresponde' ? { especialidad: juicio.clase.subespecialidad } : {}),
             incongruencias,
             montoIncongruente: consta > 0 && letras.some((x) => [x.enNumeros, x.enLetras].some((m) => Math.abs(m - consta) <= 1)),
@@ -1461,6 +1474,8 @@ export function cuentaDeLaExperiencia(args: {
       cliente: c.cliente,
       objeto: c.objeto,
       folios: c.folio,
+      ...(c.contrato ? { contrato: c.contrato } : {}),
+      ...(c.montoDelContrato ? { montoDelContrato: c.montoDelContrato } : {}),
       ...(c.especialidad ? { especialidad: c.especialidad } : {}),
       montoDeclarado: c.montoDeclarado,
       montoQueConsta: c.montoQueConsta,

@@ -150,6 +150,10 @@ export interface ContratacionEvaluada {
   objeto: string;
   /** Las páginas de sus documentos, como las listó la lectura. */
   folios: string;
+  /** «Contrato N° 012-2024-ENTIDAD», como lo escribe el documento. */
+  contrato?: string;
+  /** El monto del contrato entero, antes de aplicar la participación. */
+  montoDelContrato?: number;
   /** Subespecialidad según la RD N° 0016-2025-EF/54.01, en obras. */
   especialidad?: string;
   montoDeclarado: number;

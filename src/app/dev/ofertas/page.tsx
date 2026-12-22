@@ -46,13 +46,24 @@ export default function Page({ searchParams }: { searchParams: { t?: string; cas
   if (searchParams.caso === 'presento') hacer({ accion: 'subsanacion', postor: dos, notificada: '2026-12-10', respuesta: 'presento', enPlazo: true });
   if (searchParams.caso === 'no-acepta') hacer({ accion: 'presupuesto', postor: dos, confirmado: false, documento: 'Memorando 120-2026-OPP' }, { accion: 'negociacion', postor: dos, respuesta: 'no_acepta', documento: 'Carta 025-2026' });
   // Una evaluación de antes de las tarjetas, ya decidida por quien evalúa (César, 22/12/2026).
-  if (searchParams.caso === 'experiencia') {
+  if (searchParams.caso === 'experiencia' || searchParams.caso === 'experiencia-decidida') {
     const f = r.postores[2].etapas.find((e) => e.etapa === 'calificacion')!.fichas.find((x) => /^experiencia/i.test(x.requisito) || x.id === 'experiencia')!;
     Object.assign(f, {
       resultado: 'revision_humana', contrataciones: undefined, sustentoBreve: undefined, montosDeLaExperiencia: undefined, largoDelHallazgo: undefined,
       hallazgo: 'Conclusión: queda para el comité — monto computable S/ 176,843.70 frente a S/ 249,000.00 exigidos. Contratación 2 (Municipalidad de ejemplo A, páginas 36 a 60): no cuadra entre sus documentos —según su lectura, la conformidad indica 90 días y el contrato (página 39), 180 días—; el comité debe revisarlo. Contratación 3 (Municipalidad de ejemplo B, páginas 63 a 71): no consta el monto con la conformidad, la constancia de prestación o el comprobante de pago cancelado que pide la «Acreditación» de las Bases (certificado de conformidad, página 71, no indica monto); no se computa. Sin esas contrataciones se acreditan S/ 176,843.70; con lo que el postor declara en ellas se alcanzaría lo exigido. El comité debe verificar sus documentos de pago o de cierre: Contratación 3 (Municipalidad de ejemplo B, páginas 63 a 71). Contrataciones revisadas: 1. SUPERVISIÓN DE LA OBRA DE EJEMPLO: AMPLIACIÓN DEL SERVICIO DE MOVILIDAD EN LAS VÍAS — servicio (Vías urbanas, RD N° 0016-2025-EF/54.01); declarado S/ 76,843.70; consta S/ 192,109.24 (participación 40 %) (Conformidad de la consultoría, página 28) | 2. SUPERVISIÓN DEL MEJORAMIENTO DE PISTAS DE EJEMPLO — servicio (Vías urbanas, RD N° 0016-2025-EF/54.01); declarado S/ 100,000.00; consta S/ 200,000.00 (participación 50 %) (Conformidad de prestación, página 60) | 3. SUPERVISOR DE LA CREACIÓN DE VÍAS DE ACCESO DE EJEMPLO — servicio (Vías urbanas, RD N° 0016-2025-EF/54.01); declarado S/ 85,000.00; consta sin monto (participación 90 %) (certificado de conformidad, página 71, no indica monto)',
     });
-    hacer({ accion: 'decision', postor: r.postores[2].postor, ficha: f.id, resultado: 'no_cumple', fundamento: 'No consta el monto con la conformidad ni con el comprobante de pago que piden las Bases.' });
+    Object.assign(f, {
+      reglaBases: 'Capítulo III, Sección Específica, numeral 3.4.1, Requisito A — Monto: S/ 249,000.00', documentoPresentado: 'Anexo N° 11 y contratos con sus conformidades',
+      evidencia: [
+        { documento: 'Anexo N° 11', ubicacion: 'Folio 017', cita: 'Detalle de 3 contrataciones que suman S/ 261,843.70' },
+        { documento: 'Contrato N° 104-2023-EJ y Conformidad', ubicacion: 'Folios 019-029', cita: 'Municipalidad Distrital de Ejemplo, monto S/ 192,109.24, importe acreditado S/ 76,843.70 (40% consorcio anterior)' },
+        { documento: 'Contrato N° 125-2023-EJ/GM y Conformidad', ubicacion: 'Folios 036-061', cita: 'Municipalidad de ejemplo A, monto S/ 200,000.00, importe acreditado S/ 100,000.00' },
+        { documento: 'Contrato N° 002-2014-EJ y Constancia', ubicacion: 'Folios 063-071', cita: 'Municipalidad de ejemplo B, monto S/ 94,444.44, importe S/ 85,000.00' },
+      ],
+      jurisprudencia: [{ resolucion: 'Resolución N° 0000-2026-TCP-S1 (ejemplo)', criterio: 'Las diferencias de plazos entre el contrato y la constancia, por sí solas, no restan valor al monto ejecutado.', aplicable: '' }],
+      conflicto: 'La verificación del requisito concluyó «queda para el comité» y la lectura con la jurisprudencia, «cumple»: el postor de ejemplo acredita el monto exigido con las tres contrataciones presentadas.',
+    });
+    if (searchParams.caso === 'experiencia-decidida') hacer({ accion: 'decision', postor: r.postores[2].postor, ficha: f.id, resultado: 'no_cumple', fundamento: 'No consta el monto con la conformidad ni con el comprobante de pago que piden las Bases.' });
   }
   if (searchParams.caso === 'personal') {
     const ev = (documento: string, ubicacion: string, cita = '') => ({ documento, ubicacion, cita });

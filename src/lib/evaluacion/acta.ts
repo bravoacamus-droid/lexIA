@@ -533,7 +533,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
               conContenido: contrataciones.length,
               filas: contrataciones.map((c) => [
                 c.n,
-                [c.cliente || 'Cliente no identificado', c.folios].filter(Boolean).join(' · '),
+                [c.cliente || 'Cliente no identificado', c.contrato, c.folios].filter(Boolean).join(' · '),
                 c.montoQueConsta === null ? 'Sin monto' : enSoles(c.montoQueConsta),
                 `${c.participacion} %`,
                 c.importe === null ? '—' : enSoles(c.importe),

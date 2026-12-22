@@ -8,16 +8,17 @@
  * análisis no pudo resolver.
  */
 import { useEffect, useState } from 'react';
-import { ChevronDown, Gavel, Undo2 } from 'lucide-react';
+import { BookOpen, ChevronDown, FileCheck2, FileText, Gavel, GitCompareArrows, Scale, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ETIQUETA_RESULTADO, type Etapa, type Evidencia, type FichaRequisito, type ResultadoPostor } from '@/lib/evaluacion/etapas';
+import { conflictoEnBreve, resumenDeLaExperiencia } from '@/lib/evaluacion/experiencia-legible';
 import { porPersonaOEquipo, sustentoDeLaFicha, tituloDelDesglose } from '@/lib/evaluacion/items-de-ficha';
 import { cn } from '@/lib/utils';
 import { Campo } from './datos-del-expediente';
 import { Integrantes, Opciones, Pastilla, puntos, ResultadoDeEtapa, ResultadoDeFicha, useExpediente } from './piezas';
-import { CertificadosEvaluados, ContratacionesEvaluadas, MontosDeLaExperiencia } from './tarjetas-de-calificacion';
+import { Bloque, CertificadosEvaluados, ContratacionesEvaluadas, MontosDeLaExperiencia } from './tarjetas-de-calificacion';
 import type { ResultadoEtapas } from './tipos';
 
 const ENCABEZADO: Record<Etapa, { titulo: string; bajada: string }> = {
@@ -230,6 +231,37 @@ function Desglose({ titulo, items }: { titulo: string; items: ReturnType<typeof 
   );
 }
 
+function Criterios({ lista }: { lista: FichaRequisito['jurisprudencia'] }) {
+  return (
+    <ul className="space-y-1.5">
+      {lista.map((j, i) => (
+        <li key={i}>
+          <span className="font-semibold">{j.resolucion}</span>: {j.criterio}
+          {j.aplicable && <span className="block text-[13px] text-muted-foreground">{j.aplicable}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** El texto entero, a un clic: lo corto se lee primero. */
+function Completo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <details className="mt-1.5">
+      <summary className="cursor-pointer text-[13px] font-medium text-muted-foreground hover:text-foreground">{titulo}</summary>
+      <p className="mt-1 break-words text-[13.5px]">{children}</p>
+    </details>
+  );
+}
+
+function PieDeLaFicha({ ficha: f, decidida }: { ficha: FichaRequisito; decidida: boolean }) {
+  return (
+    <p className="text-[12.5px] text-muted-foreground">
+      {[f.norma, f.naturalezaDefecto && f.naturalezaDefecto !== 'ninguno' ? `Defecto ${f.naturalezaDefecto}` : '', decidida ? '' : `Confianza ${f.confianza}`].filter(Boolean).join(' · ')}
+    </p>
+  );
+}
+
 export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; ficha: FichaRequisito; etapa: Etapa; postor: ResultadoPostor }) {
   const decision = postor.decisiones?.[f.id];
   const porDecidir = f.resultado === 'revision_humana' && f.id !== 'impedimento_oece';
@@ -242,7 +274,8 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
   // Cada ítem ya dice lo suyo: el bloque general repetiría todo junto.
   const separado = items.length > 1 && items.every((x) => x.exigido && x.acreditado);
   // Con las tarjetas de cada contrato, el sustento ya no repite su detalle (César, doc 27).
-  const { analisis, despues, contrataciones, montos } = sustentoDeLaFicha(f);
+  const { analisis, despues, contrataciones, montos, sueltas } = sustentoDeLaFicha(f);
+  const enBreve = f.conflicto ? conflictoEnBreve(f.conflicto) : null;
   return (
     <li>
       <button type="button" aria-expanded={abierta} aria-controls={id} onClick={() => setAbierta((v) => !v)} className="flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
@@ -262,16 +295,66 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
         </span>
         <ChevronDown aria-hidden className={cn('mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', abierta && 'rotate-180')} />
       </button>
-      {abierta && (
+      {abierta && !!contrataciones?.length && (
+        // La experiencia, en cajas separadas y en el orden de la maqueta de
+        // César (22/12/2026): sustento, Bases y oferta, cada contrato, los
+        // criterios y la decisión.
+        <div id={id} className="space-y-3 bg-secondary/20 px-3 pb-5 pt-3 sm:px-5">
+          {despues.map((d, i) => (
+            <Bloque key={i} titulo={d.rotulo} icono={Gavel}>
+              {d.texto}
+            </Bloque>
+          ))}
+          <Bloque titulo="Sustento de la evaluación" icono={FileText}>
+            {resumenDeLaExperiencia(contrataciones, montos, analisis)}
+            {/Advertencia sobre las Bases:|No se pudo revisar/.test(analisis) && <p className="mt-1.5">{analisis.slice(analisis.search(/Advertencia sobre las Bases:|No se pudo revisar/))}</p>}
+            <Completo titulo="Ver el análisis completo">{analisis}</Completo>
+            {montos && <MontosDeLaExperiencia m={montos} />}
+          </Bloque>
+          <div className="grid gap-3 md:grid-cols-2">
+            {f.reglaBases && (
+              <Bloque titulo="Lo que exigen las Bases" icono={BookOpen}>
+                {f.reglaBases}
+              </Bloque>
+            )}
+            {(f.documentoPresentado || !!sueltas?.length) && (
+              <Bloque titulo="Lo que presentó" icono={FileCheck2}>
+                {f.documentoPresentado && <p>{f.documentoPresentado}</p>}
+                {sueltas?.map((x, i) => (
+                  <p key={i} className="mt-0.5 text-[13.5px] text-muted-foreground">
+                    {[x.documento, x.ubicacion && enFolio(x.ubicacion)].filter(Boolean).join(' · ')}
+                    {x.cita && ` · ${x.cita}`}
+                  </p>
+                ))}
+              </Bloque>
+            )}
+          </div>
+          <div className="py-1.5">
+            <ContratacionesEvaluadas lista={contrataciones} />
+          </div>
+          {f.jurisprudencia.length > 0 && (
+            <Bloque titulo="Criterios del Tribunal" icono={Scale}>
+              <Criterios lista={f.jurisprudencia} />
+            </Bloque>
+          )}
+          {f.conflicto && (
+            <Bloque titulo="Criterios que se contradicen" icono={GitCompareArrows}>
+              {enBreve ?? f.conflicto}
+              {enBreve && <Completo titulo="Ver las dos lecturas">{f.conflicto}</Completo>}
+            </Bloque>
+          )}
+          <PieDeLaFicha ficha={f} decidida={!!decision} />
+          {(porDecidir || decision) && <DecisionSobreFicha ficha={f} etapa={etapa} postor={postor} />}
+        </div>
+      )}
+      {abierta && !contrataciones?.length && (
         <div id={id} className="space-y-4 px-5 pb-5 sm:pl-14">
-          {!!contrataciones?.length && montos && <MontosDeLaExperiencia m={montos} />}
           {despues.map((d, i) => (
             <Dato key={i} etiqueta={d.rotulo}>
               {d.texto}
             </Dato>
           ))}
           <Dato etiqueta={despues.length ? 'Lo que advirtió el análisis' : 'Sustento de la evaluación'}>{analisis || 'Sin observaciones.'}</Dato>
-          {!!contrataciones?.length && <ContratacionesEvaluadas lista={contrataciones} />}
           {!separado && (
             <div className="grid gap-4 md:grid-cols-2">
               {f.reglaBases && <Dato etiqueta="Lo que exigen las Bases">{f.reglaBases}</Dato>}
@@ -286,20 +369,11 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
           )}
           {f.jurisprudencia.length > 0 && (
             <Dato etiqueta="Criterios del Tribunal">
-              <ul className="space-y-1.5">
-                {f.jurisprudencia.map((j, i) => (
-                  <li key={i}>
-                    <span className="font-semibold">{j.resolucion}</span>: {j.criterio}
-                    {j.aplicable && <span className="block text-[13px] text-muted-foreground">{j.aplicable}</span>}
-                  </li>
-                ))}
-              </ul>
+              <Criterios lista={f.jurisprudencia} />
             </Dato>
           )}
           {f.conflicto && <Dato etiqueta="Criterios que se contradicen">{f.conflicto}</Dato>}
-          <p className="text-[12.5px] text-muted-foreground">
-            {[f.norma, f.naturalezaDefecto && f.naturalezaDefecto !== 'ninguno' ? `Defecto ${f.naturalezaDefecto}` : '', decision ? '' : `Confianza ${f.confianza}`].filter(Boolean).join(' · ')}
-          </p>
+          <PieDeLaFicha ficha={f} decidida={!!decision} />
           {(porDecidir || decision) && <DecisionSobreFicha ficha={f} etapa={etapa} postor={postor} />}
         </div>
       )}
@@ -358,12 +432,12 @@ function DecisionSobreFicha({ ficha: f, etapa, postor }: { ficha: FichaRequisito
       }}
     >
       <div>
-        <h4 className="flex items-center gap-2 text-[14px] font-semibold">
-          <Gavel className="h-4 w-4 text-evaluar-600 dark:text-evaluar-400" aria-hidden /> Decide este requisito
+        <h4 className="flex flex-wrap items-center gap-2 text-[14.5px] font-semibold">
+          <Gavel className="h-4 w-4 text-evaluar-600 dark:text-evaluar-400" aria-hidden /> Decide este requisito <Pastilla tono="revision_humana">Por decidir</Pastilla>
         </h4>
         <p className="mt-1 text-[13px] text-muted-foreground">Tu decisión recalcula los puntajes y la prelación, y va al acta con su fundamento.</p>
       </div>
-      <Opciones etiqueta="Decisión" valor={resultado} opciones={opciones} alElegir={setResultado} />
+      <Opciones etiqueta="Decisión" valor={resultado} opciones={opciones} alElegir={setResultado} enColumnas />
       {resultado && (
         <>
           {tecnica && resultado === 'cumple' && (
