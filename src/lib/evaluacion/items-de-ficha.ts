@@ -12,6 +12,7 @@
  * separa las evaluaciones hechas antes.
  */
 import type { Evidencia, FichaRequisito, ItemDeFicha } from './etapas';
+import { completarConLaEvidencia } from './experiencia-legible';
 import { separarExperiencia } from './experiencia-por-contrato';
 
 const plano = (t: string) =>
@@ -110,6 +111,8 @@ export interface SustentoDeLaFicha {
   analisis: string;
   contrataciones?: FichaRequisito['contrataciones'];
   montos?: FichaRequisito['montosDeLaExperiencia'];
+  /** Con tarjetas, los documentos que no son de un solo contrato (el anexo). */
+  sueltas?: Evidencia[];
 }
 
 /** Lo que escriben `actuaciones.ts` y `ronda.ts` alrededor del análisis. */
@@ -125,7 +128,7 @@ const ENVOLTURA = /^(Decisión de quien evalúa|Subsanación): ([\s\S]*?) \((Lo 
  * 22/12/2026). Ahora se separa lo decidido de lo analizado. Si otro paso
  * reescribió el análisis, va entero y sin tarjetas: lo vigente manda.
  */
-export function sustentoDeLaFicha(f: Pick<FichaRequisito, 'hallazgo' | 'contrataciones' | 'sustentoBreve' | 'largoDelHallazgo' | 'montosDeLaExperiencia'>): SustentoDeLaFicha {
+export function sustentoDeLaFicha(f: Pick<FichaRequisito, 'hallazgo' | 'contrataciones' | 'sustentoBreve' | 'largoDelHallazgo' | 'montosDeLaExperiencia'> & Partial<Pick<FichaRequisito, 'evidencia'>>): SustentoDeLaFicha {
   const despues: Array<{ rotulo: string; texto: string; enlace: string }> = [];
   let original = f.hallazgo;
   for (let m = ENVOLTURA.exec(original.trim()); m; m = ENVOLTURA.exec(original.trim())) {
@@ -136,12 +139,14 @@ export function sustentoDeLaFicha(f: Pick<FichaRequisito, 'hallazgo' | 'contrata
   const guardadas = !!f.contrataciones?.length && !!f.sustentoBreve && original.length >= largo && original.startsWith(f.sustentoBreve.slice(0, 60));
   const leidas = guardadas ? null : separarExperiencia(original);
   const analisis = guardadas ? [f.sustentoBreve, original.slice(largo).trim()].filter(Boolean).join(' ') : leidas?.breve ?? original;
+  const cuales = guardadas ? f.contrataciones : leidas?.contrataciones;
+  const completas = cuales?.length ? completarConLaEvidencia(cuales, f.evidencia ?? []) : null;
   return {
     texto: despues.reduceRight((dentro, d) => `${d.rotulo}: ${d.texto} (${d.enlace}: ${dentro})`, analisis),
     conTarjetas: guardadas || !!leidas,
     despues: despues.map(({ rotulo, texto }) => ({ rotulo, texto })),
     analisis,
-    contrataciones: guardadas ? f.contrataciones : leidas?.contrataciones,
+    ...(completas ?? { contrataciones: undefined }),
     montos: guardadas ? f.montosDeLaExperiencia : leidas?.montos,
   };
 }

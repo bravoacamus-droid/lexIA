@@ -90,9 +90,9 @@ export function Seccion({ titulo, bajada, accion, children, className, id }: { t
 }
 
 /** Dos o más opciones, una sola activa. */
-export function Opciones<T extends string>({ etiqueta, valor, opciones, alElegir, disabled }: { etiqueta: string; valor?: T | null; opciones: Array<[T, string]>; alElegir: (v: T) => void; disabled?: boolean }) {
+export function Opciones<T extends string>({ etiqueta, valor, opciones, alElegir, disabled, enColumnas }: { etiqueta: string; valor?: T | null; opciones: Array<[T, string]>; alElegir: (v: T) => void; disabled?: boolean; /** Botones del mismo ancho, en una fila. */ enColumnas?: boolean }) {
   return (
-    <div role="group" aria-label={etiqueta} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={etiqueta} className={enColumnas ? 'grid gap-2 sm:auto-cols-fr sm:grid-flow-col' : 'flex flex-wrap gap-2'}>
       {opciones.map(([v, t]) => (
         <button
           key={v}
@@ -101,7 +101,8 @@ export function Opciones<T extends string>({ etiqueta, valor, opciones, alElegir
           aria-pressed={valor === v}
           onClick={() => alElegir(v)}
           className={cn(
-            'rounded-lg border px-3.5 py-2 text-left text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60',
+            enColumnas ? 'text-center' : 'text-left',
+            'rounded-lg border px-3.5 py-2 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60',
             valor === v ? 'border-evaluar-500 bg-evaluar-50 text-evaluar-700 dark:bg-evaluar-900/40 dark:text-evaluar-400' : 'border-border bg-card hover:border-evaluar-400',
           )}
         >

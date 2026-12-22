@@ -19,6 +19,7 @@ import { FORMATO_ACTA, piezasADocx } from '../documentos/word';
 import { pieDelActa, type DatosActa } from './acta';
 import { NOMBRE_ETAPA, type Etapa, type FichaRequisito, type Resultado } from './etapas';
 import { enSoles, fichasPorDecidir } from './expediente';
+import { montoSinHallar } from './experiencia-legible';
 import { sustentoDeLaFicha } from './items-de-ficha';
 import { recortar } from './recortar';
 
@@ -68,6 +69,7 @@ function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string): Pieza[
         conContenido: 1,
         filas: [
           ['Objeto', c.objeto || '—'],
+          ...(c.contrato ? [['Contrato', c.contrato]] : []),
           ['Folios', c.folios || '—'],
           ...(c.especialidad ? [['Subespecialidad (RD N° 0016-2025-EF/54.01)', c.especialidad]] : []),
           ['Documento de cierre', c.documentoDeCierre || '—'],
@@ -200,7 +202,7 @@ export function piezasDelReporte(datos: DatosActa): Pieza[] {
   const porVerificar = postores.flatMap((p) =>
     p.etapas.flatMap((e) =>
       e.fichas.flatMap((f) => [
-        ...(sustentoDeLaFicha(f).contrataciones ?? []).filter((c) => c.estado === 'por_verificar').map((c) => [p.postor, `Contratación N.° ${c.n} (${c.cliente || '—'})`, c.observaciones.join(' ') || '—']),
+        ...(sustentoDeLaFicha(f).contrataciones ?? []).filter((c) => c.estado === 'por_verificar' || montoSinHallar(c)).map((c) => [p.postor, `Contratación N.° ${c.n} (${c.cliente || '—'})`, c.observaciones.join(' ') || '—']),
         ...(f.items ?? []).flatMap((it) => (it.certificados ?? []).filter((x) => x.estado === 'por_verificar').map((x) => [p.postor, `${it.item}: ${x.empleador}${x.folio ? ` (folio ${x.folio})` : ''}`, x.motivo || '—'])),
       ]),
     ),
