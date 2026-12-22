@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
+import type { PoseDelCompanero } from './robots';
 
 /**
  * El compañero — el robot de A-LexIA.
@@ -22,32 +23,6 @@ import { cn } from '@/lib/utils';
  * que es donde el gesto deja de ser simpático y empieza a estorbar.
  */
 
-/**
- * Las seis últimas son los robots que mandó César el 22/12/2026, uno por
- * funcionalidad: «en cada funcionalidad, en la parte de inicio, poner en un
- * lugar estratégico cada uno de los robots». El nombre dice el gesto; qué
- * funcionalidad lo usa está en `ROBOT_DE`.
- */
-export type PoseDelCompanero =
-  | 'saludo'
-  | 'senala'
-  | 'mesa'
-  | 'lee'
-  | 'responde'
-  | 'compara'
-  | 'revisa'
-  | 'redacta'
-  | 'entrega';
-
-/** Qué robot recibe en cada funcionalidad. */
-export const ROBOT_DE = {
-  generarRequerimiento: 'redacta',
-  generarEjecucion: 'entrega',
-  evaluarRequerimiento: 'revisa',
-  evaluarBases: 'lee',
-  evaluarOfertas: 'compara',
-  consultasYObservaciones: 'responde',
-} as const satisfies Record<string, PoseDelCompanero>;
 export type EstadoDelCompanero =
   | 'quieto'
   | 'pensando'

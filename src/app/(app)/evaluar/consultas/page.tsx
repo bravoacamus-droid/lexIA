@@ -2,7 +2,8 @@ import { redirect } from 'next/navigation';
 import { MessagesSquare, HelpCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/session';
-import { Companero, ROBOT_DE } from '@/components/marca/companero';
+import { Companero } from '@/components/marca/companero';
+import { ROBOT_DE } from '@/components/marca/robots';
 import {
   Pagina,
   MigaDePan,

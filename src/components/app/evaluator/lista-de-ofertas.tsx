@@ -10,7 +10,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Loader2, Plus, Search, Trash2 } from 'lucide-react';
-import { Companero, ROBOT_DE } from '@/components/marca/companero';
+import { Companero } from '@/components/marca/companero';
+import { ROBOT_DE } from '@/components/marca/robots';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { fechaDePapelera, quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
