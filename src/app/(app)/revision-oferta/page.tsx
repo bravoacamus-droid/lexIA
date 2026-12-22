@@ -5,7 +5,8 @@ import { RelativeTime } from '@/components/ui/relative-time';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ShieldCheck, Plus, FileCheck2, Clock, AlertCircle, HelpCircle } from 'lucide-react';
-import { Companero, ROBOT_DE } from '@/components/marca/companero';
+import { Companero } from '@/components/marca/companero';
+import { ROBOT_DE } from '@/components/marca/robots';
 import {
   Pagina,
   MigaDePan,

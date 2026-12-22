@@ -7,7 +7,8 @@ import type { Ficha, SemaforoProcedencia } from '@/lib/ejecucion/tipos';
 import { numeroDelContrato } from '@/lib/ejecucion/ficha';
 import { ArranqueDelExpediente } from '@/components/app/ejecucion/arranque';
 import { ListaDeExpedientes, type FilaDeExpediente } from '@/components/app/ejecucion/lista-expedientes';
-import { Companero, ROBOT_DE } from '@/components/marca/companero';
+import { Companero } from '@/components/marca/companero';
+import { ROBOT_DE } from '@/components/marca/robots';
 import { Pagina, MigaDePan, EncabezadoDeSeccion, NotaDelCompanero } from '@/components/app/seccion/piezas';
 
 export const dynamic = 'force-dynamic';

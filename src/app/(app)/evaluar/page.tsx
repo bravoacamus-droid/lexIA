@@ -14,7 +14,8 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/session';
-import { Companero, ROBOT_DE, type PoseDelCompanero } from '@/components/marca/companero';
+import { Companero } from '@/components/marca/companero';
+import { ROBOT_DE, type PoseDelCompanero } from '@/components/marca/robots';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { cn } from '@/lib/utils';
 import { rutaDeEvaluacion } from '@/lib/evaluacion/rutas';

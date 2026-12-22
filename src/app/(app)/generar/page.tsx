@@ -19,7 +19,8 @@ import {
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/session';
 import { enOracion } from '@/lib/utils';
-import { Companero, ROBOT_DE } from '@/components/marca/companero';
+import { Companero } from '@/components/marca/companero';
+import { ROBOT_DE } from '@/components/marca/robots';
 import {
   Pagina,
   MigaDePan,
