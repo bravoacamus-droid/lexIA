@@ -50,6 +50,8 @@ export interface Ubicacion {
   literal: string;
   /** El folio de las bases. Se cita como página. */
   pagina: string;
+  /** «III». El formato del SEACE no lo pide; sirve para ubicarlo (0099). */
+  capitulo?: string;
 }
 
 /**
@@ -81,6 +83,8 @@ export interface Formulacion {
    * distinto, y la tabla del mockup lo lista por fila.
    */
   participante: string;
+  /** El RUC del participante, si lo trae el Excel del SEACE (0099). */
+  ruc?: string;
   /** El rótulo corto de la tabla: «Experiencia del personal clave». */
   tema: string;
   ubicacion: Ubicacion;
@@ -98,6 +102,8 @@ export interface Formulacion {
    * API ni carga masiva (doc 29). `null`: falta registrarla.
    */
   registradaEnSeace?: string | null;
+  /** Cuándo la persona lo dio por revisado; un cambio lo borra (0099). */
+  revisadaEn?: string | null;
 }
 
 /** Qué decide el comité sobre una formulación. */
@@ -185,7 +191,12 @@ export interface Encabezado {
    */
   entidad?: string;
   referenciaBases?: string;
+  /** Quién absuelve: comité, jurado, oficial de compra o DEC (0099). */
+  organoEvaluador?: string;
 }
+
+/** Los del prototipo de César; se puede escribir otro. */
+export const ORGANOS_EVALUADORES = ['Comité de selección', 'Jurado', 'Oficial de compra', 'Dependencia encargada de las contrataciones (DEC)'] as const;
 
 /** El documento entero, en cualquiera de sus dos caras. */
 export interface Pliego {
@@ -228,6 +239,27 @@ export const COLUMNAS_ABSOLUCION = [
   'Consulta u Observación',
   'Precisión de aquello que se incorporará en las Bases a integrarse, de corresponder',
 ] as const;
+
+/** El escrito en texto corrido, para compararlo, buscar en él o resumirlo. */
+export function textoDelEscrito(tramos: Tramo[]): string {
+  return tramos
+    .map((t) => [t.rotulo ?? '', ...t.parrafos, ...(t.vinetas ?? []).map((v) => `${v.titulo ?? ''} ${v.texto}`)].join(' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * De qué trata, para la tabla: el tema escrito o, si no hay, el comienzo de
+ * lo que se plantea, sin la referencia (prototipo de César).
+ */
+export function temaDe(f: Pick<Formulacion, 'tema' | 'cuerpo' | 'ubicacion'>): string {
+  if (f.tema.trim()) return f.tema.trim();
+  const conTexto = f.cuerpo.filter(tramoTieneTexto);
+  const tramo = conTexto.find((t) => t.rotulo && t.rotulo !== 'Referencia') ?? conTexto.find((t) => !t.rotulo) ?? conTexto[0];
+  const texto = tramo ? textoDelEscrito([{ ...tramo, rotulo: null }]).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim() : '';
+  if (!texto) return f.ubicacion.numeral ? `Numeral ${f.ubicacion.numeral}` : '';
+  return texto.length <= 90 ? texto : `${texto.slice(0, 88).replace(/\s\S*$/, '')}…`;
+}
 
 /** Un tramo vacío no aporta nada al documento. */
 export function tramoTieneTexto(t: Tramo): boolean {

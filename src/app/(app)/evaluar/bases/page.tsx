@@ -6,7 +6,7 @@ import type { ProfileRole } from '@/lib/auth/session';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Evaluación de bases' };
 
-export default async function EvaluacionDeBasesPage() {
+export default async function EvaluacionDeBasesPage({ searchParams }: { searchParams: { flujo?: string } }) {
   const supabase = createClient();
   const {
     data: { user },
@@ -55,7 +55,7 @@ export default async function EvaluacionDeBasesPage() {
   return (
     <Pagina className="max-w-[1100px]">
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Evaluar', href: '/evaluar' }, { label: 'Bases' }]} />
-      <ListaDeBases filas={((activas ?? []) as Fila[]).map(aFila)} papelera={((eliminadas ?? []) as Fila[]).map(aFila)} esProveedor={rol === 'provider'} />
+      <ListaDeBases filas={((activas ?? []) as Fila[]).map(aFila)} papelera={((eliminadas ?? []) as Fila[]).map(aFila)} esProveedor={rol === 'provider'} paraFormular={searchParams.flujo === 'formulacion'} />
     </Pagina>
   );
 }

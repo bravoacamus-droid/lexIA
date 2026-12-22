@@ -41,7 +41,7 @@ const plegar = (t: string) =>
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export function ListaDeBases({ filas: activas, papelera = [], esProveedor }: { filas: FilaDeBases[]; papelera?: FilaDeBases[]; esProveedor: boolean }) {
+export function ListaDeBases({ filas: activas, papelera = [], esProveedor, paraFormular = false }: { filas: FilaDeBases[]; papelera?: FilaDeBases[]; esProveedor: boolean; /** Se llegó desde «Nueva formulación». */ paraFormular?: boolean }) {
   const [enPapelera, setEnPapelera] = useState(false);
   const filas = enPapelera ? papelera : activas;
   const [buscar, setBuscar] = useState('');
@@ -68,6 +68,13 @@ export function ListaDeBases({ filas: activas, papelera = [], esProveedor }: { f
           </Button>
         </div>
       </header>
+
+      {/* La formulación empieza en la evaluación de las bases (César, doc 29, 21/12/2026). */}
+      {paraFormular && (
+        <p className="rounded-xl border border-brand-200 bg-brand-50/70 px-5 py-4 text-[14px] leading-relaxed text-brand-900 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-100">
+          <strong>Vas a formular consultas y observaciones.</strong> Evalúa las bases, o abre una evaluación que ya tengas, elige los hallazgos en «Formular consultas u observaciones» y llévalos a tu pliego. Los datos y las bases se reutilizan.
+        </p>
+      )}
 
       <div className="grid gap-px overflow-hidden rounded-xl border border-brand-200 bg-brand-200 sm:grid-cols-3 dark:border-brand-900 dark:bg-brand-900">
         {[

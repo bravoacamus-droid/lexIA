@@ -70,6 +70,40 @@ function penalidades(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enEl
   return salida;
 }
 
+/**
+ * Lo que César respondió el 22/12/2026: la supervisión se paga por tarifas o
+ * con esquema mixto (161.2) y los vicios ocultos no bajan del mínimo de la Ley
+ * (69.2). En obras el mínimo ya lo mira la validación de su formato.
+ */
+function pagoYVicios(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titulo: string): Aviso[] {
+  const salida: Aviso[] = [];
+  const poner = (mensaje: string, fundamento: string, bloque: string) => salida.push({ validacion: 'minimos_de_ley', mensaje, fundamento, nivel: 'advertencia', bloque });
+  const supervisa = p.objeto === 'consultoria_obras' && /supervis/.test(plano(titulo));
+  const modalidad = r.opciones.modalidad_pago;
+  if (supervisa && modalidad && !/^(?:tarifas|esquema_mixto)$/.test(modalidad)) {
+    poner('La supervisión se paga por tarifas o con esquema mixto. Cambia la modalidad de pago.', 'Reglamento, art. 161.2', 'modalidad_pago');
+  }
+  if (p.objeto === 'consultoria_obras' && !supervisa && modalidad === 'tarifas') {
+    poner('Las tarifas son para la supervisión. En las demás consultorías de obras corresponde suma alzada, precios unitarios, esquema mixto o costo reembolsable.', 'Reglamento, art. 161.1', 'modalidad_pago');
+  }
+  const consultoria = p.objeto === 'consultoria_obras';
+  const m = /(\d+)\)?\s*(dias?|mes(?:es)?|anos?)\b/.exec(plano(r.campos[consultoria ? 'plazo_responsabilidad' : 'vicios_ocultos_plazo'] ?? ''));
+  if (m && p.objeto !== 'obras') {
+    const anios = Number(m[1]) / (/^dia/.test(m[2]) ? 365 : /^mes/.test(m[2]) ? 12 : 1);
+    if (consultoria && anios < 3) {
+      poner('El plazo de responsabilidad del consultor es menor de tres años.', 'Ley N° 32069, art. 69.2.d', 'plazo_responsabilidad');
+    } else if (supervisa && anios < 7 && !/expediente|estudio/.test(plano(titulo))) {
+      poner('En supervisión de obra el plazo no puede ser menor que el del ejecutor de la obra, que es de siete años como mínimo.', 'Ley N° 32069, art. 69.2.e', 'plazo_responsabilidad');
+    } else if (!consultoria && anios < 1) {
+      poner('El plazo por vicios ocultos es menor de un año. Solo puede serlo en bienes fungibles o perecibles, si la estrategia de contratación lo determinó.', 'Ley N° 32069, art. 69.2.c', 'vicios_ocultos_plazo');
+    }
+  }
+  return salida;
+}
+
+/** El comienzo del documento, hasta la primera sección: trae la denominación. */
+const tituloDe = (markdown: string) => markdown.split(/\n#{1,3}\s*\d/)[0].slice(0, 800);
+
 /** R10: las entregas parciales suman lo pedido. Solo si todo está en la misma unidad. */
 function entregas(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enElDocumento: (id: string) => boolean): Aviso[] {
   const todas = tablas(p.secciones).filter((t) => enElDocumento(t.id));
@@ -194,6 +228,7 @@ export function controlesDelDocumento(
     ...marcas(plantilla, respuestas),
     ...entregas(plantilla, respuestas, enElDocumento),
     ...penalidades(plantilla, respuestas, enElDocumento),
+    ...pagoYVicios(plantilla, respuestas, tituloDe(markdown)),
     ...porcentajesDePago(markdown),
     ...restos(markdown, corchetesDelFormato(plantilla)),
   ];

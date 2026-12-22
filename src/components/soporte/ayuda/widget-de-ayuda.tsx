@@ -86,7 +86,11 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
   // del generador), el botón sube por encima: si no, tapa «Enviar».
   // El asistente y el editor de requerimientos llevan sus botones abajo: sin
   // subirlo tapaba «Generar borrador» (prueba del 14/12/2026).
-  const conBarra = /^\/generador\/requerimiento-plantilla\/./.test(pathname || '');
+  // Lo mismo la barra de exportar de las consultas y la de lo seleccionado en
+  // bases y requerimientos: tapaba «Preparar exportación» (22/12/2026). En el
+  // celular esa barra tiene dos renglones.
+  const conBarraAlta = /^\/(?:evaluar\/(?:consultas|bases)|revisor-tdr)\/./.test(pathname || '');
+  const conBarra = conBarraAlta || /^\/generador\/requerimiento-plantilla\/./.test(pathname || '');
   const conCompositor = /^\/(chat|generador\/chat|generador\/conversacion)(\/|$)/.test(pathname || '');
 
   const titulo =
@@ -174,7 +178,7 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
           // al dictar o escribir varias líneas, y a una altura fija el botón
           // terminaba encima del micrófono y de «Enviar» (César, 17/10/2026).
           // Ahí va arriba, bajo la barra superior, solo con el ícono.
-          conCompositor ? 'top-[4.5rem] md:top-auto md:bottom-[7.5rem]' : conBarra ? 'bottom-36 md:bottom-[5.75rem]' : 'bottom-20 md:bottom-6',
+          conCompositor ? 'top-[4.5rem] md:top-auto md:bottom-[7.5rem]' : conBarra ? cn(conBarraAlta ? 'bottom-60' : 'bottom-36', 'md:bottom-[5.75rem]') : 'bottom-20 md:bottom-6',
           abierto && 'hidden md:block',
         )}
         style={{ animationDelay: '1.2s', marginBottom: 'env(safe-area-inset-bottom)' }}

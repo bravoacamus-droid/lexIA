@@ -45,6 +45,15 @@ export default function Page({ searchParams }: { searchParams: { t?: string; cas
   if (searchParams.caso === 'notificada') hacer({ accion: 'subsanacion', postor: dos, notificada: '2026-12-10' }, { accion: 'presupuesto', postor: dos, confirmado: false });
   if (searchParams.caso === 'presento') hacer({ accion: 'subsanacion', postor: dos, notificada: '2026-12-10', respuesta: 'presento', enPlazo: true });
   if (searchParams.caso === 'no-acepta') hacer({ accion: 'presupuesto', postor: dos, confirmado: false, documento: 'Memorando 120-2026-OPP' }, { accion: 'negociacion', postor: dos, respuesta: 'no_acepta', documento: 'Carta 025-2026' });
+  // Una evaluación de antes de las tarjetas, ya decidida por quien evalúa (César, 22/12/2026).
+  if (searchParams.caso === 'experiencia') {
+    const f = r.postores[2].etapas.find((e) => e.etapa === 'calificacion')!.fichas.find((x) => /^experiencia/i.test(x.requisito) || x.id === 'experiencia')!;
+    Object.assign(f, {
+      resultado: 'revision_humana', contrataciones: undefined, sustentoBreve: undefined, montosDeLaExperiencia: undefined, largoDelHallazgo: undefined,
+      hallazgo: 'Conclusión: queda para el comité — monto computable S/ 176,843.70 frente a S/ 249,000.00 exigidos. Contratación 2 (Municipalidad de ejemplo A, páginas 36 a 60): no cuadra entre sus documentos —según su lectura, la conformidad indica 90 días y el contrato (página 39), 180 días—; el comité debe revisarlo. Contratación 3 (Municipalidad de ejemplo B, páginas 63 a 71): no consta el monto con la conformidad, la constancia de prestación o el comprobante de pago cancelado que pide la «Acreditación» de las Bases (certificado de conformidad, página 71, no indica monto); no se computa. Sin esas contrataciones se acreditan S/ 176,843.70; con lo que el postor declara en ellas se alcanzaría lo exigido. El comité debe verificar sus documentos de pago o de cierre: Contratación 3 (Municipalidad de ejemplo B, páginas 63 a 71). Contrataciones revisadas: 1. SUPERVISIÓN DE LA OBRA DE EJEMPLO: AMPLIACIÓN DEL SERVICIO DE MOVILIDAD EN LAS VÍAS — servicio (Vías urbanas, RD N° 0016-2025-EF/54.01); declarado S/ 76,843.70; consta S/ 192,109.24 (participación 40 %) (Conformidad de la consultoría, página 28) | 2. SUPERVISIÓN DEL MEJORAMIENTO DE PISTAS DE EJEMPLO — servicio (Vías urbanas, RD N° 0016-2025-EF/54.01); declarado S/ 100,000.00; consta S/ 200,000.00 (participación 50 %) (Conformidad de prestación, página 60) | 3. SUPERVISOR DE LA CREACIÓN DE VÍAS DE ACCESO DE EJEMPLO — servicio (Vías urbanas, RD N° 0016-2025-EF/54.01); declarado S/ 85,000.00; consta sin monto (participación 90 %) (certificado de conformidad, página 71, no indica monto)',
+    });
+    hacer({ accion: 'decision', postor: r.postores[2].postor, ficha: f.id, resultado: 'no_cumple', fundamento: 'No consta el monto con la conformidad ni con el comprobante de pago que piden las Bases.' });
+  }
   if (searchParams.caso === 'personal') {
     const ev = (documento: string, ubicacion: string, cita = '') => ({ documento, ubicacion, cita });
     r.postores[0].etapas.find((e) => e.etapa === 'calificacion')!.fichas.push({

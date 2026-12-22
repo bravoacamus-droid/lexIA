@@ -242,7 +242,7 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
   // Cada ítem ya dice lo suyo: el bloque general repetiría todo junto.
   const separado = items.length > 1 && items.every((x) => x.exigido && x.acreditado);
   // Con las tarjetas de cada contrato, el sustento ya no repite su detalle (César, doc 27).
-  const { texto: sustento, conTarjetas } = sustentoDeLaFicha(f);
+  const { analisis, despues, contrataciones, montos } = sustentoDeLaFicha(f);
   return (
     <li>
       <button type="button" aria-expanded={abierta} aria-controls={id} onClick={() => setAbierta((v) => !v)} className="flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
@@ -264,9 +264,14 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
       </button>
       {abierta && (
         <div id={id} className="space-y-4 px-5 pb-5 sm:pl-14">
-          {conTarjetas && f.montosDeLaExperiencia && <MontosDeLaExperiencia m={f.montosDeLaExperiencia} />}
-          <Dato etiqueta="Sustento de la evaluación">{sustento || 'Sin observaciones.'}</Dato>
-          {conTarjetas && <ContratacionesEvaluadas lista={f.contrataciones!} />}
+          {!!contrataciones?.length && montos && <MontosDeLaExperiencia m={montos} />}
+          {despues.map((d, i) => (
+            <Dato key={i} etiqueta={d.rotulo}>
+              {d.texto}
+            </Dato>
+          ))}
+          <Dato etiqueta={despues.length ? 'Lo que advirtió el análisis' : 'Sustento de la evaluación'}>{analisis || 'Sin observaciones.'}</Dato>
+          {!!contrataciones?.length && <ContratacionesEvaluadas lista={contrataciones} />}
           {!separado && (
             <div className="grid gap-4 md:grid-cols-2">
               {f.reglaBases && <Dato etiqueta="Lo que exigen las Bases">{f.reglaBases}</Dato>}

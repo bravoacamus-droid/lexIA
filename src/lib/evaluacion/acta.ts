@@ -524,18 +524,19 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
         // (César, doc 27, 21/12/2026: «una ficha por contrato y por
         // profesional y certificado»).
         for (const f of et.fichas) {
-          if (sustentoDeLaFicha(f).conTarjetas && f.contrataciones) {
+          const { contrataciones } = sustentoDeLaFicha(f);
+          if (contrataciones?.length) {
             parrafo(`*${enCorto(f.requisito).replace(/[.;]$/, '')} — evaluación de cada contratación:*`);
             piezas.push({
               clase: 'tabla',
               columnas: ['N.°', 'Entidad / folios', 'Monto que consta', 'Participación', 'Importe acreditado', 'Resultado', 'Observación'],
-              conContenido: f.contrataciones.length,
-              filas: f.contrataciones.map((c) => [
+              conContenido: contrataciones.length,
+              filas: contrataciones.map((c) => [
                 c.n,
                 [c.cliente || 'Cliente no identificado', c.folios].filter(Boolean).join(' · '),
                 c.montoQueConsta === null ? 'Sin monto' : enSoles(c.montoQueConsta),
                 `${c.participacion} %`,
-                enSoles(c.importe),
+                c.importe === null ? '—' : enSoles(c.importe),
                 ESTADO_DE_LA_PIEZA[c.estado],
                 c.observaciones.join(' ') || 'Sin observación.',
               ]),
@@ -1101,7 +1102,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
     x.etapas.flatMap((e) =>
       e.fichas
         .filter((f) => f.resultado === 'revision_humana')
-        .map((f) => [x.postor, NOMBRE_ETAPA[e.etapa], enCorto(f.requisito), sinDetalle(f.hallazgo)] as string[]),
+        .map((f) => [x.postor, NOMBRE_ETAPA[e.etapa], enCorto(f.requisito), sinDetalle(sustentoDeLaFicha(f).texto)] as string[]),
     ),
   );
   if (dudas.length > 0) {

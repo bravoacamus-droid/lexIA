@@ -56,52 +56,74 @@ export function MontosDeLaExperiencia({ m }: { m: NonNullable<FichaRequisito['mo
   );
 }
 
-/** «Evaluación individual de las contrataciones (n)». */
+/** El borde de la izquierda deja ver de un vistazo cuál computa y cuál no. */
+const BORDE: Record<EstadoDeLaPieza, string> = { computa: 'border-l-emerald-500', por_verificar: 'border-l-amber-500', no_computa: 'border-l-red-500' };
+
+/**
+ * «Evaluación individual de las contrataciones (n)». Cada una con su
+ * cabecera, sus montos en cuadro y sus propias observaciones (César,
+ * 22/12/2026: «cada contrato evaluado debe estar separado»).
+ */
 export function ContratacionesEvaluadas({ lista }: { lista: ContratacionEvaluada[] }) {
+  const cuantas = (e: EstadoDeLaPieza) => lista.filter((c) => c.estado === e).length;
+  const resumen = [
+    [cuantas('computa'), 'computa', 'computan'],
+    [cuantas('por_verificar'), 'por verificar', 'por verificar'],
+    [cuantas('no_computa'), 'no computa', 'no computan'],
+  ] as const;
   return (
     <section aria-label="Evaluación individual de las contrataciones">
-      <h4 className="text-[14px] font-semibold">Evaluación individual de las contrataciones ({lista.length})</h4>
-      <ol className="mt-2.5 space-y-3">
-        {lista.map((c) => {
-          const consorcio = c.participacion < 100;
-          return (
-            <li key={c.n} className={cn('rounded-xl border bg-card px-4 py-3.5', c.estado === 'no_computa' ? 'border-red-200 dark:border-red-900/60' : 'border-border')}>
-              <div className="flex items-start gap-3">
-                <Numero n={c.n} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-[14.5px] font-semibold leading-snug">
-                        <Landmark aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />
-                        {c.cliente || 'Cliente no identificado'}
-                      </p>
-                      <p className="mt-0.5 text-[13px] text-muted-foreground">{[c.folios, c.especialidad ? `${c.especialidad} (RD N° 0016-2025-EF/54.01)` : '', c.documentoDeCierre].filter(Boolean).join(' · ')}</p>
-                    </div>
-                    <Estado estado={c.estado} sinObservacion={c.observaciones.length === 0} />
+      <h4 className="text-[15px] font-semibold">Evaluación individual de las contrataciones ({lista.length})</h4>
+      <p className="mt-0.5 text-[13px] text-muted-foreground">
+        {resumen
+          .filter(([n]) => n > 0)
+          .map(([n, uno, varios]) => `${n} ${n === 1 ? uno : varios}`)
+          .join(' · ')}
+      </p>
+      <ol className="mt-3 space-y-4">
+        {lista.map((c) => (
+          <li key={c.n} className={cn('overflow-hidden rounded-xl border border-l-4 border-border bg-card', BORDE[c.estado])}>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border bg-secondary/50 px-4 py-2.5">
+              <p className="flex min-w-0 items-center gap-2.5 text-[14.5px] font-semibold leading-snug">
+                <Landmark aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.6} />
+                <span className="min-w-0 break-words">
+                  Contratación {c.n}
+                  {c.cliente ? ` · ${c.cliente}` : ''}
+                </span>
+              </p>
+              <Estado estado={c.estado} sinObservacion={c.observaciones.length === 0} />
+            </div>
+            <div className="space-y-3 px-4 py-3.5">
+              {c.objeto && <p className="text-pretty text-[13.5px] leading-relaxed">{c.objeto}</p>}
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
+                {(
+                  [
+                    ['Declarado', soles(c.montoDeclarado)],
+                    ['Consta en sus documentos', c.montoQueConsta === null ? 'Sin monto' : soles(c.montoQueConsta)],
+                    ['Participación', `${c.participacion} %`],
+                    ['Importe acreditado', c.importe === null ? '—' : soles(c.importe)],
+                  ] as const
+                ).map(([etiqueta, valor]) => (
+                  <div key={etiqueta}>
+                    <dt className="text-[12px] text-muted-foreground">{etiqueta}</dt>
+                    <dd className={cn('text-[14px] tabular-nums', etiqueta === 'Importe acreditado' ? 'font-bold' : 'font-medium')}>{valor}</dd>
                   </div>
-                  <p className="mt-2 text-[13.5px] tabular-nums">
-                    <span className="font-semibold">Monto que consta: {c.montoQueConsta === null ? 'sin monto' : soles(c.montoQueConsta)}</span>
-                    {consorcio && <> · Participación: {c.participacion} %</>}
-                    {' · '}Declarado: {soles(c.montoDeclarado)}
-                    {' · '}
-                    <span className="font-semibold">Importe acreditado: {soles(c.importe)}</span>
-                  </p>
-                  {c.objeto && <p className="mt-1 text-pretty text-[13.5px] leading-relaxed text-foreground/85">{c.objeto}</p>}
-                  {c.observaciones.length > 0 && (
-                    <ul className="mt-2 space-y-1.5 border-t border-border pt-2 text-pretty text-[13.5px] leading-relaxed">
-                      {c.observaciones.map((o, i) => (
-                        <li key={i}>
-                          <span className="font-semibold">Observación: </span>
-                          {o}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                ))}
+              </dl>
+              <p className="text-[13px] text-muted-foreground">{[c.folios, c.especialidad ? `${c.especialidad} (RD N° 0016-2025-EF/54.01)` : '', c.documentoDeCierre].filter(Boolean).join(' · ')}</p>
+              {c.observaciones.length > 0 && (
+                <div className="rounded-lg bg-secondary/40 px-3.5 py-2.5">
+                  <p className="text-[12.5px] font-semibold text-muted-foreground">{c.observaciones.length === 1 ? 'Observación' : 'Observaciones'}</p>
+                  <ul className={cn('mt-1 space-y-1.5 text-pretty text-[13.5px] leading-relaxed', c.observaciones.length > 1 && 'list-disc pl-4')}>
+                    {c.observaciones.map((o, i) => (
+                      <li key={i}>{o.charAt(0).toUpperCase() + o.slice(1)}</li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
-            </li>
-          );
-        })}
+              )}
+            </div>
+          </li>
+        ))}
       </ol>
     </section>
   );

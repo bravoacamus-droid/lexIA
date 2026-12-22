@@ -178,6 +178,45 @@ function filasDeXls(b: Buffer): string[][] {
   return Array.from(filas, (f) => Array.from(f ?? [], (v) => v ?? ''));
 }
 
+/**
+ * Las filas de un CSV (prototipo de César, 21/12/2026). Excel en español lo
+ * guarda con «;» y a veces en Windows-1252: el separador es el que más se
+ * repite en la primera línea, y si el texto no es UTF-8 se lee como latin1.
+ */
+export function filasDeCsv(b: Buffer): string[][] {
+  let t = b.toString('utf8').replace(/^\uFEFF/, '');
+  if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(b);
+  const primera = t.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');
+  const separador = [';', ',', '\t'].map((s) => ({ s, n: primera.split(s).length })).sort((x, y) => y.n - x.n)[0].s;
+  const filas: string[][] = [];
+  let fila: string[] = [];
+  let celda = '';
+  let entreComillas = false;
+  const cerrarFila = () => {
+    fila.push(celda);
+    celda = '';
+    filas.push(fila.slice(0, MAX_COLUMNAS));
+    fila = [];
+  };
+  for (let i = 0; i < t.length && filas.length < MAX_FILAS; i++) {
+    const c = t[i];
+    if (entreComillas) {
+      if (c !== '"') celda += c;
+      else if (t[i + 1] === '"') celda += t[++i];
+      else entreComillas = false;
+    } else if (c === '"' && !celda.trim()) {
+      entreComillas = true;
+      celda = '';
+    } else if (c === separador) {
+      fila.push(celda);
+      celda = '';
+    } else if (c === '\n') cerrarFila();
+    else if (c !== '\r') celda += c;
+  }
+  if (celda || fila.length) cerrarFila();
+  return filas;
+}
+
 /** Las filas de la primera hoja, en texto. Lanza si el archivo no se lee. */
 export async function filasDeLaHoja(b: Buffer): Promise<string[][]> {
   if (esXls(b)) return filasDeXls(b);

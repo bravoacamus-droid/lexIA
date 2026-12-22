@@ -25,6 +25,7 @@ import { enteroEnLetras } from '@/lib/evaluacion/letras';
 import type { Bloque, BloqueCampo, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 import type { RespuestasRequerimiento } from './ensamblador';
 import type { Expediente } from './fichas/tipos';
+import { formaDePago, modalidadDePago, responsabilidadPorVicios, subcontratacion, type CasoHabitual, type OpcionHabitual } from './opciones-habituales';
 
 type Tabla = Extract<Bloque, { clase: 'tabla' }>;
 type Opcion = Extract<Bloque, { clase: 'opcion' }>;
@@ -500,5 +501,35 @@ export function loEvidente(
       if (libre(id)) campo(id, organo, organo, 'Es el área usuaria, que es quien da la conformidad. Cámbiala si en tu Entidad la firma otra.');
     }
   }
+
+  // Cómo se paga, si se subcontrata y los vicios ocultos (César, 22/12/2026).
+  const enPlazo = duracion(r.campos[CAMPOS_DEL_PLAZO.find((id) => f.campos.has(id)) ?? ''] ?? '') ?? plazo;
+  const entregables = [...f.tablas.keys()].filter((id) => /^entregables/.test(id) && !apagado(id)).map((id) => conAlgo(r.tablas[id]).length);
+  const colCantidad = idItems ? f.tablas.get(idItems)!.columnas.findIndex((c) => /cantidad/i.test(c)) : -1;
+  const caso: CasoHabitual = {
+    plantilla,
+    texto: sinTildes(dicho).toLowerCase(),
+    denominacion: sinTildes(ctx.denominacion).toLowerCase(),
+    conCantidad: colCantidad >= 0 && filas.some((x) => /\d/.test(x[colCantidad] ?? '')),
+    meses: enPlazo ? (enPlazo.unidad === 'mes' ? enPlazo.n : enPlazo.unidad === 'año' ? enPlazo.n * 12 : null) : null,
+    entregables: Math.max(0, ...entregables),
+  };
+  const opcion = (id: string, o: OpcionHabitual | null) => {
+    const b = f.opciones.get(id);
+    const elegida = o && b?.opciones.find((x) => x.valor === o.valor);
+    if (o && b && elegida && !r.opciones[id] && !apagado(id)) out.push({ destino: 'opciones', campo: id, etiqueta: b.etiqueta, valor: o.valor, texto: elegida.texto, motivo: o.motivo });
+  };
+  opcion('modalidad_pago', modalidadDePago(caso));
+  opcion('subcontratacion', subcontratacion(caso));
+  const deLista = (id: string, valor?: string) => f.campos.get(id)?.opciones?.find((o) => o.valor === valor)?.texto;
+  const pago = libre('modalidad_pago_principal') ? formaDePago(caso) : null;
+  const como = pago && deLista('modalidad_pago_principal', pago.principal);
+  if (pago && como) {
+    const cada = pago.detalle && libre('modalidad_pago_detalle') ? deLista('modalidad_pago_detalle', pago.detalle) : undefined;
+    campo('modalidad_pago_principal', como, `${como}${cada ?? ''}`, pago.motivo);
+    if (cada) campo('modalidad_pago_detalle', cada, cada.replace(/^,\s*/, ''), pago.motivo);
+  }
+  const vicios = responsabilidadPorVicios(caso);
+  for (const id of ['vicios_ocultos_plazo', 'plazo_responsabilidad']) if (vicios && libre(id)) campo(id, vicios.valor, vicios.valor, vicios.motivo);
   return out;
 }

@@ -11,10 +11,8 @@ import {
   NotaDelCompanero,
   BandaDeConfianza,
 } from '@/components/app/seccion/piezas';
-import {
-  ListadoDePliegos,
-  type FilaDePliego,
-} from '@/components/app/consultas/listado-de-pliegos';
+import { ListadoDePliegos } from '@/components/app/consultas/listado-de-pliegos';
+import { COLUMNAS_RESUMEN, resumenDePliego, type FilaDeResumen } from '@/lib/consultas/resumen';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Consultas y observaciones' };
@@ -39,36 +37,13 @@ export default async function ConsultasPage() {
   const puedeFormular = rol === 'provider' || rol === 'consultant' || rol === null;
 
   // Los activos y la papelera por separado (0096), como en las evaluaciones.
-  const consulta = () =>
-    supabase
-      .from('pliegos_consultas')
-      .select('id, cara, procedimiento, numero_procedimiento, updated_at, eliminado_en, entradas_consulta(count)')
-      .eq('user_id', user.id);
+  const consulta = () => supabase.from('pliegos_consultas').select(COLUMNAS_RESUMEN).eq('user_id', user.id);
   const [{ data }, { data: eliminados }] = await Promise.all([
     consulta().is('eliminado_en', null).order('updated_at', { ascending: false }).limit(60),
     consulta().not('eliminado_en', 'is', null).order('eliminado_en', { ascending: false }).limit(20),
   ]);
-
-  type Fila = {
-    id: string;
-    cara: 'formulacion' | 'absolucion';
-    procedimiento: string;
-    numero_procedimiento: string;
-    updated_at: string;
-    eliminado_en: string | null;
-    entradas_consulta: Array<{ count: number }>;
-  };
-  const aFila = (p: Fila): FilaDePliego => ({
-    id: p.id,
-    eliminadoEn: p.eliminado_en,
-    cara: p.cara,
-    procedimiento: p.procedimiento,
-    numeroProcedimiento: p.numero_procedimiento,
-    entradas: p.entradas_consulta?.[0]?.count ?? 0,
-    actualizado: p.updated_at,
-  });
-  const pliegos = ((data ?? []) as Fila[]).map(aFila);
-  const papelera = ((eliminados ?? []) as Fila[]).map(aFila);
+  const pliegos = ((data ?? []) as unknown as FilaDeResumen[]).map(resumenDePliego);
+  const papelera = ((eliminados ?? []) as unknown as FilaDeResumen[]).map(resumenDePliego);
 
   return (
     <Pagina className="max-w-[1200px]">
@@ -84,7 +59,8 @@ export default async function ConsultasPage() {
         icono={MessagesSquare}
         familia="evaluar"
         titulo="Consultas y observaciones"
-        bajada="La etapa en que los participantes cuestionan las bases y el comité responde. A-LexIA arma los dos escritos con la estructura del formato oficial."
+        etiqueta="Centro de trabajo · SEACE"
+        bajada="Formula solicitudes fundamentadas, responde cada planteamiento y prepara el pliego del procedimiento."
         aside={
           <div className="flex items-end justify-end gap-3">
             <NotaDelCompanero icono={HelpCircle} familia="evaluar" className="max-w-[240px]">

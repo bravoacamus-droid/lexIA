@@ -20,6 +20,8 @@ const Cambio = z.object({
   // Quién la presenta y de qué trata (0063). Faltaban aquí: zod los
   // descartaba sin error, la ruta respondía 200 y al recargar se perdían.
   participante: z.string().max(300).optional(),
+  ruc: z.string().max(11).optional(),
+  capitulo: z.string().max(60).optional(),
   tema: z.string().max(300).optional(),
   tipo: z.enum(['consulta', 'observacion']).optional(),
   seccion: z.enum(['General', 'Específica']).optional(),
@@ -37,6 +39,8 @@ const Cambio = z.object({
   precisionEnBases: z.string().max(8000).optional(),
   /** La persona marca que ya la pegó en el SEACE; la hora la pone el servidor. */
   registradaEnSeace: z.boolean().optional(),
+  /** La persona lo da por revisado (prototipo de César, 21/12/2026). */
+  revisada: z.boolean().optional(),
 });
 
 /**
@@ -64,9 +68,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const fila: Record<string, unknown> = {};
   if (d.participante !== undefined) fila.participante = d.participante;
+  if (d.ruc !== undefined) fila.ruc = d.ruc;
   if (d.tema !== undefined) fila.tema = d.tema;
   if (d.tipo !== undefined) fila.tipo = d.tipo;
   if (d.seccion !== undefined) fila.seccion = d.seccion;
+  if (d.capitulo !== undefined) fila.capitulo = d.capitulo;
   if (d.numeral !== undefined) fila.numeral = d.numeral;
   if (d.literal !== undefined) fila.literal = d.literal;
   if (d.pagina !== undefined) fila.pagina = d.pagina;
@@ -78,6 +84,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (d.fundamentos !== undefined) fila.fundamentos = d.fundamentos;
   if (d.conclusion !== undefined) fila.conclusion = d.conclusion;
   if (d.precisionEnBases !== undefined) fila.precision_en_bases = d.precisionEnBases;
+  // Lo revisado es ese texto y no otro: cualquier cambio lo devuelve a «Por
+  // validar». Anotar que ya se pegó en el SEACE no es un cambio del escrito.
+  if (d.revisada !== undefined) fila.revisada_en = d.revisada ? new Date().toISOString() : null;
+  else if (Object.keys(fila).length) fila.revisada_en = null;
   if (d.registradaEnSeace !== undefined) fila.registrada_en_seace = d.registradaEnSeace ? new Date().toISOString() : null;
   if (Object.keys(fila).length === 0) return NextResponse.json({ ok: true });
 

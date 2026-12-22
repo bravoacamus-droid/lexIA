@@ -21,7 +21,7 @@ import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
 import { conLoDelUsuario } from '@/lib/evaluacion/bases/del-usuario';
 import type { Tramo } from '@/lib/consultas/tipos';
-import { datosDeLasBases } from '@/lib/consultas/datos-de-las-bases';
+import { datosDeLasBases, TOPE_BASES } from '@/lib/consultas/datos-de-las-bases';
 import type { BasesLeidas } from '@/lib/evaluacion/bases/leer';
 
 export const runtime = 'nodejs';
@@ -125,6 +125,11 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
       objeto: c.ev.title,
       entidad: datos.entidad,
       referencia_bases: datos.referencia,
+      // Con su texto, cada escrito y cada respuesta se contrastan con ellas
+      // sin volver a cargarlas (César, doc 29).
+      ...(leidas?.texto
+        ? { bases_texto: leidas.texto.replace(/\u0000/g, '').slice(0, TOPE_BASES), bases_nombre: datos.referencia.split(' · ')[1] || 'Bases evaluadas' }
+        : {}),
     } as never)
     .select('id')
     .single();
@@ -138,6 +143,8 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     numero: i + 1,
     tipo: h.paraElProveedor.tipo,
     seccion: h.seccion,
+    tema: h.titulo.slice(0, 300),
+    capitulo: h.capitulo.match(/cap[íi]tulo\s+([IVX]+|\d+)/i)?.[1] ?? '',
     numeral: h.numeral,
     literal: h.literal ?? '',
     pagina: h.pagina ?? '',
