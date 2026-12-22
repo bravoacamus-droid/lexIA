@@ -449,12 +449,14 @@ const ADICIONAL: DefinicionDeActuacion = {
     esObra(c)
       ? {
           organo: esDisenoYConstruccion(c)
-            ? 'Autoridad de la gestión administrativa hasta el 20 % del componente obra; el Titular hasta el 40 %; el Titular con autorización previa de la Contraloría hasta el 50 %'
+            ? 'En el componente ejecución: autoridad de la gestión administrativa hasta el 20 %, el Titular hasta el 40 % y el Titular con autorización previa de la Contraloría hasta el 50 %. En el componente diseño: autoridad de la gestión administrativa hasta el 25 %'
             : 'Autoridad de la gestión administrativa hasta el 15 %; el Titular de la Entidad por encima del 15 % y hasta el 30 %; el Titular con autorización previa de la Contraloría por encima del 30 % y hasta el 50 %',
           base: esDisenoYConstruccion(c)
-            ? 'literal b) del numeral 195.1 del artículo 195 del Reglamento'
+            ? 'literales a) y b) del numeral 195.1 del artículo 195 del Reglamento'
             : 'numerales 64.2 y 64.3 del artículo 64 de la Ley y numeral 194.1 del artículo 194 del Reglamento',
-          verificar: 'El órgano depende del porcentaje acumulado, restando los presupuestos deductivos vinculados.',
+          verificar: esDisenoYConstruccion(c)
+            ? 'El porcentaje se mide sobre el monto de cada componente, con los adicionales anteriores del mismo componente: no se suman ni se trasladan de uno a otro.'
+            : 'El órgano depende del porcentaje acumulado, restando los presupuestos deductivos vinculados.',
         }
       : {
           organo: 'Autoridad de la gestión administrativa',
@@ -471,7 +473,9 @@ const ADICIONAL: DefinicionDeActuacion = {
           { perfil: 'area_usuaria', documento: 'Informe técnico del Área Usuaria' },
           { perfil: 'dec', documento: 'Informe de la DEC: monto, porcentaje acumulado y órgano competente' },
           { perfil: 'asesoria_juridica', documento: 'Informe legal', condicion: 'Cuando la complejidad jurídica o el porcentaje lo exijan' },
-          { perfil: 'aga', documento: 'Resolución que aprueba o deniega el adicional (doce días hábiles)', base: 'literal f) del numeral 194.2 del Reglamento', condicion: 'La emite el Titular si el porcentaje supera el 15 %; por encima del 30 %, previa autorización de la Contraloría' },
+          { perfil: 'aga', documento: 'Resolución que aprueba o deniega el adicional (doce días hábiles)', base: 'literal f) del numeral 194.2 del Reglamento', condicion: esDisenoYConstruccion(c)
+              ? 'En el componente ejecución la emite el Titular si se supera el 20 %; por encima del 40 %, previa autorización de la Contraloría'
+              : 'La emite el Titular si el porcentaje supera el 15 %; por encima del 30 %, previa autorización de la Contraloría' },
         ]
       : [
           { perfil: 'area_usuaria', documento: 'Informe técnico que sustenta que el adicional es indispensable', base: art('141.1', 141, REG) },
@@ -667,6 +671,26 @@ const COMPLEMENTARIO: DefinicionDeActuacion = {
       : null,
 };
 
+/**
+ * La autorización previa de la autoridad de la gestión administrativa solo
+ * se exige cuando la causa es imputable a la entidad. El acta no la firma
+ * necesariamente ella: la suscribe el funcionario facultado (César, doc 30,
+ * respuesta 2, 22/12/2026; Opinión N.° D000044-2025-OECE-DTN).
+ */
+const causaDeLaEntidad = (c: Contexto) => /imputable a la entidad/i.test(c.respuestas.causa_suspension ?? '');
+
+const AUTORIZACION_DE_LA_AGA: ReglaRequisito = {
+  id: 'autorizacion_aga',
+  texto: 'Autorización previa de la autoridad de la gestión administrativa para suspender el plazo',
+  nivel: 1,
+  acreditaCon: [],
+  porHecho: true,
+  porQue: 'La causa es imputable a la entidad: sin esa autorización previa las partes no pueden acordar la suspensión.',
+  base: art('107.5', 107, REG),
+  // La autoridad, cuando emite ella, es quien autoriza.
+  aplica: (c) => causaDeLaEntidad(c) && !decide(c),
+};
+
 const SUSPENSION: DefinicionDeActuacion = {
   requisitos: [
     CONTRATO,
@@ -698,6 +722,7 @@ const SUSPENSION: DefinicionDeActuacion = {
       aplica: esObra,
     },
     INFORME_AREA_USUARIA(art('107.1', 107, REG), 'El Área Usuaria acredita técnicamente el evento y su efecto en la ejecución.'),
+    AUTORIZACION_DE_LA_AGA,
     DELEGACION,
     CONTROL,
   ],
@@ -713,13 +738,23 @@ const SUSPENSION: DefinicionDeActuacion = {
   organo: () => ({
     organo: 'Acuerdo escrito de las partes, suscrito por el funcionario facultado; autorización previa de la autoridad de la gestión administrativa si la causa es imputable a la Entidad',
     base: 'numerales 107.1 y 107.5 del artículo 107 y numeral 105.4 del artículo 105 del Reglamento',
-    verificar: 'Quién suscribe el acta según las normas de gestión interna.',
+    verificar: 'Que quien suscribe el acta por la Entidad tenga facultades para modificar el contrato (numeral 105.4 del artículo 105 del Reglamento): puede ser un funcionario distinto de la autoridad de la gestión administrativa.',
   }),
   cadena: (c) => [
     { perfil: 'area_usuaria', documento: 'Informe técnico que acredita el evento y su efecto' },
     ...(esObra(c) ? [{ perfil: 'supervisor' as const, documento: 'Informe del supervisor', condicion: 'Si la obra tiene supervisión' }] : []),
     { perfil: 'dec', documento: 'Informe de la DEC' },
-    { perfil: 'aga', documento: 'Autorización previa', condicion: 'Solo si la causa es imputable a la Entidad', base: art('107.5', 107, REG) },
+    // Si ya se sabe que el evento no es de las partes, este paso sobra.
+    ...(c.respuestas.causa_suspension && !causaDeLaEntidad(c)
+      ? []
+      : [
+          {
+            perfil: 'aga' as const,
+            documento: 'Autorización previa',
+            condicion: causaDeLaEntidad(c) ? undefined : 'Solo si la causa es imputable a la Entidad',
+            base: art('107.5', 107, REG),
+          },
+        ]),
     // El acta la suscriben la Entidad y el contratista; la DEC la sustenta
     // con su informe (César, doc 28, 21/12/2026).
     { perfil: 'aga', documento: 'Acta de suspensión que suscriben el funcionario facultado y el contratista', base: art('107.1', 107, REG) },
@@ -871,6 +906,14 @@ const PENALIDAD: DefinicionDeActuacion = {
       id: 'infraccion',
       texto: 'La infracción está prevista en la tabla de otras penalidades del contrato o de las bases, con su monto, y se verificó con el procedimiento que esa tabla indica',
       base: art('119.1', 119, REG),
+      aplica: (c) => /otras|ambas/i.test(c.respuestas.tipo_penalidad ?? ''),
+    },
+    // El plazo y la forma del descargo los fija cada entidad en sus bases:
+    // no hay cinco días por regla (César, doc 30, respuesta 1, 22/12/2026).
+    {
+      id: 'descargo',
+      texto: 'Se siguió el procedimiento que las bases fijan para las otras penalidades: cómo y en qué plazo se comunica el supuesto, cuántos días tiene el contratista para sus descargos y en cuántos decide la entidad',
+      base: 'procedimiento de otras penalidades de las bases integradas',
       aplica: (c) => /otras|ambas/i.test(c.respuestas.tipo_penalidad ?? ''),
     },
     { id: 'tope', texto: 'La suma de la penalidad por mora y las otras penalidades, con las ya aplicadas, no supera el 10 % del monto vigente', base: art('119.2', 119, REG), aplica: (c) => c.regimen !== 'ley_30225' },
@@ -1089,6 +1132,448 @@ const LIQUIDACION: DefinicionDeActuacion = {
       : null,
 };
 
+// ── Las demás figuras del catálogo de César ──────────────────────────
+//
+// Las rutas A11 a A17 de su «Catálogo de ejecución contractual» (doc 30,
+// 22/12/2026), con los artículos comprobados en la biblioteca. Hasta
+// entonces entraban por «Otro informe», sin requisitos ni cadena propios.
+
+const aPreciosUnitarios = (c: Contexto) => /precios unitarios/i.test(c.respuestas.modalidad_de_obra ?? '');
+const deOtraModalidad = (c: Contexto) => !!c.respuestas.modalidad_de_obra?.trim() && !aPreciosUnitarios(c);
+
+const CUADERNO = (nivel: Nivel, porQue: string, base: string): ReglaRequisito => ({
+  id: 'cuaderno',
+  texto: 'Asientos del cuaderno de incidencias',
+  nivel,
+  acreditaCon: ['cuaderno_obra'],
+  porQue,
+  base,
+  aplica: esObra,
+});
+
+const SOLO_EN_OBRA = (c: Contexto, figura: string) =>
+  c.tipo && !esObra(c)
+    ? { razon: `${figura} es una figura de la ejecución de obras. En este contrato, lo que excede lo pactado se evalúa como prestación adicional.`, alternativa: 'adicional' as Actuacion }
+    : null;
+
+const MAYORES_METRADOS: DefinicionDeActuacion = {
+  requisitos: [
+    CONTRATO,
+    {
+      id: 'expediente_tecnico',
+      texto: 'Expediente técnico: la partida, su metrado y su precio unitario',
+      nivel: 1,
+      acreditaCon: ['expediente_tecnico', 'estructura_costos'],
+      porQue: 'Mayor metrado es más cantidad de una partida que ya existe: sin el expediente técnico no se distingue de una partida nueva.',
+      base: 'artículo 197 del Reglamento',
+    },
+    CUADERNO(1, 'El contratista los pide y el supervisor los autoriza en el cuaderno: sin esos asientos no hay autorización.', art('197.1', 197, REG)),
+    {
+      id: 'valorizacion',
+      texto: 'Valorización con los mayores metrados del periodo',
+      nivel: 2,
+      acreditaCon: ['valorizacion'],
+      porQue: 'La entidad autoriza el pago de lo que se presenta en la valorización.',
+      base: art('197.2', 197, REG),
+    },
+    SUPERVISOR_OPINA(art('197.1', 197, REG)),
+    INFORME_DEC,
+    DELEGACION,
+    CONTROL,
+  ],
+  condiciones: [
+    { id: 'partida', texto: 'La partida ya existe en el expediente técnico y solo varía la cantidad: no cambian sus características', base: 'artículo 197 del Reglamento' },
+    { id: 'modalidad', texto: 'El contrato es a precios unitarios', base: art('197.1', 197, REG) },
+    { id: 'autorizacion', texto: 'El contratista los solicitó y el supervisor los autorizó en el cuaderno de incidencias', base: art('197.1', 197, REG) },
+    { id: 'limite', texto: 'Los mayores metrados y los adicionales acumulados, menos los deductivos, no superan el límite de las prestaciones adicionales de obra', base: 'numerales 197.1 y 197.4 del artículo 197 del Reglamento' },
+    { id: 'pago', texto: 'El pago lo autoriza la autoridad de la gestión administrativa: la ejecución no necesita aprobación previa de la entidad, el pago sí', base: art('197.2', 197, REG) },
+  ],
+  articulos: () => ({ ley: [64], reglamento: [197, 201, 210] }),
+  organo: () => ({
+    organo: 'El supervisor autoriza la ejecución en el cuaderno de incidencias; la autoridad de la gestión administrativa autoriza el pago',
+    base: 'numerales 197.1 y 197.2 del artículo 197 del Reglamento',
+    verificar: 'No confundir las dos autorizaciones: la del supervisor es para ejecutar, no para pagar.',
+  }),
+  cadena: () => [
+    { perfil: 'contratista', documento: 'Solicitud de ejecución de mayores metrados en el cuaderno de incidencias', base: art('197.1', 197, REG) },
+    { perfil: 'supervisor', documento: 'Autorización en el cuaderno e informe con los metrados verificados', base: art('197.1', 197, REG) },
+    { perfil: 'contratista', documento: 'Valorización con los mayores metrados ejecutados', base: art('197.2', 197, REG) },
+    { perfil: 'dec', documento: 'Informe de la DEC: incidencia acumulada y documentación' },
+    { perfil: 'aga', documento: 'Autorización de pago de los mayores metrados', base: art('197.2', 197, REG) },
+  ],
+  explicacion: () =>
+    'Los mayores metrados se piden y se autorizan en el cuaderno de incidencias, sin aprobación previa de la entidad; su pago sí la necesita. Si además afectan el plazo, la ampliación se tramita aparte: no se suma sola.',
+  noCorresponde: (c) =>
+    SOLO_EN_OBRA(c, 'El mayor metrado') ??
+    (deOtraModalidad(c)
+      ? {
+          razon:
+            'Los mayores metrados son propios de los contratos a precios unitarios (numeral 197.1 del artículo 197 del Reglamento). A suma alzada se valoriza hasta el total de los metrados del presupuesto contractual (numeral 210.6 del artículo 210): lo que lo exceda solo se paga si es una prestación adicional aprobada.',
+          alternativa: 'adicional',
+        }
+      : null),
+};
+
+const PARTIDA_NUEVA: DefinicionDeActuacion = {
+  requisitos: [
+    CONTRATO,
+    {
+      id: 'expediente_tecnico',
+      texto: 'Expediente técnico: planos, especificaciones y partidas originales',
+      nivel: 1,
+      acreditaCon: ['expediente_tecnico'],
+      porQue: 'Hay que comprobar si la partida ya existe y solo varía la cantidad, o si la actividad es nueva.',
+    },
+    {
+      id: 'precios',
+      texto: 'Análisis de precios unitarios y metrado de la partida nueva',
+      nivel: 2,
+      acreditaCon: ['estructura_costos'],
+      porQue: 'La partida nueva se cuantifica con su análisis de precios, porque no tiene precio pactado.',
+    },
+    CUADERNO(2, 'La necesidad del adicional se anota en el cuaderno de incidencias.', 'numeral 194.2 del artículo 194 y literal a) del numeral 195.3 del artículo 195 del Reglamento'),
+    SUPERVISOR_OPINA('numeral 194.2 del artículo 194 y literal b) del numeral 195.3 del artículo 195 del Reglamento'),
+    INFORME_DEC,
+    DELEGACION,
+    CONTROL,
+  ],
+  condiciones: [
+    { id: 'clasificacion', texto: 'Se comprobó si la partida ya existe (mayor metrado) o si la actividad o la especificación es nueva (prestación adicional)', base: 'artículos 194, 195 y 197 del Reglamento' },
+    { id: 'causa', texto: 'La causa no es una deficiencia del diseño a cargo del contratista', base: 'literal b) del numeral 195.1 del artículo 195 del Reglamento', aplica: esDisenoYConstruccion },
+    { id: 'indispensable', texto: 'La partida es indispensable para alcanzar la finalidad pública del contrato', base: 'numeral 64.1 del artículo 64 de la Ley' },
+    { id: 'previo', texto: 'No se ejecuta antes de su aprobación: no se aprueban adicionales en vía de regularización', base: 'numeral 194.3 del artículo 194 y numeral 195.4 del artículo 195 del Reglamento' },
+  ],
+  articulos: (c) => ({ ley: [64], reglamento: esDisenoYConstruccion(c) ? [195, 196, 197] : [194, 196, 197] }),
+  organo: () => ({
+    organo: 'El de la figura que resulte: en la prestación adicional, según el porcentaje acumulado; en el mayor metrado, el supervisor para ejecutar y la autoridad de la gestión administrativa para pagar',
+    base: 'artículos 194, 195 y 197 del Reglamento',
+    verificar: 'No hay una autorización de «partida nueva» separada del adicional.',
+  }),
+  cadena: () => [
+    { perfil: 'contratista', documento: 'Anotación de la necesidad en el cuaderno y propuesta de la partida' },
+    { perfil: 'supervisor', documento: 'Informe que clasifica la partida y recomienda la ruta' },
+    { perfil: 'area_usuaria', documento: 'Informe técnico del Área Usuaria', condicion: 'Si resulta una prestación adicional' },
+    { perfil: 'dec', documento: 'Informe de la DEC que la reconduce a adicional o a mayor metrado' },
+    { perfil: 'aga', documento: 'Resolución que se pronuncia sobre la prestación adicional', condicion: 'Si resulta una prestación adicional; la emite el Titular según el porcentaje' },
+  ],
+  explicacion: () =>
+    '«Nuevo metrado» es un término ambiguo. Si la partida existe y solo aumenta la cantidad, es mayor metrado; si la actividad o la especificación es nueva, es una prestación adicional con su expediente, sus límites y su resolución.',
+  noCorresponde: (c) => SOLO_EN_OBRA(c, 'La partida nueva'),
+};
+
+const PARALIZACION: DefinicionDeActuacion = {
+  requisitos: [
+    CONTRATO,
+    {
+      id: 'acredita_hecho',
+      texto: 'Registro del hecho: fecha y hora, frente o servicio afectado, fotos, comunicaciones',
+      nivel: 1,
+      acreditaCon: ['evidencia', 'otra_acta'],
+      porHecho: true,
+      porQue: 'La paralización es un hecho físico: primero se constata y después se decide qué figura corresponde.',
+    },
+    CUADERNO(2, 'El residente y el supervisor dejan constancia de la paralización y de sus causas.', 'artículos 200 y 202 del Reglamento'),
+    {
+      id: 'cronograma',
+      texto: 'Cronograma o programa de ejecución vigente',
+      nivel: 2,
+      acreditaCon: ['cronograma', 'plan_trabajo', 'expediente_tecnico', 'tdr'],
+      porQue: 'Para saber qué prestaciones se detuvieron y si afectan el plazo.',
+    },
+    SUPERVISOR_OPINA('artículo 202 del Reglamento'),
+    INFORME_AREA_USUARIA('artículo 107 del Reglamento', 'El Área Usuaria evalúa la continuidad del servicio y qué se puede seguir ejecutando.'),
+    DELEGACION,
+    CONTROL,
+  ],
+  condiciones: [
+    { id: 'hecho', texto: 'Está constatado qué se detuvo, desde cuándo y si es total o parcial', base: 'artículo 107 del Reglamento' },
+    { id: 'causa', texto: 'Está identificada la causa y a quién es atribuible: a la entidad, al contratista o a ninguno', base: 'numerales 107.1 y 107.5 del artículo 107 del Reglamento' },
+    { id: 'sin_derechos', texto: 'No se da por reconocido ningún mayor costo ni ampliación solo porque la ejecución se detuvo', base: art('107.1', 107, REG) },
+    { id: 'seguridad', texto: 'Se dispusieron las medidas de custodia y seguridad necesarias', base: art('202.1', 202, REG), aplica: esObra },
+    { id: 'falta_pago', texto: 'Si es por falta de pago de dos valorizaciones consecutivas, el contratista requirió antes el pago con diez días de plazo', base: art('202.3', 202, REG), aplica: esObra },
+  ],
+  articulos: (c) => ({ ley: [63, 68], reglamento: esObra(c) ? [107, 198, 200, 202] : [107, 142] }),
+  organo: () => ({
+    organo: 'El de la figura que resulte: acuerdo de las partes en la suspensión, autoridad de la gestión administrativa en la ampliación de plazo',
+    base: 'artículo 107 del Reglamento',
+    verificar: 'Constatar la paralización no suspende el plazo: hace falta el acuerdo escrito.',
+  }),
+  cadena: (c) => [
+    { perfil: 'contratista', documento: 'Comunicación de la paralización con sus registros' },
+    ...(esObra(c) ? [{ perfil: 'supervisor' as const, documento: 'Acta o informe de constatación, con riesgos y medidas' }] : []),
+    { perfil: 'area_usuaria', documento: 'Informe técnico sobre la continuidad' },
+    { perfil: 'dec', documento: 'Informe de la DEC que define la figura: suspensión, ampliación, penalidad o resolución' },
+  ],
+  explicacion: () =>
+    'Paralización no es suspensión ni ampliación. Primero se constata el hecho y su causa; con eso la DEC define la figura y se abre su propio trámite.',
+};
+
+const REINICIO: DefinicionDeActuacion = {
+  requisitos: [
+    CONTRATO,
+    {
+      id: 'acta_suspension',
+      texto: 'Acta de suspensión',
+      nivel: 1,
+      acreditaCon: ['acta_suspension'],
+      porQue: 'El reinicio depende de los términos en que se acordó la suspensión y de su fecha.',
+      base: 'numerales 107.1 y 107.2 del artículo 107 del Reglamento',
+    },
+    {
+      id: 'acredita_hecho',
+      texto: 'Documento que acredite que cesó el evento que motivó la suspensión',
+      nivel: 1,
+      acreditaCon: [],
+      porHecho: true,
+      porQue: 'No se reinicia mientras la causa subsista.',
+      base: art('107.2', 107, REG),
+    },
+    {
+      id: 'cronograma',
+      texto: 'Cronograma o programa de ejecución vigente',
+      nivel: 2,
+      acreditaCon: ['cronograma', 'plan_trabajo', 'expediente_tecnico', 'tdr'],
+      porQue: 'Con él se calcula el saldo de plazo y se fijan las nuevas fechas.',
+      base: art('202.2', 202, REG),
+    },
+    SUPERVISOR_OPINA('artículos 107 y 202 del Reglamento'),
+    INFORME_AREA_USUARIA(art('107.2', 107, REG), 'El Área Usuaria verifica que se puede volver a ejecutar.'),
+    DELEGACION,
+    CONTROL,
+  ],
+  condiciones: [
+    { id: 'ceso', texto: 'Cesó el evento que motivó la suspensión y se puede volver a ejecutar', base: art('107.2', 107, REG) },
+    { id: 'fecha', texto: 'Las partes acuerdan la fecha de reinicio en un acta; si no hay acuerdo, la fija la entidad', base: art('107.2', 107, REG) },
+    { id: 'saldo', texto: 'El saldo de plazo se calcula sin contar dos veces los días suspendidos', base: art('107.1', 107, REG) },
+    { id: 'vinculados', texto: 'Se reinician también los contratos directamente vinculados que se suspendieron', base: art('107.3', 107, REG) },
+    { id: 'programa', texto: 'La entidad comunica las nuevas fechas del programa de ejecución y de los calendarios', base: art('202.2', 202, REG), aplica: esObra },
+  ],
+  articulos: (c) => ({ ley: [], reglamento: esObra(c) ? [105, 107, 202] : [105, 107] }),
+  organo: () => ({
+    organo: 'Acuerdo de las partes, suscrito por el funcionario facultado; si no hay acuerdo, la entidad fija la fecha',
+    base: art('107.2', 107, REG),
+    verificar: 'Que quien suscribe el acta por la entidad tenga facultades (numeral 105.4 del artículo 105 del Reglamento).',
+  }),
+  cadena: (c) => [
+    { perfil: 'contratista', documento: 'Comunicación de que está en condiciones de reiniciar' },
+    ...(esObra(c) ? [{ perfil: 'supervisor' as const, documento: 'Informe sobre las condiciones para reiniciar' }] : []),
+    { perfil: 'area_usuaria', documento: 'Verificación de que cesó la causa' },
+    { perfil: 'dec', documento: 'Informe de la DEC con las fechas y el saldo de plazo' },
+    { perfil: 'aga', documento: 'Acta de reinicio que suscriben el funcionario facultado y el contratista', base: art('107.2', 107, REG) },
+  ],
+  explicacion: () =>
+    'Terminado el evento, las partes acuerdan por acta la fecha de reinicio; si no se ponen de acuerdo, la fija la entidad. Luego se comunican las nuevas fechas.',
+};
+
+const CONFORMIDAD: DefinicionDeActuacion = {
+  requisitos: [
+    CONTRATO,
+    {
+      id: 'tdr',
+      texto: 'Especificaciones técnicas, términos de referencia o expediente técnico',
+      nivel: 1,
+      acreditaCon: ['tdr', 'expediente_tecnico', 'bases'],
+      porQue: 'La conformidad compara lo entregado con lo que se pidió, requisito por requisito.',
+      base: 'numeral 144.1 del artículo 144 y numeral 212.1 del artículo 212 del Reglamento',
+    },
+    {
+      id: 'entrega',
+      texto: 'Constancia de la entrega: guía, acta, entregable presentado o anotación del término de la obra',
+      nivel: 1,
+      acreditaCon: ['acta_recepcion', 'otra_acta', 'evidencia', 'cuaderno_obra'],
+      porHecho: true,
+      porQue: 'El plazo para la conformidad se cuenta desde el día siguiente de recibido el entregable.',
+      base: 'numeral 144.3 del artículo 144 y numeral 212.1 del artículo 212 del Reglamento',
+    },
+    {
+      id: 'verificacion',
+      texto: 'Resultado de la verificación de calidad, cantidad y funcionamiento',
+      nivel: 2,
+      acreditaCon: ['evidencia', 'informe_supervisor'],
+      porHecho: true,
+      porQue: 'Que algo haya ingresado al almacén no significa que esté conforme: hay que verificarlo.',
+      base: art('144.3', 144, REG),
+      aplica: (c) => !esObra(c),
+    },
+    {
+      id: 'certificado',
+      texto: 'Certificado de conformidad técnica del supervisor',
+      nivel: 1,
+      acreditaCon: ['informe_supervisor'],
+      porQue: 'Con él la entidad designa el comité y corre el plazo para recibir la obra.',
+      base: 'numerales 212.1 y 212.2 del artículo 212 del Reglamento',
+      aplica: (c) => esObra(c) && c.perfil !== 'supervisor' && c.perfil !== 'contratista',
+    },
+    DELEGACION,
+    CONTROL,
+  ],
+  condiciones: [
+    { id: 'cumple', texto: 'Lo entregado cumple las especificaciones técnicas o los términos de referencia, requisito por requisito', base: art('144.1', 144, REG), aplica: (c) => !esObra(c) },
+    { id: 'plazo', texto: 'La conformidad se emite dentro de los siete días de recibido el entregable, o de veinte si hay pruebas o es una consultoría', base: art('144.3', 144, REG), aplica: (c) => !esObra(c) },
+    { id: 'observaciones', texto: 'Si hay observaciones, la DEC las comunica con claridad y da un plazo no mayor del 30 % del plazo del entregable; lo subsanado a tiempo no se penaliza', base: art('144.4', 144, REG), aplica: (c) => !esObra(c) },
+    { id: 'manifiesto', texto: 'Si lo entregado manifiestamente no cumple, no se observa: no se recibe o no se da conformidad, y se considera no ejecutado', base: art('144.8', 144, REG), aplica: (c) => !esObra(c) },
+    { id: 'cumple', texto: 'El comité verificó en obra el cumplimiento del contrato y el funcionamiento de lo construido', base: art('212.3', 212, REG), aplica: esObra },
+    { id: 'comite', texto: 'El comité lo designó la entidad y el supervisor no lo integra', base: art('212.2', 212, REG), aplica: esObra },
+    { id: 'observaciones', texto: 'Si hay observaciones, constan en un pliego, no se recibe la obra y no se formulan nuevas al verificar la subsanación', base: 'numerales 212.4 y 212.8 del artículo 212 del Reglamento', aplica: esObra },
+    { id: 'vicios', texto: 'La conformidad no libera al contratista de los defectos o vicios ocultos', base: 'numeral 69.2 del artículo 69 de la Ley' },
+  ],
+  articulos: (c) => ({ ley: [67, 69], reglamento: esObra(c) ? [212] : [144, 145] }),
+  organo: (c) =>
+    esObra(c)
+      ? {
+          organo: 'Comité de recepción designado por la entidad, que suscribe el acta con el contratista y el supervisor',
+          base: 'numerales 212.2 y 212.4 del artículo 212 del Reglamento',
+          verificar: 'Las discrepancias sobre las observaciones las resuelve la autoridad de la gestión administrativa, y esa facultad no se delega (numeral 212.9).',
+        }
+      : {
+          organo: 'Área usuaria',
+          base: art('144.1', 144, REG),
+          verificar: 'Las observaciones las comunica la DEC, no el área usuaria (numeral 144.4).',
+        },
+  cadena: (c) =>
+    esObra(c)
+      ? [
+          { perfil: 'contratista', documento: 'Solicitud de recepción anotada en el cuaderno de incidencias', base: art('212.1', 212, REG) },
+          { perfil: 'supervisor', documento: 'Certificado de conformidad técnica (cinco días)', base: art('212.1', 212, REG) },
+          { perfil: 'aga', documento: 'Designación del comité de recepción (cinco días hábiles)', base: art('212.2', 212, REG), condicion: 'Según las normas de gestión interna' },
+          { perfil: 'area_usuaria', documento: 'Acta de recepción o pliego de observaciones del comité', base: art('212.4', 212, REG) },
+        ]
+      : [
+          { perfil: 'contratista', documento: 'Entrega y solicitud de conformidad' },
+          { perfil: 'area_usuaria', documento: 'Conformidad u observaciones', base: 'numerales 144.1 y 144.3 del artículo 144 del Reglamento' },
+          { perfil: 'dec', documento: 'Comunicación de las observaciones al contratista', base: art('144.4', 144, REG), condicion: 'Si hay observaciones' },
+          { perfil: 'dec', documento: 'Trámite de pago', base: 'numeral 67.3 del artículo 67 de la Ley' },
+        ],
+  explicacion: (c) =>
+    esObra(c)
+      ? 'La obra la recibe un comité, no el supervisor. Si hay observaciones, el contratista tiene un décimo del plazo vigente o cuarenta días, el menor, para subsanarlas.'
+      : 'La conformidad la da el área usuaria después de verificar; recibir los bienes no es dar conformidad. Con ella corre el plazo de pago.',
+};
+
+const VALORIZACION: DefinicionDeActuacion = {
+  requisitos: [
+    CONTRATO,
+    {
+      id: 'valorizacion',
+      texto: 'Valorización del periodo con sus metrados y precios',
+      nivel: 1,
+      acreditaCon: ['valorizacion'],
+      porQue: 'Es lo que se revisa y se paga: sin ella no hay monto que verificar.',
+      base: 'numerales 210.1 y 210.2 del artículo 210 y artículo 211 del Reglamento',
+      aplica: (c) => esObraOConsultoria(c) && c.perfil !== 'contratista',
+    },
+    {
+      id: 'conformidad',
+      texto: 'Conformidad del área usuaria',
+      nivel: 1,
+      acreditaCon: ['conformidad'],
+      porQue: 'En bienes y servicios el plazo de pago corre desde la conformidad.',
+      base: 'numeral 67.3 del artículo 67 de la Ley',
+      aplica: (c) => !esObra(c),
+    },
+    SUPERVISOR_OPINA(art('210.2', 210, REG)),
+    {
+      id: 'pagos_previos',
+      texto: 'Pagos anteriores, adelantos y su amortización',
+      nivel: 2,
+      acreditaCon: ['pago', 'valorizacion', 'garantia'],
+      porQue: 'Para calcular el neto y no pagar dos veces lo mismo.',
+    },
+    DELEGACION,
+    CONTROL,
+  ],
+  condiciones: [
+    { id: 'metrados', texto: 'Los metrados valorizados son los ejecutados y los revisaron juntos el residente y el supervisor', base: art('210.2', 210, REG), aplica: esObra },
+    { id: 'modalidad', texto: 'Se valoriza según la modalidad de pago: hasta el presupuesto contractual a suma alzada, lo realmente ejecutado a precios unitarios', base: 'numerales 210.6 y 210.7 del artículo 210 del Reglamento', aplica: esObra },
+    { id: 'plazo_obra', texto: 'La entidad paga hasta el último día del mes en que se presentó la valorización; lo no cuestionado se paga aunque haya observaciones', base: 'numerales 210.3 y 210.4 del artículo 210 del Reglamento', aplica: esObra },
+    { id: 'plazo_pago', texto: 'El pago se realiza dentro de los diez días hábiles de la conformidad, prorrogables cinco con justificación', base: 'numeral 67.3 del artículo 67 de la Ley', aplica: (c) => !esObra(c) },
+    { id: 'neto', texto: 'El neto resta una sola vez adelantos, penalidades y retenciones, y suma los reajustes que correspondan', base: 'artículos 209 y 210 del Reglamento', aplica: esObraOConsultoria },
+    { id: 'exigencias', texto: 'No se condiciona el pago a documentos que el contrato no pide', base: 'numeral 67.1 del artículo 67 de la Ley' },
+  ],
+  articulos: (c) => ({ ley: [67], reglamento: esObra(c) ? [209, 210] : esConsultoriaObra(c) ? [145, 209, 211] : [144, 145] }),
+  organo: () => ({
+    organo: 'La entidad evalúa y paga; la demora injustificada es falta grave de la autoridad de la gestión administrativa',
+    base: 'numerales 67.1 y 67.4 del artículo 67 de la Ley',
+    verificar: 'Certificación, compromiso, devengado y pago son etapas distintas: no se da por pagado sin el registro de tesorería.',
+  }),
+  cadena: (c) =>
+    esObra(c)
+      ? [
+          { perfil: 'contratista', documento: 'Valorización (primeros tres días del mes siguiente)', base: art('210.2', 210, REG) },
+          { perfil: 'supervisor', documento: 'Informe sobre la valorización (cinco días)', base: art('210.2', 210, REG) },
+          { perfil: 'dec', documento: 'Informe de la DEC: neto a pagar, deducciones y garantías' },
+          { perfil: 'aga', documento: 'Disposición del pago (hasta el último día del mes)', base: art('210.3', 210, REG) },
+        ]
+      : [
+          { perfil: 'contratista', documento: 'Solicitud de pago con su comprobante' },
+          { perfil: 'area_usuaria', documento: 'Conformidad de la prestación', base: art('144.1', 144, REG) },
+          { perfil: 'dec', documento: 'Informe de la DEC: monto, penalidades y garantías' },
+          { perfil: 'aga', documento: 'Disposición del pago', base: 'numeral 67.3 del artículo 67 de la Ley' },
+        ],
+  explicacion: (c) =>
+    esObra(c)
+      ? 'La valorización es un pago a cuenta: se presenta al mes siguiente, el supervisor informa en cinco días y la entidad paga hasta fin de mes.'
+      : 'El pago sigue a la conformidad. Si la entidad se demora sin justificación, reconoce intereses legales.',
+};
+
+const INCUMPLIMIENTO_ENTIDAD: DefinicionDeActuacion = {
+  requisitos: [
+    CONTRATO,
+    {
+      id: 'obligacion',
+      texto: 'Cláusula, bases o documento que fija la obligación de la entidad y su fecha',
+      nivel: 1,
+      acreditaCon: ['contrato', 'bases', 'tdr', 'expediente_tecnico'],
+      porQue: 'Sin una obligación exigible con fecha no hay incumplimiento que analizar.',
+      base: 'numeral 69.1 del artículo 69 de la Ley',
+    },
+    {
+      id: 'acredita_hecho',
+      texto: 'Prueba del incumplimiento y de su efecto en la ejecución',
+      nivel: 1,
+      acreditaCon: [],
+      porHecho: true,
+      porQue: 'Hay que separar el incumplimiento de una demora justificada y probar cuánto afectó.',
+    },
+    {
+      id: 'requerimiento',
+      texto: 'Comunicaciones con las que el contratista exigió el cumplimiento, con su cargo',
+      nivel: 2,
+      acreditaCon: ['solicitud_contratista'],
+      porQue: 'Muestran desde cuándo la entidad estaba advertida.',
+      aplica: (c) => c.perfil !== 'contratista',
+    },
+    CUADERNO(2, 'En obra, la falta de terreno, planos o respuestas se anota en el cuaderno.', 'artículos 200 y 202 del Reglamento'),
+    SUPERVISOR_OPINA('artículos 200 y 202 del Reglamento'),
+    INFORME_AREA_USUARIA('numeral 69.1 del artículo 69 de la Ley', 'El Área Usuaria explica por qué no se cumplió y cuándo se cumplirá.'),
+    DELEGACION,
+    CONTROL,
+  ],
+  condiciones: [
+    { id: 'exigible', texto: 'La obligación consta en el contrato y ya era exigible', base: 'numeral 69.1 del artículo 69 de la Ley' },
+    { id: 'imputable', texto: 'El incumplimiento es atribuible a la entidad: no es una demora justificada, ni caso fortuito, ni culpa del contratista', base: 'numeral 69.1 del artículo 69 de la Ley' },
+    { id: 'efecto', texto: 'Está probado el efecto en el plazo o en el costo, y su relación con el incumplimiento', base: 'numeral 69.1 del artículo 69 de la Ley' },
+    { id: 'intereses', texto: 'Si es un retraso en el pago, corresponden intereses legales salvo caso fortuito o fuerza mayor', base: 'numeral 67.5 del artículo 67 de la Ley' },
+    { id: 'via', texto: 'Está elegida la vía: requerir el cumplimiento, pedir ampliación de plazo, cobrar intereses o resolver previo apercibimiento', base: 'artículos 67 y 68 de la Ley' },
+  ],
+  articulos: (c) => ({ ley: [67, 68, 69], reglamento: esObra(c) ? [107, 122, 198, 202] : [107, 122, 142] }),
+  organo: () => ({
+    organo: 'La entidad cumple o responde de forma motivada; la vía que se elija tiene su propia autoridad',
+    base: 'numeral 69.1 del artículo 69 de la Ley',
+    verificar: 'La ampliación de plazo la decide la autoridad de la gestión administrativa; la controversia va al medio de solución pactado.',
+  }),
+  cadena: (c) => [
+    { perfil: 'contratista', documento: 'Requerimiento de cumplimiento a la entidad' },
+    ...(esObra(c) ? [{ perfil: 'supervisor' as const, documento: 'Informe sobre la incidencia en la ejecución' }] : []),
+    { perfil: 'area_usuaria', documento: 'Informe sobre la obligación pendiente y cuándo se cumplirá' },
+    { perfil: 'dec', documento: 'Informe de la DEC con la verificación y la medida que propone' },
+    { perfil: 'asesoria_juridica', documento: 'Informe legal', condicion: 'Si hay consecuencias económicas o controversia' },
+    { perfil: 'aga', documento: 'Respuesta motivada al contratista' },
+  ],
+  explicacion: () =>
+    'Primero se comprueba la obligación, su fecha y el efecto real. El incumplimiento de la entidad no resuelve ni amplía el plazo por sí solo: cada consecuencia se tramita por su vía.',
+};
+
 const GENERAL: DefinicionDeActuacion = {
   requisitos: [
     CONTRATO,
@@ -1141,6 +1626,13 @@ export const MATRIZ: Record<Actuacion, DefinicionDeActuacion> = {
   penalidad: PENALIDAD,
   reconocimiento_pago: RECONOCIMIENTO,
   liquidacion: LIQUIDACION,
+  mayores_metrados: MAYORES_METRADOS,
+  partida_nueva: PARTIDA_NUEVA,
+  paralizacion: PARALIZACION,
+  reinicio: REINICIO,
+  conformidad: CONFORMIDAD,
+  valorizacion: VALORIZACION,
+  incumplimiento_entidad: INCUMPLIMIENTO_ENTIDAD,
   otro_informe: GENERAL,
 };
 
@@ -1183,6 +1675,13 @@ export const NOMBRE_ACTUACION: Record<Actuacion, string> = {
   penalidad: 'la penalidad',
   reconocimiento_pago: 'el pago de la obligación',
   liquidacion: 'la liquidación del contrato',
+  mayores_metrados: 'los mayores metrados',
+  partida_nueva: 'la partida nueva',
+  paralizacion: 'la paralización',
+  reinicio: 'el reinicio del plazo de ejecución',
+  conformidad: 'la conformidad o recepción',
+  valorizacion: 'la valorización y su pago',
+  incumplimiento_entidad: 'el incumplimiento de la entidad',
   otro_informe: 'el caso',
 };
 
@@ -1205,6 +1704,7 @@ export function documentoRecomendado(
       // modificaciones). El informe técnico queda para lo demás.
       if (actuacion === 'adicional' || actuacion === 'reduccion' || actuacion === 'otra_modificacion')
         return { tipo: 'memorandum', titulo: `Memorándum que sustenta ${sobre}` };
+      if (actuacion === 'conformidad') return { tipo: 'informe_tecnico', titulo: 'Informe de conformidad u observaciones de la prestación' };
       return { tipo: 'informe_tecnico', titulo: `Informe técnico sobre ${sobre}` };
     case 'dec':
       // La DEC no firma el acta de suspensión: emite el informe técnico que
@@ -1228,6 +1728,13 @@ export function documentoRecomendado(
           ? { tipo: 'carta', titulo: 'Carta de resolución del contrato' }
           : { tipo: 'carta', titulo: 'Carta de requerimiento bajo apercibimiento de resolución' };
       if (actuacion === 'suspension') return { tipo: 'acta', titulo: 'Acta de suspensión del plazo de ejecución' };
+      if (actuacion === 'reinicio') return { tipo: 'acta', titulo: 'Acta de reinicio del plazo de ejecución' };
+      // Son respuestas al contratista, no resoluciones (su catálogo, D03).
+      if (actuacion === 'mayores_metrados') return { tipo: 'carta', titulo: 'Carta que se pronuncia sobre el pago de los mayores metrados' };
+      if (actuacion === 'paralizacion') return { tipo: 'carta', titulo: 'Carta sobre la paralización' };
+      if (actuacion === 'valorizacion') return { tipo: 'carta', titulo: 'Carta sobre la valorización y su pago' };
+      if (actuacion === 'conformidad') return { tipo: 'carta', titulo: 'Carta sobre la conformidad o recepción' };
+      if (actuacion === 'incumplimiento_entidad') return { tipo: 'carta', titulo: 'Carta de respuesta al contratista sobre el incumplimiento invocado' };
       if (actuacion === 'otra_modificacion') return { tipo: 'adenda', titulo: 'Adenda al contrato' };
       // La penalidad no se resuelve: la DEC la calcula y se comunica al
       // contratista; el complementario es un contrato nuevo que firma el
@@ -1258,6 +1765,20 @@ export function documentoRecomendado(
           return { tipo: 'carta', titulo: 'Carta de presentación de la liquidación' };
         case 'suspension':
           return { tipo: 'carta', titulo: 'Carta de solicitud de suspensión del plazo de ejecución' };
+        case 'mayores_metrados':
+          return { tipo: 'carta', titulo: 'Carta de solicitud de mayores metrados' };
+        case 'partida_nueva':
+          return { tipo: 'carta', titulo: 'Carta que propone una partida nueva' };
+        case 'paralizacion':
+          return { tipo: 'carta', titulo: 'Carta que comunica la paralización' };
+        case 'reinicio':
+          return { tipo: 'carta', titulo: 'Carta que comunica las condiciones para el reinicio' };
+        case 'conformidad':
+          return { tipo: 'carta', titulo: 'Carta de solicitud de conformidad o recepción' };
+        case 'valorizacion':
+          return { tipo: 'carta', titulo: 'Carta de presentación de la valorización o solicitud de pago' };
+        case 'incumplimiento_entidad':
+          return { tipo: 'carta', titulo: 'Carta de requerimiento de cumplimiento a la entidad' };
         default:
           return { tipo: 'carta', titulo: `Carta sobre ${sobre}` };
       }

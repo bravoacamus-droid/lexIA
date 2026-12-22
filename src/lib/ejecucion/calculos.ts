@@ -128,14 +128,39 @@ export function reduccionAcumulada(
   };
 }
 
-/** El límite de adicionales y quién lo aprueba, según el tipo y el porcentaje. */
+/** Diseño y construcción separa los límites por componente (artículo 195). */
+export type ComponenteDelAdicional = 'diseno' | 'ejecucion';
+
+export const esDisenoYConstruccion = (tipo: TipoContratacion | null, sistemaEntrega: string | null): boolean =>
+  tipo === 'obra' && /dise[ñn]o/i.test(sistemaEntrega ?? '');
+
+/** El componente que respondió el usuario; null si no lo dijo. */
+export function componenteDelAdicional(v: string | null | undefined): ComponenteDelAdicional | null {
+  if (!v?.trim()) return null;
+  return /dise[ñn]o/i.test(v) ? 'diseno' : /ejecuci|obra/i.test(v) ? 'ejecucion' : null;
+}
+
+/**
+ * El límite de adicionales y quién lo aprueba, según el tipo y el porcentaje.
+ *
+ * En diseño y construcción cada componente tiene el suyo: 25 % el diseño,
+ * con la autoridad de la gestión administrativa, y 20, 40 y 50 % la
+ * ejecución (César, doc 30, respuesta 19, 22/12/2026; art. 195.1). Los
+ * porcentajes no se trasladan de un sistema o componente a otro.
+ */
 export function limiteDeAdicionales(
   tipo: TipoContratacion | null,
   sistemaEntrega: string | null,
   pct: number,
+  componente: ComponenteDelAdicional = 'ejecucion',
 ): { organo: string; base: string; excede: boolean; tope: number } {
   if (tipo === 'obra') {
-    if (/dise[ñn]o/i.test(sistemaEntrega ?? '')) {
+    if (esDisenoYConstruccion(tipo, sistemaEntrega)) {
+      if (componente === 'diseno') {
+        const base = 'literal a) del numeral 195.1 del artículo 195 del Reglamento';
+        if (pct <= 25) return { organo: 'Autoridad de la gestión administrativa', base, excede: false, tope: 25 };
+        return { organo: 'Ninguno: se supera el límite del componente diseño y corresponde resolver el contrato', base: 'literal c) del numeral 195.1 del artículo 195 del Reglamento', excede: true, tope: 25 };
+      }
       const base = 'literal b) del numeral 195.1 del artículo 195 del Reglamento';
       if (pct <= 20) return { organo: 'Autoridad de la gestión administrativa', base, excede: false, tope: 20 };
       if (pct <= 40) return { organo: 'Titular de la Entidad', base, excede: false, tope: 40 };
@@ -364,27 +389,96 @@ export function calcular(i: Insumos): Calculo[] {
         });
       const monto = aNumero(R.monto_adicional);
       const previos = aNumero(R.adicionales_previos) ?? 0;
-      if (original && monto !== null) {
+      // En diseño y construcción el porcentaje es sobre el monto del
+      // componente, no sobre el del contrato (art. 195.1; César, doc 30,
+      // respuesta 19). Sin ese dato no se calcula: se pregunta.
+      const dyc = esDisenoYConstruccion(i.tipo, i.sistemaEntrega);
+      const componente = dyc ? componenteDelAdicional(R.componente_adicional) : null;
+      const sobre = dyc ? (componente ? aNumero(R.monto_componente) : null) : original;
+      if (sobre && monto !== null) {
         // En céntimos: la banda la decide el porcentaje exacto, no el
         // redondeado (15,004 % ya no es de la autoridad de la gestión
         // administrativa). Y el margen hasta el tope de la banda, que es lo
         // que se mira antes del próximo adicional (César, doc 28, A01).
-        const oC = centimos(original);
+        const oC = centimos(sobre);
         const acC = centimos(monto) + centimos(previos);
         const acumulado = acC / 100;
         const pct = r2((acC / oC) * 100);
-        const lim = limiteDeAdicionales(i.tipo, i.sistemaEntrega, (acC * 100) / oC);
+        const lim = limiteDeAdicionales(i.tipo, i.sistemaEntrega, (acC * 100) / oC, componente ?? undefined);
         const margen = lim.excede ? 0 : (Math.floor((oC * lim.tope) / 100) - acC) / 100;
+        const deQue = !dyc
+          ? 'monto del contrato original'
+          : componente === 'diseno'
+            ? 'monto contractual del componente diseño'
+            : 'monto de la obra del expediente técnico aprobado';
         out.push({
           concepto: 'Porcentaje acumulado de adicionales',
-          resultado: `${porcentaje(pct)} del monto del contrato original`,
+          resultado: `${porcentaje(pct)} del ${deQue}`,
           detalle:
-            `Adicional de ${soles(monto)}${previos ? ` más ${soles(previos)} de adicionales anteriores netos de deductivos` : ''}: ${soles(acumulado)} sobre ${soles(original)}. Aprueba: ${lim.organo}.` +
+            `Adicional de ${soles(monto)}${previos ? ` más ${soles(previos)} de adicionales anteriores netos de deductivos${dyc ? ' del mismo componente' : ''}` : ''}: ${soles(acumulado)} sobre ${soles(sobre)}. Aprueba: ${lim.organo}.` +
             (lim.excede ? '' : ` Hasta el ${lim.tope} % quedan ${soles(margen)}.`),
           base: lim.base,
+          organo: lim.organo,
           impide: lim.excede,
-          valores: [soles(monto), soles(acumulado), soles(original), porcentaje(pct), ...(previos ? [soles(previos)] : []), ...(lim.excede ? [] : [soles(margen)])],
+          valores: [soles(monto), soles(acumulado), soles(sobre), porcentaje(pct), ...(previos ? [soles(previos)] : []), ...(lim.excede ? [] : [soles(margen)])],
+          ...(dyc
+            ? { aviso: 'En diseño y construcción cada componente tiene su propio límite: no se suman ni se trasladan porcentajes entre el diseño y la ejecución (numeral 195.1 del artículo 195 del Reglamento). Que el monto quepa en el límite no basta para que el adicional proceda.' }
+            : {}),
         });
+      }
+      break;
+    }
+
+    case 'mayores_metrados': {
+      // Los mayores metrados y los adicionales cuentan juntos, menos los
+      // deductivos (numeral 197.1); sobre el 50 % se resuelve (197.4).
+      const monto = aNumero(R.monto_metrados);
+      const previos = aNumero(R.metrados_y_adicionales_previos) ?? 0;
+      const dyc = esDisenoYConstruccion(i.tipo, i.sistemaEntrega);
+      const sobre = dyc ? aNumero(R.monto_componente) : original;
+      if (i.tipo === 'obra' && sobre && monto !== null) {
+        const oC = centimos(sobre);
+        const acC = centimos(monto) + centimos(previos);
+        const topeC = Math.floor(oC / 2);
+        const excede = acC > topeC;
+        const pct = r2((acC / oC) * 100);
+        out.push({
+          concepto: 'Incidencia acumulada de mayores metrados y adicionales',
+          resultado: `${porcentaje(pct)} del ${dyc ? 'monto del componente obra' : 'monto del contrato original'}${excede ? ': supera el 50 %' : ''}`,
+          detalle:
+            `Mayores metrados de ${soles(monto)}${previos ? ` más ${soles(previos)} ya acumulados (mayores metrados y adicionales, netos de deductivos)` : ''}: ${soles(acC / 100)} sobre ${soles(sobre)}.` +
+            (excede ? ' Al superar el 50 % corresponde resolver el contrato.' : ` Hasta el 50 % quedan ${soles((topeC - acC) / 100)}.`),
+          base: 'numerales 197.1 y 197.4 del artículo 197 del Reglamento',
+          impide: excede,
+          valores: [soles(monto), soles(acC / 100), soles(sobre), porcentaje(pct), ...(previos ? [soles(previos)] : []), ...(excede ? [] : [soles((topeC - acC) / 100)])],
+        });
+      }
+      break;
+    }
+
+    case 'conformidad': {
+      if (!plazo) break;
+      if (i.tipo === 'obra') {
+        // Un décimo del plazo vigente o cuarenta días, el que resulte menor.
+        const dias = Math.min(40, Math.floor(plazo / 10));
+        if (dias > 0)
+          out.push({
+            concepto: 'Plazo máximo para subsanar las observaciones de la recepción',
+            resultado: `${dias} días`,
+            detalle: `Un décimo del plazo de ejecución (${plazo} días) o cuarenta días, el que resulte menor. Se cuenta desde el día siguiente de la emisión del pliego de observaciones.`,
+            base: 'numeral 212.6 del artículo 212 del Reglamento',
+            valores: [String(dias), String(plazo)],
+          });
+      } else if (i.tipo === 'bienes' || i.tipo === 'servicios') {
+        const dias = Math.floor((plazo * 30) / 100);
+        if (dias > 0)
+          out.push({
+            concepto: 'Plazo máximo para subsanar las observaciones',
+            resultado: `${dias} días`,
+            detalle: `El 30 % del plazo del entregable, calculado sobre ${plazo} días. Si el contrato tiene varios entregables, se calcula sobre el plazo de cada uno.`,
+            base: 'numeral 144.4 del artículo 144 del Reglamento',
+            valores: [String(dias), String(plazo)],
+          });
       }
       break;
     }
@@ -622,8 +716,11 @@ export function calcular(i: Insumos): Calculo[] {
       break;
     }
 
+    case 'valorizacion':
     case 'reconocimiento_pago': {
       const conf = fechaISO(i.fechaConformidad ?? null);
+      // La valorización de obra tiene su propio plazo (numeral 210.3).
+      if (i.actuacion === 'valorizacion' && i.tipo === 'obra') break;
       if (conf && !/sin contrato|fuera/i.test(R.origen_obligacion ?? '')) {
         const vence = sumarDiasHabiles(conf, 10);
         const prorroga = sumarDiasHabiles(conf, 15);

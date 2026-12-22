@@ -28,11 +28,11 @@ export default async function ExpedientePage({ params }: { params: { id: string 
         trozos={[
           { label: 'Inicio', href: '/app' },
           { label: 'Generar', href: '/generar' },
-          { label: 'Documentos de ejecución contractual', href: '/generador' },
+          { label: 'Ejecución Contractual Inteligente', href: '/generador' },
           { label: 'Expediente' },
         ]}
       />
-      <VistaDelExpediente inicial={estado} permitidos={PERFILES_POR_ROL[rol] ?? PERFILES_POR_ROL.consultant} />
+      <VistaDelExpediente inicial={estado} permitidos={PERFILES_POR_ROL[rol] ?? PERFILES_POR_ROL.consultant} rol={rol} />
     </Pagina>
   );
 }

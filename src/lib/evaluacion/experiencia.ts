@@ -105,6 +105,39 @@ export interface Contratacion {
   antiguedad?: Antiguedad;
   /** El contratista que nombran sus documentos, si no es el postor ni uno de sus integrantes. */
   contratistaAjeno?: string;
+  /** Su cierre solo dice el monto contratado, no el ejecutado, facturado o pagado. */
+  soloContratado?: { monto: number; comprobado: boolean };
+}
+
+const CONTRATADO = /(?:monto|importe|valor|precio)\s+(?:total\s+)?(?:contractual|contratad[oa]|adjudicad[oa]|del?\s+(?:l?a?\s*)?(?:contrato|orden|[íi]tem))(?!\s*(?:final|actualizad|vigente))/i;
+const EJECUTADO = /ejecutad|facturad|pagad|cancelad|conforme|conformidad\s+(?:es|asciende|por)|liquida|valorizad|monto\s+(?:total\s+)?de\s+la\s+prestaci/i;
+
+/**
+ * Con qué rótulo aparece un monto en los documentos de cierre: «contratado»
+ * si TODAS las veces lo precede «monto contractual» o parecido; «ejecutado»
+ * si alguna dice que se ejecutó, facturó o pagó; null si no se sabe.
+ *
+ * César, doc 30, respuesta 12 (22/12/2026): se aplica la Resolución
+ * N° 3723-2026-TCP-S4, y reemplaza su regla del 17/10/2026, que aceptaba el
+ * monto contractual en una constancia de cumplimiento total.
+ */
+export function rotuloDelMonto(paginas: string[], monto: number): 'contratado' | 'ejecutado' | null {
+  const texto = paginas.join('\n').replace(/\s+/g, ' ');
+  let contratado = 0;
+  let veces = 0;
+  for (const m of texto.matchAll(/\d{1,3}(?:[ ,.']\d{3})*(?:[.,]\d{2})?(?!\d)|\d+(?:[.,]\d{2})?(?!\d)/g)) {
+    const n = Number(m[0].replace(/[.,](?=\d{2}$)/, '#').replace(/[^\d#]/g, '').replace('#', '.'));
+    if (Math.abs(n - monto) > 1) continue;
+    veces++;
+    const antes = texto.slice(Math.max(0, m.index! - 90), m.index!);
+    // Manda el rótulo más cercano al número.
+    const ultimo = (rx: RegExp) => Math.max(-1, ...[...antes.matchAll(new RegExp(rx.source, 'gi'))].map((x) => x.index!));
+    const c = ultimo(CONTRATADO);
+    const e = ultimo(EJECUTADO);
+    if (e > c) return 'ejecutado';
+    if (c >= 0) contratado++;
+  }
+  return veces > 0 && contratado === veces ? 'contratado' : null;
 }
 
 /**
@@ -120,7 +153,7 @@ Devuelve SOLO JSON: {"esMype": false, "contrataciones": [{"n": "1", "cliente": "
 
 const REVISAR = `Revisas UNA contratación que un postor presenta como experiencia, con las páginas de sus documentos:
 · "tipo": "obra" si es un contrato de ejecución de obra (o su acta de recepción de obra, liquidación de obra, valorizaciones); "servicio" si es un contrato u orden de servicio; "bien" si es una compra de bienes.
-· "montoQueConsta": el monto ejecutado, facturado o pagado que dice un documento de CIERRE (conformidad, constancia de prestación o de cumplimiento, acta de recepción que indique el monto, resolución de liquidación). Si ningún documento de cierre dice el monto —por ejemplo, un acta que solo certifica la entrega o la culminación—, null. En OBRAS, el monto del contrato original NO es monto que consta. En BIENES y SERVICIOS, una conformidad o constancia de cumplimiento que certifica que la prestación se cumplió POR COMPLETO y nombra el monto de esa orden o contrato («monto contractual S/ 12,995.00») sí acredita ese monto; una conformidad parcial (de una entrega) acredita solo el de esa entrega.
+· "montoQueConsta": el monto ejecutado, facturado o pagado que dice un documento de CIERRE (conformidad, constancia de prestación o de cumplimiento, acta de recepción que indique el monto, resolución de liquidación). Si ningún documento de cierre dice el monto —por ejemplo, un acta que solo certifica la entrega o la culminación—, null. El monto CONTRATADO («monto contractual», «monto del contrato», «monto adjudicado») NO es monto que consta, tampoco en una constancia que certifica el cumplimiento total: eso va en "montoContratado". Una conformidad parcial (de una entrega) acredita solo el monto de esa entrega.\n· "montoContratado": el monto que un documento de cierre nombra solo como contratado, contractual o adjudicado, sin decir que es el ejecutado, facturado, pagado o conforme; null si no hay.
 · "pagosTotal": la SUMA de esos pagos.
 · "pagos": CADA comprobante de pago (factura) con el documento que acredita su cancelación: [{"comprobante": "número de la factura", "monto": número, "fecha": "fecha de EMISIÓN del comprobante, dd/mm/aaaa", "pagina": número, "medio": ""}]. "medio" es el documento de la cancelación: "deposito" (constancia de depósito o voucher bancario), "transferencia" (constancia de transferencia emitida por el BANCO), "nota_abono", "estado_cuenta" (reporte o estado de cuenta del banco), "cancelado_en_comprobante" (la factura dice «cancelado» con sello y firma), "retencion" (comprobante de retención electrónico de la SUNAT), "detraccion" (constancia de depósito de la DETRACCIÓN —SPOT— en la cuenta del Banco de la Nación: no es el pago al proveedor), "siaf" (comprobante de pago, constancia o reporte del SIAF de la Entidad, aunque mencione un banco o una «transferencia a cuenta de terceros»), u "otro". No sumes: lista.
 · "documentoDeCierre": cuál documento de cierre hay y su página («acta de recepción de obra, página 45, no indica monto»).
@@ -141,7 +174,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "montosEnLetras": cada monto que el contrato, el acta, la conformidad, la constancia o la liquidación escriben en números Y en letras: [{"pagina": número, "enNumeros": "S/ 1,234,567.89" tal cual, "enLetras": "un millón doscientos… con 89/100 soles" tal cual}].
 · "incongruencias": lo que NO cuadra entre los documentos de esta contratación: el monto o la fecha que el contrato, el acta de recepción, la liquidación, las adendas, los adicionales, los deductivos o la constancia dicen distinto entre sí; un monto en números distinto del de letras; una fecha de recepción anterior al inicio o a la culminación; el contratista, la obra o el número de contrato distintos entre documentos. [{"que": "lo que no cuadra, con las dos cifras o fechas", "paginas": [números]}]. Lista vacía si todo cuadra. Las modificaciones sustentadas (un adicional aprobado que explica el monto final) no son incongruencias.
 Copia cifras sin separador de miles. No completes lo que no consta.
-Devuelve SOLO JSON: {"nombreDeLaObra": "", "contratista": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "fechaCierre": "", "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
+Devuelve SOLO JSON: {"nombreDeLaObra": "", "contratista": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "montoContratado": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "fechaCierre": "", "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
 
 /**
  * Cuándo vale una conformidad PARCIAL, quién debe emitirla y si la
@@ -356,7 +389,7 @@ function medioValido(medio: unknown, aceptaSiaf: boolean): boolean {
 const LEGIBLE = `Lees la IMAGEN de los documentos de cierre (conformidad, constancia de prestación o de cumplimiento, acta) de una contratación que un postor presenta como experiencia. La transcripción automática de un escaneo puede «leer» cifras que en la imagen no se distinguen.
 Lista CADA documento de cierre (cada conformidad, constancia o acta; uno por entrega o por pago), con:
 · "pagina": la página de la oferta donde está.
-· "montoConforme": el monto de la prestación EJECUTADA o CONFORME que acredita ESE documento, sin separador de miles, solo si se lee en la imagen; null si no lo dice o no se distingue. Si el documento certifica que la prestación de una orden o contrato se cumplió POR COMPLETO y nombra su monto («monto contractual S/ 12,995.00»), ese es el monto conforme. Si es la conformidad de UNA entrega de un contrato mayor, es el monto de esa entrega, no el total del contrato.
+· "montoConforme": el monto de la prestación EJECUTADA o CONFORME que acredita ESE documento, sin separador de miles, solo si se lee en la imagen; null si no lo dice o no se distingue. El monto que el documento nombra solo como contratado, contractual o adjudicado no es el conforme: null. Si es la conformidad de UNA entrega de un contrato mayor, es el monto de esa entrega, no el total del contrato.
 Las órdenes de compra o de servicio, las facturas, las notas de pago y los comprobantes del SIAF NO son documentos de cierre: no los listes.
 Devuelve SOLO JSON: {"documentos": [{"pagina": 0, "montoConforme": null}]}`;
 
@@ -1031,6 +1064,19 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             }
             notaCierre = notas2.join('; ');
           }
+          // Una constancia que solo dice el monto contratado no acredita el
+          // ejecutado (César, doc 30, respuesta 12). Si lo leyó el modelo y
+          // el texto no lo confirma, lo decide el comité.
+          const delCierre = paginasCierre.map((n) => porNumero.get(n) ?? '');
+          const nombrado = Number(r.montoContratado) || 0;
+          let soloContratado: Contratacion['soloContratado'];
+          if (cierre > 0 && rotuloDelMonto(delCierre, cierre) === 'contratado') {
+            soloContratado = { monto: cierre, comprobado: true };
+            cierre = 0;
+          } else if (cierre === 0 && nombrado > 0 && !notaCierre) {
+            const rotulo = rotuloDelMonto(delCierre, nombrado);
+            if (rotulo !== 'ejecutado') soloContratado = { monto: nombrado, comprobado: rotulo === 'contratado' };
+          }
           // Con muchos comprobantes el modelo lista solo algunos; su total
           // suele ser más completo. Se toma lo mayor: lo computable queda
           // topado por lo que el postor declara, así que el riesgo es
@@ -1111,6 +1157,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             montoIncongruente: consta > 0 && letras.some((x) => [x.enNumeros, x.enLetras].some((m) => Math.abs(m - consta) <= 1)),
             ...(antiguedad ? { antiguedad } : {}),
             ...(ajeno ? { contratistaAjeno: ajeno } : {}),
+            ...(soloContratado && !(consta > 0) && !descarte ? { soloContratado } : {}),
           };
         } catch {
           return null;
@@ -1152,6 +1199,9 @@ export function cuentaDeLaExperiencia(args: {
   // Lo declarado en contrataciones de servicio donde no se halló el monto.
   let sinMontoHallado = 0;
   const porRevisar: string[] = [];
+  // Las que solo acreditan el monto contratado, y cuánto suman.
+  const soloContratados: string[] = [];
+  let montoContratado = 0;
   // Lo computado de contrataciones cuya similitud no es segura.
   let dudoso = 0;
   const dudosas: string[] = [];
@@ -1200,6 +1250,15 @@ export function cuentaDeLaExperiencia(args: {
     if (objeto === 'bien' && c.tipo === 'obra') {
       anota(`es un contrato de obra y el objeto convocado es un bien; no se computa.`);
       fila.estado = 'no_computa';
+      continue;
+    }
+    if (c.montoQueConsta === null && c.soloContratado) {
+      anota(
+        `${c.documentoDeCierre || 'el documento de cierre'} solo consigna el monto contratado (${fmt(c.soloContratado.monto)}), no el ejecutado, facturado o pagado; ese monto no acredita la experiencia (Resolución N° 3723-2026-TCP-S4) y no se computa. Si el comité conoce otra resolución que admita el monto contractual en un caso igual, debe exponer las dos posiciones y motivar cuál aplica.`,
+      );
+      soloContratados.push(nombre);
+      montoContratado += c.soloContratado.monto * (c.participacion / 100);
+      fila.estado = c.soloContratado.comprobado ? 'no_computa' : 'por_verificar';
       continue;
     }
     if (c.montoQueConsta === null && c.tipo !== 'obra') {
@@ -1368,6 +1427,14 @@ export function cuentaDeLaExperiencia(args: {
       resultado = 'revision_humana';
       observaciones.push(
         `Con ${excluidas.length === 1 ? 'esa contratación' : 'esas contrataciones'} se alcanzaría lo exigido: el comité debe confirmar en ${excluidas.join('; ')} que lo vendido no es similar o que sus documentos no separan los importes. Si lo confirma, el postor no cumple.`,
+      );
+    }
+    // Si de eso depende que cumpla, lo decide el comité a la vista de las
+    // posiciones: «a fin de que el usuario pueda determinar alguna».
+    if (resultado === 'no_cumple' && soloContratados.length > 0 && computable + montoContratado >= exigido) {
+      resultado = 'revision_humana';
+      observaciones.push(
+        `Con el monto contratado de ${soloContratados.join('; ')} se alcanzaría lo exigido. Según la Resolución N° 3723-2026-TCP-S4 no se computa y el postor no cumple; el comité debe confirmarlo en ${soloContratados.length === 1 ? 'ese documento' : 'esos documentos'} o motivar otra posición.`,
       );
     }
     conclusion = `Conclusión: ${resultado === 'cumple' ? 'cumple' : resultado === 'revision_humana' ? 'queda para el comité' : 'NO CUMPLE'} — monto computable ${fmt(computable)} frente a ${fmt(exigido)} exigidos${esMype && mype ? ' (monto para MYPE)' : ''}.`;

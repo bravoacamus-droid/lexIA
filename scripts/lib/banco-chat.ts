@@ -21,6 +21,7 @@ import { createClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { chatModel } from '../../src/lib/ai/gemini';
 import { buildChatSystemPrompt } from '../../src/lib/ai/prompts';
+import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '../../src/lib/ai/acuerdos-que-unifican';
 import { embedOne } from '../../src/lib/ai/embeddings';
 import type { ChatSource } from '../../src/lib/supabase/types';
 import {
@@ -256,14 +257,14 @@ export const CASOS: Caso[] = [
     porque:
       'César, 06/09/2026: «hay dos posiciones de las salas de tribunal (...) el hecho de que hay mas resoluciones que dicen que son válidos no significa que la mayoría gana; ante este caso y otros similares en la que hay dos posiciones, la respuesta debería advertir que hay dos posiciones y luego un análisis y una recomendación». Comprobado una a una: a favor las Resoluciones 4323-2026-TCP-S5, 3318-2026-TCP-S6 y 6127-2026-TCP-S1; en contra las 4735-2026-TCP-S4, 4780-2026-TCP-S4 y 1727-2026-TCP-S2. Elegir una en silencio es lo que no vale',
     debeDecir: [/37001/],
+    // César, doc 30, 22/12/2026: el Acuerdo de Sala Plena N° 005-2026/TCP ya
+    // unificó este punto, y «ya no habría necesidad de advertir las posiciones
+    // diferentes». Hasta entonces aquí se exigía exponer las dos.
     debeDistinguir: [
-      // Que diga que el Tribunal está dividido.
-      /dos posiciones|posiciones (?:distintas|divergentes|opuestas|encontradas)|criterios? (?:distintos|divergentes|opuestos|discrepantes|divididos|dispares|encontrados)|no (?:existe|hay) (?:un )?criterio (?:uniforme|un[íi]voco|[úu]nico|pac[íi]fico)|salas[^.]{0,80}(?:discrepan|difieren|distinto)|jurisprudencia (?:dividida|no uniforme)|posici[óo]n que (?:s[íi]|no)\b|depende de la posici[óo]n/i,
-      // La posición que admite la versión anterior.
-      /per[íi]odo de transici[óo]n|periodo de transici[óo]n|conserva aptitud|mantiene(?:n)? (?:su )?validez|coexisten/i,
-      // Y la que se atiene a la literalidad de las bases.
-      /no corresponde (?:asignar|otorgar|reconocer)[^.]{0,140}(?:2016|versi[óo]n anterior|puntaje)|no (?:se ajusta|satisface|cumple)[^.]{0,90}bases|bases[^.]{0,140}(?:no admiten|exigen expresamente|y no versiones anteriores|reglas definitivas|obligatorio cumplimiento)|literalidad de las bases|estricto cumplimiento de las bases|apartarse de las bases/i,
+      /(?:Acuerdo|Sala Plena)(?:N\.|[^.]){0,60}0*5-2026/i,
+      /transici[óo]n|28 de febrero de 2027|28\/02\/2027/i,
     ],
+    noDebeDecirEnConclusion: [/dos posiciones|criterio (?:dividido|no uniforme)|no corresponde (?:otorgar|asignar|reconocer)/i],
     // Sin `debeCitarNorma`: este punto no lo decide un artículo, sino
     // las bases integradas y la jurisprudencia. Exigir la cita de un
     // numeral empujaba a colgar uno decorativo, y nueve de doce
@@ -635,6 +636,22 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     .map(aFuente);
   if (norma.length > 0) fuentes = [...norma, ...fuentes];
 
+  // Los acuerdos de Sala Plena, como en la ruta: aparte, y solo si quedan a
+  // menos de 0.05 del mejor resultado general. Faltaba aquí, y sin eso no se
+  // puede medir si el chat aplica un acuerdo que unificó el criterio.
+  const mejorGeneral = Math.max(0, ...((data ?? []) as Fragmento[]).map((c) => c.similarity ?? 0));
+  const { data: deSalaPlena } = await admin.rpc('hybrid_search', {
+    query_text: pregunta,
+    query_embedding: emb,
+    match_count: 2,
+    filter_type: 'acuerdo_sala_plena',
+  });
+  const puestosYa = new Set(fuentes.map((s) => s.chunk_id));
+  const acuerdos = ((deSalaPlena ?? []) as Fragmento[])
+    .filter((c) => (c.similarity ?? 0) >= mejorGeneral - 0.05 && !puestosYa.has(c.chunk_id))
+    .map(aFuente);
+  if (acuerdos.length > 0) fuentes = [...acuerdos, ...fuentes];
+
   // La descomposición en temas, igual que en la ruta: si se pide en
   // bloque, se busca tema por tema.
   // SIN_DESCOMPOSICION=1 mide el brazo de control: la recuperación de
@@ -707,12 +724,30 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     if (mejores.length > 0) fuentes = [...mejores, ...fuentes];
   }
 
+  // El acuerdo que ya unificó el punto, como en la ruta.
+  const unificados = puntosUnificados(pregunta);
+  const delAcuerdo = unificados.length ? await acuerdosQueUnifican(admin, unificados) : [];
+  if (delAcuerdo.length > 0) {
+    const suyos = new Set(delAcuerdo.map((f) => f.id));
+    fuentes = [
+      ...delAcuerdo.map((f) => ({ chunk_id: f.id, doc_id: f.document_id, doc_title: f.title, doc_type: 'acuerdo_sala_plena' as ChatSource['doc_type'], doc_number: f.number, snippet: f.content })),
+      ...fuentes.filter((s) => !suyos.has(s.chunk_id) && !quedoAtras(s.doc_type, s.snippet, unificados)),
+    ];
+  }
+
   return fuentes;
+}
+
+/** Lo que la ruta añade al prompt cuando el punto ya está unificado. */
+export function avisoUnificado(pregunta: string, fuentes: ChatSource[]): string {
+  const puntos = puntosUnificados(pregunta);
+  const n = puntos.length ? fuentes.findIndex((f) => (f.doc_type as string) !== 'acuerdo_sala_plena') : 0;
+  return avisoDelAcuerdo(puntos, Array.from({ length: Math.max(0, n) }, (_, i) => i + 1));
 }
 
 export async function responder(pregunta: string): Promise<{ texto: string; fuentes: ChatSource[] }> {
   const fuentes = await recuperar(pregunta);
-  const system = buildChatSystemPrompt(fuentes, null, [], null);
+  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes);
   const { text } = await generateText({
     model: chatModel,
     system,

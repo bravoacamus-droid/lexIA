@@ -11,12 +11,13 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, Clock, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Companero, ROBOT_DE } from '@/components/marca/companero';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { BasesWizard } from './bases-wizard';
 import { EliminarEvaluacion } from './eliminar-evaluacion';
 import { AccionesDePapelera } from './acciones-de-papelera';
-import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
+import { fechaDePapelera, quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 
 export interface FilaDeBases {
   id: string;
@@ -59,9 +60,12 @@ export function ListaDeBases({ filas: activas, papelera = [], esProveedor }: { f
             Compara las bases del procedimiento, revisa las diferencias y decide qué {esProveedor ? 'consultar u observar' : 'corregir antes de publicar'}.
           </p>
         </div>
-        <Button size="lg" onClick={() => setNueva(true)}>
-          <Plus className="h-4 w-4" /> Evaluar bases
-        </Button>
+        <div className="flex shrink-0 items-end gap-5">
+          <Companero pose={ROBOT_DE.evaluarBases} alto={148} prioridad className="hidden sm:inline-flex" />
+          <Button size="lg" onClick={() => setNueva(true)}>
+            <Plus className="h-4 w-4" /> Evaluar bases
+          </Button>
+        </div>
       </header>
 
       <div className="grid gap-px overflow-hidden rounded-xl border border-brand-200 bg-brand-200 sm:grid-cols-3 dark:border-brand-900 dark:bg-brand-900">
@@ -122,7 +126,7 @@ export function ListaDeBases({ filas: activas, papelera = [], esProveedor }: { f
                       <>
                         {f.hallazgos ?? 0} {f.hallazgos === 1 ? 'hallazgo' : 'hallazgos'}
                         {f.criticos > 0 && ` (${f.criticos} ${f.criticos === 1 ? 'crítico' : 'críticos'})`} ·{' '}
-                        {enPapelera && f.eliminada_en ? `Eliminada: ${fecha(f.eliminada_en)} · ${quedaEnPapelera(f.eliminada_en)}` : `Evaluada: ${fecha(f.completed_at ?? f.created_at)}`}
+                        {enPapelera && f.eliminada_en ? `${fechaDePapelera(f.eliminada_en, true)} · ${quedaEnPapelera(f.eliminada_en)}` : `Evaluada: ${fecha(f.completed_at ?? f.created_at)}`}
                       </>
                     ) : f.status === 'failed' ? (
                       <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400">

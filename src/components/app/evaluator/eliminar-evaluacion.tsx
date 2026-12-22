@@ -89,10 +89,10 @@ export function EliminarEvaluacion({
       <Dialog open={abierto} onOpenChange={setAbierto}>
         <DialogContent onClick={(e) => e.stopPropagation()}>
           <DialogHeader>
-            <DialogTitle>¿Eliminar esta evaluación?</DialogTitle>
+            <DialogTitle>¿Eliminar evaluación?</DialogTitle>
             <DialogDescription>
               {recuperable
-                ? `«${titulo}» se moverá a la papelera. Podrás restaurarla con sus selecciones y propuestas editadas durante ${DIAS_EN_PAPELERA} días; después se borra para siempre.`
+                ? `La evaluación «${titulo}» y todos sus documentos asociados se trasladarán a la papelera. Podrás recuperarlos durante los próximos ${DIAS_EN_PAPELERA} días.`
                 : `«${titulo}» no tiene resultado que guardar: se borrará con sus archivos. No se puede deshacer.`}
             </DialogDescription>
           </DialogHeader>

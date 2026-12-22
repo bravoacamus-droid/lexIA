@@ -7,13 +7,15 @@ import type { Ficha, SemaforoProcedencia } from '@/lib/ejecucion/tipos';
 import { numeroDelContrato } from '@/lib/ejecucion/ficha';
 import { ArranqueDelExpediente } from '@/components/app/ejecucion/arranque';
 import { ListaDeExpedientes, type FilaDeExpediente } from '@/components/app/ejecucion/lista-expedientes';
+import { Companero, ROBOT_DE } from '@/components/marca/companero';
 import { Pagina, MigaDePan, EncabezadoDeSeccion, NotaDelCompanero } from '@/components/app/seccion/piezas';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Documentos de ejecución contractual' };
+export const metadata = { title: 'Ejecución Contractual Inteligente' };
 
 /**
- * «Generador de documentos administrativos» (César, setiembre de 2026):
+ * «Ejecución Contractual Inteligente» (nombre que fijó César el 22/12/2026,
+ * doc 30, pregunta 23; antes, «Documentos de ejecución contractual»):
  * el motor inteligente de ejecución contractual. Arriba, las dos
  * decisiones —quién emite y qué hay que resolver— con los documentos
  * que se tengan; debajo, los expedientes. Las conversaciones del
@@ -85,23 +87,26 @@ export default async function GeneradorPage() {
         trozos={[
           { label: 'Inicio', href: '/app' },
           { label: 'Generar', href: '/generar' },
-          { label: 'Documentos de ejecución contractual' },
+          { label: 'Ejecución Contractual Inteligente' },
         ]}
       />
 
       <EncabezadoDeSeccion
         icono={FileSignature}
         familia="generar"
-        titulo="Documentos de ejecución contractual"
+        titulo="Ejecución Contractual Inteligente"
         bajada="Dime qué documento necesitas o cuéntame qué ocurrió. A-LexIA comprobará la actuación, te pedirá solo lo indispensable y te indicará cómo continúa el trámite."
         aside={
-          <NotaDelCompanero icono={Bot} familia="generar" className="max-w-[330px]">
-            Pido menos, analizo más y explico mejor: no te volveré a preguntar lo que ya dicen tus documentos.
-          </NotaDelCompanero>
+          <div className="flex items-end justify-end gap-3">
+            <NotaDelCompanero icono={Bot} familia="generar" className="max-w-[240px]">
+              Pido menos, analizo más y explico mejor: no te volveré a preguntar lo que ya dicen tus documentos.
+            </NotaDelCompanero>
+            <Companero pose={ROBOT_DE.generarEjecucion} alto={160} prioridad className="hidden sm:inline-flex" />
+          </div>
         }
       />
 
-      <ArranqueDelExpediente permitidos={permitidos} />
+      <ArranqueDelExpediente permitidos={permitidos} rol={rol} />
 
       <ListaDeExpedientes filas={filas} papelera={papelera} />
 

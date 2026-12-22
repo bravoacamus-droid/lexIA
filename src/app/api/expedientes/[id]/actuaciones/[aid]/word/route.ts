@@ -36,6 +36,8 @@ export async function GET(req: Request, { params }: { params: { id: string; aid:
   if ('error' in s) return s.error;
   const url = new URL(req.url);
   const pedido = url.searchParams.get('que');
+  // `diseno=a-lexia`: el Word con la franja y el logotipo (César, doc 30, 11).
+  const diseno = url.searchParams.get('diseno') === 'a-lexia' ? ('a-lexia' as const) : ('entidad' as const);
   const que = pedido === 'ficha' || pedido === 'evidencia' ? pedido : 'documento';
   const c = await cargarExpediente(s.supabase, params.id);
   const act = c?.actuaciones.find((a) => a.id === params.aid);
@@ -73,7 +75,7 @@ export async function GET(req: Request, { params }: { params: { id: string; aid:
     const previo = doc?.generacion?.borrador;
     if (!previo) return NextResponse.json({ error: 'sin_documento' }, { status: 404 });
     const borrador = previo.nivel === 'revision_final' ? { ...previo, nivel: 'borrador_condicionado' as const } : previo;
-    buffer = await documentoADocx({ borrador, perfil: act.perfil, ficha, anio: Number(hoyISO().slice(0, 4)) });
+    buffer = await documentoADocx({ borrador, perfil: act.perfil, ficha, anio: Number(hoyISO().slice(0, 4)) }, diseno);
     nombre = `${nombreDeArchivo(previo.titulo)}-v${previo.version}-sustituida.docx`;
   } else {
     if (!act.borrador) return NextResponse.json({ error: 'sin_documento' }, { status: 404 });
@@ -83,8 +85,9 @@ export async function GET(req: Request, { params }: { params: { id: string; aid:
         return NextResponse.json({ error: 'inconsistencia', detail: MENSAJE_BLOQUEO }, { status: 409 });
       borrador = { ...borrador, nivel: 'borrador_condicionado' };
     }
-    buffer = await documentoADocx({ borrador, perfil: act.perfil, ficha, anio: Number(hoyISO().slice(0, 4)) });
-    nombre = `${nombreDeArchivo(borrador.titulo)}-v${borrador.version}.docx`;
+    buffer = await documentoADocx({ borrador, perfil: act.perfil, ficha, anio: Number(hoyISO().slice(0, 4)) }, diseno);
+    const marca = borrador.finalidad === 'simulacion' ? 'SIMULACION-' : borrador.finalidad === 'preventivo' ? 'PREVENTIVO-' : '';
+    nombre = `${marca}${nombreDeArchivo(borrador.titulo)}-v${borrador.version}.docx`;
   }
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

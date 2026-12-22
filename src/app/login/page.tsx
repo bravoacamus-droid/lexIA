@@ -13,8 +13,8 @@ export const metadata = {
 export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 relative overflow-hidden">
-      <div className="absolute inset-0 -z-10 opacity-60 [background:radial-gradient(circle_at_20%_20%,rgba(5,131,242,0.10),transparent_55%),radial-gradient(circle_at_80%_80%,rgba(2,29,64,0.06),transparent_50%)]" />
-      <div className="absolute inset-0 -z-10 [background-image:linear-gradient(to_right,rgba(2,29,64,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(2,29,64,0.05)_1px,transparent_1px)] [background-size:32px_32px] [mask-image:radial-gradient(ellipse_at_center,black_0%,transparent_70%)] opacity-50" />
+      <div className="absolute inset-0 -z-10 opacity-60 [background:radial-gradient(circle_at_20%_20%,rgba(5,131,242,0.10),transparent_55%),radial-gradient(circle_at_80%_80%,rgba(25,45,80,0.06),transparent_50%)]" />
+      <div className="absolute inset-0 -z-10 [background-image:linear-gradient(to_right,rgba(25,45,80,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(25,45,80,0.05)_1px,transparent_1px)] [background-size:32px_32px] [mask-image:radial-gradient(ellipse_at_center,black_0%,transparent_70%)] opacity-50" />
 
       <header className="container py-6 flex items-center justify-between">
         <Link href="/" className="inline-flex items-center">

@@ -1,15 +1,14 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
+import { Inter, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 import { Providers } from '@/components/providers';
 import { EnlaceDeRecuperacion } from '@/components/auth/enlace-de-recuperacion';
 import './globals.css';
 
-// Plus Jakarta Sans — tipografía principal del producto v2.
-// Cálida, geométrica, excelente legibilidad en pantallas. Reemplaza a Inter.
-const jakarta = Plus_Jakarta_Sans({
+// Inter en toda la app (César, doc 30, pregunta 10, 22/12/2026). Antes era
+// Plus Jakarta Sans.
+const inter = Inter({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
+  variable: '--font-inter',
   display: 'swap',
 });
 
@@ -68,7 +67,7 @@ export default function RootLayout({
     <html
       lang="es"
       suppressHydrationWarning
-      className={`${jakarta.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}
+      className={`${inter.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-background font-sans">
         <Providers>{children}</Providers>

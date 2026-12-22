@@ -11,6 +11,7 @@
  * el hecho y después si hay un documento que lo acredite.
  */
 import type { Actuacion, Perfil, TipoContratacion } from './catalogo';
+import { esDisenoYConstruccion } from './calculos';
 import type { Ficha, PreguntaDecisiva } from './tipos';
 
 export interface EstadoParaPreguntar {
@@ -40,6 +41,9 @@ interface Regla extends PreguntaDecisiva {
 const respondida = (e: EstadoParaPreguntar, id: string) => (e.respuestas[id] ?? '').trim().length > 0;
 /** Solo se calculan otras penalidades: las preguntas de la mora sobran. */
 const soloOtras = (e: EstadoParaPreguntar) => /^\s*otras/i.test(e.respuestas.tipo_penalidad ?? '');
+
+/** Obra con diseño y construcción: los porcentajes van por componente. */
+const conDiseno = (e: EstadoParaPreguntar) => esDisenoYConstruccion(e.tipo, e.ficha.sistema_entrega?.valor ?? e.respuestas.sistema_entrega ?? null);
 
 const REGLAS: Regla[] = [
   {
@@ -107,6 +111,62 @@ const REGLAS: Regla[] = [
   },
   // ── Adicional ──
   {
+    // Los límites de «solo construcción» y de «diseño y construcción» no se
+    // trasladan de uno a otro: primero hay que saber cuál es (César, doc 30,
+    // respuesta 19, 22/12/2026).
+    id: 'sistema_entrega',
+    campo: 'sistema_entrega',
+    para: ['adicional', 'mayores_metrados', 'partida_nueva'],
+    texto: '¿Con qué sistema de entrega se contrató la obra?',
+    porQue: 'Cada sistema tiene sus propios límites y su propia autoridad: 15, 30 y 50 % en solo construcción; por componente en diseño y construcción.',
+    cambia: ['procedencia', 'competencia'],
+    opciones: ['Solo construcción', 'Diseño y construcción'],
+    resuelta: (e) => e.tipo !== 'obra' || !!e.ficha.sistema_entrega?.valor || respondida(e, 'sistema_entrega'),
+  },
+  {
+    id: 'componente_adicional',
+    para: ['adicional'],
+    texto: '¿Qué componente aumenta?',
+    porQue: 'El diseño admite hasta el 25 % de su propio monto; la ejecución, bandas de 20, 40 y 50 %. Si aumentan los dos, analiza cada uno por separado: no se suman.',
+    cambia: ['procedencia', 'competencia'],
+    opciones: ['Ejecución de la obra', 'Diseño'],
+    resuelta: (e) => !conDiseno(e) || respondida(e, 'componente_adicional'),
+  },
+  {
+    id: 'monto_componente',
+    para: ['adicional', 'mayores_metrados'],
+    texto: '¿Cuál es el monto de ese componente? En el diseño, el monto contractual del diseño; en la ejecución, el monto de la obra del expediente técnico aprobado (o el presupuesto actualizado, si es fast track).',
+    porQue: 'En diseño y construcción el porcentaje se mide sobre el componente, no sobre el contrato.',
+    cambia: ['procedencia', 'competencia', 'monto'],
+    resuelta: (e) => !conDiseno(e) || respondida(e, 'monto_componente'),
+  },
+  // ── Mayores metrados ──
+  {
+    id: 'modalidad_de_obra',
+    para: ['mayores_metrados'],
+    texto: '¿Con qué modalidad de pago se contrató la obra?',
+    porQue: 'Los mayores metrados solo existen a precios unitarios; a suma alzada, lo que excede es un adicional.',
+    cambia: ['figura', 'procedencia'],
+    opciones: ['A precios unitarios', 'A suma alzada', 'Otra modalidad'],
+    resuelta: (e) => e.tipo !== 'obra' || respondida(e, 'modalidad_de_obra'),
+  },
+  {
+    id: 'monto_metrados',
+    para: ['mayores_metrados'],
+    texto: '¿Cuál es el monto de los mayores metrados?',
+    porQue: 'Con él se calcula la incidencia acumulada frente al 50 %.',
+    cambia: ['procedencia', 'monto'],
+    resuelta: (e) => (e.tipo !== null && e.tipo !== 'obra') || respondida(e, 'monto_metrados'),
+  },
+  {
+    id: 'metrados_y_adicionales_previos',
+    para: ['mayores_metrados'],
+    texto: '¿Cuánto suman los mayores metrados y adicionales anteriores, restando los deductivos? (0 si no hubo)',
+    porQue: 'El límite se mide sobre el acumulado de los dos.',
+    cambia: ['procedencia', 'monto'],
+    resuelta: (e) => (e.tipo !== null && e.tipo !== 'obra') || respondida(e, 'metrados_y_adicionales_previos'),
+  },
+  {
     id: 'monto_adicional',
     para: ['adicional'],
     texto: '¿Cuál es el monto de la prestación adicional?',
@@ -166,6 +226,17 @@ const REGLAS: Regla[] = [
     cambia: ['documento'],
     opciones: ['La suspensión', 'El reinicio'],
     resuelta: (e) => respondida(e, 'suspension_o_reinicio') || (e.clases.has('acta_suspension') && e.clases.has('acta_reinicio')),
+  },
+  {
+    // La autorización previa de la AGA solo hace falta si la causa es de la
+    // entidad (César, doc 30, respuesta 2, 22/12/2026).
+    id: 'causa_suspension',
+    para: ['suspension'],
+    texto: '¿A qué se debe la interrupción?',
+    porQue: 'Si la causa es imputable a la entidad, la autoridad de la gestión administrativa debe autorizar la suspensión antes de que las partes la acuerden.',
+    cambia: ['procedencia', 'competencia'],
+    opciones: ['Un evento no atribuible a las partes', 'Una causa imputable a la entidad'],
+    resuelta: (e) => respondida(e, 'causa_suspension') || /reinicio/i.test(e.respuestas.suspension_o_reinicio ?? ''),
   },
   // ── Resolución ──
   {
@@ -258,6 +329,22 @@ const REGLAS: Regla[] = [
     cambia: ['cálculo', 'monto'],
     resuelta: (e) => (e.regimen === 'ley_30225' && !/otras|ambas/i.test(e.respuestas.tipo_penalidad ?? '')) || respondida(e, 'otras_previas'),
   },
+  {
+    // Cada entidad fija en sus bases el plazo y la forma del descargo: hay
+    // casos de 2, 3 o 5 días (César, doc 30, respuesta 1, 22/12/2026). Si
+    // las bases o el contrato están en el expediente, se lee de ahí.
+    id: 'descargo_penalidad',
+    para: ['penalidad'],
+    texto: '¿Qué dicen las bases sobre el descargo de las otras penalidades: cómo se notifica al contratista, cuántos días tiene para responder y en cuántos decide la entidad?',
+    porQue: 'No hay un plazo general: cada entidad lo fija en sus bases y el documento debe decir ese.',
+    cambia: ['documento', 'plazo'],
+    resuelta: (e) =>
+      e.perfil === 'contratista' ||
+      !/otras|ambas/i.test(e.respuestas.tipo_penalidad ?? '') ||
+      e.clases.has('bases') ||
+      e.clases.has('contrato') ||
+      respondida(e, 'descargo_penalidad'),
+  },
   // ── Reconocimiento de obligaciones ──
   {
     id: 'origen_obligacion',
@@ -293,6 +380,9 @@ export const DATOS_DETERMINANTES: Record<string, { formato: 'fecha' | 'monto' | 
   monto_reduccion: { formato: 'monto' },
   reducciones_previas: { formato: 'monto' },
   monto_complementario: { formato: 'monto' },
+  monto_componente: { formato: 'monto' },
+  monto_metrados: { formato: 'monto' },
+  metrados_y_adicionales_previos: { formato: 'monto' },
   dias_atraso: { formato: 'numero' },
   mora_previa: { formato: 'monto' },
   otras_previas: { formato: 'monto' },

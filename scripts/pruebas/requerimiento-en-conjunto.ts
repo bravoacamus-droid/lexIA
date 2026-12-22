@@ -150,7 +150,7 @@ void (async () => {
     },
   });
   const h = (id: string) => hallazgos.find((x) => x.id.startsWith(`conjunto_${id}`));
-  ok(pedidos.length === 2 && pedidos.every((p) => p.includes('ANEXO N° 3')), 'dos lecturas, cada una con el documento entero');
+  ok(pedidos.length === 3 && pedidos.every((p) => p.includes('ANEXO N° 3')), 'tres lecturas, cada una con el documento entero');
   ok(fallidas.length === 0 && h('turnos')?.control === '5.3.2' && /Se compara con: «Sede Norte Sábados.*\(pág\. 1\)/.test(h('turnos')!.descripcion), 'la contradicción sale con sus dos partes y la página');
   ok(h('turnos')?.ubicacion_detalle?.numeral === '5.2' && h('turnos')?.ubicacion_detalle?.pagina === '1', 'con su numeral y su página');
   ok(h('jornadas') && !h('reemplazos'), 'una frase que no está en el documento no sustenta nada');
@@ -163,7 +163,7 @@ void (async () => {
   ok(!/art[íi]culo (?:44|119)\b/.test(JSON.stringify(menor.hallazgos)), 'en un contrato menor no se citan los artículos 44 ni 119');
 
   const caida = await leerEnConjunto(DOC, ctx, { generar: async () => { throw new Error('sin saldo'); } });
-  ok(caida.fallidas.length === 2 && caida.hallazgos.length === 2, 'si el modelo falla, quedan la RMV y las referencias');
+  ok(caida.fallidas.length === 3 && caida.hallazgos.length === 2, 'si el modelo falla, quedan la RMV y las referencias');
 
   console.log('\n── Con las demás observaciones ──');
   const antes = { tipo_documento: 'TDR', objeto_inferido: '', stats: {}, hallazgos: [{ ...h('cambios')!, id: 'x', origen: 'tema' }], controles: [{ id: '5.3.2', estado: 'conforme', motivo: 'Cumple.', clausulas: 1 }] } as unknown as AuditoriaDeRequerimiento;

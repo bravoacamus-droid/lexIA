@@ -30,6 +30,9 @@ import { cn } from '@/lib/utils';
 import { avisoDePlan, creditosCambiaron } from '@/lib/billing/aviso-de-plan';
 import {
   TEXTO_DECISION,
+  TERMINOS_DE_ACLARACION,
+  veredictoDe,
+  type PrecisionDeLaEntidad,
   faltasDeAbsolucion,
   faltasDeFormulacion,
   tramoTieneTexto,
@@ -39,6 +42,7 @@ import {
   type Formulacion,
   type Tramo,
 } from '@/lib/consultas/tipos';
+import { AbrirSeace } from './abrir-seace';
 import type { PliegoGuardado } from '@/lib/consultas/repositorio';
 import { useConfirmarConsumo } from '@/components/app/billing/consumo-estimado';
 import {
@@ -206,7 +210,7 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
         setEntradas((p) =>
           p.map((x) =>
             x.id === e.id
-              ? { ...x, absolucion: { id: x.id, numero: x.numero, decision: j.decision, fundamentos: j.fundamentos, conclusion: j.conclusion, precisionEnBases: j.precisionEnBases, avisos: j.avisos ?? [] } }
+              ? { ...x, absolucion: { id: x.id, numero: x.numero, decision: j.decision, fundamentos: j.fundamentos, conclusion: j.conclusion, precisionEnBases: j.precisionEnBases, avisos: j.avisos ?? [], termino: j.termino ?? '', precisiones: j.precisiones ?? [] } }
               : x,
           ),
         );
@@ -367,6 +371,8 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
           )}
         </div>
       </section>
+
+      {esAbsolucion && <InformeDelAreaUsuaria pliegoId={pliego.id} inicial={pliego.informe ?? null} />}
 
       {/* ── Los contadores ── */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -618,6 +624,7 @@ export function EditorDePliego({ pliego }: { pliego: PliegoGuardado }) {
               Marcar como registradas en el SEACE
             </Button>
           )}
+          <AbrirSeace />
           <Button asChild variant="outline">
           <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}${seleccion ? '&' : '?'}formato=excel`}>
             <Sheet className="h-4 w-4" />
@@ -774,6 +781,7 @@ function CajonDeEntrada({
           relato,
           textoDeBases: bases || undefined,
           decision: esAbsolucion && decision ? decision : undefined,
+          precisiones: esAbsolucion ? entrada.absolucion?.precisiones : undefined,
         }),
       });
       const j = await res.json();
@@ -794,6 +802,8 @@ function CajonDeEntrada({
             conclusion: j.conclusion,
             precisionEnBases: j.precisionEnBases,
             avisos: j.avisos ?? [],
+            termino: j.termino ?? '',
+            precisiones: j.precisiones ?? [],
           },
         });
         setDecision(j.decision);
@@ -1056,6 +1066,39 @@ function CajonDeEntrada({
             }}
           />
 
+          {esAbsolucion && entrada.absolucion && (
+            <LoQuePrecisaLaEntidad
+              precisiones={entrada.absolucion.precisiones ?? []}
+              redactando={redactando}
+              alCambiar={(precisiones) => {
+                if (!entrada.absolucion) return;
+                onCambio({ ...entrada, absolucion: { ...entrada.absolucion, precisiones } });
+                guardarConRetardo({ precisiones });
+              }}
+              alRedactar={redactar}
+            />
+          )}
+
+          {esAbsolucion && entrada.absolucion?.decision === 'aclara' && (
+            <div className="sm:max-w-xs">
+              <Label htmlFor="termino" className="text-[11.5px]">Cómo empieza la respuesta</Label>
+              <select
+                id="termino"
+                value={entrada.absolucion.termino || TEXTO_DECISION.aclara}
+                onChange={(e) => {
+                  if (!entrada.absolucion) return;
+                  onCambio({ ...entrada, absolucion: { ...entrada.absolucion, termino: e.target.value } });
+                  void onGuardar(entrada.id, { termino: e.target.value });
+                }}
+                className="mt-1 w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[13px]"
+              >
+                {[...new Set([...TERMINOS_DE_ACLARACION, ...(entrada.absolucion.termino ? [entrada.absolucion.termino] : [])])].map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {esAbsolucion ? (
             <>
               <CampoLargo
@@ -1116,6 +1159,114 @@ function CajonDeEntrada({
 }
 
 /**
+ * El informe del área usuaria o técnica, para todas las filas del pliego.
+ * César, doc 30, pregunta 9 (22/12/2026): si lo hay, cada absolución se
+ * contrasta con él; si no, A-LexIA actúa como área técnica estratégica.
+ */
+function InformeDelAreaUsuaria({ pliegoId, inicial }: { pliegoId: string; inicial: { nombre: string; caracteres: number } | null }) {
+  const [informe, setInforme] = useState(inicial);
+  const [ocupado, setOcupado] = useState(false);
+  const archivo = useRef<HTMLInputElement>(null);
+  const url = `/api/consultas/pliegos/${pliegoId}/informe`;
+  async function enviar(f: File | null) {
+    setOcupado(true);
+    try {
+      const datos = new FormData();
+      if (f) datos.append('archivo', f);
+      const res = await fetch(url, f ? { method: 'POST', body: datos } : { method: 'DELETE' });
+      const j = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(j?.detail ?? 'No se pudo cargar el informe');
+      setInforme(f ? { nombre: j.nombre, caracteres: j.caracteres } : null);
+      toast.success(f ? 'Informe cargado: las próximas absoluciones se contrastan con él.' : 'Informe quitado');
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setOcupado(false);
+      if (archivo.current) archivo.current.value = '';
+    }
+  }
+  return (
+    <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4 shadow-soft">
+      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-evaluar-500/12">
+        <ClipboardCheck className="h-4 w-4 text-evaluar-600 dark:text-evaluar-400" />
+      </span>
+      <div className="min-w-0 flex-1 basis-72">
+        <h2 className="text-[14px] font-bold tracking-tight">Informe del área usuaria</h2>
+        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          {informe
+            ? `${informe.nombre}: cada absolución que redactes se contrasta con lo que responde.`
+            : 'Opcional. Sin informe, A-LexIA responde como área técnica estratégica con casos similares de la biblioteca, y te pregunta solo lo que únicamente la entidad puede definir.'}
+        </p>
+      </div>
+      <input
+        ref={archivo}
+        type="file"
+        accept=".pdf,.docx"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void enviar(f);
+        }}
+      />
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" disabled={ocupado} onClick={() => archivo.current?.click()}>
+          {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+          {informe ? 'Cambiar' : 'Cargar informe'}
+        </Button>
+        {informe && (
+          <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => void enviar(null)}>
+            Quitar
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Lo que solo puede definir la entidad: A-LexIA pregunta y no lo inventa. */
+function LoQuePrecisaLaEntidad({
+  precisiones,
+  redactando,
+  alCambiar,
+  alRedactar,
+}: {
+  precisiones: PrecisionDeLaEntidad[];
+  redactando: boolean;
+  alCambiar: (p: PrecisionDeLaEntidad[]) => void;
+  alRedactar: () => void;
+}) {
+  if (!precisiones.length) return null;
+  const faltan = precisiones.filter((p) => !p.respuesta.trim()).length;
+  return (
+    <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+      <div>
+        <p className="text-[13px] font-bold text-amber-900 dark:text-amber-200">Lo que debe precisar la entidad</p>
+        <p className="text-[12.5px] text-amber-900/80 dark:text-amber-200/80">
+          {faltan ? 'Estos datos no constan en las bases ni en el informe. Respóndelos y vuelve a redactar para que la absolución los incluya.' : 'Respondido. Vuelve a redactar si la absolución todavía no lo incluye.'}
+        </p>
+      </div>
+      {precisiones.map((p, i) => (
+        <div key={i}>
+          <Label htmlFor={`precision-${i}`} className="text-[12.5px]">{p.pregunta}</Label>
+          <Input
+            id={`precision-${i}`}
+            value={p.respuesta}
+            maxLength={2000}
+            placeholder="Lo que define el área usuaria"
+            onChange={(e) => alCambiar(precisiones.map((x, k) => (k === i ? { ...x, respuesta: e.target.value } : x)))}
+            className="mt-1 bg-background text-[13px]"
+          />
+        </div>
+      ))}
+      <Button size="sm" onClick={alRedactar} disabled={redactando || faltan === precisiones.length}>
+        {redactando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+        Redactar con estos datos
+      </Button>
+    </div>
+  );
+}
+
+/**
  * Las citas que el auditor no pudo respaldar.
  *
  * No se borran del escrito ni se corrigen solas: se enseñan aquí para
@@ -1164,11 +1315,12 @@ function ParaElSeace({
       <summary className="cursor-pointer px-4 py-3 text-[13px] font-semibold">Para registrarla en el SEACE</summary>
       <div className="space-y-3 border-t border-border px-4 py-3">
         <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-          Cada campo en el orden del formulario, en texto plano. Abre el SEACE con tu sesión y pega cada uno.
+          Cada campo en el orden del formulario, en texto plano. Entra al SEACE con tu usuario y pega cada uno.
         </p>
+        <AbrirSeace size="sm" />
         {sinEstado && (
           <p className="text-[12.5px] leading-relaxed text-amber-700 dark:text-amber-300">
-            El SEACE no tiene el estado «Se aclara»: elige en el formulario el que corresponda.
+            El SEACE solo tiene tres estados: elige en el formulario el que corresponda. «{veredictoDe(a)}» ya va al inicio del análisis.
           </p>
         )}
         {campos.map((c) => {

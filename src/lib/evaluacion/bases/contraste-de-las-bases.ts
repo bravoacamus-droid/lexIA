@@ -19,6 +19,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { evaluarIndice } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import { cerrarEstados, type ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { juntarRepetidos } from '@/lib/evaluacion/requerimiento/depurar';
+import { leerEnConjunto } from '@/lib/evaluacion/requerimiento/lectura-de-conjunto';
+import { contrastarConFichas } from '@/lib/evaluacion/requerimiento/fichas-del-objeto';
 import type { ObjetoDeContratacion } from '@/lib/evaluacion/requerimiento/comprobaciones';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import type { CapituloDeLasBases } from './capitulos';
@@ -72,7 +74,7 @@ function comoHallazgoDeBases(h: HallazgoDeAuditoria, c: CapituloDeLasBases, pagi
       .map((f) => f.norma)
       .join('; '),
     fuentes: h.fuentes ?? [],
-    paraElProveedor: { tipo: omision && h.severidad !== 'critico' ? 'consulta' : 'observacion', solicitud: h.recomendacion },
+    paraElProveedor: { tipo: h.tipo === 'consulta' || (omision && h.severidad !== 'critico') ? 'consulta' : 'observacion', solicitud: h.recomendacion },
     paraLaEntidad: h.recomendacion,
     origen: 'revision',
     avisos: [],
@@ -86,6 +88,14 @@ function comoHallazgoDeBases(h: HallazgoDeAuditoria, c: CapituloDeLasBases, pagi
   }
   return base;
 }
+
+/** Las bases no tienen una lista de consultas aparte: entra como hallazgo leve que se formula como consulta. */
+const consultaParaLasBases = (h: HallazgoDeAuditoria): HallazgoDeAuditoria => ({
+  ...h,
+  recomendacion:
+    'Se consulta al comité si lo que se contrata está en una ficha de homologación, en una ficha técnica o en un catálogo electrónico vigente. Si lo está, adecuar el requerimiento a esa ficha; si no, dejar constancia de la diferencia.',
+  fundamento_normativo: [{ norma: 'Numeral 44.9 del artículo 44 del Reglamento de la Ley N° 32069' }],
+});
 
 /** El capítulo del requerimiento: «Capítulo III — Requerimiento», o el que lo diga. */
 export function capituloDelRequerimiento(capitulos: CapituloDeLasBases[]): CapituloDeLasBases | undefined {
@@ -112,6 +122,29 @@ export async function contrastarLasBases(args: {
   transcritas?: number[];
   limiteMs?: number;
 }): Promise<{ hallazgos: HallazgoBases[]; temas: number; controles: ResultadoDelControl[] }> {
+  // El documento 31 de César (22/12/2026) pide lo mismo para el requerimiento
+  // y para las bases: el Capítulo III también se lee entero (contradicciones,
+  // finalidad, necesidad, ciclo de vida, software, pluralidad) y se busca en
+  // las fichas. Si falla, quedan los 60 controles.
+  const ctx = { regimen: 'seleccion' as const, objeto: args.objeto, conPaginas: false };
+  const fin = args.limiteMs === undefined ? undefined : Date.now() + args.limiteMs;
+  const conjunto = leerEnConjunto(
+    args.capitulo.bases,
+    { ...ctx, ilegibles: args.ilegibles, transcritas: args.transcritas, enBases: true },
+    { alUsar: args.alUsar, limiteMs: args.limiteMs },
+  )
+    .then(async (c) => {
+      const fichas = await contrastarConFichas(c.nombres, args.capitulo.bases, {
+        ...ctx,
+        limiteMs: Math.min(45_000, fin === undefined ? 45_000 : fin - Date.now()),
+        alUsar: args.alUsar,
+      }).catch(() => ({ hallazgos: [], consultas: [] }));
+      return [...c.hallazgos, ...fichas.hallazgos, ...fichas.consultas.map(consultaParaLasBases)];
+    })
+    .catch((e) => {
+      console.error('[bases] la lectura de conjunto del Capítulo III falló:', (e as Error).message);
+      return [] as HallazgoDeAuditoria[];
+    });
   const r = await evaluarIndice(
     args.cliente,
     args.capitulo.bases,
@@ -122,12 +155,16 @@ export async function contrastarLasBases(args: {
   // ubicación del taller salía tres veces (07/12/2026). Se juntan como en
   // la evaluación de requerimientos; el que queda recuerda los otros
   // controles en `tambien`.
-  const hallazgos = await juntarRepetidos(r.hallazgos, { alUsar: args.alUsar, limiteMs: 15_000 }).catch((e) => {
+  // La consulta de las fichas no cita nada: no se compara con las demás.
+  const delConjunto = await conjunto;
+  const todos = [...r.hallazgos, ...delConjunto.filter((h) => h.tipo !== 'consulta')];
+  const consultas = delConjunto.filter((h) => h.tipo === 'consulta');
+  const hallazgos = await juntarRepetidos(todos, { alUsar: args.alUsar, limiteMs: 15_000 }).catch((e) => {
     console.error('[bases] no se juntaron los repetidos del índice:', (e as Error).message);
-    return r.hallazgos;
+    return todos;
   });
   return {
-    hallazgos: hallazgos.map((h) => comoHallazgoDeBases(h, args.capitulo, args.paginas)),
+    hallazgos: [...hallazgos, ...consultas].map((h) => comoHallazgoDeBases(h, args.capitulo, args.paginas)),
     temas: r.cobertura.filter((c) => !c.error).length,
     // Cada control con su estado final: observado u omitido si tiene una
     // observación, aunque luego se junte con la de la revisión.

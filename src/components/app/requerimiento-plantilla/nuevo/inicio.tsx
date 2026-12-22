@@ -219,12 +219,12 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
           </div>
         </div>
         <Image
-          src="/marca/companero-saludo.webp"
+          src="/marca/companero-redacta.webp"
           alt=""
-          width={700}
-          height={844}
+          width={428}
+          height={800}
           priority
-          className="pointer-events-none absolute bottom-0 right-10 hidden h-[96%] w-auto md:block"
+          className="pointer-events-none absolute bottom-0 right-16 hidden h-[96%] w-auto md:block"
         />
       </section>
 

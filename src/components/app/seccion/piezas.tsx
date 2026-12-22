@@ -211,6 +211,7 @@ export function TarjetaDeHerramienta({
   pastillas,
   llamada,
   ilustracion,
+  robot,
   className,
 }: {
   href: string;
@@ -224,6 +225,8 @@ export function TarjetaDeHerramienta({
   pastillas?: Array<{ icono: LucideIcon; texto: string }>;
   llamada?: string;
   ilustracion?: React.ReactNode;
+  /** El robot de la funcionalidad, arriba a la derecha (César, 22/12/2026). */
+  robot?: React.ReactNode;
   className?: string;
 }) {
   const t = tintes(familia);
@@ -269,6 +272,7 @@ export function TarjetaDeHerramienta({
             {etiqueta}
           </span>
         )}
+        {robot && <span className="-mb-8 ml-auto">{robot}</span>}
       </div>
 
       <h3

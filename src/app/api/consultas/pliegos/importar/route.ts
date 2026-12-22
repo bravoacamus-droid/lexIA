@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { leerPliegoDeWord } from '@/lib/consultas/importar';
+import { leerPliegoDeHoja, leerPliegoDeWord } from '@/lib/consultas/importar';
+import { esXls, filasDeLaHoja } from '@/lib/documentos/hoja-xls';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,10 @@ const MAXIMO = 15 * 1024 * 1024;
  * transcribir). La lectura es por código (`consultas/importar.ts`): no usa
  * el modelo y no cobra, como crear un pliego vacío. Redactar sí cobra.
  *
- * Multipart: `archivo` (.docx) y, opcional, `cara` para forzar el lado
+ * También lee el Excel que se descarga del SEACE (.xls o .xlsx; César, doc 30,
+ * 22/12/2026), que trae las solicitudes de todos los participantes.
+ *
+ * Multipart: `archivo` (.docx, .xls o .xlsx) y, opcional, `cara` para forzar el lado
  * cuando el Word no lo dice.
  */
 export async function POST(req: Request) {
@@ -29,22 +33,26 @@ export async function POST(req: Request) {
   if (!(archivo instanceof File)) return NextResponse.json({ error: 'sin_archivo', detail: 'Falta el archivo.' }, { status: 400 });
   if (archivo.size > MAXIMO) return NextResponse.json({ error: 'muy_grande', detail: 'El archivo pasa de 15 MB.' }, { status: 413 });
   const buffer = Buffer.from(await archivo.arrayBuffer());
-  // Un .docx es un zip: empieza por «PK». Un .doc antiguo o un PDF no se leen aquí.
-  if (buffer.subarray(0, 2).toString('latin1') !== 'PK') {
-    return NextResponse.json({ error: 'formato', detail: 'Sube el documento en Word (.docx). Si lo tienes en .doc o PDF, guárdalo como .docx.' }, { status: 415 });
+  // Un .docx y un .xlsx son un zip: empiezan por «PK». Un .doc antiguo tiene
+  // el mismo contenedor que un .xls, así que se distingue por el nombre.
+  const enExcel = /\.xlsx?$/i.test(archivo.name);
+  if (enExcel ? !(esXls(buffer) || buffer.subarray(0, 2).toString('latin1') === 'PK') : buffer.subarray(0, 2).toString('latin1') !== 'PK') {
+    return NextResponse.json({ error: 'formato', detail: 'Sube el Word (.docx) o el Excel del SEACE (.xls o .xlsx). Si lo tienes en .doc o PDF, guárdalo como .docx.' }, { status: 415 });
   }
 
   let leido;
   try {
-    leido = await leerPliegoDeWord(buffer);
-  } catch {
-    return NextResponse.json({ error: 'ilegible', detail: 'No se pudo leer el Word.' }, { status: 422 });
+    leido = enExcel ? leerPliegoDeHoja(await filasDeLaHoja(buffer)) : await leerPliegoDeWord(buffer);
+  } catch (e) {
+    return NextResponse.json({ error: 'ilegible', detail: enExcel ? (e as Error).message.slice(0, 200) : 'No se pudo leer el Word.' }, { status: 422 });
   }
   if (!leido.filas.length) {
-    return NextResponse.json({ error: 'sin_filas', detail: leido.avisos.join(' ') || 'El Word no trae filas.' }, { status: 422 });
+    return NextResponse.json({ error: 'sin_filas', detail: leido.avisos.join(' ') || 'El archivo no trae filas.' }, { status: 422 });
   }
   const pedida = datos?.get('cara');
-  const cara = pedida === 'formulacion' || pedida === 'absolucion' ? pedida : leido.cara;
+  // Un Word de absolución solo puede ser una absolución: sus celdas son respuestas.
+  const yaAbsuelto = !enExcel && leido.cara === 'absolucion';
+  const cara = !yaAbsuelto && (pedida === 'formulacion' || pedida === 'absolucion') ? pedida : leido.cara;
   const e = leido.encabezado;
 
   const { data: pliego, error } = await supabase
@@ -69,6 +77,7 @@ export async function POST(req: Request) {
     pliego_id: id,
     numero: f.numero,
     tipo: f.tipo,
+    participante: (f.participante ?? '').slice(0, 300),
     seccion: f.ubicacion.seccion,
     numeral: f.ubicacion.numeral.slice(0, 60),
     literal: f.ubicacion.literal.slice(0, 40),
@@ -78,6 +87,7 @@ export async function POST(req: Request) {
     ...(f.absolucion
       ? {
           decision: f.absolucion.decision,
+          termino: f.absolucion.termino ?? '',
           fundamentos: f.absolucion.fundamentos,
           conclusion: f.absolucion.conclusion.slice(0, 4000),
           precision_en_bases: f.absolucion.precisionEnBases.slice(0, 8000),

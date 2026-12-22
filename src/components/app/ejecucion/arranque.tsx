@@ -17,9 +17,10 @@ import { ArrowRight, Check, ChevronDown, FileSignature, Loader2, Sparkles } from
 import { toast } from 'sonner';
 import { avisoDePlan } from '@/lib/billing/aviso-de-plan';
 import { cn } from '@/lib/utils';
-import { ACTUACIONES, ORDEN_ACTUACIONES, PERFILES, type Actuacion, type Perfil } from '@/lib/ejecucion/catalogo';
+import { ACTUACIONES, finalidadSugerida, ORDEN_ACTUACIONES, PERFILES, type Actuacion, type Finalidad, type Perfil, type RolDeUsuario } from '@/lib/ejecucion/catalogo';
 import { documentoRecomendado } from '@/lib/ejecucion/matriz';
 import { ArchivosElegidos, CajaDeDocumentos, subirArchivos } from './subida';
+import { ElegirFinalidad } from './finalidad';
 import { ICONO_PERFIL } from './perfiles';
 
 const TOPE = 4000;
@@ -44,10 +45,13 @@ const ENTRADAS = [
   },
 ];
 
-export function ArranqueDelExpediente({ permitidos }: { permitidos: Perfil[] }) {
+export function ArranqueDelExpediente({ permitidos, rol }: { permitidos: Perfil[]; rol: RolDeUsuario }) {
   const router = useRouter();
   const [modo, setModo] = useState<Modo | null>(null);
   const [perfil, setPerfil] = useState<Perfil | null>(permitidos[0] ?? null);
+  // Mientras la persona no elija, se propone según de quién es el documento.
+  const [elegida, setElegida] = useState<Finalidad | null>(null);
+  const finalidad = elegida ?? (perfil ? finalidadSugerida(rol, perfil) : 'proyecto');
   const [todos, setTodos] = useState(false);
   const [actuacion, setActuacion] = useState<Actuacion | null>(null);
   const [caso, setCaso] = useState('');
@@ -89,6 +93,7 @@ export function ArranqueDelExpediente({ permitidos }: { permitidos: Perfil[] }) 
           perfil,
           actuacion: modo === 'documento' ? actuacion : null,
           pedido: caso.trim(),
+          finalidad,
           archivos: subidos.map((s) => ({ nombre: s.nombre, ruta: s.ruta })),
         }),
       });
@@ -203,6 +208,9 @@ export function ArranqueDelExpediente({ permitidos }: { permitidos: Perfil[] }) 
             {perfil && (
               <p className="mt-2.5 text-pretty text-[12.5px] leading-relaxed text-muted-foreground">{PERFILES[perfil].descripcion}</p>
             )}
+            <div className="mt-4">
+              <ElegirFinalidad valor={finalidad} alCambiar={setElegida} deshabilitada={yendo} />
+            </div>
           </section>
 
           {/* ── 3 · El documento o el caso ── */}

@@ -15,7 +15,10 @@
  * y «Concurso Público de Servicios» v1.1 (Ley N.° 32069, 02/07/2025),
  * §3.5–3.6, para la entidad.
  */
-import { TEXTO_DECISION, tramoTieneTexto, type Absolucion, type Decision, type Formulacion, type Tramo } from './tipos';
+import { tramoTieneTexto, veredictoDe, type Absolucion, type Decision, type Formulacion, type Tramo } from './tipos';
+
+/** Donde la persona entra con su usuario y clave (César, doc 30, pregunta 6). */
+export const PORTAL_DEL_SEACE = 'https://prod1.seace.gob.pe/portal/';
 
 export const LIMITES_SEACE = {
   numeral: 10,
@@ -56,7 +59,7 @@ export function formulacionEnTextoSeace(f: Formulacion): string {
  * cierre, en el orden del modelo de César.
  */
 export function absolucionEnTextoSeace(a: Absolucion): string {
-  return [TEXTO_DECISION[a.decision], ...a.fundamentos.filter(tramoTieneTexto).map(tramoEnTexto), plano(a.conclusion)]
+  return [veredictoDe(a), ...a.fundamentos.filter(tramoTieneTexto).map(tramoEnTexto), plano(a.conclusion)]
     .filter(Boolean)
     .join('\n\n');
 }
@@ -65,7 +68,9 @@ export function absolucionEnTextoSeace(a: Absolucion): string {
  * El «Estado» del formulario de la entidad. El SEACE tiene tres: «Se
  * acoge», «Se acoge parcialmente» y «No se acoge». «Se aclara» —la
  * respuesta a una consulta— no tiene casilla propia: queda sin estado y la
- * persona elige (pregunta para César, 21/12/2026).
+ * persona elige. César, doc 30, pregunta 7 (22/12/2026): el término puede
+ * ser «se aclara», «se precisa», «se confirma» o una combinación, y va al
+ * inicio del análisis (`veredictoDe`).
  */
 export function estadoEnElSeace(d: Decision): string | null {
   if (d === 'acoge') return 'Se acoge';
@@ -112,6 +117,6 @@ export function filasParaSeace(formulaciones: Formulacion[], absoluciones: Absol
     const base = [f.tipo === 'observacion' ? 'Observación' : 'Consulta', f.ubicacion.seccion, f.ubicacion.numeral, f.ubicacion.literal, f.ubicacion.pagina, formulacionEnTextoSeace(f)];
     if (!absoluciones) return [String(f.numero), ...base, f.tipo === 'observacion' ? f.normaVulnerada.trim() : ''];
     const a = porNumero.get(f.numero);
-    return [String(f.numero), f.participante, ...base, a ? estadoEnElSeace(a.decision) ?? TEXTO_DECISION[a.decision] : '', a ? absolucionEnTextoSeace(a) : '', a?.precisionEnBases.trim() ?? ''];
+    return [String(f.numero), f.participante, ...base, a ? estadoEnElSeace(a.decision) ?? veredictoDe(a) : '', a ? absolucionEnTextoSeace(a) : '', a?.precisionEnBases.trim() ?? ''];
   });
 }

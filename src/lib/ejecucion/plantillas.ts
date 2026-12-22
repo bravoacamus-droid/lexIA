@@ -29,7 +29,7 @@
 import type { Pieza, PiezaTabla } from '@/lib/documentos/piezas';
 import { textoAPiezas } from '@/lib/documentos/piezas';
 import { aRomano } from '@/lib/documentos/numeracion';
-import type { Actuacion, Perfil } from './catalogo';
+import type { Actuacion, Finalidad, Perfil } from './catalogo';
 import { fechaLarga } from './regimen';
 import { TEXTO_NIVEL } from './suficiencia';
 import type { BorradorDeDocumento, Ficha } from './tipos';
@@ -89,7 +89,22 @@ function diaEnLima(iso: string): string {
   return new Date(new Date(iso).getTime() - 5 * 3600000).toISOString().slice(0, 10);
 }
 
+/**
+ * «Identificar los documentos de prueba o simulación» (César, doc 30,
+ * respuesta 18, 22/12/2026). Va siempre, también en el documento
+ * concluido: nadie debe confundirlo con uno emitido por ese actor.
+ */
+export const NOTA_DE_FINALIDAD: Partial<Record<Finalidad, string>> = {
+  simulacion: 'SIMULACIÓN — No fue emitido por el actor que figura en él. Sirve para anticipar su posición y no debe presentarse, firmarse ni notificarse.',
+  preventivo: 'ANÁLISIS PREVENTIVO — Documento de trabajo interno para revisar riesgos. No es un documento emitido ni debe presentarse.',
+};
+
 function nota(d: DatosDelDocumento): Pieza[] {
+  const marca = d.borrador.finalidad ? NOTA_DE_FINALIDAD[d.borrador.finalidad] : undefined;
+  return [...(marca ? [{ clase: 'nota' as const, texto: marca }] : []), ...notaDelNivel(d)];
+}
+
+function notaDelNivel(d: DatosDelDocumento): Pieza[] {
   const b = d.borrador;
   if (b.nivel === 'revision_final') return [];
   // Un acto de la autoridad sin el sustento completo es un proyecto, y el

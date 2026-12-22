@@ -153,7 +153,7 @@ export const PREGUNTAS_FRECUENTES: PreguntaFrecuente[] = [
     categoria: 'consulta',
     pregunta: '¿Qué necesito para un documento de ejecución contractual?',
     respuesta: [
-      'Crea un **expediente** en **Generar → Documentos de ejecución contractual** y sube el contrato y los documentos del caso (solicitudes, informes, adendas) en **PDF o Word (.docx)**; también se leen escaneos.',
+      'Crea un **expediente** en **Generar → Ejecución Contractual Inteligente** y sube el contrato y los documentos del caso (solicitudes, informes, adendas) en **PDF o Word (.docx)**; también se leen escaneos.',
       'A-LexIA los lee, arma la ficha del contrato, te hace solo las preguntas que faltan y calcula plazos, porcentajes y penalidades antes de redactar.',
     ],
     claves: 'ejecución contractual expediente adicional reducción ampliación plazo penalidad resolución informe memorándum acta subir contrato',

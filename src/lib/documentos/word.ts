@@ -29,6 +29,8 @@ import {
   HeightRule,
   HighlightColor,
   Footer,
+  Header,
+  ImageRun,
   Packer,
   PageNumber,
   PageOrientation,
@@ -42,6 +44,7 @@ import {
   TextRun,
   VerticalAlign,
   WidthType,
+  LineRuleType,
 } from 'docx';
 import type { CeldaCuadro, MarcaDePieza, Pieza, PiezaCuadro, PiezaParrafo, PiezaTabla } from './piezas';
 
@@ -98,11 +101,55 @@ export interface Formato {
    * vez del gris azulado de los requerimientos.
    */
   cabeceraOscura?: boolean;
+  /** El diseño A-LexIA: franja, recuadros y colores de la marca. */
+  marca?: MarcaDelDocumento;
 }
+
+/**
+ * El diseño documental de A-LexIA (César, especificación de ejecución
+ * contractual §7 y doc 30, respuesta 11, 22/12/2026). Es una opción: el
+ * formato de los modelos de cada entidad sigue siendo el de siempre.
+ */
+export interface MarcaDelDocumento {
+  /** «INFORME TÉCNICO», en blanco sobre la franja azul. */
+  franja: string;
+  /** Contrato, denominación, régimen, actor…: el recuadro gris, dos columnas. */
+  datos: Array<{ etiqueta: string; valor: string }>;
+  /** La entidad o la empresa que emite, a la izquierda del encabezado. */
+  emisor: string;
+  /** El logotipo de A-LexIA, a la derecha. Sin él, solo va el emisor. */
+  logo?: { png: Buffer; ancho: number; alto: number };
+}
+
+/** Los colores de la especificación de César. */
+const MARCA = {
+  azul: '192D50',
+  linea: '1166B4',
+  seccion: 'E3EBF3',
+  datos: 'F1F4F7',
+  borde: 'CCD5E0',
+  tinta: '17283B',
+  apagado: '526274',
+} as const;
 
 const A4 = { ancho: 11906, alto: 16838 };
 /** Carta: el tamaño del «Acta de Evaluación - OK.docx». */
 const CARTA = { ancho: 12240, alto: 15840 };
+
+/**
+ * El diseño A-LexIA: A4, 2 cm, Arial 11. La franja, el recuadro y el
+ * logotipo se ponen por documento en `marca`.
+ */
+export const FORMATO_A_LEXIA: Omit<Formato, 'marca'> = {
+  pagina: A4,
+  margenes: { arriba: 1134, abajo: 1134, izquierda: 1134, derecha: 1134 },
+  tamano: 22,
+  tamanoTabla: 20,
+  sangrias: [0, 0, 425, 850],
+  maqueta: 'normal',
+  huecosEnRojo: true,
+  pegarTitulos: true,
+};
 
 /** Los quince formatos de requerimiento: A4, 3 cm, Arial 10. */
 export const FORMATO_REQUERIMIENTO: Formato = {
@@ -518,6 +565,23 @@ class Compositor {
   }
 
   titulo(numero: string | undefined, texto: string, nivel: number, subrayado = false): Paragraph {
+    // En el diseño A-LexIA, el apartado va en una banda clara con su número
+    // en un recuadro azul; los subtítulos, solo en azul.
+    if (this.f.marca && nivel >= 1) {
+      const banda = Boolean(numero);
+      return new Paragraph({
+        keepNext: true,
+        alignment: AlignmentType.LEFT,
+        spacing: { before: banda ? 280 : 180, after: 120, line: 276 },
+        ...(banda ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: MARCA.seccion } } : {}),
+        children: banda
+          ? [
+              new TextRun({ text: ` ${numero!.replace(/\.$/, '')} `, font: this.fuente, size: 22, bold: true, color: 'FFFFFF', shading: { type: ShadingType.CLEAR, color: 'auto', fill: MARCA.azul } }),
+              ...this.runs(`  ${texto}`, { bold: true, size: 22, color: MARCA.azul }),
+            ]
+          : this.runs(texto, { bold: true, color: MARCA.azul }),
+      });
+    }
     const izquierda = this.sangria(nivel);
     const colgante = this.colgante(nivel);
     const estilo: Estilo = subrayado ? { bold: true, underline: {} } : { bold: true };
@@ -549,8 +613,10 @@ class Compositor {
     });
   }
 
-  celda(hijos: Bloque[], ancho: number, o: { gris?: boolean; crema?: boolean; oscuro?: boolean; columnas?: number } = {}) {
-    const fondo = o.oscuro ? AZUL_OSCURO : o.gris ? GRIS : o.crema ? CREMA : undefined;
+  celda(hijos: Bloque[], ancho: number, o: { gris?: boolean; crema?: boolean; oscuro?: boolean; columnas?: number; fondo?: string } = {}) {
+    const fondo = o.fondo
+      ? o.fondo
+      : o.oscuro ? AZUL_OSCURO : o.gris ? GRIS : o.crema ? CREMA : undefined;
     return new TableCell({
       width: { size: ancho, type: WidthType.DXA },
       columnSpan: o.columnas && o.columnas > 1 ? o.columnas : undefined,
@@ -580,6 +646,53 @@ class Compositor {
     );
   }
 
+  /** La franja azul con el título y el recuadro de datos, antes de todo. */
+  portadaDeMarca(m: MarcaDelDocumento): Bloque[] {
+    const mitad = Math.floor(this.anchoTexto / 2);
+    const borde = { style: BorderStyle.SINGLE, size: 4, color: MARCA.borde } as const;
+    const nada = { style: BorderStyle.NONE, size: 0, color: 'auto' } as const;
+    const filas: Array<typeof m.datos> = [];
+    for (let i = 0; i < m.datos.length; i += 2) filas.push(m.datos.slice(i, i + 2));
+    return [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 200, line: 420, lineRule: LineRuleType.EXACT },
+        shading: { type: ShadingType.CLEAR, color: 'auto', fill: MARCA.azul },
+        children: [new TextRun({ text: m.franja, font: this.fuente, size: 30, bold: true, color: 'FFFFFF' })],
+      }),
+      ...(filas.length
+        ? [
+            new Table({
+              width: { size: this.anchoTexto, type: WidthType.DXA },
+              columnWidths: [mitad, this.anchoTexto - mitad],
+              layout: TableLayoutType.FIXED,
+              borders: { top: borde, bottom: borde, left: borde, right: borde, insideHorizontal: borde, insideVertical: nada },
+              rows: filas.map(
+                (par) =>
+                  new TableRow({
+                    cantSplit: true,
+                    children: par.map(
+                      (x) =>
+                        new TableCell({
+                          width: { size: par.length === 1 ? this.anchoTexto : mitad, type: WidthType.DXA },
+                          columnSpan: par.length === 1 ? 2 : undefined,
+                          margins: MARGEN_CELDA,
+                          shading: { type: ShadingType.CLEAR, color: 'auto', fill: MARCA.datos },
+                          children: [
+                            new Paragraph({ spacing: { after: 0, line: 240 }, children: [new TextRun({ text: x.etiqueta.toUpperCase(), font: this.fuente, size: 15, bold: true, color: MARCA.apagado })] }),
+                            new Paragraph({ spacing: { after: 0, line: 240 }, children: this.runs(x.valor, { size: 19, color: MARCA.tinta }) }),
+                          ],
+                        }),
+                    ),
+                  }),
+              ),
+            }),
+            new Paragraph({ spacing: { after: 120 }, children: [] }),
+          ]
+        : []),
+    ];
+  }
+
   tabla(t: PiezaTabla, sangria: number, disponible: number): Bloque[] {
     const salida: Bloque[] = [];
     if (t.titulo) salida.push(this.parrafo(`**${t.titulo}**`, sangria));
@@ -589,7 +702,9 @@ class Compositor {
     const cabecera = new TableRow({
       tableHeader: true,
       children: t.columnas.map((c, j) =>
-        this.f.cabeceraOscura
+        this.f.marca
+          ? this.celda(this.textoDeCelda(c, { negrita: true, centrado: true }), anchos[j], { fondo: MARCA.seccion })
+          : this.f.cabeceraOscura
           ? this.celda(this.textoDeCelda(c, { negrita: true, centrado: true, blanco: true }), anchos[j], { oscuro: true })
           : this.celda(this.textoDeCelda(c, { negrita: true, centrado: true }), anchos[j], { gris: true }),
       ),
@@ -1017,6 +1132,49 @@ function queQuepa(anchos: number[], textos: string[][], tamano: number): number[
  * Sin sello de A-LexIA, ni cabecera ni pie: ninguno de los modelos de
  * César los trae, y son documentos que firma la Entidad.
  */
+/** El encabezado con el emisor y el logotipo, y el pie con «Página X de Y». */
+function encabezadoYPieDeMarca(m: MarcaDelDocumento, f: Formato) {
+  const fuente = f.fuente ?? FUENTE;
+  const ancho = f.pagina.ancho - f.margenes.izquierda - f.margenes.derecha;
+  const texto = (t: string, o: object = {}) => new TextRun({ text: t, font: fuente, size: 18, color: MARCA.apagado, ...o });
+  const derecha = [{ type: TabStopType.RIGHT, position: ancho }];
+  return {
+    headers: {
+      default: new Header({
+        children: [
+          new Paragraph({
+            tabStops: derecha,
+            border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: MARCA.borde, space: 6 } },
+            spacing: { after: 200 },
+            children: [
+              texto(m.emisor, { bold: true, color: MARCA.azul }),
+              texto('\t'),
+              ...(m.logo ? [new ImageRun({ type: 'png', data: m.logo.png, transformation: { width: m.logo.ancho, height: m.logo.alto }, altText: { name: 'A-LexIA', title: 'A-LexIA', description: 'Logotipo de A-LexIA' } })] : []),
+            ],
+          }),
+        ],
+      }),
+    },
+    footers: {
+      default: new Footer({
+        children: [
+          new Paragraph({
+            tabStops: derecha,
+            border: { top: { style: BorderStyle.SINGLE, size: 6, color: MARCA.linea, space: 6 } },
+            children: [
+              texto(f.pie ?? ''),
+              texto('\tPágina '),
+              new TextRun({ children: [PageNumber.CURRENT], font: fuente, size: 18, color: MARCA.apagado }),
+              texto(' de '),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], font: fuente, size: 18, color: MARCA.apagado }),
+            ],
+          }),
+        ],
+      }),
+    },
+  };
+}
+
 export async function piezasADocx(piezas: Pieza[], formato: Formato): Promise<Buffer> {
   // Una pieza `seccion` abre hoja nueva: los anexos del acta van
   // apaisados, y con la página girada también cambia el ancho que queda
@@ -1036,7 +1194,10 @@ export async function piezasADocx(piezas: Pieza[], formato: Formato): Promise<Bu
         ? { ancho: formato.pagina.alto, alto: formato.pagina.ancho }
         : formato.pagina;
       const c = new Compositor({ ...formato, pagina });
-      const cuerpo = formato.maqueta === 'ficha' ? c.maquetaFicha(h.piezas) : c.maquetaNormal(h.piezas);
+      const cuerpo = [
+        ...(formato.marca && h === hojas[0] ? c.portadaDeMarca(formato.marca) : []),
+        ...(formato.maqueta === 'ficha' ? c.maquetaFicha(h.piezas) : c.maquetaNormal(h.piezas)),
+      ];
       return {
         properties: {
           page: {
@@ -1056,7 +1217,8 @@ export async function piezasADocx(piezas: Pieza[], formato: Formato): Promise<Bu
             },
           },
         },
-        ...(formato.pie
+        ...(formato.marca ? encabezadoYPieDeMarca(formato.marca, formato) : {}),
+        ...(formato.pie && !formato.marca
           ? {
               footers: {
                 default: new Footer({

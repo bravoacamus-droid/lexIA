@@ -20,7 +20,7 @@ import { ICONO_PERFIL } from './perfiles';
 import { Luz } from './semaforos';
 import { AccionesDePapelera, type PapeleraDe } from '@/components/app/evaluator/acciones-de-papelera';
 import { MoverAPapelera } from '@/components/app/papelera/mover-a-papelera';
-import { quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
+import { fechaDePapelera, quedaEnPapelera } from '@/lib/evaluacion/plazo-papelera';
 
 const PAPELERA: PapeleraDe = {
   restaurar: (id) => `/api/expedientes/${id}/restaurar`,
@@ -189,7 +189,7 @@ function FilaDeLaLista({ f, enPapelera }: { f: FilaDeExpediente; enPapelera: boo
             {proyectos} {proyectos === 1 ? 'proyecto' : 'proyectos'}
           </span>
         </span>
-        <span className="md:block">{enPapelera && f.eliminado_en ? quedaEnPapelera(f.eliminado_en) : <RelativeTime date={f.updated_at} />}</span>
+        <span className="md:block">{enPapelera && f.eliminado_en ? `${fechaDePapelera(f.eliminado_en)} · ${quedaEnPapelera(f.eliminado_en)}` : <RelativeTime date={f.updated_at} />}</span>
         <span className="ml-auto flex items-center gap-1 md:ml-0 md:justify-end">
           {enPapelera ? (
             <span className="relative z-10 flex items-center gap-1">
@@ -200,7 +200,7 @@ function FilaDeLaLista({ f, enPapelera }: { f: FilaDeExpediente; enPapelera: boo
               <Link href={`/generador/expedientes/${f.id}`} tabIndex={-1} className="relative z-10 hidden items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[12px] font-medium text-foreground hover:border-generar-300 md:inline-flex">
                 Abrir
               </Link>
-              <MoverAPapelera url={`/api/expedientes/${f.id}`} titulo={f.titulo} incluidos="sus documentos y borradores" />
+              <MoverAPapelera url={`/api/expedientes/${f.id}`} titulo={f.titulo} que="expediente" asociados="todos sus documentos asociados" />
             </>
           )}
         </span>

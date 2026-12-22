@@ -193,7 +193,7 @@ function Invite({
     >
       {/* Decorative background */}
       <div className="absolute inset-0 -z-10 [background:radial-gradient(60%_60%_at_50%_0%,rgba(5,131,242,0.15),transparent_70%),radial-gradient(35%_45%_at_85%_30%,rgba(16,185,129,0.10),transparent_70%)]" />
-      <div className="absolute inset-0 -z-10 [background-image:linear-gradient(to_right,rgba(2,29,64,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(2,29,64,0.04)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_top,black_0%,transparent_70%)]" />
+      <div className="absolute inset-0 -z-10 [background-image:linear-gradient(to_right,rgba(25,45,80,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(25,45,80,0.04)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_top,black_0%,transparent_70%)]" />
 
       <div className="p-8 sm:p-10">
         <motion.div

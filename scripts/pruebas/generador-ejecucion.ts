@@ -170,7 +170,8 @@ void (async () => {
   comprobar('complementario en obra: la figura no corresponde', MATRIZ.complementario.noCorresponde?.(ctx('dec', 'obra'))?.alternativa === 'adicional');
   comprobar('liquidación de bienes: no corresponde', MATRIZ.liquidacion.noCorresponde?.(ctx('dec', 'bienes')) !== null);
   comprobar('todas las actuaciones tienen matriz', ORDEN_ACTUACIONES.every((a) => MATRIZ[a]));
-  comprobar('la entidad ve 7 perfiles, el proveedor 2, el consultor 8', PERFILES_POR_ROL.entity.length === 7 && PERFILES_POR_ROL.provider.join() === 'contratista,supervisor' && PERFILES_POR_ROL.consultant.length === 8);
+  // César, doc 30, respuesta 18 (22/12/2026): todos ven todos los actores, los suyos primero.
+  comprobar('todos los roles ven los 8 perfiles, los suyos primero', Object.values(PERFILES_POR_ROL).every((x) => x.length === 8) && PERFILES_POR_ROL.provider.slice(0, 2).join() === 'contratista,supervisor');
 
   console.log('\nSuficiencia');
   const reqs = evaluarRequisitos(requisitosAplicables('ampliacion_plazo', ctx('aga', 'servicios')), ctx('aga', 'servicios'), [CONTRATO, SOLICITUD], ficha, {});
@@ -186,11 +187,13 @@ void (async () => {
   );
   const suf2 = calcularSuficiencia(conInforme, 'verde');
   comprobar('con todo lo esencial, ≥ 90 % y revisión final', suf2.porcentaje >= 90 && suf2.niveles.includes('revision_final'), suf2);
-  comprobar('pero si no procede, no hay revisión final', !calcularSuficiencia(conInforme, 'rojo').niveles.includes('revision_final'));
+  // César, doc 30, respuesta 17: con todo completo también se concluye que NO procede.
+  comprobar('si no procede, hay revisión final (de improcedencia); si está condicionado, no', calcularSuficiencia(conInforme, 'rojo').niveles.includes('revision_final') && !calcularSuficiencia(conInforme, 'amarillo').niveles.includes('revision_final'));
   const borradorAU = doc('Informe técnico (v1)', '', { clase: 'informe_area_usuaria' }, { origen: 'lexia', estado: 'generado' });
   const conBorrador = evaluarRequisitos(requisitosAplicables('ampliacion_plazo', ctx('dec', 'servicios')), ctx('dec', 'servicios'), [CONTRATO, SOLICITUD, borradorAU], ficha, {});
   const au = conBorrador.find((r) => r.id === 'informe_area_usuaria');
-  comprobar('el borrador de LexIA del Área Usuaria no acredita: pide la versión oficial', au?.estado === 'falta' && /versión oficialmente emitida/.test(au.declaracion ?? ''), au);
+  // César, doc 30, respuesta 3: el borrador sirve de antecedente, marcado como borrador.
+  comprobar('el borrador de A-LexIA del Área Usuaria es antecedente, no acredita', au?.estado === 'declarado' && au.borrador === true, au);
 
   console.log('\nLa pregunta decisiva');
   const estado = {

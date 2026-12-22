@@ -22,7 +22,7 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
         <ListadoDePliegos
           puedeAbsolver
           puedeFormular
-          pliegos={[{ id: 'a', cara: 'formulacion', procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ', entradas: 3, actualizado: '2026-12-21T15:00:00Z' }]}
+          pliegos={[{ id: 'c', cara: 'absolucion', procedimiento: 'Licitación pública abreviada de ejemplo para la compra de bienes', numeroProcedimiento: '007-2026-EJ', entradas: 39, actualizado: '2026-12-22T15:00:00Z' }, { id: 'a', cara: 'formulacion', procedimiento: 'Concurso público de ejemplo', numeroProcedimiento: '001-2026-EJ', entradas: 3, actualizado: '2026-12-21T15:00:00Z' }]}
           papelera={[{ id: 'b', cara: 'absolucion', procedimiento: 'Licitación pública de ejemplo', numeroProcedimiento: '004-2026-EJ', entradas: 7, actualizado: '2026-12-12T15:00:00Z', eliminadoEn: '2026-12-14T10:00:00Z' }]}
         />
       </Pagina>
@@ -73,6 +73,14 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
             conclusion: 'En consecuencia, se reduce la experiencia a cuarenta y ocho (48) meses.',
             precisionEnBases: 'Literal B.3: «Acreditar una experiencia mínima de treinta y seis (36) meses».',
             avisos: [],
+          },
+          {
+            id: 'f2', numero: 2, decision: 'aclara', termino: 'SE PRECISA',
+            fundamentos: [{ rotulo: 'Sujeción a las Bases Estándar', parrafos: ['La declaración jurada se presenta para la suscripción del contrato.'] }],
+            conclusion: 'En consecuencia, se precisa que se presenta en [precisar: la mesa de partes que corresponda].',
+            precisionEnBases: '',
+            avisos: [],
+            precisiones: [{ pregunta: '¿En qué mesa de partes, física o digital, se recibe la declaración jurada?', respuesta: '' }],
           },
         ]
       : [],

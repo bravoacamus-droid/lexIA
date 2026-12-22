@@ -12,6 +12,7 @@
  */
 import { idsOcultos } from '@/lib/normativa/ocultos';
 import { createAdminClient } from '@/lib/supabase/server';
+import { acuerdosQueUnifican, puntosUnificados, quedoAtras } from './acuerdos-que-unifican';
 import { embedOne } from '@/lib/ai/embeddings';
 import { expandLegalQuery, tipoDeFoco } from '@/lib/ai/query-expansion';
 import { rewriteToLegalQueries } from '@/lib/ai/query-rewrite';
@@ -397,7 +398,23 @@ export async function searchNormativa(
   const yaVienen = new Set(deLaConsecuencia.map((r) => r.snippet.slice(0, 120)));
   rows = rows.filter((r) => !yaVienen.has(r.content.slice(0, 120)));
 
-  return [...deLaConsecuencia, ...rows.map((r) => {
+  // Un punto que la Sala Plena ya unificó: el acuerdo delante, como en el chat.
+  const unificados = filterType && filterType !== 'acuerdo_sala_plena' ? [] : puntosUnificados(opts.query);
+  const delAcuerdo = unificados.length ? await acuerdosQueUnifican(admin, unificados) : [];
+  if (delAcuerdo.length > 0) {
+    const suyos = new Set(delAcuerdo.map((f) => f.content));
+    rows = rows.filter((r) => !suyos.has(r.content) && !quedoAtras(r.doc_type, r.content, unificados));
+  }
+  const comoResultado = delAcuerdo.map((f): NormativaSearchResult => ({
+    type: 'acuerdo_sala_plena',
+    documentId: f.document_id,
+    citation: f.number ?? f.title,
+    title: `${f.title} (unificó el criterio: es vinculante y prevalece sobre las resoluciones contrarias)`,
+    snippet: f.content,
+    similarity: 1,
+  }));
+
+  return [...comoResultado, ...deLaConsecuencia, ...rows.map((r) => {
     const numberPart = r.doc_number ? ` ${r.doc_number}` : '';
     const typeLabel = formatTypeLabel(r.doc_type);
     return {

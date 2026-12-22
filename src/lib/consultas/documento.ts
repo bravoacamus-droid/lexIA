@@ -32,7 +32,7 @@ import {
   COLUMNAS_ABSOLUCION,
   COLUMNAS_FORMULACION,
   ROTULOS_DEL_ENCABEZADO,
-  TEXTO_DECISION,
+  veredictoDe,
   tramoTieneTexto,
   type Absolucion,
   type Formulacion,
@@ -150,7 +150,7 @@ function celdaDeAbsolucion(a: Absolucion, ancho: number, tipo: 'consulta' | 'obs
     new Paragraph({
       spacing: { after: 60 },
       children: [
-        new TextRun({ text: TEXTO_DECISION[a.decision], bold: true, size: 18 }),
+        new TextRun({ text: veredictoDe(a), bold: true, size: 18 }),
         new TextRun({
           // A una consulta se le absuelve «la consulta formulada»: el Word
           // decía «la observación» en todas (César, doc 29, 21/12/2026).
@@ -390,7 +390,7 @@ export function pliegoATexto(pliego: Pliego, cara: CaraDelPliego): string {
     const tramos = esAbsolucion ? (porNumero.get(f.numero)?.fundamentos ?? []) : f.cuerpo;
     if (esAbsolucion) {
       const a = porNumero.get(f.numero);
-      if (a) lineas.push(`   ${TEXTO_DECISION[a.decision]}`);
+      if (a) lineas.push(`   ${veredictoDe(a)}`);
     }
     for (const t of tramos.filter(tramoTieneTexto)) {
       if (t.rotulo) lineas.push(`   ${t.rotulo}:`);

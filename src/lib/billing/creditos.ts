@@ -43,7 +43,7 @@ export const NOMBRE_HERRAMIENTA: Record<Herramienta, string> = {
   evaluacion_bases: 'Evaluación de bases',
   formulacion_consultas: 'Formulación de consultas y observaciones',
   evaluacion_ofertas: 'Evaluación de ofertas',
-  documentos_ejecucion: 'Documentos de ejecución contractual',
+  documentos_ejecucion: 'Ejecución Contractual Inteligente',
   absolucion_consultas: 'Absolución de consultas y observaciones',
 };
 

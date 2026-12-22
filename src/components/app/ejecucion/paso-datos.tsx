@@ -17,10 +17,11 @@
 import { useEffect, useState } from 'react';
 import { Check, ClipboardList, FileText, Loader2, MessageSquareText, Pencil, Sparkles, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ACTUACIONES, ORDEN_ACTUACIONES, PERFILES, PRECISIONES_DE_LA_ACTUACION, type Actuacion, type Perfil } from '@/lib/ejecucion/catalogo';
+import { ACTUACIONES, finalidadDe, ORDEN_ACTUACIONES, PERFILES, PRECISIONES_DE_LA_ACTUACION, type Actuacion, type Finalidad, type Perfil } from '@/lib/ejecucion/catalogo';
 import type { ActuacionDelExpediente } from '@/lib/ejecucion/estado';
 import { RESPUESTA_DESTINATARIO, RESPUESTA_PRECISIONES, type CampoFicha, type Ficha } from '@/lib/ejecucion/tipos';
 import { COLOR_PERFIL } from './colores';
+import { ElegirFinalidad } from './finalidad';
 import { ICONO_PERFIL } from './perfiles';
 import { Bloque, Pildora } from './piezas';
 
@@ -28,11 +29,12 @@ export interface DatosDelCaso {
   pedido: string;
   precisiones: string;
   destinatario: string;
+  finalidad: Finalidad;
 }
 
 export function datosDe(act: ActuacionDelExpediente): DatosDelCaso {
   const r = (id: string) => act.respuestas.find((x) => x.preguntaId === id)?.respuesta ?? '';
-  return { pedido: act.pedido ?? '', precisiones: r(RESPUESTA_PRECISIONES), destinatario: r(RESPUESTA_DESTINATARIO) };
+  return { pedido: act.pedido ?? '', precisiones: r(RESPUESTA_PRECISIONES), destinatario: r(RESPUESTA_DESTINATARIO), finalidad: finalidadDe(act.respuestas) };
 }
 
 const EJEMPLO_HECHOS: Partial<Record<Perfil, string>> = {
@@ -65,6 +67,13 @@ export function PasoDatos({
   const a = act.analisis;
   const figura = a?.actuacion ?? act.actuacion ?? null;
   const precisiones = PRECISIONES_DE_LA_ACTUACION[figura ?? 'otro_informe'];
+  // «Hechos y decisión solicitada» es el campo principal; las precisiones
+  // aparecen solo cuando el diagnóstico detecta que falta un dato, o si ya
+  // tienen texto (César, doc 30, respuesta 16, 22/12/2026).
+  const faltan = [...(a?.pregunta ? [a.pregunta.texto] : []), ...(a?.faltantes ?? []).filter((f) => f.nivel < 3).map((f) => f.texto)];
+  const [conPrecisiones, setConPrecisiones] = useState(false);
+  useEffect(() => setConPrecisiones(false), [act.id]);
+  const verPrecisiones = conPrecisiones || faltan.length > 0 || datos.precisiones.trim().length > 0;
   const regimen =
     a?.regimen.clave === 'ley_30225'
       ? 'Ley N.° 30225 y su Reglamento (régimen anterior)'
@@ -104,6 +113,7 @@ export function PasoDatos({
             );
           })}
         </div>
+        <ElegirFinalidad valor={datos.finalidad} alCambiar={(finalidad) => alCambiarDatos({ ...datos, finalidad })} deshabilitada={ocupado} />
       </Bloque>
 
       <Bloque icono={Pencil} titulo="Actuación y documento">
@@ -178,10 +188,29 @@ export function PasoDatos({
           <span className="font-semibold text-foreground">Ejemplo:</span>{' '}
           {EJEMPLO_HECHOS[act.perfil] ?? 'El área usuaria identificó una necesidad adicional durante la ejecución. Se requiere evaluar si corresponde autorizarla.'}
         </p>
+        {!verPrecisiones && (
+          <p className="text-[12px] text-muted-foreground">
+            Los datos técnicos se toman de los documentos adjuntos; si falta alguno, te lo pediremos después del diagnóstico.{' '}
+            <button type="button" onClick={() => setConPrecisiones(true)} className="font-semibold text-generar-700 underline-offset-2 hover:underline dark:text-generar-400">
+              Añadir una precisión ahora
+            </button>
+          </p>
+        )}
       </Bloque>
 
+      {verPrecisiones && (
       <Bloque icono={ClipboardList} titulo="Precisiones técnicas de la actuación" etiqueta="Datos de sustento" bajada="Completa únicamente los datos que no consten claramente en los documentos. Si ya están en las fuentes, indica su ubicación; evita repetir el relato anterior.">
         <p className="rounded-lg bg-sky-50 px-3 py-2 text-[12.5px] text-sky-900 dark:bg-sky-950/30 dark:text-sky-200">{precisiones.pide}</p>
+        {faltan.length > 0 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-[12.5px] leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/25 dark:text-amber-200">
+            <p className="font-semibold">El diagnóstico no encontró esto en los documentos:</p>
+            <ul className="mt-0.5 list-disc pl-4">
+              {faltan.slice(0, 5).map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <textarea
           value={datos.precisiones}
           onChange={(e) => alCambiarDatos({ ...datos, precisiones: e.target.value })}
@@ -193,6 +222,7 @@ export function PasoDatos({
         />
         <p className="text-[11.5px] text-muted-foreground">Si desconoces el dato, deja constancia para que el diagnóstico lo identifique como pendiente.</p>
       </Bloque>
+      )}
     </div>
   );
 }

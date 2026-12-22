@@ -182,6 +182,8 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /justificaci[óo]n|sustento de la necesidad|situaci[óo]n actual|necesidad de (?:contar|contratar)/i,
     revisar: [
       'Explica el hecho que origina la contratación, la situación actual y la brecha por atender.',
+      // César, doc 31 (22/12/2026).
+      'Se entiende por qué nace la necesidad: incremento de personal, reemplazo de lo dado de baja, obsolescencia tecnológica, reparar cuesta más que adquirir, contrato por vencer u otra causa concreta.',
       'Sustenta la cantidad, la cobertura, la frecuencia y el plazo.',
       'No se usa para justificar direccionamientos; si una restricción se apoya en ella, el sustento es proporcional.',
     ],
@@ -257,7 +259,10 @@ export const CONTROLES: ControlDelIndice[] = [
       'Las características, juntas, no coinciden con las de un solo producto ni excluyen soluciones funcionalmente aptas.',
       'Cada exigencia es necesaria, proporcional, medible y preferentemente de desempeño; no hay términos subjetivos.',
       'No se mezclan características del objeto con requisitos de calificación del proveedor (experiencia, habilitaciones, equipamiento estratégico).',
-      'Las normas técnicas voluntarias, certificaciones y homologaciones tienen sustento, no restringen la concurrencia y dicen en qué etapa se acreditan.',
+      // César, doc 31 (22/12/2026): el 44.5 completo, con sus cuatro condiciones.
+      'Incluye las leyes, los reglamentos y las normas metrológicas y técnicas OBLIGATORIAS vinculadas con el objeto (44.5). Si parece faltar una, nombra la materia y no des su número de memoria.',
+      'Una norma técnica VOLUNTARIA (NTP, ISO, ASTM…) solo se puede exigir con sustento en la estrategia de contratación, y si: i) asegura los requisitos funcionales o técnicos; ii) existe en el mercado quien acredite su cumplimiento; iii) se basa en normas internacionales, cuando existen; y iv) no contraviene las obligatorias. Di cuál de las cuatro no se ve en el texto. También dice en qué etapa se acredita.',
+      'En bienes y en servicios, una marca, un modelo o un origen sin mención de la compatibilización aprobada se observa, aunque diga «o equivalente» o esté en un anexo, un repuesto o un insumo.',
     ],
     evidencia: ['la estrategia de contratación', 'la compatibilización aprobada, si se invoca'],
   },
@@ -359,6 +364,7 @@ export const CONTROLES: ControlDelIndice[] = [
     expresiones: [['prestaciones accesorias']],
     revisar: [
       'Se distinguen de la prestación principal y tienen alcance, inicio, plazo, costo, evidencia y conformidad propios.',
+      'En bienes y obras que son un activo por mantener u operar, se evaluó si hacen falta el mantenimiento y la operación, según su ciclo de vida.',
       'No esconden requisitos de calificación ni repiten obligaciones de la garantía de fábrica.',
     ],
   },
@@ -569,8 +575,11 @@ export const CONTROLES: ControlDelIndice[] = [
       'El monto es proporcional a la falta y no castiga lo mismo que la mora u otra penalidad.',
       // César, 14/12/2026; Pronunciamiento N° 195-2026/OECE-DSAT.
       'Un porcentaje de la UIT es una base de cálculo válida y objetiva: no se observa que no se calcule sobre el monto del contrato.',
-      // Doc 18: «obligatorio… usualmente 2 días». Los formatos dicen «de corresponder», sin plazo.
-      'Si prevé descargos, dice el plazo y la forma de notificar y el plazo para evaluarlos. Los formatos los piden «de corresponder»: su sola ausencia o un plazo distinto de 2 días no es un vicio.',
+      'De cada una se entiende qué hecho se penaliza, cuánto y cómo se comprueba; el medio de verificación sirve para ese hecho.',
+      // César, doc 31 (22/12/2026), después del doc 25: la notificación para el
+      // descargo y su evaluación «debe cumplirse». Hasta entonces su sola
+      // ausencia no se observaba, porque los formatos dicen «de corresponder».
+      'Si establece otras penalidades, dice el plazo y la forma de notificar al contratista, el plazo para sus descargos y el plazo para evaluarlos y decidir (bases estándar). Si falta alguno, se observa. Los días los elige la entidad: un plazo distinto del usual no es un vicio.',
       'Si el requerimiento no establece otras penalidades, no es una omisión: son facultativas. Sí lo es anunciarlas sin desarrollarlas.',
     ],
   },
@@ -851,6 +860,8 @@ export const CONTROLES: ControlDelIndice[] = [
     revisar: [
       'El grado, título o certificación guarda relación con las funciones y no exige maestrías, doctorados ni certificaciones desproporcionadas.',
       'Admite las equivalencias pertinentes, y se acredita como dice la base estándar, sin cambios.',
+      // César, doc 31 (22/12/2026): si otras carreras también sirven, «se debe sugerir ampliar».
+      'Es un requisito mínimo: si otras carreras también pueden cumplir la función, se propone ampliar la lista para tener más postores.',
     ],
     evidencia: ['la base estándar aplicable'],
   },
@@ -862,7 +873,7 @@ export const CONTROLES: ControlDelIndice[] = [
     reconocer: /a[ñn]os de experiencia|experiencia (?:del personal|m[íi]nima de|no menor|como|espec[íi]fica)|meses de experiencia/i,
     expresiones: [['experiencia del personal clave', 'tiempo']],
     revisar: [
-      'El tiempo es proporcional; admite cargos equivalentes por sus funciones y no solo por el nombre del cargo, ni solo experiencia en el sector público.',
+      'El tiempo es proporcional y el mínimo necesario; admite cargos equivalentes por sus funciones y no solo por el nombre del cargo, ni solo experiencia en el sector público. Si otros cargos también servirían, se propone agregarlos.',
       'El inicio del cómputo y los traslapes siguen la base estándar; no se computa desde la colegiatura si la norma no lo exige.',
       'La forma de acreditación es la de la base estándar, sin cambios.',
     ],

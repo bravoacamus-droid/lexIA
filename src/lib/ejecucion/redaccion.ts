@@ -17,7 +17,8 @@
  * «no se encuentra acreditado documentalmente»— y lo que falta queda
  * como hueco entre corchetes, que el Word pinta en rojo.
  */
-import { ACTUACIONES, CLASES, PERFILES, TIPOS_CONTRATACION, type Actuacion, type Perfil } from './catalogo';
+import { REGLA_DE_POSICIONES } from '@/lib/normativa/criterios-resueltos';
+import { ACTUACIONES, CLASES, PERFILES, TIPOS_CONTRATACION, type Actuacion, type Finalidad, type Perfil } from './catalogo';
 import { pedirJSON } from './modelo';
 import { fechaLarga, hoyISO } from './regimen';
 import { TEXTO_NIVEL, TEXTO_PROCEDENCIA } from './suficiencia';
@@ -111,6 +112,8 @@ export function apartadosDe(tipo: TipoDeDocumento, actuacion: Actuacion | undefi
   if (tipo === 'memorandum' && actuacion === 'adicional')
     return ['Antecedentes', 'Justificación del requerimiento de prestación adicional', 'Ratificación de condiciones', 'Conclusión y pedido'];
   if (tipo === 'memorandum' && actuacion === 'reduccion') return ['Antecedentes', 'Sustento de la reducción de prestaciones', 'Pedido'];
+  if (tipo === 'acta' && actuacion === 'reinicio')
+    return ['Antecedentes', 'Sustento Normativo', 'Objeto del Acta', 'Fecha de Reinicio y Saldo de Plazo', 'Reprogramación', 'Vigencia de las Demás Cláusulas'];
   if (tipo === 'acta' && actuacion === 'suspension')
     return ['Antecedentes', 'Sustento Normativo', 'Objeto del Acta', 'Periodo de Suspensión', 'Efectos de la Suspensión', 'Vigencia de las Demás Cláusulas'];
   return APARTADOS[tipo] ?? [];
@@ -189,7 +192,7 @@ Añade "remiteProyecto": "resolución" (o «contrato complementario», «adenda�
         return `Es el INFORME DE CÁLCULO DE PENALIDAD. "secciones" con los apartados ${lista} (la base legal va dentro del análisis). "asunto": «Cálculo de penalidad – [objeto del contrato]», con el periodo si es un servicio periódico.
 - ANTECEDENTES: el contrato u orden (fecha, contratista, objeto, monto en cifras y letras, plazo con sus fechas), sus modificaciones, la entrega o prestación, las observaciones y la conformidad del área usuaria que deja constancia del supuesto de penalidad.
 - ANÁLISIS: el régimen aplicable al contrato; que, perfeccionado el contrato, las partes quedan obligadas a cumplir y la Entidad facultada y obligada a aplicar las penalidades ante el incumplimiento injustificado; la cita textual del artículo de penalidades (si está en el SUSTENTO) y de la cláusula o numeral de las bases que la fija. Distingue si es «## Penalidad por mora» (fórmula y datos) o «## Verificación de infracción sujeta a otras penalidades» (cada infracción con su título «Infracción N.° 01: …», la fecha límite, la fecha real y los días de retraso). Luego «## Cálculo de la penalidad» con un cuadro Markdown (| Concepto | Dato |: monto del contrato vigente, penalidad máxima (10 %), factor F, plazo, días de retraso, penalidad diaria, penalidad total) usando SOLO los valores de CÁLCULOS. En otras penalidades, el cuadro va por infracción (| N° | Descripción - incumplimiento | Penalidad a aplicar | Cálculo | Monto total de la penalidad |, con la fila PENALIDAD TOTAL), con los montos de «Otras penalidades» de CÁLCULOS. Después «## Registro histórico de penalidades»: un cuadro con lo aplicado antes, la penalidad actual, el acumulado y la penalidad máxima (10 %), con los valores de «Tope de penalidades» (o «Tope de otras penalidades» en el régimen anterior, donde cada tipo tiene su propio tope), y la conclusión de si corresponde cobrar el íntegro o solo hasta el tope.
-- CONCLUSIÓN: el importe en cifras y letras y su concepto («penalidad por mora» u «otras penalidades»), con la cláusula o numeral que la establece, y que se deduce de los pagos o de la liquidación. Solo si el contrato o las bases del expediente prevén que el cálculo se notifique al contratista para sus descargos, dilo citando esa cláusula y su plazo; si no consta que lo prevean, no menciones los descargos (ni afirmes que el contrato no los prevé): la penalidad se aplica automáticamente.
+- CONCLUSIÓN: el importe en cifras y letras y su concepto («penalidad por mora» u «otras penalidades»), con la cláusula o numeral que la establece, y que se deduce de los pagos o de la liquidación. Solo si el contrato o las bases del expediente prevén que el cálculo se notifique al contratista para sus descargos, dilo citando esa cláusula y su plazo; si no consta que lo prevean, no menciones los descargos (ni afirmes que el contrato no los prevé): la penalidad se aplica automáticamente. El plazo y la forma de la notificación y del descargo los fija cada entidad en sus bases: NUNCA pongas cinco días, ni otro plazo, por costumbre. Las unidades excedentes no se redondean hacia arriba, salvo que las bases lo digan (César, doc 30, 22/12/2026).
 "apertura": «Tengo el agrado de dirigirme a usted en atención a los documentos de la referencia, a fin de determinar el importe de la penalidad en que incurrió el contratista **[razón social]**.»`;
       const base =
         a.actuacion === 'ampliacion_plazo'
@@ -201,7 +204,7 @@ Añade "remiteProyecto": "resolución" (o «contrato complementario», «adenda�
 - CONCLUSIÓN: los hallazgos en orden; el último empieza «En consecuencia, corresponde …».
 - RECOMENDACIÓN: cada párrafo empieza con un verbo en infinitivo («Remitir …», «Emitir …», «Notificar …», «Registrar en la Pladicop …», «Encargar al área usuaria …»).${
         a.actuacion === 'suspension'
-          ? '\n- En la SUSPENSIÓN, la DEC no suspende ni firma: recomienda gestionar el Acta de suspensión que suscriben la Entidad (el funcionario facultado) y el contratista, con el evento que la origina y el que la concluye. No afirmes que el contratista está de acuerdo si no consta, ni reconozcas gastos generales o mayores costos: eso se evalúa aparte (César, doc 28).'
+          ? '\n- La autorización previa de la autoridad de la gestión administrativa solo se exige si la causa es imputable a la Entidad (numeral 107.5): si no lo es, no la pidas. El acta la firma el funcionario con facultades para modificar el contrato, que no es necesariamente esa autoridad (César, doc 30, 22/12/2026).\n- En la SUSPENSIÓN, la DEC no suspende ni firma: recomienda gestionar el Acta de suspensión que suscriben la Entidad (el funcionario facultado) y el contratista, con el evento que la origina y el que la concluye. No afirmes que el contratista está de acuerdo si no consta, ni reconozcas gastos generales o mayores costos: eso se evalúa aparte (César, doc 28).'
           : ''
       }
 "apertura": una oración «Tengo el agrado de dirigirme a usted para remitir el informe técnico que sustenta …» o «Tengo a bien dirigirme a usted en atención al asunto y a los documentos de la referencia, …».`;
@@ -246,6 +249,45 @@ CONTRADICCIONES: ${a.contradicciones.map((c) => c.descripcion).join('; ') || 'ni
 CADENA DOCUMENTAL: ${a.cadena.map((p) => `${PERFILES[p.perfil as Perfil]?.nombre ?? p.perfil}: ${p.documento}${p.condicion ? ` (${p.condicion})` : ''}${p.hecho ? ' [ya en el expediente]' : ''}`).join(' → ')}`;
 }
 
+/** Un borrador de A-LexIA de otro perfil del mismo expediente. */
+export interface AntecedenteEnBorrador {
+  titulo: string;
+  perfil: Perfil;
+  texto: string;
+}
+
+/**
+ * El borrador anterior sirve de antecedente, siempre que se diga que es un
+ * borrador (César, doc 30, respuesta 3, 22/12/2026).
+ */
+export function antecedentesEnTexto(xs: AntecedenteEnBorrador[]): string {
+  if (!xs.length) return '';
+  return `
+BORRADORES DE A-LEXIA EN ESTE EXPEDIENTE (antecedente de trabajo, todavía sin firma): apóyate en su análisis para no contradecirlos, y nómbralos como «proyecto de informe [número por asignar]», con hueco en el número y la fecha. NUNCA los presentes como documentos emitidos ni digas que un órgano ya opinó.
+${xs.map((x) => `### ${x.titulo} — ${PERFILES[x.perfil].nombre} (BORRADOR)\n${x.texto}`).join('\n\n')}
+`;
+}
+
+const FINALIDAD_EN_EL_PROMPT: Record<Finalidad, string> = {
+  proyecto: '',
+  simulacion:
+    'FINALIDAD — SIMULACIÓN: quien usa A-LexIA no es este actor; quiere anticipar cómo argumentaría. Escribe el documento con los mejores argumentos que ese actor podría sostener de buena fe con lo que hay en el expediente, sin inventar hechos ni pruebas.\n',
+  preventivo:
+    'FINALIDAD — ANÁLISIS PREVENTIVO: es un documento de trabajo para revisar riesgos antes de actuar. Desarrolla con especial cuidado qué podría observarse y qué falta para evitarlo.\n',
+};
+
+/**
+ * §A01 de César, precisado en el doc 30 (respuesta 19, 22/12/2026): no
+ * trasladar porcentajes entre sistemas de entrega, componentes o regímenes.
+ */
+const NO_EXTRAPOLAR =
+  'PORCENTAJES: identifica primero el régimen, el objeto, el sistema de entrega y el componente, y aplica solo los límites y las competencias de ese caso. Está prohibido trasladar, equiparar o sumar porcentajes entre sistemas de entrega, componentes o regímenes distintos. Que el monto quepa en el límite no basta para que proceda: verifica también la causal, la finalidad pública, el sustento técnico y legal, el presupuesto, quién asume el riesgo, la competencia y las autorizaciones.\n';
+const REGLA_DE_PORCENTAJES: Partial<Record<Actuacion, string>> = {
+  adicional: NO_EXTRAPOLAR,
+  mayores_metrados: NO_EXTRAPOLAR,
+  partida_nueva: NO_EXTRAPOLAR,
+};
+
 function prompt(d: {
   perfil: Perfil;
   tipo: TipoDeDocumento;
@@ -256,6 +298,8 @@ function prompt(d: {
   documentos: DocumentoDelExpediente[];
   pedido: string;
   respuestas: string;
+  finalidad: Finalidad;
+  antecedentes: AntecedenteEnBorrador[];
 }): string {
   const p = PERFILES[d.perfil];
   const a = d.analisis;
@@ -263,12 +307,15 @@ function prompt(d: {
     .filter((x) => x.origen === 'cargado' && x.lectura === 'leido')
     .map((x) => `- «${x.nombre}» — ${x.datos.titulo ?? (x.clase ? CLASES[x.clase].nombre : '')}${x.datos.fecha ? `, ${x.datos.fecha}` : ''}: ${x.datos.resumen ?? ''}`)
     .join('\n');
+  const improcede = d.nivel === 'revision_final' && (a.procedencia.semaforo === 'rojo' || a.procedencia.semaforo === 'negro');
   const nivel =
     d.nivel === 'diagnostico'
       ? 'DIAGNÓSTICO PRELIMINAR: la información está incompleta. Explica qué se entiende, qué figura podría corresponder, qué está acreditado, qué falta y qué riesgos hay. Las limitaciones deben quedar visibles.'
       : d.nivel === 'borrador_condicionado'
         ? 'BORRADOR CONDICIONADO: redacta el documento completo, pero todo lo no acreditado se dice como tal y todo dato faltante queda como hueco entre corchetes.'
-        : 'DOCUMENTO PARA REVISIÓN FINAL: lo esencial está acreditado. Redacta el documento completo; los datos que igual falten (número, firmante) quedan como hueco.';
+        : improcede
+          ? 'DOCUMENTO DE IMPROCEDENCIA, PARA REVISIÓN FINAL: la documentación está completa y acredita que lo solicitado NO procede. Redacta el documento completo que lo sustenta: qué se pidió, qué exige la norma, qué requisito no se cumple y con qué documento consta, y concluye que no procede. No apruebes ni autorices nada, no lo presentes como borrador y no sugieras que falta información para decidir. Si hay una vía que sí corresponde, dila al final.'
+          : 'DOCUMENTO PARA REVISIÓN FINAL: lo esencial está acreditado. Redacta el documento completo; los datos que igual falten (número, firmante) quedan como hueco.';
   // La autoridad no decide sin sustento: el proyecto se puede preparar,
   // pero no se presenta como listo para firmar (César, 27/09/2026: «el
   // bloqueo recae sobre la decisión lista para emisión, no sobre la
@@ -290,7 +337,7 @@ NIVEL: ${nivel}${proyecto}${
       : ''
   }
 ACTUACIÓN: ${ACTUACIONES[a.actuacion].nombre}. Tipo de contratación: ${a.tipo ? TIPOS_CONTRATACION[a.tipo] : '[precisar]'}.
-FECHA DE HOY: ${fechaLarga(hoyISO())}.
+${FINALIDAD_EN_EL_PROMPT[d.finalidad]}${REGLA_DE_PORCENTAJES[a.actuacion] ?? ''}FECHA DE HOY: ${fechaLarga(hoyISO())}.
 
 PEDIDO DEL USUARIO (declaración): """${d.pedido}"""
 ${d.respuestas ? `RESPUESTAS DEL USUARIO (declaraciones):\n${d.respuestas}\n` : ''}
@@ -299,12 +346,13 @@ ${fichaEnTexto(d.ficha)}
 
 DOCUMENTOS DEL EXPEDIENTE:
 ${docs || '(ninguno)'}
-
+${antecedentesEnTexto(d.antecedentes)}
 DIAGNÓSTICO YA ESTABLECIDO (no lo cambies):
 ${analisisEnTexto(a)}
 
 SUSTENTO NORMATIVO:
 ${a.sustento || '(sin sustento: no cites números de artículo; escribe «[precisar artículo]»)'}
+${REGLA_DE_POSICIONES}
 
 FORMA:
 ${instruccionesDelTipo(d.tipo, a, d.perfil)}
@@ -357,9 +405,13 @@ export async function redactarDocumento(d: {
    * del evaluador» (prototipo de César y doc 28 §6.2.4, 21/12/2026).
    */
   indicaciones?: { instruccion?: string; nota?: string };
+  finalidad?: Finalidad;
+  antecedentes?: AntecedenteEnBorrador[];
 }): Promise<BorradorDeDocumento> {
   const a = d.analisis;
   const descarte = d.enfoque === 'descarte';
+  // La figura corresponde, pero lo pedido no procede y está acreditado.
+  const improcedente = !descarte && d.nivel === 'revision_final' && a.procedencia.semaforo === 'rojo';
   // Con su artículo: «la prestación adicional», «la ampliación de plazo».
   const pedida = NOMBRE_ACTUACION[a.actuacionPedida ?? a.actuacion];
   const decide = d.perfil === 'aga' || d.perfil === 'titular';
@@ -374,7 +426,11 @@ export async function redactarDocumento(d: {
           : a.documento.tipo === 'acta' || a.documento.tipo === 'adenda'
             ? 'informe_dec'
             : a.documento.tipo
-        : a.documento.tipo;
+        : improcedente && a.documento.tipo !== 'resolucion' && decide
+          ? 'resolucion'
+          : improcedente && ['acta', 'adenda', 'contrato'].includes(a.documento.tipo)
+            ? 'informe_dec'
+            : a.documento.tipo;
   const titulo =
     d.nivel === 'diagnostico'
       ? `Diagnóstico preliminar: ${ACTUACIONES[a.actuacion].nombre.toLowerCase()}`
@@ -382,7 +438,11 @@ export async function redactarDocumento(d: {
         ? decide
           ? `Resolución que declara improcedente ${pedida} solicitada`
           : `Informe que evalúa y descarta motivadamente ${pedida}`
-        : a.documento.titulo;
+        : improcedente
+          ? decide
+            ? `Resolución que declara improcedente ${pedida}`
+            : `${['acta', 'adenda', 'contrato'].includes(a.documento.tipo) ? `Informe sobre ${pedida}` : a.documento.titulo}: improcedencia`
+          : a.documento.titulo;
   const enfoque = descarte
     ? `\nENFOQUE — DESCARTE MOTIVADO: el documento evalúa la figura solicitada («${pedida}») y la DESCARTA de forma motivada. Explica qué exige esa figura, por qué los hechos del expediente no la configuran (${a.figura.razon}), qué figura correspondería${a.figura.alternativa ? ` («${ACTUACIONES[a.figura.alternativa].nombre.toLowerCase()}»)` : ''} y qué falta para tramitarla. No aprueba ni autoriza nada; si es una resolución, declara improcedente lo pedido y dispone lo que corresponde.`
     : '';
@@ -397,12 +457,18 @@ export async function redactarDocumento(d: {
       documentos: d.documentos,
       pedido: d.pedido,
       respuestas: d.respuestas.map((r) => `- ${r.pregunta} → ${r.respuesta}`).join('\n'),
+      finalidad: d.finalidad ?? 'proyecto',
+      antecedentes: d.antecedentes ?? [],
     }) +
       enfoque +
       indicacionesEnTexto(d.indicaciones),
     { usuario: d.usuario, funcion: 'ejecucion_redaccion', temperatura: 0.2 },
   );
-  return depurarBorrador(crudo, { tipo, titulo, nivel: d.nivel, version: d.version, actuacion: a.actuacion });
+  return {
+    ...depurarBorrador(crudo, { tipo, titulo, nivel: d.nivel, version: d.version, actuacion: a.actuacion }),
+    ...(d.finalidad && d.finalidad !== 'proyecto' ? { finalidad: d.finalidad } : {}),
+    ...(improcedente || (descarte && d.nivel === 'revision_final') ? { improcedencia: true } : {}),
+  };
 }
 
 /**

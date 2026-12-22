@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { MessagesSquare, HelpCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/session';
+import { Companero, ROBOT_DE } from '@/components/marca/companero';
 import {
   Pagina,
   MigaDePan,
@@ -43,7 +44,7 @@ export default async function ConsultasPage() {
       .select('id, cara, procedimiento, numero_procedimiento, updated_at, eliminado_en, entradas_consulta(count)')
       .eq('user_id', user.id);
   const [{ data }, { data: eliminados }] = await Promise.all([
-    consulta().is('eliminado_en', null).order('updated_at', { ascending: false }).limit(20),
+    consulta().is('eliminado_en', null).order('updated_at', { ascending: false }).limit(60),
     consulta().not('eliminado_en', 'is', null).order('eliminado_en', { ascending: false }).limit(20),
   ]);
 
@@ -84,10 +85,13 @@ export default async function ConsultasPage() {
         titulo="Consultas y observaciones"
         bajada="La etapa en que los participantes cuestionan las bases y el comité responde. A-LexIA arma los dos escritos con la estructura del formato oficial."
         aside={
-          <NotaDelCompanero icono={HelpCircle} familia="evaluar" className="max-w-[320px]">
-            Una consulta pide una aclaración; una observación denuncia que un extremo contraviene
-            la norma y pide corregirlo.
-          </NotaDelCompanero>
+          <div className="flex items-end justify-end gap-3">
+            <NotaDelCompanero icono={HelpCircle} familia="evaluar" className="max-w-[240px]">
+              Una consulta pide una aclaración; una observación denuncia que un extremo contraviene
+              la norma y pide corregirlo.
+            </NotaDelCompanero>
+            <Companero pose={ROBOT_DE.consultasYObservaciones} alto={160} prioridad className="hidden sm:inline-flex" />
+          </div>
         }
       />
 
