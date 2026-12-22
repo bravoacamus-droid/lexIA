@@ -73,6 +73,7 @@ import {
 } from './parrafos-del-proyecto';
 import { apartadosPorRedactar, motivoNoCorresponde, redactarEnLote } from './redaccion-masiva';
 import { decidirPorNaturaleza, type DecisionDeNaturaleza } from './naturaleza';
+import { loEvidente } from './lo-que-ya-se-sabe';
 
 export interface CambioGenerado {
   destino: DestinoRespuesta;
@@ -93,9 +94,11 @@ export interface ApartadoDecidido {
   institucional?: boolean;
 }
 
-/** Un valor que A-LexIA propone por la naturaleza y la persona confirma. */
+/** Un valor que A-LexIA propone y la persona confirma. */
 export interface DatoPropuesto {
   campo: string;
+  /** Cómo se llama en pantalla. */
+  etiqueta?: string;
   texto: string;
   motivo: string;
 }
@@ -131,7 +134,7 @@ export interface ResultadoGeneracion {
     sinUbicarDelProyecto: number;
     /** Datos de la entidad traídos de sus otros requerimientos (lo pone la ruta). */
     deAnteriores?: string[];
-    /** Lo que A-LexIA propone por la naturaleza: se confirma. */
+    /** Lo que A-LexIA propone por la naturaleza o por lo que se contó: se confirma. */
     propuestos: DatoPropuesto[];
     /** Qué naturaleza reconoció: «vehículo», «mensajería». */
     naturaleza: string[];
@@ -280,6 +283,7 @@ export async function generarRequerimiento(
   const r: RespuestasRequerimiento = {
     ...respuestasIniciales,
     condiciones: { ...respuestasIniciales.condiciones },
+    opciones: { ...respuestasIniciales.opciones },
     campos: { ...respuestasIniciales.campos },
     redacciones: { ...respuestasIniciales.redacciones },
     tablas: { ...respuestasIniciales.tablas },
@@ -586,6 +590,24 @@ export async function generarRequerimiento(
     propuestos.push(p);
   }
 
+  // ── 2c. Lo evidente, por código, donde el reparto no lo puso ──
+  // El modelo no colocó ningún dato de la camioneta («se entrega en la sede
+  // central…»), y quedaban 23 apartados sin completar (17/12/2026).
+  const opcionesPropuestas: Record<string, string> = {};
+  for (const e of loEvidente(plantilla, r, { denominacion: opts.denominacion, relato: opts.relato, documento, apagado })) {
+    if (e.destino === 'opciones') {
+      r.opciones[e.campo] = e.valor;
+      opcionesPropuestas[e.campo] = e.valor;
+    } else if (e.destino === 'tablas') {
+      r.tablas[e.campo] = e.filas!;
+      cambios.push({ destino: 'tablas', bloqueId: e.campo, texto: '', filas: e.filas });
+    } else {
+      r.campos[e.campo] = e.valor;
+      cambios.push({ destino: 'campos', bloqueId: e.campo, texto: e.valor });
+    }
+    propuestos.push({ campo: e.campo, etiqueta: e.etiqueta, texto: e.texto, motivo: e.motivo });
+  }
+
   // ── 3. Los textos que quedan en blanco ──
   const pendientes = apartadosPorRedactar(plantilla, r).filter(
     (p) =>
@@ -661,7 +683,7 @@ export async function generarRequerimiento(
   return {
     condiciones,
     cambios: utiles,
-    opciones: opcionesElegidas,
+    opciones: { ...opcionesPropuestas, ...opcionesElegidas },
     extras,
     resumen: {
       apagados,

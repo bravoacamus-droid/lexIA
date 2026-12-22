@@ -6,20 +6,26 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PlantillaRequerimiento } from './plantilla-tipos';
 import type { RespuestasRequerimiento } from './ensamblador';
+import { completarConElAsistente } from './lo-que-ya-se-sabe';
 import { datosDeTusRequerimientos, fechaDeHoy, tieneCampo, type DatosHeredados } from './datos-de-la-entidad';
 
 /**
- * Completa `respuestas` (la cambia) con lo de la entidad que la persona ya
- * escribió en otros requerimientos y con la fecha de hoy. Devuelve lo que
- * puso; `campos` incluye la fecha, `ids` no (no hace falta avisarla).
+ * Completa `respuestas` (la cambia) con lo que se escribió en el asistente,
+ * con lo de la entidad que la persona ya escribió en otros requerimientos y
+ * con la fecha de hoy. Devuelve lo que puso; `campos` y `tablas` incluyen lo
+ * del asistente y la fecha, `ids` no (no hace falta avisarlo).
+ *
+ * El asistente va primero: el área usuaria que se acaba de escribir manda
+ * sobre la del requerimiento anterior.
  */
 export async function completarConLoAnterior(
   db: SupabaseClient,
   userId: string,
   plantilla: PlantillaRequerimiento,
-  respuestas: Pick<RespuestasRequerimiento, 'campos' | 'tablas'>,
+  respuestas: Pick<RespuestasRequerimiento, 'campos' | 'tablas' | 'expediente'>,
   excluirId?: string,
 ): Promise<DatosHeredados> {
+  const delAsistente = completarConElAsistente(plantilla, respuestas);
   let consulta = db
     .from('requerimientos_plantilla')
     .select('respuestas')
@@ -35,6 +41,8 @@ export async function completarConLoAnterior(
   );
   Object.assign(respuestas.campos, heredados.campos);
   Object.assign(respuestas.tablas, heredados.tablas);
+  Object.assign(heredados.campos, delAsistente.campos);
+  Object.assign(heredados.tablas, delAsistente.tablas);
   if (tieneCampo(plantilla, 'solicitante_fecha') && !(respuestas.campos.solicitante_fecha ?? '').trim()) {
     respuestas.campos.solicitante_fecha = fechaDeHoy();
     heredados.campos.solicitante_fecha = respuestas.campos.solicitante_fecha;
