@@ -130,6 +130,18 @@ traen de los anteriores de la persona los datos de la entidad y la fecha
 (`datos-de-la-entidad.ts`). Pruebas: `contenido-minimo.ts` y
 `datos-de-la-entidad.ts`.
 
+## El encargo de la consultoría de obra (23/12/2026)
+
+De la v5 de César (15/12/2026): su primera decisión es qué se encarga. El
+formato ya tenía los seis servicios, pero había que elegirlo siempre a mano.
+Ahora se reconoce por la denominación o el relato (`consultoria-de-obra.ts`),
+sin IA, y se propone para confirmar, con su pregunta y sus cuidados de la v5.
+Con 131 denominaciones reales de pronunciamientos se reconoció bien en 117; casi todas las
+demás eran obras con diseño, una compra o no lo decían. La subespecialidad de un camino
+vecinal no se decide: depende del tráfico. Pendientes de la v5: el encargo del
+mantenimiento vial (plan, ejecución o ambos), los concursos arquitectónicos y
+diseño, construcción, operación y mantenimiento.
+
 Falta: las pantallas como las del prototipo (portada, cinco objetos, 37
 tipos, preguntas por tipo, borrador corto con los seis estados) y las rutas de
-obras y consultoría de obra de la v5.
+la v5 que siguen pendientes.

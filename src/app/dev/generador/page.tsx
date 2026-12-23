@@ -3,7 +3,9 @@ import { InicioDeRequerimientos } from '@/components/app/requerimiento-plantilla
 import { FormularioRequerimiento } from '@/components/app/requerimiento-plantilla/formulario';
 import { ensamblarRequerimiento, normalizarRespuestas } from '@/lib/generadores/ensamblador';
 import { obtenerPlantilla } from '@/lib/generadores/plantillas';
-import { completarConElAsistente } from '@/lib/generadores/lo-que-ya-se-sabe';
+import { completarConElAsistente, loEvidente } from '@/lib/generadores/lo-que-ya-se-sabe';
+import { detectarEncargo } from '@/lib/generadores/consultoria-de-obra';
+import { decidirPorNaturaleza } from '@/lib/generadores/naturaleza';
 import { VistaDelAsistente } from './vista-del-asistente';
 import { EXPEDIENTE_DE_EJEMPLO } from './ejemplo';
 
@@ -13,11 +15,36 @@ import { EXPEDIENTE_DE_EJEMPLO } from './ejemplo';
  */
 export const metadata = { title: 'Vista previa · Generador', robots: { index: false, follow: false } };
 
-export default function Page({ searchParams }: { searchParams: { ver?: string; entrada?: string; b?: string } }) {
+export default function Page({ searchParams }: { searchParams: { ver?: string; entrada?: string; b?: string; de?: string } }) {
   if (process.env.NODE_ENV === 'production') notFound();
 
   if (searchParams.ver === 'nuevo') {
     return <VistaDelAsistente entrada={searchParams.entrada === 'describir' ? 'describir' : searchParams.entrada === 'documento' ? 'documento' : 'clasificar'} borrador={searchParams.b ?? null} />;
+  }
+
+  // Una supervisión de obra con lo que se deduce de su nombre, sin IA.
+  if (searchParams.ver === 'editor' && searchParams.de === 'obra') {
+    const plantilla = obtenerPlantilla('ps-consultoria-obras')!;
+    const denominacion = 'Supervisión de la ejecución de la obra: Mejoramiento de pistas y veredas de Villa Ejemplo';
+    const relato = 'CUI 2123456. En el distrito de Villa Ejemplo, provincia de San Ejemplo, departamento de Prueba. Dura 180 días calendario.';
+    const respuestas = normalizarRespuestas({}, denominacion, plantilla);
+    const { condiciones } = decidirPorNaturaleza(plantilla, denominacion, detectarEncargo(denominacion));
+    for (const [id, d] of Object.entries(condiciones)) respuestas.condiciones[id] = d.valor;
+    for (const e of loEvidente(plantilla, respuestas, { denominacion, relato })) {
+      if (e.destino === 'opciones') respuestas.opciones[e.campo] = e.valor;
+      else if (e.destino === 'tablas') respuestas.tablas[e.campo] = e.filas!;
+      else respuestas.campos[e.campo] = e.valor;
+    }
+    const doc = ensamblarRequerimiento(plantilla, respuestas, { cuantia: 420000 });
+    return (
+      <FormularioRequerimiento
+        id="00000000-0000-4000-8000-000000000001"
+        usuario="vista-previa"
+        plantilla={plantilla}
+        inicial={{ denominacion, cuantia: 420000, respuestas, status: 'draft' }}
+        estadoInicial={{ faltantes: doc.faltantes, avisos: doc.avisos, omitidas: doc.omitidas }}
+      />
+    );
   }
 
   if (searchParams.ver === 'editor') {

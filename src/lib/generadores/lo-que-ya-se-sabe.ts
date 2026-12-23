@@ -25,6 +25,7 @@ import { enteroEnLetras } from '@/lib/evaluacion/letras';
 import type { Bloque, BloqueCampo, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 import type { RespuestasRequerimiento } from './ensamblador';
 import type { Expediente } from './fichas/tipos';
+import { claseDeLaObra, cuiEn, detectarEncargo, ENCARGOS, esEncargo, esSupervision, partirDenominacion, ubicacionEn } from './consultoria-de-obra';
 import { formaDePago, modalidadDePago, responsabilidadPorVicios, subcontratacion, type CasoHabitual, type OpcionHabitual } from './opciones-habituales';
 
 type Tabla = Extract<Bloque, { clase: 'tabla' }>;
@@ -353,7 +354,7 @@ function plazoDelRelato(relato: string, objeto: PlantillaRequerimiento['objeto']
   const antes =
     objeto === 'bienes'
       ? '(?:plazo\\s+(?:de\\s+entrega\\s+)?(?:(?:es|sera)\\s+)?(?:de\\s+)?|entreg\\w+\\s+(?:\\w+\\s+){0,4}?(?:en|dentro\\s+de|a\\s+los)\\s+(?:un\\s+plazo\\s+de\\s+)?)'
-      : '(?:plazo\\s+(?:de\\s+(?:ejecucion|prestacion|entrega)\\s+)?(?:(?:es|sera)\\s+)?(?:de\\s+)?|(?:durante|por|en)\\s+(?:un\\s+(?:periodo|plazo)\\s+de\\s+|el\\s+plazo\\s+de\\s+)?)';
+      : '(?:plazo\\s+(?:de\\s+(?:ejecucion|prestacion|entrega)\\s+)?(?:(?:es|sera)\\s+)?(?:de\\s+)?|(?:dura|durara|duracion)\\s+(?:(?:es\\s+)?de\\s+)?|(?:durante|por|en)\\s+(?:un\\s+(?:periodo|plazo)\\s+de\\s+|el\\s+plazo\\s+de\\s+)?)';
   const re = new RegExp(`${antes}(?:los\\s+)?${NUMERO}\\s+(${UNIDAD_DE_TIEMPO})\\b(?!\\s+de\\s+(?:experiencia|garantia|antiguedad|uso|servicio\\s+prestado))`, 'g');
   const halladas = new Map<string, Duracion>();
   for (const m of t.matchAll(re)) {
@@ -416,6 +417,44 @@ export function loEvidente(
   const campo = (id: string, valor: string, texto: string, motivo: string) =>
     out.push({ destino: 'campos', campo: id, etiqueta: f.campos.get(id)!.etiqueta, valor, texto, motivo });
 
+  // En obras y consultoría de obra, el nombre ya trae casi toda la ficha del
+  // proyecto (v5 de César, 15/12/2026).
+  const deObra = plantilla.objeto === 'obras' || plantilla.objeto === 'consultoria_obras';
+  const elegido = r.opciones.tipo_consultoria;
+  const encargo = plantilla.objeto !== 'consultoria_obras' ? null : esEncargo(elegido) ? elegido : detectarEncargo(ctx.denominacion, ctx.relato);
+  const proyecto = deObra ? partirDenominacion(ctx.denominacion).proyecto : null;
+  if (deObra) {
+    const poner = (id: string, valor: string | null, motivo: string) => {
+      if (valor && libre(id)) campo(id, valor, valor, motivo);
+    };
+    const servicio = f.opciones.get('tipo_consultoria');
+    if (encargo && servicio && !elegido) {
+      out.push({ destino: 'opciones', campo: servicio.id, etiqueta: servicio.etiqueta, valor: encargo, texto: servicio.opciones.find((o) => o.valor === encargo)!.texto, motivo: 'Lo dice el nombre de la contratación o lo que contaste. De esto dependen el sistema de entrega, el pago y la responsabilidad.' });
+    }
+    poner('nombre_proyecto', proyecto, 'Está en el nombre de la contratación. Cotéjalo con el del Banco de Inversiones.');
+    poner('cui', cuiEn(dicho), 'Es el código que escribiste.');
+    poner('ubicacion', ubicacionEn(dicho), 'Es la ubicación que escribiste.');
+    const clase = claseDeLaObra(proyecto ?? ctx.denominacion);
+    if (clase) {
+      poner('especialidad', clase.especialidad, clase.motivo);
+      poner('subespecialidad', clase.subespecialidad, clase.motivo);
+      poner('tipologia', clase.tipologia, clase.motivo);
+      const cuadro = f.tablas.get('especialidades');
+      if (cuadro && clase.subespecialidad && !apagado(cuadro.id) && conAlgo(r.tablas[cuadro.id]).length === 0) {
+        out.push({ destino: 'tablas', campo: cuadro.id, etiqueta: cuadro.etiqueta, valor: '', filas: [['1', clase.especialidad, clase.subespecialidad]], texto: `${clase.especialidad} · ${clase.subespecialidad}`, motivo: `${clase.motivo} La experiencia del postor debe ser de la misma especialidad y subespecialidad (numeral 72.3 del Reglamento).` });
+      }
+    }
+    if (encargo) {
+      poner('objeto_experiencia', ENCARGOS[encargo].objetoDeLaExperiencia, 'Es la experiencia que corresponde a este servicio, con las palabras del formato.');
+      const sis = f.opciones.get('sistema_entrega');
+      const cual = esSupervision(encargo) ? 'no_aplica' : encargo === 'formulacion_diseno' ? 'formulacion_diseno' : 'solo_formulacion';
+      const o = sis?.opciones.find((x) => x.valor === cual);
+      if (sis && o && !r.opciones[sis.id] && !apagado(sis.id)) {
+        out.push({ destino: 'opciones', campo: sis.id, etiqueta: sis.etiqueta, valor: cual, texto: o.texto, motivo: cual === 'no_aplica' ? 'A la supervisión no le corresponde un sistema de entrega: el formato manda consignar «No aplica».' : 'Es el sistema que corresponde a lo que se encarga (artículos 159 y 160 del Reglamento). Confírmalo con la estrategia de contratación.' });
+      }
+    }
+  }
+
   // Qué se contrata y cuánto.
   const idItems = CUADROS_DE_ITEMS.find((id) => f.tablas.has(id) && !apagado(id));
   let filas = idItems ? conAlgo(r.tablas[idItems]) : [];
@@ -458,8 +497,8 @@ export function loEvidente(
   // decide la estrategia de contratación.
   const forma = f.opciones.get('forma_contratacion');
   const unico = forma?.opciones.find((o) => o.valor === 'item_unico');
-  if (forma && unico && !r.opciones[forma.id] && !apagado(forma.id) && filas.length === 1 && !SENAL_DE_VARIOS.test(todo)) {
-    out.push({ destino: 'opciones', campo: forma.id, etiqueta: forma.etiqueta, valor: unico.valor, texto: unico.texto, motivo: 'El cuadro tiene un solo renglón.' });
+  if (forma && unico && !r.opciones[forma.id] && !apagado(forma.id) && (filas.length === 1 || (!idItems && !!proyecto)) && !SENAL_DE_VARIOS.test(todo)) {
+    out.push({ destino: 'opciones', campo: forma.id, etiqueta: forma.etiqueta, valor: unico.valor, texto: unico.texto, motivo: idItems ? 'El cuadro tiene un solo renglón.' : 'Es un solo proyecto.' });
   }
 
   // Sistema de entrega: «No aplica» salvo que algo apunte a uno.
@@ -513,6 +552,7 @@ export function loEvidente(
     conCantidad: colCantidad >= 0 && filas.some((x) => /\d/.test(x[colCantidad] ?? '')),
     meses: enPlazo ? (enPlazo.unidad === 'mes' ? enPlazo.n : enPlazo.unidad === 'año' ? enPlazo.n * 12 : null) : null,
     entregables: Math.max(0, ...entregables),
+    encargo,
   };
   const opcion = (id: string, o: OpcionHabitual | null) => {
     const b = f.opciones.get(id);

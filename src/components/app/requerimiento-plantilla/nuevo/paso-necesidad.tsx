@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { preguntaDelEncargo } from '@/lib/generadores/consultoria-de-obra';
 import { tipoPorId, type Objeto } from '@/lib/generadores/rutas';
 import { preguntaDeSeguimiento } from '@/lib/generadores/clasificar';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
@@ -292,7 +293,7 @@ export function PasoNecesidad({
       </div>
 
       {tipo && (
-        <Campo icono={NotebookPen} rotulo={tipo.pregunta}>
+        <Campo icono={NotebookPen} rotulo={preguntaDelEncargo(tipo, ex.que).pregunta}>
           {(id) => (
             <Textarea
               id={id}

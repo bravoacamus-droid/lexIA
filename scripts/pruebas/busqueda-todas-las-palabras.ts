@@ -25,7 +25,9 @@ comprobar('«apelacion» escrita sin tilde busca también con tilde', formas('ap
 comprobar('«penalidad» no incluye «penales» (el error de las raíces)', !formas('penalidad').includes('penales'), formas('penalidad'));
 comprobar('«mora» no incluye «more»', !formas('mora').includes('more'), formas('mora'));
 comprobar('«garantías» busca el singular', formas('garantías').includes('garantía') && formas('garantías').includes('garantia'));
-comprobar('una frase no se pluraliza', variantesDeTermino('anexo n° 3') === 'anexo n° 3', variantesDeTermino('anexo n° 3'));
+// Desde el documento 14 (16/10/2026) los números sí se buscan con y sin ceros.
+comprobar('una frase no se pluraliza', formas('anexo n° 3').every((f) => /^anexo n° 0*3$/.test(f)), formas('anexo n° 3'));
+comprobar('el número de la frase se busca con y sin ceros', formas('anexo n° 3').includes('anexo n° 3') && formas('anexo n° 3').includes('anexo n° 03'));
 comprobar('las mayúsculas no importan', formas('Falta').includes('falta'));
 comprobar('un «|» escrito por el usuario no parte el término', !variantesDeTermino('falta|mora').includes('|mora'), variantesDeTermino('falta|mora'));
 

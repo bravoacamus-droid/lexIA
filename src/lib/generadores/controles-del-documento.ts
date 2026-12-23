@@ -21,6 +21,7 @@
  * Prueba sin red: `scripts/pruebas/generador-v4.ts`.
  */
 import type { Aviso, RespuestasRequerimiento } from './ensamblador';
+import { detectarEncargo, esEncargo, esSupervision } from './consultoria-de-obra';
 import type { Bloque, BloqueTabla, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 
 const FUNDAMENTO = 'Propuesta v4 de César (14/12/2026)';
@@ -78,7 +79,24 @@ function penalidades(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enEl
 function pagoYVicios(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titulo: string): Aviso[] {
   const salida: Aviso[] = [];
   const poner = (mensaje: string, fundamento: string, bloque: string) => salida.push({ validacion: 'minimos_de_ley', mensaje, fundamento, nivel: 'advertencia', bloque });
-  const supervisa = p.objeto === 'consultoria_obras' && /supervis/.test(plano(titulo));
+  const elegido = r.opciones.tipo_consultoria;
+  const supervisa = p.objeto === 'consultoria_obras' && (esEncargo(elegido) ? esSupervision(elegido) : /supervis/.test(plano(titulo)));
+  if (p.objeto === 'consultoria_obras' && esEncargo(elegido)) {
+    const sistema = r.opciones.sistema_entrega;
+    const debe = supervisa ? 'no_aplica' : elegido === 'formulacion_diseno' ? 'formulacion_diseno' : 'solo_formulacion';
+    if (sistema && sistema !== debe) {
+      poner(
+        supervisa
+          ? 'Es una supervisión: en el sistema de entrega corresponde «No aplica».'
+          : 'El sistema de entrega no es el del servicio que se contrata. Revisa uno de los dos.',
+        'Reglamento, arts. 159 y 160',
+        'sistema_entrega',
+      );
+    }
+    // Un cambio en el nombre o en el servicio después de generar.
+    const delTitulo = detectarEncargo(titulo.match(/\*\*(.+?)\*\*/)?.[1] ?? '');
+    if (delTitulo && delTitulo !== elegido) poner('La denominación habla de otro servicio que el elegido en la descripción general.', 'Formato de consultoría de obras', 'tipo_consultoria');
+  }
   const modalidad = r.opciones.modalidad_pago;
   if (supervisa && modalidad && !/^(?:tarifas|esquema_mixto)$/.test(modalidad)) {
     poner('La supervisión se paga por tarifas o con esquema mixto. Cambia la modalidad de pago.', 'Reglamento, art. 161.2', 'modalidad_pago');
@@ -92,7 +110,7 @@ function pagoYVicios(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titu
     const anios = Number(m[1]) / (/^dia/.test(m[2]) ? 365 : /^mes/.test(m[2]) ? 12 : 1);
     if (consultoria && anios < 3) {
       poner('El plazo de responsabilidad del consultor es menor de tres años.', 'Ley N° 32069, art. 69.2.d', 'plazo_responsabilidad');
-    } else if (supervisa && anios < 7 && !/expediente|estudio/.test(plano(titulo))) {
+    } else if (supervisa && anios < 7 && (esEncargo(elegido) ? elegido !== 'supervision_expediente' : !/expediente|estudio/.test(plano(titulo)))) {
       poner('En supervisión de obra el plazo no puede ser menor que el del ejecutor de la obra, que es de siete años como mínimo.', 'Ley N° 32069, art. 69.2.e', 'plazo_responsabilidad');
     } else if (!consultoria && anios < 1) {
       poner('El plazo por vicios ocultos es menor de un año. Solo puede serlo en bienes fungibles o perecibles, si la estrategia de contratación lo determinó.', 'Ley N° 32069, art. 69.2.c', 'vicios_ocultos_plazo');
