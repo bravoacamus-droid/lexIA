@@ -10,6 +10,7 @@
  * (`datos-de-la-entidad.ts`).
  */
 import type { PlantillaRequerimiento } from './plantilla-tipos';
+import { esSupervision, type Encargo } from './consultoria-de-obra';
 
 export interface OpcionHabitual {
   valor: string;
@@ -28,6 +29,8 @@ export interface CasoHabitual {
   meses: number | null;
   /** Cuántos entregables o productos distintos lista. */
   entregables: number;
+  /** En consultoría de obra, el servicio elegido o reconocido. */
+  encargo?: Encargo | null;
 }
 
 /** Cantidades que recién se saben al ejecutar: precios unitarios. */
@@ -37,13 +40,18 @@ const DE_CONSUMO = /mensajeria|courier|combustible|gasohol|diesel/;
 // «Suministro e instalación» es una sola entrega.
 const VARIAS_ENTREGAS = /entregas? (?:parcial|mensual|semanal|quincenal|programad|periodic|sucesiv)|cronograma de (?:entrega|distribucion)|\bsuministro\b(?! (?:e|y) (?:instal|mont))|(?:dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|\d{1,2}) (?:\(\d+\) )?entregas\b/;
 const CONTINUO = /limpieza|vigilancia|seguridad y|mensajeria|mantenimiento|alquiler|arrendamiento|internet|telefon|\boperacion\b|suscripcion|concesion/;
-const SUPERVISION = /supervis/;
+const supervisa = (c: CasoHabitual) => (c.encargo ? esSupervision(c.encargo) : /supervis/.test(c.denominacion));
+/** «Etapa I: supervisión, tarifas. Etapa II: liquidación, suma alzada» (ejemplo del formato). Las preguntas del asistente no cuentan. */
+const CON_LIQUIDACION = (t: string) => /liquidacion/.test(t.replace(/¿[^?]*\?/g, ' ')) && !/(?:sin|no) (?:\w+ ){0,3}liquidacion/.test(t);
 
 /** Suma alzada, precios unitarios o tarifas (arts. 130 y 161). Solo si lo contado lo decide. */
 export function modalidadDePago(c: CasoHabitual): OpcionHabitual | null {
   if (c.plantilla.objeto === 'obras') return null; // Depende de los metrados del expediente técnico.
   if (c.plantilla.objeto === 'consultoria_obras') {
-    return SUPERVISION.test(c.denominacion) ? { valor: 'tarifas', motivo: 'La supervisión se paga por tarifas o con esquema mixto (numeral 161.2 del Reglamento).' } : null;
+    if ((c.encargo === 'supervision_obra' || c.encargo === 'supervision_diseno_construccion') && CON_LIQUIDACION(c.texto)) {
+      return { valor: 'esquema_mixto', motivo: 'Incluye la liquidación: la supervisión se paga por tarifas y la liquidación a suma alzada, como en el ejemplo del formato (numeral 161.2 del Reglamento).' };
+    }
+    return supervisa(c) ? { valor: 'tarifas', motivo: 'La supervisión se paga por tarifas o con esquema mixto (numeral 161.2 del Reglamento).' } : null;
   }
   if (A_DEMANDA.test(c.texto) || DE_CONSUMO.test(c.denominacion)) return { valor: 'precios_unitarios', motivo: 'La cantidad exacta se conocerá durante la ejecución (artículo 130 del Reglamento).' };
   if (c.plantilla.objeto === 'bienes' ? c.conCantidad : c.meses !== null || c.entregables > 0) {
@@ -92,12 +100,12 @@ export function subcontratacion(c: CasoHabitual): OpcionHabitual | null {
 export function responsabilidadPorVicios(c: CasoHabitual): OpcionHabitual | null {
   if (c.plantilla.objeto === 'obras') return { valor: 'siete (7) años', motivo: 'Es el mínimo en obras, desde la recepción (artículo 69 de la Ley).' };
   if (c.plantilla.objeto === 'consultoria_obras') {
-    if (SUPERVISION.test(c.denominacion)) {
+    if (supervisa(c)) {
       // Supervisar la elaboración del expediente no es supervisar la obra.
-      if (/expediente|elaboracion|estudio/.test(c.denominacion) && !/ejecucion/.test(c.denominacion)) return null;
+      if (c.encargo ? c.encargo === 'supervision_expediente' : /expediente|elaboracion|estudio/.test(c.denominacion) && !/ejecucion/.test(c.denominacion)) return null;
       return { valor: 'siete (7) años, contados desde la conformidad de la recepción de la obra', motivo: 'En supervisión no puede ser menor que el del ejecutor de la obra, que es de siete años como mínimo (artículo 69 de la Ley).' };
     }
-    return /expediente tecnico/.test(c.denominacion) ? { valor: 'tres (3) años, contados desde la conformidad de la obra', motivo: 'Es el mínimo para expedientes técnicos (artículo 69 de la Ley).' } : null;
+    return (c.encargo ? c.encargo !== 'formulacion' : /expediente tecnico/.test(c.denominacion)) ? { valor: 'tres (3) años, contados desde la conformidad de la obra', motivo: 'Es el mínimo para expedientes técnicos (artículo 69 de la Ley).' } : null;
   }
   const perecible = /alimento|viveres|\bleche\b|carnes?\b|pollo|frutas?\b|verduras?\b|perecible|fungible|\bpan(?:es)?\b/.test(c.denominacion);
   return {

@@ -74,6 +74,7 @@ import {
 import { apartadosPorRedactar, motivoNoCorresponde, redactarEnLote } from './redaccion-masiva';
 import { decidirPorNaturaleza, type DecisionDeNaturaleza } from './naturaleza';
 import { loEvidente } from './lo-que-ya-se-sabe';
+import { detectarEncargo, esEncargo } from './consultoria-de-obra';
 
 export interface CambioGenerado {
   destino: DestinoRespuesta;
@@ -298,7 +299,18 @@ export async function generarRequerimiento(
   // ── 0. Lo que decide la naturaleza de lo que se contrata ──
   // Primero por la denominación: «mantenimiento de camionetas» no compra
   // una camioneta, y el relato puede mencionar de todo.
-  let naturaleza: DecisionDeNaturaleza = decidirPorNaturaleza(plantilla, opts.denominacion);
+  // En una consultoría de obra, el encargo se elige antes que nada: de él
+  // depende qué apartados existen, y el reparto de datos mira los que se ven.
+  const propuestos: DatoPropuesto[] = [];
+  const opcionesPropuestas: Record<string, string> = {};
+  const elegido = r.opciones.tipo_consultoria;
+  const encargo = plantilla.objeto !== 'consultoria_obras' ? null : esEncargo(elegido) ? elegido : detectarEncargo(opts.denominacion, opts.relato);
+  if (encargo && !elegido) {
+    const e = loEvidente(plantilla, r, { denominacion: opts.denominacion, relato: opts.relato }).find((x) => x.campo === 'tipo_consultoria')!;
+    r.opciones[e.campo] = opcionesPropuestas[e.campo] = e.valor;
+    propuestos.push({ campo: e.campo, etiqueta: e.etiqueta, texto: e.texto, motivo: e.motivo });
+  }
+  let naturaleza: DecisionDeNaturaleza = decidirPorNaturaleza(plantilla, opts.denominacion, encargo);
   if (naturaleza.naturalezas.length === 0) {
     naturaleza = decidirPorNaturaleza(plantilla, `${opts.denominacion}\n${opts.relato}`);
   }
@@ -582,7 +594,6 @@ export async function generarRequerimiento(
   }
 
   // ── 2b. Lo que la naturaleza propone, donde siga en blanco ──
-  const propuestos: DatoPropuesto[] = [];
   for (const p of naturaleza.propuestas) {
     if (!vacio(r.campos[p.campo]) || apagado(p.campo)) continue;
     r.campos[p.campo] = p.texto;
@@ -593,7 +604,6 @@ export async function generarRequerimiento(
   // ── 2c. Lo evidente, por código, donde el reparto no lo puso ──
   // El modelo no colocó ningún dato de la camioneta («se entrega en la sede
   // central…»), y quedaban 23 apartados sin completar (17/12/2026).
-  const opcionesPropuestas: Record<string, string> = {};
   for (const e of loEvidente(plantilla, r, { denominacion: opts.denominacion, relato: opts.relato, documento, apagado })) {
     if (e.destino === 'opciones') {
       r.opciones[e.campo] = e.valor;

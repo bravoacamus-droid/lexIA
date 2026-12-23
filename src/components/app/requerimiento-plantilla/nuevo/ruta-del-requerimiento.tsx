@@ -9,6 +9,7 @@
  */
 import { ArrowRight, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { preguntaDelEncargo } from '@/lib/generadores/consultoria-de-obra';
 import { alertasDeRuta } from '@/lib/generadores/fichas/reglas';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
 import { NOMBRE_DE_OBJETO, NOMBRE_DE_VIA, tipoPorId } from '@/lib/generadores/rutas';
@@ -52,7 +53,7 @@ export function RutaDelRequerimiento({
       {tipo && (
         <Nota icono={FileText}>
           <p className="font-semibold">{tipo.documento}</p>
-          <p className="text-muted-foreground">{tipo.control}</p>
+          <p className="text-muted-foreground">{preguntaDelEncargo(tipo, ex.que).control}</p>
         </Nota>
       )}
       {alertasDeRuta(ex)

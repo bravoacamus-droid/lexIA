@@ -26,6 +26,7 @@
  * modelo, que pregunta.
  */
 import type { PlantillaRequerimiento } from './plantilla-tipos';
+import { ENCARGOS, type Encargo } from './consultoria-de-obra';
 
 export interface PropuestaDeNaturaleza {
   /** Campo de la plantilla que se llena si está en blanco. */
@@ -188,6 +189,30 @@ export const NATURALEZAS: Naturaleza[] = [
   },
 ];
 
+/**
+ * El encargo de una consultoría de obra se comporta como una naturaleza:
+ * decide apartados, da criterios para redactar y dice qué preguntar.
+ */
+export function naturalezaDelEncargo(e: Encargo): Naturaleza {
+  const criterios =
+    e === 'expediente'
+      ? { corresponde: { tiene_criterios_diseno: 'Se contrata el diseño: el formato pide sus criterios y principios.' } }
+      : { noCorresponde: { tiene_criterios_diseno: 'El formato los reserva a las consultorías de solo diseño.' } };
+  return {
+    id: e,
+    nombre: ENCARGOS[e].nombre,
+    objetos: ['consultoria_obras'],
+    detectar: /(?!)/,
+    corresponde: criterios.corresponde,
+    noCorresponde: {
+      tiene_partidas: 'Es el cuadro de partidas del mantenimiento vial, que no se contrata aquí.',
+      ...criterios.noCorresponde,
+    },
+    pautas: ENCARGOS[e].pautas,
+    preguntas: [ENCARGOS[e].pregunta],
+  };
+}
+
 /** Pauta que vale para cualquier servicio: César no quiere títulos sueltos. */
 export const PAUTA_ACTIVIDADES =
   'Las actividades se desarrollan como procedimiento —qué se hace, quién, cuándo, cómo y con qué constancia o entregable—, no como una lista de títulos («recoger», «distribuir»). Lo que no se deduce del relato (un plazo, una cantidad) va como [Pendiente: …].';
@@ -245,10 +270,12 @@ function camposDe(plantilla: PlantillaRequerimiento): Set<string> {
 export function decidirPorNaturaleza(
   plantilla: PlantillaRequerimiento,
   texto: string,
+  encargo: Encargo | null = null,
 ): DecisionDeNaturaleza {
   const existentes = condicionesDe(plantilla);
   const campos = camposDe(plantilla);
   const naturalezas = NATURALEZAS.filter((n) => n.objetos.includes(plantilla.objeto) && n.detectar.test(texto));
+  if (encargo && plantilla.objeto === 'consultoria_obras') naturalezas.push(naturalezaDelEncargo(encargo));
 
   const condiciones: DecisionDeNaturaleza['condiciones'] = {};
   for (const n of naturalezas) {

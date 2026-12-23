@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowRight, CircleHelp, FileText, Info, Lightbulb, Sparkles, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { preguntaDelEncargo } from '@/lib/generadores/consultoria-de-obra';
 import {
   DETALLE_DE_VIA,
   NOMBRE_DE_OBJETO,
@@ -186,7 +187,7 @@ export function PasoClasificacion({
       {tipo && (
         <Nota icono={FileText}>
           <p className="font-semibold">{tipo.documento}</p>
-          <p className="text-muted-foreground">{tipo.control}</p>
+          <p className="text-muted-foreground">{preguntaDelEncargo(tipo, ex.que).control}</p>
         </Nota>
       )}
 

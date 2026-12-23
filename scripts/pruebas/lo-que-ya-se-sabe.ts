@@ -136,7 +136,7 @@ console.log('\n— Lo que se deduce de lo que se cuenta —');
   const med = evidente('ps-bienes-general', 'Adquisición de ecógrafo', 'Un ecógrafo para el servicio de obstetricia.');
   ok(!('sistema_entrega' in med), 'Un equipo médico: el sistema de entrega no se da por descartado');
   ok(!('sistema_entrega' in evidente('ps-bienes-general', 'Adquisición de aire acondicionado', 'Un aire acondicionado con su instalación.')), 'Con instalación, tampoco');
-  ok(!('sistema_entrega' in evidente('ps-consultoria-obras', 'Supervisión de obra', 'Supervisar la obra.')), 'En consultoría de obras no se toca');
+  ok(!('sistema_entrega' in evidente('ps-consultoria-obras', 'Consultoría de obra', 'Para el puente.')), 'En consultoría de obras, sin saber qué se encarga no se toca');
 
   const plazo = (id: string, relato: string) => { const e = evidente(id, 'Contratación de prueba', relato); return e.plazo_entrega ?? e.plazo_servicio; };
   ok(plazo('ps-bienes-general', 'Los bienes se entregarán en 30 días en el almacén central.') === '30', 'Bienes: «se entregarán en 30 días»');

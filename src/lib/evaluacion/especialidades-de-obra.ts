@@ -68,7 +68,7 @@ export const SUBESPECIALIDADES: Subespecialidad[] = [
     especialidad: 'edificaciones',
     nombre: 'Edificación educativa',
     enLasBases: /edificacion educativa/,
-    tipologias: /institucion(?:es)? educativas?|\bi\.? ?e\.? ?(?:n|no|\d)|colegio|escuela|\baulas?\b|centro educativo|educacion (?:inicial|primaria|secundaria|basica|superior|tecnica)|universidad|instituto (?:de educacion )?superior|instituto tecnologico|\bcetpro\b|\bpronoei\b|laboratorios? de investigacion|centros? de (?:ciencia|innovacion)|infraestructura educativa|servicio educativo/,
+    tipologias: /institucion(?:es)? educativas?|servicios? educativos?|\bi\.? ?e\.? ?(?:n|no|\d)|colegio|escuela|\baulas?\b|centro educativo|educacion (?:inicial|primaria|secundaria|basica|superior|tecnica)|universidad|instituto (?:de educacion )?superior|instituto tecnologico|\bcetpro\b|\bpronoei\b|laboratorios? de investigacion|centros? de (?:ciencia|innovacion)|infraestructura educativa|servicio educativo/,
   },
   {
     especialidad: 'edificaciones',
@@ -126,7 +126,7 @@ export const SUBESPECIALIDADES: Subespecialidad[] = [
     enLasBases: /vias urbanas/,
     // «Mejoramiento de calles» y «movilidad urbana» son nombres de obras de
     // vías urbanas que traía una supervisión real (18/12/2026).
-    tipologias: /\bpistas?\b|veredas?|(?:mejoramiento|rehabilitacion|construccion|creacion|pavimentacion|asfaltado|recuperacion) (?:de |del )?(?:las |los )?(?:calles|jirones|avenidas|pasajes)|movilidad urbana|(?:infraestructura )?vial urbana|infraestructura vial(?! rural)|vial y peatonal|transito peatonal|prolongacion (?:de )?(?:la |el )?(?:jr|jiron|av|avenida|calle|pasaje)\b|\bvias? (?:urbanas?|locales|vehiculares|peatonales|expresas|arteriales|colectoras)|transitabilidad|ciclovia|puente peatonal|puentes? vehiculares? urbanos?|pasajes? peatonal|carretera vecinal|vias? de acceso|terminal terrestre|pavimentacion|berma|sardinel/,
+    tipologias: /\bpistas?\b|veredas?|(?:mejoramiento|rehabilitacion|construccion|creacion|ampliacion|pavimentacion|asfaltado|recuperacion) (?:de |del )?(?:las |los |la |el )?(?:calles?|jiron(?:es)?|jr|avenidas?|av|pasajes?)\b|movilidad urbana|(?:infraestructura )?vial urbana|infraestructura vial(?! rural)|vial y peatonal|transito peatonal|prolongacion (?:de )?(?:la |el )?(?:jr|jiron|av|avenida|calle|pasaje)\b|\bvias? (?:urbanas?|locales|vehiculares|peatonales|expresas|arteriales|colectoras)|transitabilidad|ciclovia|puente peatonal|puentes? vehiculares? urbanos?|pasajes? peatonal|carretera vecinal|vias? de acceso|terminal terrestre|pavimentacion|berma|sardinel/,
     salvo: /adoquin|empedrado/,
   },
   {
@@ -204,7 +204,7 @@ export const SUBESPECIALIDADES: Subespecialidad[] = [
     especialidad: 'electromecanicas',
     nombre: 'Infraestructura para energía eléctrica',
     enLasBases: /energia electrica/,
-    tipologias: /electrificacion|redes? electricas?|redes? de distribucion (?:electrica|primaria|secundaria)|lineas? de (?:sub)?transmision|subestacion|central(?:es)? (?:hidroelectrica|termica|solar|eolica|de generacion)|alumbrado publico|fotovoltaic|media tension|baja tension|energia electrica/,
+    tipologias: /electrificacion|suministro electrico|redes? electricas?|redes? de distribucion (?:electrica|primaria|secundaria)|lineas? de (?:sub)?transmision|subestacion|central(?:es)? (?:hidroelectrica|termica|solar|eolica|de generacion)|alumbrado publico|fotovoltaic|media tension|baja tension|energia electrica/,
   },
   {
     especialidad: 'electromecanicas',

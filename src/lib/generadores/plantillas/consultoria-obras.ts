@@ -212,11 +212,13 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
       ],
       // Una tabla por sistema de entrega, la que corresponda al
       // servicio elegido arriba. El formato trae las seis y la
-      // plantilla no traía ninguna. Observación de César.
+      // plantilla no traía ninguna. Observación de César. El «incluir la
+      // siguiente tabla» del formato es una indicación para quien lo llena:
+      // salía como subtítulo del documento.
       subsecciones: [
         {
           id: 'descripcion_solo_formulacion',
-          titulo: 'Para el caso de sistema de entrega de consultoría de obra de solo formulación, incluir la siguiente tabla:',
+          titulo: 'Datos de la formulación',
           visibleSi: { opcion: 'tipo_consultoria', valor: 'formulacion' },
           bloques: [
             {
@@ -233,7 +235,7 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
         },
         {
           id: 'descripcion_solo_diseno',
-          titulo: 'Para el caso de sistema de entrega de consultoría de obra de solo diseño, incluir la siguiente tabla:',
+          titulo: 'Datos del diseño',
           visibleSi: { opcion: 'tipo_consultoria', valor: 'expediente' },
           bloques: [
             {
@@ -268,7 +270,7 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
         },
         {
           id: 'descripcion_formulacion_diseno',
-          titulo: 'Para el caso de la contratación de consultoría de obra con sistema de entrega de formulación y diseño, incluir la siguiente tabla:',
+          titulo: 'Datos de la formulación y el diseño',
           visibleSi: { opcion: 'tipo_consultoria', valor: 'formulacion_diseno' },
           bloques: [
             {
@@ -285,7 +287,7 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
         },
         {
           id: 'descripcion_supervision_expediente',
-          titulo: 'Para el caso de la contratación de supervisión de la elaboración de expediente técnico, incluir la siguiente tabla:',
+          titulo: 'Datos de la supervisión de la elaboración del expediente técnico',
           visibleSi: { opcion: 'tipo_consultoria', valor: 'supervision_expediente' },
           bloques: [
             {
@@ -302,7 +304,7 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
         },
         {
           id: 'descripcion_supervision_obra',
-          titulo: 'Para el caso de la contratación de supervisión de ejecución de obra, incluir la siguiente tabla:',
+          titulo: 'Datos de la supervisión de la ejecución de la obra',
           visibleSi: { opcion: 'tipo_consultoria', valor: 'supervision_obra' },
           bloques: [
             {
@@ -319,7 +321,7 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
         },
         {
           id: 'descripcion_supervision_diseno',
-          titulo: 'Para el caso de la contratación de supervisión de diseño y construcción, incluir la siguiente tabla:',
+          titulo: 'Datos de la supervisión del diseño y la construcción',
           visibleSi: { opcion: 'tipo_consultoria', valor: 'supervision_diseno_construccion' },
           bloques: [
             {
@@ -607,6 +609,12 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
                   texto:
                     'El contrato se rige por el sistema de entrega de Solo formulación o solo diseño, de conformidad con los artículos 159 y 160 del Reglamento. Se contrata a un consultor para que realice todas las actividades correspondientes a la formulación y evaluación en el marco del SNPMGI y, una vez obtenida la viabilidad, a otro consultor para la elaboración del expediente técnico.',
                 },
+                {
+                  // El formato trae los dos sistemas y aquí faltaba este.
+                  valor: 'formulacion_diseno',
+                  texto:
+                    'El contrato se rige por el sistema de entrega de Formulación y diseño, de conformidad con los artículos 159 y 160 del Reglamento. El contratista es responsable de los documentos técnicos de la fase de formulación y evaluación en el marco del SNPMGI y del expediente técnico.',
+                },
               ],
             },
           ],
@@ -796,6 +804,11 @@ export const PLANTILLA_CONSULTORIA_OBRAS: PlantillaRequerimiento = {
             {
               id: 'incentivo_respuesta',
               titulo: 'Incentivo por respuesta rápida de la supervisión',
+              // «Aplicable únicamente en los servicios de» supervisión.
+              visibleSi: {
+                opcion: 'tipo_consultoria',
+                valor: ['supervision_expediente', 'supervision_obra', 'supervision_diseno_construccion'],
+              },
               bloques: [
                 {
                   // Este incentivo NO existe para los otros dos servicios de

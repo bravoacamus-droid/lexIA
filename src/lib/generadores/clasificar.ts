@@ -7,6 +7,8 @@
  * pantalla siguiente. Lo que no se reconoce se deja sin marcar: «no
  * corresponde» nunca sale de no saber.
  */
+import { clasificarObra } from '@/lib/evaluacion/especialidades-de-obra';
+import { detectarEncargo } from './consultoria-de-obra';
 import { tiposDe, topeDeContratoMenor, type Objeto, type Via } from './rutas';
 
 const sinTildes = (s: string) =>
@@ -32,9 +34,23 @@ const BIENES_DE_SERVICIO = /(?:insumos|materiales|productos|articulos|utiles) (?
 const BIEN =
   /\b(?:adqui\w*|compra\w*|suministr\w*|equipos?|impresora\w*|uniformes?|papel\w*|sillas?|escritorios?|muebles?|mobiliario|laptops?|computadora\w*|materiales|alimentos?|combustible|gasolina|diesel|petroleo|productos?|insumos?|leche|hojuelas|boligrafos?|lapiceros?|vehiculos?|camionetas?|medicamentos?|cemento|tonner?s?|utiles|repuestos?|herramientas?)\b/;
 
+/**
+ * Cómo se llaman las inversiones: «Mejoramiento del servicio educativo de la
+ * I.E. …». Decía «servicio» y salía como servicio.
+ */
+const INVERSION = /^(?:(?:la )?(?:contratacion|ejecucion) de (?:la )?obra:? *)?[«"“]?(?:mejoramiento|creacion|construccion|ampliacion|recuperacion|rehabilitacion|instalacion|renovacion|remodelacion|reconstruccion)\b/;
+/** Quien diseña y además ejecuta hace una obra, no una consultoría. */
+const DISENA_Y_EJECUTA = /(?:diseno|expediente tecnico)(?: de (?:la )?obra)? y (?:la )?(?:ejecucion|construccion)/;
+
 export function objetoDe(texto: string): Objeto | null {
   const s = sinTildes(texto);
   if (!s) return null;
+  // «Supervisión de la ejecución de la obra» salía como obra.
+  // «Una retroexcavadora para la oficina de supervisión de obras» es una compra.
+  if (/^(?:la )?(?:adquisicion|compra)\b/.test(s)) return 'bienes';
+  if (/supervis|elaboracion|formulacion|estudio definitivo/.test(s) && detectarEncargo(texto)) return 'consultoria';
+  if (!/supervis/.test(s) && DISENA_Y_EJECUTA.test(s)) return 'obras';
+  if (INVERSION.test(s) && clasificarObra(texto).length > 0) return 'obras';
   if (CONSULTORIA.test(s)) return 'consultoria';
   if (COMPRA.test(s) || BIENES_DE_SERVICIO.test(s)) return 'bienes';
   if (OBRA.test(s) && !/^servicio de mantenimiento/.test(s)) return 'obras';
@@ -53,10 +69,10 @@ export function tipoDe(texto: string, via: Via | null, objeto: Objeto | null): s
   if (/vaso de leche/.test(s)) return hay('P03');
   if (/mantenimiento (?:vial|rutinario|periodico).{0,40}(?:camino|carretera|via|tramo)|mantenimiento vial/.test(s)) return hay('P07');
   if (/gerente de proyecto|experto(?:s)? (?:para|que|en la evaluacion)/.test(s)) return hay('P08');
-  if (/(?:supervision|consultoria) de (?:la |una )?obra|expediente tecnico/.test(s)) return hay('P10');
+  if (objeto === 'consultoria' && (/(?:supervision|consultoria) de (?:la |una )?obra|expediente tecnico/.test(s) || detectarEncargo(texto))) return hay('P10') ?? hay('M04');
   if (/locador|persona natural|por honorarios/.test(s)) return hay('M03');
   if (objeto === 'obras') {
-    if (/diseno y construccion|diseno y ejecucion/.test(s)) return hay('P12');
+    if (DISENA_Y_EJECUTA.test(s)) return hay('P12');
     if (/expediente (?:tecnico )?aprobado/.test(s)) return hay('P11');
     return null;
   }

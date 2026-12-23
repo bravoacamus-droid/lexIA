@@ -5,6 +5,7 @@
  * R26 y R33 a R40). Van por código y solo avisan: la vía la confirma la DEC,
  * así que ningún aviso impide seguir con el borrador.
  */
+import { preguntaDelEncargo } from '../consultoria-de-obra';
 import { topeDeContratoMenor, anioEnLima, NOMBRE_DE_VIA, tipoPorId, type Via } from '../rutas';
 import { parteDeCandidata, sinRequisitoEspecifico } from './dic';
 import { montoDe } from '../ensamblador';
@@ -247,7 +248,7 @@ export function relatoDelExpediente(ex: Expediente): string {
   pon('Lugar de entrega o prestación', ex.lugar);
   pon('Plazo previsto', ex.plazo);
   if (!/aún no lo sé/i.test(ex.respuesta)) pon('Forma de entrega o prestación', ex.respuesta);
-  if (tipo) pon(tipo.pregunta, ex.detalle);
+  if (tipo) pon(preguntaDelEncargo(tipo, ex.que).pregunta, ex.detalle);
 
   const items = ex.items.filter((it) => it.nombre.trim());
   if (items.length > 0) {
