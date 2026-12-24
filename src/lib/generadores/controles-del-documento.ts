@@ -21,7 +21,8 @@
  * Prueba sin red: `scripts/pruebas/generador-v4.ts`.
  */
 import type { Aviso, RespuestasRequerimiento } from './ensamblador';
-import { detectarEncargo, esEncargo, esSupervision } from './consultoria-de-obra';
+import { esFormatoDeConcurso, ID_CONCURSO_OBRA } from './concurso-arquitectonico';
+import { claseDeLaObra, detectarEncargo, esEncargo, esSupervision } from './consultoria-de-obra';
 import { detectarEncargoVial, esEncargoVial, podriaSerObra } from './encargo-vial';
 import { esFormatoVial } from './encargo';
 import type { Bloque, BloqueTabla, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
@@ -160,6 +161,56 @@ function mantenimientoVial(p: PlantillaRequerimiento, r: RespuestasRequerimiento
   return salida;
 }
 
+/** El concurso arquitectónico (v5 de César, 15/12/2026; artículo 135 del Reglamento). */
+function concurso(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titulo: string): Aviso[] {
+  if (!esFormatoDeConcurso(p)) return [];
+  const salida: Aviso[] = [];
+  const poner = (mensaje: string, fundamento: string, bloque: string) => salida.push({ validacion: 'concurso_arquitectonico', mensaje, fundamento, nivel: 'advertencia', bloque });
+  const BASES = 'Bases estándar del concurso de proyectos arquitectónicos y urbanísticos, Capítulo III';
+  const nombre = titulo.match(/\*\*(.+?)\*\*/)?.[1] ?? '';
+  const conObra = p.id === ID_CONCURSO_OBRA;
+
+  // El personal mínimo de cada componente.
+  const cuadros = ['personal_clave', 'calificaciones_personal_clave', 'experiencia_personal_clave'];
+  const con = cuadros.filter((id) => filasDe(r, id).length > 0);
+  const cargos = (id: string) => filasDe(r, id).map((f) => plano(f[0] ?? ''));
+  const todos = con.flatMap(cargos);
+  if (todos.length > 0) {
+    const residente = con.find((id) => cargos(id).some((c) => /residente/.test(c)));
+    if (!todos.some((c) => /(?:jefe|responsable|director).*(?:expediente|diseno|proyecto|estudio)/.test(c))) {
+      poner('Falta el jefe de elaboración del expediente técnico: es el personal clave mínimo del diseño.', `${BASES}; Reglamento, art. 172`, con[0]);
+    }
+    if (conObra && !residente) poner('Falta el residente de obra: es el personal clave mínimo de la construcción.', `${BASES}; Reglamento, art. 177`, con[0]);
+    if (!conObra && residente) {
+      poner('Pides un residente de obra, pero aquí solo se contrata el diseño. Una nota de las bases lo menciona y otra no: quítalo o sustenta por qué hace falta.', BASES, residente);
+    }
+  }
+
+  // Calificar la propuesta es del jurado.
+  if (/se valorara|\bpuntos\b|\bpuntaje/.test(plano(r.redacciones.lineamientos_diseno ?? ''))) {
+    poner('Los lineamientos hablan de valorar o de puntajes. Eso va en los factores de evaluación, que aplica el jurado: aquí se dice qué debe lograr el diseño.', 'Reglamento, art. 135', 'lineamientos_diseno');
+  }
+
+  if (conObra) {
+    // «Obras urbanas, edificaciones y afines», en el cuadro de procedimientos.
+    const cuadro = filasDe(r, 'especialidades').map((f) => plano(f.slice(1).join(' ')));
+    const clase = claseDeLaObra(nombre);
+    const clases = cuadro.length > 0 ? cuadro : clase ? [plano(`${clase.especialidad} ${clase.subespecialidad ?? ''}`)] : [];
+    if (clases.length > 0 && !clases.some((c) => /edificacion|urban/.test(c))) {
+      poner('El concurso con construcción es solo para obras urbanas, edificaciones y afines, y esta obra parece de otra especialidad. Confírmalo con el área técnica.', 'Reglamento, cuadro de procedimientos de selección; Directiva N° 0005-2025-EF/54.01', 'especialidades');
+    }
+  } else {
+    if (/(?:diseno|expediente tecnico)(?: de (?:la )?obra)? y (?:la )?(?:ejecucion|construccion)/.test(plano(nombre))) {
+      poner('La denominación incluye construir la obra y este formato es solo para el diseño. Corresponde «Concurso arquitectónico con construcción», en Obras.', 'Reglamento, art. 135.1', 'tipo_consultoria');
+    }
+    const [total, formulacion, diseno] = ['plazo_servicio', 'plazo_formulacion', 'plazo_diseno'].map((id) => numero(r.campos[id] ?? ''));
+    if (r.opciones.tipo_consultoria === 'formulacion_diseno' && total && formulacion && diseno && formulacion + diseno !== total) {
+      poner(`La formulación y el diseño suman ${formulacion + diseno} días y el plazo del servicio es de ${total}. Las bases piden que concuerden.`, BASES, 'plazo_formulacion');
+    }
+  }
+  return salida;
+}
+
 /** El comienzo del documento, hasta la primera sección: trae la denominación. */
 const tituloDe = (markdown: string) => markdown.split(/\n#{1,3}\s*\d/)[0].slice(0, 800);
 
@@ -289,6 +340,7 @@ export function controlesDelDocumento(
     ...penalidades(plantilla, respuestas, enElDocumento),
     ...pagoYVicios(plantilla, respuestas, tituloDe(markdown)),
     ...mantenimientoVial(plantilla, respuestas, tituloDe(markdown)),
+    ...concurso(plantilla, respuestas, tituloDe(markdown)),
     ...porcentajesDePago(markdown),
     ...restos(markdown, corchetesDelFormato(plantilla)),
   ];
