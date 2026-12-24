@@ -136,11 +136,11 @@ const objetos: Array<[string, string | null]> = [
   ['Adquisición de insumos de limpieza', 'bienes'],
   ['Compra de uniformes para el personal', 'bienes'],
   ['Servicio de consultoría para el diagnóstico de procesos', 'consultoria'],
-  ['Supervisión de la obra de saneamiento', 'consultoria'],
+  ['Supervisión de la obra de saneamiento', 'consultoria_obra'],
   ['Construcción de un módulo de atención', 'obras'],
   ['Adquisición de materiales para la construcción de veredas', 'bienes'],
   ['Servicio de mantenimiento de equipos informáticos', 'servicios'],
-  ['Elaboración del expediente técnico del puente', 'consultoria'],
+  ['Elaboración del expediente técnico del puente', 'consultoria_obra'],
   ['Suministro de combustible para los vehículos', 'bienes'],
   ['Laptops para las brigadas', 'bienes'],
   ['algo que todavía no definimos', null],
@@ -232,7 +232,7 @@ const relato = relatoDelExpediente(con({ FH: d('parcial', {}), CEAM: d('no_corre
 ok(relato.includes('versión 2') && relato.includes('no inventar'), 'la ficha confirmada va al relato con su resolución');
 ok(!relato.includes('catálogo aplicable'), 'lo descartado no va');
 ok(!relatoDelExpediente(base({ respuesta: 'Aún no lo sé' })).includes('Aún no lo sé'), '«Aún no lo sé» no se redacta');
-ok(relatoDelExpediente(base({ que: 'x'.repeat(3000), detalle: 'y'.repeat(2000), paraQue: 'z'.repeat(2000), resultado: 'w'.repeat(2000) })).length <= 8000, 'el relato cabe en la ruta');
+ok(relatoDelExpediente(base({ que: 'x'.repeat(3000), detalle: 'y'.repeat(2000), paraQue: 'z'.repeat(2000), resultado: 'w'.repeat(2000) })).length <= 16_000, 'el relato cabe en la ruta');
 ok(denominacionDelExpediente(base()) === 'Servicio de limpieza de oficinas', 'el nombre es la primera frase');
 ok(ExpedienteSchema.safeParse(con({ FH: d('total', {}) })).success, 'el expediente pasa el esquema de la ruta');
 ok(normalizarRespuestas({ expediente: base() }, 'x').expediente?.tipo === 'P05', 'el expediente no se pierde al guardar');

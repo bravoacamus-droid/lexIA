@@ -173,7 +173,7 @@ formato de consultoría, con conformidades y comprobantes; (2) una nota de las
 bases pide también residente de obra y otra solo el jefe del expediente.
 Mientras tanto: lo de su formato, y el residente se avisa.
 
-Falta: las pantallas como las del prototipo (portada, cinco objetos, 37
+(Hecho el 24/12/2026, ver al final; el borrador por secciones no.) Faltaba: las pantallas como las del prototipo (portada, cinco objetos, 37
 tipos, preguntas por tipo, borrador corto con los seis estados) y las rutas de
 la v5 que siguen pendientes.
 
@@ -203,4 +203,18 @@ Preguntas para César:
    requisito y veinticinco en los servicios periódicos. Mientras tanto, quince
    en los dos, como en servicios en general.
 
-Pendiente de la v5: las pantallas como su prototipo.
+## Pantallas como el prototipo (24/12/2026)
+
+- La página del generador es el paso 1: portada con «Describir mi necesidad» y
+  «Adjuntar documento», tres vías, cinco objetos y el tipo en un desplegable;
+  debajo, los requerimientos recientes.
+- Los 38 tipos del prototipo en `prestaciones.ts`, más la consultoría menor. El
+  tipo deja elegido en el formato lo que ya dice (llave en mano, plan vial,
+  supervisión de obra…).
+- Paso 2: insumos, pregunta y datos de cada tipo, y antecedentes, justificación
+  y objetivos específicos. Lo escrito va al borrador con su nombre.
+- Paso 3: validaciones de la prestación (pendiente, confirmado, observado) y su
+  evidencia. No salen en el documento; la revisión avisa lo que falta.
+- No se hizo: el borrador con una sección a la vez (consultado a César, sin
+  respuesta) y el selector de «Modelo de referencia», que en el prototipo es
+  «para simulación».

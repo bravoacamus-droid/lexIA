@@ -27,11 +27,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { avisoDePlan, creditosCambiaron } from '@/lib/billing/aviso-de-plan';
-import { clasificar } from '@/lib/generadores/clasificar';
+import { clasificar, proponerTipo } from '@/lib/generadores/clasificar';
 import { montoDe } from '@/lib/generadores/ensamblador';
 import { expedienteVacio } from '@/lib/generadores/fichas/expediente';
 import { denominacionDelExpediente } from '@/lib/generadores/fichas/reglas';
 import type { Expediente, ItemDeFichas } from '@/lib/generadores/fichas/tipos';
+import { objetoAlDia, prestacionDe, prestacionPorId } from '@/lib/generadores/prestaciones';
 import { NOMBRE_DE_VIA, tipoPorId, type Via } from '@/lib/generadores/rutas';
 import { adelgazarDocx, esDocx } from '@/lib/subidas/adelgazar-docx';
 import { LIMITE_CUERPO_BYTES, enMegas } from '@/lib/subidas/limites';
@@ -45,17 +46,22 @@ import { Panel } from './piezas';
 
 const INICIO = '/generador/requerimiento-plantilla';
 
-const clasificado = (ex: Expediente) => !!ex.via && !!ex.objeto && !!ex.tipo;
+export const clasificado = (ex: Expediente) => !!ex.via && !!ex.objeto && !!ex.tipo && !!ex.prestacion;
+
+/** Elegir la vía y el tipo no es un borrador: hay algo escrito o adjunto. */
+const conContenido = (ex: Expediente) =>
+  [ex.que, ex.paraQue, ex.resultado, ex.area, ex.monto, ex.lugar, ex.plazo, ex.detalle, ex.respuesta, ...Object.values(ex.datos ?? {})].some((x) => x.trim());
 
 export function AsistenteDeRequerimiento({
   usuario,
-  via,
+  inicial,
   borradorId,
   entrada,
   consultar,
 }: {
   usuario: string;
-  via: Via | null;
+  /** Lo que ya se eligió en la portada. */
+  inicial: Partial<Expediente>;
   /** Seguir con uno empezado. */
   borradorId: string | null;
   /** «Describir mi necesidad» y «Usar documento» entran por el paso 2. */
@@ -64,7 +70,7 @@ export function AsistenteDeRequerimiento({
 }) {
   const router = useRouter();
   const [id, setId] = useState(borradorId ?? '');
-  const [ex, setEx] = useState<Expediente>(() => expedienteVacio(via));
+  const [ex, setEx] = useState<Expediente>(() => ({ ...expedienteVacio(), ...inicial }));
   const [paso, setPaso] = useState(entrada === 'clasificar' ? 0 : 1);
   const [documento, setDocumento] = useState<DocumentoDeApoyo | null>(null);
   const [cargado, setCargado] = useState(false);
@@ -85,7 +91,10 @@ export function AsistenteDeRequerimiento({
   useEffect(() => {
     const previo = borradorId ? leerBorradores(usuario).find((b) => b.id === borradorId) : undefined;
     if (previo) {
-      setEx({ ...expedienteVacio(), ...previo.expediente });
+      // Los guardados antes del 24/12/2026 no separan las dos consultorías ni
+      // dicen la prestación.
+      const p = { ...expedienteVacio(), ...previo.expediente };
+      setEx({ ...p, objeto: objetoAlDia(p.objeto, p.tipo), prestacion: p.prestacion ?? prestacionDe(p.que, p.tipo) });
       setPaso(Math.min(previo.paso, 2));
       setDocumento(previo.documento);
     } else {
@@ -97,7 +106,7 @@ export function AsistenteDeRequerimiento({
   useEffect(() => {
     if (!cargado || !id) return;
     // No se guarda un asistente vacío: entrar y salir no deja borrador.
-    if (!ex.que.trim() && !documento && !ex.objeto) return;
+    if (!documento && !conContenido(ex)) return;
     const espera = setTimeout(() => {
       if (terminado.current) return;
       const b: BorradorLocal = { id, expediente: ex, paso, documento, actualizado: new Date().toISOString() };
@@ -116,7 +125,10 @@ export function AsistenteDeRequerimiento({
     // Se describió antes de clasificar: se propone y se confirma en el 1.
     if (destino >= 2 && !clasificado(ex)) {
       const c = clasificar(ex.que, { via: ex.via, monto: montoDe(ex.monto) });
-      cambiar({ via: ex.via ?? c.via, objeto: ex.objeto ?? c.objeto, tipo: ex.tipo ?? c.tipo });
+      const via = ex.via ?? c.via;
+      const objeto = ex.objeto ?? c.objeto;
+      const propuesto = ex.prestacion ? {} : ex.objeto ? proponerTipo(ex.que, via, objeto) : { tipo: c.tipo, prestacion: c.prestacion };
+      cambiar({ via, objeto, ...propuesto });
       setRazones(razonesOAviso(c));
       setPaso(0);
       subir();
@@ -219,6 +231,7 @@ export function AsistenteDeRequerimiento({
   }
 
   const tipo = tipoPorId(ex.tipo);
+  const prestacion = prestacionPorId(ex.prestacion);
   /** Con la necesidad ya contada no se sigue sin clasificar: daría vueltas. */
   const faltaClasificar = paso === 0 && !clasificado(ex) && (!!ex.que.trim() || (!!ex.via && !!ex.objeto));
 
@@ -274,7 +287,7 @@ export function AsistenteDeRequerimiento({
           onQuitarDocumento={() => setDocumento(null)}
           bajada={
             entrada === 'documento' && !documento
-              ? 'Adjunta tu documento más abajo y di en una línea qué necesitas. A-LexIA lo reparte después en el formato.'
+              ? 'Adjunta tu documento y di en una línea qué necesitas. A-LexIA lo reparte después en el formato.'
               : undefined
           }
         />
@@ -287,7 +300,7 @@ export function AsistenteDeRequerimiento({
             cambiar(c);
             // Si la vía nueva no tiene ese objeto o el tipo queda por elegir,
             // se termina de clasificar antes de seguir.
-            if (!c.tipo) setPaso(0);
+            if (!c.prestacion) setPaso(0);
             toast.success(`Ahora va por ${NOMBRE_DE_VIA[c.via as Via].toLowerCase()}`, { description: 'Lo que escribiste se conserva.' });
           }}
         />
@@ -317,7 +330,7 @@ export function AsistenteDeRequerimiento({
           <DialogHeader>
             <DialogTitle>Generar el borrador</DialogTitle>
             <DialogDescription>
-              {tipo?.documento} para {tipo?.nombre.toLowerCase()}, {ex.via && NOMBRE_DE_VIA[ex.via].toLowerCase()}. Puedes
+              {tipo?.documento} para {(prestacion ?? tipo)?.nombre.toLowerCase()}, {ex.via && NOMBRE_DE_VIA[ex.via].toLowerCase()}. Puedes
               corregir el nombre de la contratación ahora o después.
             </DialogDescription>
           </DialogHeader>

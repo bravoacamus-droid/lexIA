@@ -15,7 +15,7 @@
 export const VIAS = ['menor', 'seleccion', 'catalogo'] as const;
 export type Via = (typeof VIAS)[number];
 
-export const OBJETOS = ['bienes', 'servicios', 'consultoria', 'obras'] as const;
+export const OBJETOS = ['bienes', 'servicios', 'consultoria', 'consultoria_obra', 'obras'] as const;
 export type Objeto = (typeof OBJETOS)[number];
 
 export const NOMBRE_DE_VIA: Record<Via, string> = {
@@ -33,8 +33,9 @@ export const DETALLE_DE_VIA: Record<Via, string> = {
 export const NOMBRE_DE_OBJETO: Record<Objeto, string> = {
   bienes: 'Bienes',
   servicios: 'Servicios',
-  consultoria: 'Consultoría',
-  obras: 'Obras',
+  consultoria: 'Consultoría general',
+  consultoria_obra: 'Consultoría de obra',
+  obras: 'Ejecución de obras',
 };
 
 export interface TipoDeRequerimiento {
@@ -109,7 +110,7 @@ export const TIPOS: TipoDeRequerimiento[] = [
   t('P09', 'seleccion', 'consultoria', 'Consultoría en general', 'Estudios, diagnósticos y asesorías especializadas.', 'ps-servicios-consultoria', TDR,
     '¿Qué decisión permitirá tomar el estudio y con qué insumos se cuenta?',
     'Método cuando haga falta, datos de entrada, revisiones y aceptación del producto.'),
-  t('P10', 'seleccion', 'consultoria', 'Consultoría de obra', 'Expediente técnico, diseño o supervisión de una obra.', 'ps-consultoria-obras', TDR,
+  t('P10', 'seleccion', 'consultoria_obra', 'Consultoría de obra', 'Expediente técnico, diseño o supervisión de una obra.', 'ps-consultoria-obras', TDR,
     '¿Qué se diseñará o supervisará y cuál es la inversión vinculada?',
     'Relacionar alcance, sistema, contrato principal, costos, entregables y responsabilidades.'),
   t('P11', 'seleccion', 'obras', 'Solo construcción', 'Ya existe un expediente técnico aprobado.', 'ps-obras-solo-construccion', 'Expediente técnico y condiciones',
@@ -120,7 +121,7 @@ export const TIPOS: TipoDeRequerimiento[] = [
     'Separar diseño y ejecución. Precisar revisiones, hitos, terreno y riesgos.'),
   // El concurso del artículo 135, con las preguntas de la v5 de César
   // (15/12/2026). Se derivan de P10 y P12: `plantillas/concurso-arquitectonico.ts`.
-  t('P13', 'seleccion', 'consultoria', 'Concurso arquitectónico', 'El diseño se elige por su propuesta arquitectónica, que califica un jurado.', 'ps-concurso-arquitectonico', TDR,
+  t('P13', 'seleccion', 'consultoria_obra', 'Concurso arquitectónico', 'El diseño se elige por su propuesta arquitectónica, que califica un jurado.', 'ps-concurso-arquitectonico', TDR,
     '¿Qué restricciones son obligatorias y qué decisiones quedan abiertas al proyectista?',
     'El área usuaria sustenta por qué va a concurso. Precisar programa de necesidades, predio y lineamientos de diseño.'),
   t('P14', 'seleccion', 'obras', 'Concurso arquitectónico con construcción', 'Quien gana con su propuesta arquitectónica diseña y ejecuta la obra.', 'ps-concurso-arquitectonico-obra', 'Objetivos funcionales y condiciones',

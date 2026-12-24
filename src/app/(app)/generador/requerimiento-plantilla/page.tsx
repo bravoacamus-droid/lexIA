@@ -33,7 +33,7 @@ export default async function RequerimientosPlantillaPage() {
 
   const { data } = await supabase
     .from('requerimientos_plantilla')
-    .select('id, plantilla_id, denominacion, status, updated_at, tipo:respuestas->expediente->>tipo')
+    .select('id, plantilla_id, denominacion, status, updated_at, tipo:respuestas->expediente->>tipo, prestacion:respuestas->expediente->>prestacion')
     .eq('user_id', user.id)
     .order('updated_at', { ascending: false })
     .limit(200);

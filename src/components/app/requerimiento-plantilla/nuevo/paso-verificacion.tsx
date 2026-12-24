@@ -48,6 +48,8 @@ import { leerRespuesta } from '@/lib/subidas/leer-respuesta';
 import { cn } from '@/lib/utils';
 import { AvisoDeRuta, cambioDeVia } from './paso-clasificacion';
 import { Nota, Panel } from './piezas';
+import { prestacionPorId, validacionesDe } from '@/lib/generadores/prestaciones';
+import { ValidacionesDeLaPrestacion } from './validaciones';
 
 export type Cambio = Partial<Expediente> | ((previo: Expediente) => Partial<Expediente>);
 
@@ -190,11 +192,12 @@ export function PasoVerificacion({
     setActivo(`i${n}`);
   };
 
-  const alertas = alertasDeRuta(ex).filter((a) => a.control !== 'R33' && a.control !== 'R03' && a.control !== 'R01');
+  const alertas = alertasDeRuta(ex).filter((a) => a.control !== 'R33' && a.control !== 'V5' && a.control !== 'R03' && a.control !== 'R01');
   const buscando = consultando.has(item.id);
   const vencida = consultaVencida(item, ex.lugar);
 
-  return (
+  const prestacion = prestacionPorId(ex.prestacion);
+  const fichas = (
     <Panel className="space-y-6">
       <header>
         <h2 className="text-xl font-bold tracking-tight">Verifica las fichas por ítem</h2>
@@ -318,6 +321,20 @@ export function PasoVerificacion({
         </details>
       )}
     </Panel>
+  );
+  if (!prestacion || validacionesDe(prestacion).length === 0) return fichas;
+  const validaciones = (
+    <Panel>
+      <ValidacionesDeLaPrestacion prestacion={prestacion} expediente={ex} onCambio={onCambio} />
+    </Panel>
+  );
+  // En obras y encargos técnicos lo primero son las validaciones, como en el
+  // prototipo de César; en bienes y servicios, las fichas.
+  return (
+    <div className="space-y-5">
+      {prestacion.tecnica ? validaciones : fichas}
+      {prestacion.tecnica ? fichas : validaciones}
+    </div>
   );
 }
 

@@ -12,6 +12,7 @@ import { esConcursoArquitectonico } from './concurso-arquitectonico';
 import { detectarEncargo } from './consultoria-de-obra';
 import { esMantenimientoVial } from './encargo-vial';
 import { esGestionDeInstalaciones, esObraConOperacion } from './operacion-y-mantenimiento';
+import { objetoEnVia, prestacionDe, prestacionesDe } from './prestaciones';
 import { tiposDe, topeDeContratoMenor, type Objeto, type Via } from './rutas';
 
 const sinTildes = (s: string) =>
@@ -21,6 +22,8 @@ export interface Clasificacion {
   via: Via | null;
   objeto: Objeto | null;
   tipo: string | null;
+  /** La prestación de César dentro de ese tipo (`prestaciones.ts`). */
+  prestacion: string | null;
   /** Por qué se propone, en una frase por cosa propuesta. */
   razones: string[];
 }
@@ -42,6 +45,7 @@ const BIEN =
  * I.E. …». Decía «servicio» y salía como servicio.
  */
 const INVERSION = /^(?:(?:la )?(?:contratacion|ejecucion) de (?:la )?obra:? *)?[«"“]?(?:mejoramiento|creacion|construccion|ampliacion|recuperacion|rehabilitacion|instalacion|renovacion|remodelacion|reconstruccion)\b/;
+const DE_OBRA = /(?:supervision|consultoria) de (?:la |una )?obra|expediente tecnico/;
 /** Quien diseña y además ejecuta hace una obra, no una consultoría. */
 const DISENA_Y_EJECUTA = /(?:diseno|expediente tecnico)(?: de (?:la )?obra)? y (?:la )?(?:ejecucion|construccion)/;
 
@@ -50,20 +54,20 @@ export function objetoDe(texto: string): Objeto | null {
   if (!s) return null;
   // «Concurso de proyectos arquitectónicos para la construcción de…»: sin
   // ejecutar la obra, es el diseño.
-  if (esConcursoArquitectonico(texto)) return DISENA_Y_EJECUTA.test(s) ? 'obras' : 'consultoria';
+  if (esConcursoArquitectonico(texto)) return DISENA_Y_EJECUTA.test(s) ? 'obras' : 'consultoria_obra';
   // «Supervisión de la ejecución de la obra» salía como obra.
   // «Una retroexcavadora para la oficina de supervisión de obras» es una compra.
   if (/^(?:la )?(?:adquisicion|compra)\b/.test(s)) return 'bienes';
   if (esObraConOperacion(texto)) return 'obras';
   // Antes que la consultoría: «diseño de la gestión de instalaciones» no es el de una obra.
   if (esGestionDeInstalaciones(texto) && !COMPRA.test(s) && !INVERSION.test(s)) return 'servicios';
-  if (/supervis|elaboracion|formulacion|estudio definitivo/.test(s) && detectarEncargo(texto)) return 'consultoria';
+  if (/supervis|elaboracion|formulacion|estudio definitivo/.test(s) && detectarEncargo(texto)) return 'consultoria_obra';
   // Elaborar el plan de gestión vial va en las bases de mantenimiento vial, no
   // en las de consultoría (literal d del artículo 129 del Reglamento).
   if (esMantenimientoVial(texto) && !/expediente tecnico/.test(s) && !COMPRA.test(s) && !BIENES_DE_SERVICIO.test(s) && !INVERSION.test(s)) return 'servicios';
   if (!/supervis/.test(s) && DISENA_Y_EJECUTA.test(s)) return 'obras';
   if (INVERSION.test(s) && clasificarObra(texto).length > 0) return 'obras';
-  if (CONSULTORIA.test(s)) return 'consultoria';
+  if (CONSULTORIA.test(s)) return DE_OBRA.test(s) || detectarEncargo(texto) ? 'consultoria_obra' : 'consultoria';
   if (COMPRA.test(s) || BIENES_DE_SERVICIO.test(s)) return 'bienes';
   if (OBRA.test(s) && !/^servicio de mantenimiento/.test(s)) return 'obras';
   if (SERVICIO.test(s)) return 'servicios';
@@ -84,7 +88,7 @@ export function tipoDe(texto: string, via: Via | null, objeto: Objeto | null): s
   if (objeto === 'servicios' && esMantenimientoVial(texto)) return hay('P07') ?? hay('M02');
   if (objeto === 'servicios' && esGestionDeInstalaciones(texto)) return hay('P16') ?? hay('M02');
   if (/gerente de proyecto|experto(?:s)? (?:para|que|en la evaluacion)/.test(s)) return hay('P08');
-  if (objeto === 'consultoria' && (/(?:supervision|consultoria) de (?:la |una )?obra|expediente tecnico/.test(s) || detectarEncargo(texto))) return hay('P10') ?? hay('M04');
+  if (objeto === 'consultoria_obra') return hay('P10');
   if (/locador|persona natural|por honorarios/.test(s)) return hay('M03');
   if (objeto === 'obras') {
     if (esObraConOperacion(texto)) return hay('P15');
@@ -113,7 +117,7 @@ export function clasificar(texto: string, dado: { via?: Via | null; monto?: numb
     );
   }
   let objeto = objetoDe(texto);
-  if (via === 'catalogo' && (objeto === 'obras' || objeto === 'consultoria')) {
+  if (via === 'catalogo' && (objeto === 'obras' || objeto === 'consultoria' || objeto === 'consultoria_obra')) {
     razones.push('Las obras y consultorías no se compran por catálogo: elige otra vía.');
     via = null;
   }
@@ -122,13 +126,24 @@ export function clasificar(texto: string, dado: { via?: Via | null; monto?: numb
       {
         bienes: 'Se recibe un bien: es una adquisición.',
         servicios: 'Alguien realiza una actividad para la Entidad: es un servicio.',
-        consultoria: 'El resultado es un producto intelectual o la supervisión de una obra: es consultoría.',
+        consultoria: 'El resultado es un producto intelectual: es consultoría.',
+        consultoria_obra: 'Se diseña o se supervisa una obra: es consultoría de obra.',
         obras: 'Se construye o rehabilita infraestructura: es una obra.',
       }[objeto],
     );
   }
-  if (via && objeto && tiposDe(via, objeto).length === 0) objeto = null;
-  return { via, objeto, tipo: tipoDe(texto, via, objeto), razones };
+  objeto = objetoEnVia(objeto, via);
+  return { via, objeto, ...proponerTipo(texto, via, objeto), razones };
+}
+
+/** El tipo y la prestación que se proponen. Sin nada escrito no se adivina, salvo que haya una sola. */
+export function proponerTipo(texto: string, via: Via | null, objeto: Objeto | null): Pick<Clasificacion, 'tipo' | 'prestacion'> {
+  if (!texto.trim()) {
+    const [unica, ...mas] = prestacionesDe(via, objeto);
+    return unica && mas.length === 0 ? { tipo: unica.tipo, prestacion: unica.id } : { tipo: null, prestacion: null };
+  }
+  const tipo = tipoDe(texto, via, objeto);
+  return { tipo, prestacion: prestacionDe(texto, tipo) };
 }
 
 /**
@@ -148,7 +163,7 @@ export function preguntaDeSeguimiento(texto: string, objeto: Objeto | null): { p
       pregunta: '¿Qué documentación técnica está disponible?',
       opciones: ['Expediente aprobado', 'Estudios preliminares', 'Ninguna todavía', 'Aún no lo sé'],
     };
-  if (objeto === 'consultoria')
+  if (objeto === 'consultoria' || objeto === 'consultoria_obra')
     return {
       pregunta: '¿Qué producto se requiere?',
       opciones: ['Estudio o diagnóstico', 'Expediente técnico o diseño', 'Supervisión', 'Aún no lo sé'],

@@ -7,6 +7,7 @@ import { MontoSchema, normalizarRespuestas, type RespuestasRequerimiento } from 
 import { ExpedienteSchema } from '@/lib/generadores/fichas/tipos';
 import { limpiarProfundo } from '@/lib/generadores/limpiar-texto';
 import { completarConLoAnterior } from '@/lib/generadores/datos-de-la-entidad-servidor';
+import { opcionesDeLaPrestacion } from '@/lib/generadores/prestaciones';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -112,7 +113,8 @@ export async function POST(req: Request) {
         // pedir. Observación de César del 18/08/2026.
         campos: { denominacion },
         redacciones: {},
-        opciones: {},
+        // «Llave en mano» o «Solo diseño» ya se eligió en el asistente.
+        opciones: opcionesDeLaPrestacion(parsed.data.expediente?.prestacion, plantilla),
         tablas: {},
         condiciones: {},
         ...(parsed.data.expediente ? { expediente: limpiarProfundo(parsed.data.expediente) } : {}),

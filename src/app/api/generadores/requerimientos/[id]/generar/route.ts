@@ -24,7 +24,7 @@ export const maxDuration = 300;
 
 const Schema = z.object({
   // Con documento basta su texto: el relato puede venir vacío.
-  relato: z.string().max(8000),
+  relato: z.string().max(16_000),
   /**
    * Lo que el formulario tiene y aún no ha guardado. Sin esto se
    * generaría sobre el estado anterior y se podría escribir encima de lo

@@ -51,11 +51,11 @@ for (const [d, espera, relato] of CASOS) {
 
 console.log('\n— El asistente —');
 const va = (t: string, objeto: string | null, tipo: string | null) => { const c = clasificar(t, { via: 'seleccion' }); ok(c.objeto === objeto && c.tipo === tipo, `${objeto} ${tipo ?? '(se elige)'} ← ${t}`, c); };
-va('Supervisión de la ejecución de la obra Mejoramiento de pistas y veredas', 'consultoria', 'P10');
+va('Supervisión de la ejecución de la obra Mejoramiento de pistas y veredas', 'consultoria_obra', 'P10');
 va('Mejoramiento del servicio educativo de la institución educativa N° 100', 'obras', null);
 va('Mejoramiento de la carretera Uno - Dos, con expediente técnico aprobado', 'obras', 'P11');
 va('Elaboración del expediente técnico y ejecución de la obra del mercado', 'obras', 'P12');
-va('Elaboración del expediente técnico del mercado', 'consultoria', 'P10');
+va('Elaboración del expediente técnico del mercado', 'consultoria_obra', 'P10');
 va('Mejoramiento del servicio de internet de la sede', 'servicios', 'P05');
 va('Instalación de cortinas en la biblioteca de la sede', 'obras', null);
 va('Adquisición de retroexcavadora para la oficina de supervisión de obras', 'bienes', 'P01');

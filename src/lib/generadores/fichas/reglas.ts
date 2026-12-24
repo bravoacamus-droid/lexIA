@@ -5,6 +5,7 @@
  * R26 y R33 a R40). Van por código y solo avisan: la vía la confirma la DEC,
  * así que ningún aviso impide seguir con el borrador.
  */
+import { ANTECEDENTES, esRespuestaDeContenido, prestacionPorId, validacionesDe } from '../prestaciones';
 import { preguntaDelEncargo } from '../encargo';
 import { topeDeContratoMenor, anioEnLima, NOMBRE_DE_VIA, tipoPorId, type Via } from '../rutas';
 import { parteDeCandidata, sinRequisitoEspecifico } from './dic';
@@ -40,7 +41,7 @@ export const consultaVencida = (it: ItemDeFichas, lugar: string) =>
 
 /** FT, DIC y catálogo no aplican a obras ni consultorías. */
 export const fuentesDe = (ex: Pick<Expediente, 'objeto'>): Fuente[] =>
-  ex.objeto === 'obras' || ex.objeto === 'consultoria' ? ['FH'] : ['FH', 'FT', 'DIC', 'CEAM'];
+  ex.objeto === 'obras' || ex.objeto === 'consultoria' || ex.objeto === 'consultoria_obra' ? ['FH'] : ['FH', 'FT', 'DIC', 'CEAM'];
 
 const confirmada = (it: ItemDeFichas, f: Fuente) =>
   it.decisiones[f]?.decision === 'total' || it.decisiones[f]?.decision === 'parcial';
@@ -221,6 +222,16 @@ export function alertasDeRuta(ex: Expediente, anio = anioEnLima()): AlertaDeRuta
     }
   });
 
+  // Las validaciones de la prestación (prototipo v5 de César, 15/12/2026).
+  const prestacion = prestacionPorId(ex.prestacion);
+  if (prestacion && validacionesDe(prestacion).length > 0) {
+    const todas = validacionesDe(prestacion);
+    const observadas = todas.filter((v) => ex.validaciones?.[v] === 'observado');
+    const faltan = todas.filter((v) => !ex.validaciones?.[v]).length;
+    if (observadas.length > 0) salida.push({ control: 'V5', nivel: 'alto', titulo: observadas.length === 1 ? 'Una validación observada' : `${observadas.length} validaciones observadas`, texto: observadas.join(' '), paso: 'verificacion' });
+    if (faltan > 0) salida.push({ control: 'V5', nivel: 'aviso', titulo: `Comprobaciones de la prestación: ${faltan} por resolver`, texto: 'Puedes seguir con el borrador; la DEC las cierra.', paso: 'verificacion' });
+  }
+
   const orden = { critico: 0, alto: 1, aviso: 2 };
   return salida.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
 }
@@ -240,15 +251,20 @@ export function relatoDelExpediente(ex: Expediente): string {
     if (v.trim()) lineas.push(`${rotulo}: ${v.trim()}`);
   };
   pon('Qué se necesita contratar', ex.que);
-  if (tipo && ex.via) lineas.push(`Tipo: ${tipo.nombre} (${NOMBRE_DE_VIA[ex.via].toLowerCase()})`);
+  const prestacion = prestacionPorId(ex.prestacion);
+  if (tipo && ex.via) lineas.push(`Tipo: ${prestacion?.nombre ?? tipo.nombre} (${NOMBRE_DE_VIA[ex.via].toLowerCase()})`);
   pon('Para qué (finalidad pública)', ex.paraQue);
   pon('Resultado que se espera', ex.resultado);
   pon('Área usuaria', ex.area);
   pon('Monto total estimado en soles', ex.monto);
   pon('Lugar de entrega o prestación', ex.lugar);
   pon('Plazo previsto', ex.plazo);
-  if (!/aún no lo sé/i.test(ex.respuesta)) pon('Forma de entrega o prestación', ex.respuesta);
-  if (tipo) pon(preguntaDelEncargo(tipo, ex.que).pregunta, ex.detalle);
+  if (esRespuestaDeContenido(ex.respuesta)) pon(prestacion?.pregunta ?? 'Forma de entrega o prestación', ex.respuesta);
+  // Solo lo que pide la prestación elegida: si se cambió de una a otra, lo
+  // escrito para la anterior se conserva en la pantalla y no va al borrador.
+  if (prestacion) for (const d of [...ANTECEDENTES, ...prestacion.datos]) pon(/^CUI\b/.test(d) && /\b\d{7}\b/.test(ex.datos?.[d] ?? '') ? 'CUI' : d, ex.datos?.[d] ?? '');
+  if (prestacion) pon(prestacion.detalle ?? 'Precisiones adicionales', ex.detalle);
+  else if (tipo) pon(preguntaDelEncargo(tipo, ex.que).pregunta, ex.detalle);
 
   const items = ex.items.filter((it) => it.nombre.trim());
   if (items.length > 0) {
@@ -271,7 +287,7 @@ export function relatoDelExpediente(ex: Expediente): string {
       }
     });
   }
-  return lineas.join('\n').slice(0, 7900);
+  return lineas.join('\n').slice(0, 15_900);
 }
 
 /** El nombre con que nace el requerimiento. Se puede cambiar en el documento. */
