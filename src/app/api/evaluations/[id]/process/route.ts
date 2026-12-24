@@ -32,6 +32,8 @@ import { evaluarIndice, indiceSinEvaluar } from '@/lib/evaluacion/requerimiento/
 import { leerEnConjunto, sumarConjunto } from '@/lib/evaluacion/requerimiento/lectura-de-conjunto';
 import { contrastarConFichas } from '@/lib/evaluacion/requerimiento/fichas-del-objeto';
 import { conLaAcreditacion } from '@/lib/evaluacion/requerimiento/acreditacion-de-distribuidor';
+import { conLlaveEnMano } from '@/lib/evaluacion/requerimiento/llave-en-mano';
+import { denominacionPorRotulo } from '@/lib/evaluacion/denominacion';
 import { sinLoQueEsValido } from '@/lib/evaluacion/criterios-validos';
 import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
 import { GENERATOR_MODEL_ID, generatorModel } from '@/lib/ai/gemini';
@@ -381,7 +383,9 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         },
         contraste,
       );
-      const auditado = await conLaAcreditacion(supabase, sinLoQueEsValido(sumarConjunto(fusionado, conjunto.hallazgos, conjunto.consultas)), paraElModelo);
+      const acreditado = await conLaAcreditacion(supabase, sinLoQueEsValido(sumarConjunto(fusionado, conjunto.hallazgos, conjunto.consultas)), paraElModelo);
+      // El equipamiento médico va «llave en mano con mantenimiento» (Reglamento, art. 129.b).
+      const auditado = await conLlaveEnMano(supabase, acreditado, paraElModelo, denominacionPorRotulo(textoCompleto) ?? acreditado.denominacion ?? '');
       // La biblioteca (Tribunal, Sala Plena, OECE) para cada hallazgo y el
       // control de obras como servicios similares (documento 14 de César).
       // Si algo falla, queda la auditoría tal como vino.

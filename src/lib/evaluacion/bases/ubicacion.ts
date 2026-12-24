@@ -127,8 +127,12 @@ export function numeralAntes(texto: string, hasta: number, desde = 0): string {
   const re =
     /(?<![\d.,\p{L}])(?:([1-9]\d?(?:\.\d{1,2}){1,4})\.?\s+(?=[A-ZÁÉÍÓÚÑ])|([1-9]\d?)\.\s+(?=[A-ZÁÉÍÓÚÑ]{4,}\s+(?:[A-ZÁÉÍÓÚÑ]{1,3}\s+)*[A-ZÁÉÍÓÚÑ]{4,}))/gu;
   let ultimo = '';
-  for (const m of texto.slice(desde, hasta).matchAll(re)) {
+  // Se mira un poco más allá: si la cita empieza en el título del numeral
+  // («3.2 » + «Sistema de entrega…»), el rótulo se reconoce por esas palabras,
+  // y sin verlas salía el numeral anterior (24/12/2026).
+  for (const m of texto.slice(desde, hasta + 80).matchAll(re)) {
     const i = desde + (m.index ?? 0);
+    if (i >= hasta) break;
     if (CITA_PREVIA.test(texto.slice(Math.max(0, i - 14), i))) continue;
     // Un monto o una fecha no son un numeral: «1.500 Soles», «20.10».
     if (m[1] && /^\d{1,2}\.\d{3}$/.test(m[1])) continue;

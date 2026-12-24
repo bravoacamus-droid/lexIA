@@ -64,6 +64,19 @@ import {
   tituloDePenalidades,
 } from './otras-penalidades';
 import {
+  ADEMAS_DEL_SISTEMA,
+  NORMA_DE_LLAVE_EN_MANO,
+  PRECEDENTES_DE_LLAVE_EN_MANO,
+  TEMA_LLAVE_EN_MANO,
+  TITULO as TITULO_LLAVE_EN_MANO,
+  analisisDeLlaveEnMano,
+  correccionDeLlaveEnMano,
+  sistemaDelEquipoMedico,
+  solicitudDeLlaveEnMano,
+} from './llave-en-mano';
+import { denominacionDeLaCaratula, denominacionPorRotulo } from '../denominacion';
+import { esEquipamientoMedico } from '@/lib/generadores/equipamiento-medico';
+import {
   ESTANDARES_DE_SERVICIOS,
   NORMA_OBRAS_COMO_SIMILARES,
   analisisObrasComoSimilares,
@@ -450,6 +463,55 @@ export async function controlDeOtrasPenalidades(
   };
 }
 
+/**
+ * El equipamiento médico que no se compra «llave en mano con mantenimiento»
+ * (`llave-en-mano.ts`; Reglamento, artículo 129, literal b).
+ */
+export async function controlDeLlaveEnMano(
+  b: BasesPreparadas,
+  capitulos: CapituloDeLasBases[],
+  paginas: PaginasDeLasBases | undefined,
+  cliente: SupabaseClient | undefined,
+  denominacion: string | null,
+  ilegibles?: number[],
+): Promise<{ hallazgos: HallazgoBases[]; controles: ControlPropio[] }> {
+  const nada = { hallazgos: [], controles: [] };
+  if (!denominacion || !esEquipamientoMedico(denominacion)) return nada;
+  // Sin el Capítulo III no se sabe si falta: ese aviso ya lo da la evaluación.
+  const capReq = capituloDelRequerimiento(capitulos);
+  const s = sistemaDelEquipoMedico(b.texto, !!capReq && capReq.bases.length > 400 && !ilegibles?.length);
+  if (!s) return nada;
+  const precedentes = cliente ? await precedentesPorNumero(cliente, PRECEDENTES_DE_LLAVE_EN_MANO).catch(() => [] as FuenteCitada[]) : [];
+  const lugar = s.inicio >= 0 ? lugarDelControl(b, capitulos, paginas, s.inicio, s.frase) : { capitulo: capReq ? `${capReq.rotulo} — ${capReq.titulo}` : 'Sección Específica', numeral: '' };
+  return {
+    hallazgos: [
+      {
+        ...lugar,
+        id: 'control-llave-en-mano-1',
+        control: '3.2.1',
+        tipo: s.caso === 'contradictorio' ? 'inconsistencia' : 'omision',
+        severidad: 'alto',
+        titulo: TITULO_LLAVE_EN_MANO[s.caso],
+        seccion: 'Específica',
+        enLasBases: s.frase,
+        analisis: analisisDeLlaveEnMano(s, precedentes),
+        norma: NORMA_DE_LLAVE_EN_MANO,
+        fuentes: ordenar(precedentes),
+        paraElProveedor: { tipo: 'observacion', solicitud: solicitudDeLlaveEnMano() },
+        paraLaEntidad: correccionDeLlaveEnMano(),
+        origen: 'control',
+        avisos: [],
+      },
+    ],
+    controles: (s.inicio >= 0 ? [[s.inicio, s.fin] as [number, number], ...s.repetido] : [[-1, -1] as [number, number]]).map((tramo) => ({
+      tramo,
+      tema: TEMA_LLAVE_EN_MANO,
+      salvo: ADEMAS_DEL_SISTEMA,
+      omision: TEMA_LLAVE_EN_MANO,
+    })),
+  };
+}
+
 /** Capítulo, numeral, literal y página de lo que halló un control propio. */
 function lugarDelControl(
   b: BasesPreparadas,
@@ -693,10 +755,14 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     : [];
   const deLaCarta = await controlDeLaCartaDelFabricante(b, capitulos, paginas, p.cliente);
   const dePenalidades = await controlDeOtrasPenalidades(b, capitulos, paginas, p.cliente, p.ilegibles);
+  const deLlaveEnMano = contrataUnBien(reglas, b.texto)
+    ? await controlDeLlaveEnMano(b, capitulos, paginas, p.cliente, denominacionPorRotulo(p.texto) ?? denominacionDeLaCaratula(p.texto), p.ilegibles)
+    : { hallazgos: [], controles: [] };
   const controles: ControlPropio[] = [
     ...fijas.tramos,
     ...deLaCarta.map((x) => x.control),
     ...dePenalidades.controles,
+    ...deLlaveEnMano.controles,
     ...deObras
       .map((h) => {
         const o = b.texto.indexOf(h.enLasBases.slice(0, 80));
@@ -728,6 +794,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     ...deDisponibilidad.map(({ tramo: _tramo, ...h }) => h),
     ...deLaCarta.map((x) => x.hallazgo),
     ...dePenalidades.hallazgos,
+    ...deLlaveEnMano.hallazgos,
   ];
 
   const porGravedad = (x: HallazgoBases, y: HallazgoBases) => (ORDEN[x.severidad] ?? 9) - (ORDEN[y.severidad] ?? 9);
