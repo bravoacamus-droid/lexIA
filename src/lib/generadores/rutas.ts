@@ -118,6 +118,14 @@ export const TIPOS: TipoDeRequerimiento[] = [
   t('P12', 'seleccion', 'obras', 'Diseño y construcción', 'El contratista elabora el diseño y ejecuta la obra.', 'ps-obras-diseno-construccion', 'Objetivos funcionales y condiciones',
     '¿Qué rendimiento debe lograrse y qué estudios están disponibles?',
     'Separar diseño y ejecución. Precisar revisiones, hitos, terreno y riesgos.'),
+  // El concurso del artículo 135, con las preguntas de la v5 de César
+  // (15/12/2026). Se derivan de P10 y P12: `plantillas/concurso-arquitectonico.ts`.
+  t('P13', 'seleccion', 'consultoria', 'Concurso arquitectónico', 'El diseño se elige por su propuesta arquitectónica, que califica un jurado.', 'ps-concurso-arquitectonico', TDR,
+    '¿Qué restricciones son obligatorias y qué decisiones quedan abiertas al proyectista?',
+    'El área usuaria sustenta por qué va a concurso. Precisar programa de necesidades, predio y lineamientos de diseño.'),
+  t('P14', 'seleccion', 'obras', 'Concurso arquitectónico con construcción', 'Quien gana con su propuesta arquitectónica diseña y ejecuta la obra.', 'ps-concurso-arquitectonico-obra', 'Objetivos funcionales y condiciones',
+    '¿Qué resultados medibles debe conseguir el proyecto y cómo se verifican en obra?',
+    'Solo para obras urbanas, edificaciones y afines. Separar los hitos del diseño y los de la obra.'),
 
   // Para el catálogo no hay formato oficial: César pidió el de bienes y
   // servicios en general, ajustado al acuerdo marco (14/12/2026,

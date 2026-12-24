@@ -138,8 +138,8 @@ Ahora se reconoce por la denominación o el relato (`consultoria-de-obra.ts`),
 sin IA, y se propone para confirmar, con su pregunta y sus cuidados de la v5.
 Con 131 denominaciones reales de pronunciamientos se reconoció bien en 117; casi todas las
 demás eran obras con diseño, una compra o no lo decían. La subespecialidad de un camino
-vecinal no se decide: depende del tráfico. Pendientes de la v5: los
-concursos arquitectónicos y diseño, construcción, operación y mantenimiento.
+vecinal no se decide: depende del tráfico. Pendiente de la v5: diseño,
+construcción, operación y mantenimiento.
 
 ## El encargo del mantenimiento vial (23/12/2026)
 
@@ -157,6 +157,22 @@ Por preguntar a César: el formato consigna «No aplica» en el sistema de entre
 y las bases piden elegir entre diseño de la operación y mantenimiento o gestión
 de instalaciones. Mientras tanto: el plan lleva el primero (129.d), la prestación
 «No aplica», y con los dos juntos lo elige la Entidad.
+
+## El concurso arquitectónico (24/12/2026)
+
+Rutas ARQSD, ARQFD y ARQDC de la v5. César no da un formato propio: manda usar
+el de consultoría de obra para solo diseño y para formulación y diseño, y el de
+diseño y construcción para lo demás, con lineamientos, programa de necesidades,
+restricciones del predio y desempeño. Son dos tipos nuevos en el asistente (P13
+y P14) con plantillas derivadas (`plantillas/concurso-arquitectonico.ts`). Del
+Reglamento se suman el sustento del área usuaria, el límite a obras urbanas,
+edificaciones y afines cuando se construye, y las innovaciones del artículo 174.
+
+Por preguntar a César, en el diseño: (1) las bases del concurso acreditan la
+experiencia del consultor con actas de recepción y liquidaciones de obra, y su
+formato de consultoría, con conformidades y comprobantes; (2) una nota de las
+bases pide también residente de obra y otra solo el jefe del expediente.
+Mientras tanto: lo de su formato, y el residente se avisa.
 
 Falta: las pantallas como las del prototipo (portada, cinco objetos, 37
 tipos, preguntas por tipo, borrador corto con los seis estados) y las rutas de

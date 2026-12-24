@@ -26,6 +26,7 @@
  * modelo, que pregunta.
  */
 import type { PlantillaRequerimiento } from './plantilla-tipos';
+import { CONCURSO, esEncargoDeConcurso, esFormatoDeConcurso, ID_CONCURSO_OBRA, PAUTAS_DEL_CONCURSO } from './concurso-arquitectonico';
 import { ENCARGOS, type Encargo } from './consultoria-de-obra';
 import { ENCARGOS_VIALES, esEncargoVial, type EncargoVial } from './encargo-vial';
 import { opcionDelEncargo, type CualquierEncargo } from './encargo';
@@ -232,6 +233,19 @@ export function naturalezaDelEncargoVial(e: EncargoVial): Naturaleza {
   };
 }
 
+/** El concurso arquitectónico: se describe lo que debe lograr el proyecto, no su forma. */
+function naturalezaDelConcurso(p: PlantillaRequerimiento, encargo: CualquierEncargo | null): Naturaleza {
+  const variante = p.id === ID_CONCURSO_OBRA ? CONCURSO.diseno_construccion : esEncargoDeConcurso(encargo) ? CONCURSO[encargo] : null;
+  return {
+    id: 'concurso_arquitectonico',
+    nombre: 'concurso arquitectónico',
+    objetos: [p.objeto],
+    detectar: /(?!)/,
+    pautas: [...PAUTAS_DEL_CONCURSO, ...(variante?.pautas ?? [])],
+    preguntas: variante ? [variante.pregunta] : [],
+  };
+}
+
 /** Pauta que vale para cualquier servicio: César no quiere títulos sueltos. */
 export const PAUTA_ACTIVIDADES =
   'Las actividades se desarrollan como procedimiento —qué se hace, quién, cuándo, cómo y con qué constancia o entregable—, no como una lista de títulos («recoger», «distribuir»). Lo que no se deduce del relato (un plazo, una cantidad) va como [Pendiente: …].';
@@ -295,6 +309,7 @@ export function decidirPorNaturaleza(
   const campos = camposDe(plantilla);
   const naturalezas = NATURALEZAS.filter((n) => n.objetos.includes(plantilla.objeto) && n.detectar.test(texto));
   if (encargo && opcionDelEncargo(plantilla)) naturalezas.push(esEncargoVial(encargo) ? naturalezaDelEncargoVial(encargo) : naturalezaDelEncargo(encargo));
+  if (esFormatoDeConcurso(plantilla)) naturalezas.push(naturalezaDelConcurso(plantilla, encargo));
 
   const condiciones: DecisionDeNaturaleza['condiciones'] = {};
   for (const n of naturalezas) {

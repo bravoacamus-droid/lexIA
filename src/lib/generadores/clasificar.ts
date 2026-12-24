@@ -8,6 +8,7 @@
  * corresponde» nunca sale de no saber.
  */
 import { clasificarObra } from '@/lib/evaluacion/especialidades-de-obra';
+import { esConcursoArquitectonico } from './concurso-arquitectonico';
 import { detectarEncargo } from './consultoria-de-obra';
 import { esMantenimientoVial } from './encargo-vial';
 import { tiposDe, topeDeContratoMenor, type Objeto, type Via } from './rutas';
@@ -46,6 +47,9 @@ const DISENA_Y_EJECUTA = /(?:diseno|expediente tecnico)(?: de (?:la )?obra)? y (
 export function objetoDe(texto: string): Objeto | null {
   const s = sinTildes(texto);
   if (!s) return null;
+  // «Concurso de proyectos arquitectónicos para la construcción de…»: sin
+  // ejecutar la obra, es el diseño.
+  if (esConcursoArquitectonico(texto)) return DISENA_Y_EJECUTA.test(s) ? 'obras' : 'consultoria';
   // «Supervisión de la ejecución de la obra» salía como obra.
   // «Una retroexcavadora para la oficina de supervisión de obras» es una compra.
   if (/^(?:la )?(?:adquisicion|compra)\b/.test(s)) return 'bienes';
@@ -71,6 +75,7 @@ export function tipoDe(texto: string, via: Via | null, objeto: Objeto | null): s
   const s = sinTildes(texto);
   const hay = (id: string) => (opciones.some((o) => o.id === id) ? id : null);
   if (/vaso de leche/.test(s)) return hay('P03');
+  if (esConcursoArquitectonico(texto) && (hay('P13') || hay('P14'))) return hay('P13') ?? hay('P14');
   // Como contrato menor no hay formato vial: va el de servicios.
   if (objeto === 'servicios' && esMantenimientoVial(texto)) return hay('P07') ?? hay('M02');
   if (/gerente de proyecto|experto(?:s)? (?:para|que|en la evaluacion)/.test(s)) return hay('P08');
