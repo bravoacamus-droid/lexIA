@@ -39,6 +39,7 @@ import type { ResultadoPostor } from './etapas';
 import type { PerfilProcedimiento } from './procedimiento';
 import { antecedentesDe, SECCIONES_FINALES, type Antecedente } from './antecedentes';
 import {
+  anioDelProcedimiento,
   decidirColindancia,
   decidirMype,
   distintaDeLaFija,
@@ -173,12 +174,12 @@ export interface EtapasFinales {
  * pendientes de verificación no se suman (`limites-y-bonificaciones.ts`,
  * doc 22 de César, 10/12/2026).
  */
-function bonificar(p: ResultadoPostor, perfil: PerfilProcedimiento, cuantia: number | null | undefined): DecisionDeBonificacion[] {
+function bonificar(p: ResultadoPostor, perfil: PerfilProcedimiento, cuantia: number | null | undefined, anio: number): DecisionDeBonificacion[] {
   const s = p.bonificacion;
   if (!s || typeof p.puntajeTotal !== 'number') return [];
   const base = p.puntajeTotal;
   const integrantes = (p.consorcio ?? []).map((c) => c.nombre);
-  const decisiones = [decidirMype(s, perfil, cuantia, base, integrantes.length > 0, p.remype), decidirColindancia(s, perfil, base, integrantes, domiciliosParaColindancia(p))].filter(
+  const decisiones = [decidirMype(s, perfil, cuantia, base, integrantes.length > 0, p.remype, anio), decidirColindancia(s, perfil, base, integrantes, domiciliosParaColindancia(p))].filter(
     (x): x is DecisionDeBonificacion => !!x,
   );
   const otorgadas = decisiones.filter((x) => x.estado === 'otorgada');
@@ -341,7 +342,7 @@ export function etapasFinales(
   const porConfirmar: Array<{ postor: string; base: number; otorgado: number; pendiente: number }> = [];
   if (perfil && !soloPrecio && !desiertoPorMinimo) {
     for (const p of enCompetencia) {
-      const decisiones = bonificar(p, perfil, cuantia);
+      const decisiones = bonificar(p, perfil, cuantia, anioDelProcedimiento(lectura.procedimiento.numero));
       for (const b of decisiones) bonificaciones.push({ postor: p.postor, detalle: b.detalle, aplicada: b.estado === 'otorgada', estado: b.estado, tipo: b.tipo });
       const suma = (e: EstadoDeBonificacion) => decisiones.filter((d) => d.estado === e).reduce((a, d) => a + d.porcentaje, 0);
       if (suma('pendiente') > 0) {

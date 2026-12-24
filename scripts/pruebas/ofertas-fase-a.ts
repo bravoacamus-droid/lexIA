@@ -12,6 +12,7 @@
  */
 import {
   decidirColindancia,
+  anioDelProcedimiento,
   decidirMype,
   constanciaDe,
   distintaDeLaFija,
@@ -60,7 +61,10 @@ const pide = (s: Partial<SolicitudesDeBonificacion>): SolicitudesDeBonificacion 
   ok(/REMYPE/.test(d.detalle) && /antes de oficializar/.test(d.detalle), 'y que la DEC constata el REMYPE antes de oficializar el acta');
   ok(decidirMype(pide({}), servicioAbreviado, 200_000, 80, false) === null, 'sin solicitud no hay decisión');
   ok(decidirMype(pide({ mype: true }), { clase: 'servicios', bonificaciones: { mype: false, provincia: false } }, 200_000, 80, false)!.estado === 'no_aplica', 'las bases no la prevén: no aplica');
-  ok(decidirMype(pide({ mype: true }), servicioAbreviado, 600_000, 80, false)!.estado === 'no_aplica', 'cuantía de servicios sobre S/ 485 000: no aplica aunque las bases traigan el anexo');
+  ok(decidirMype(pide({ mype: true }), servicioAbreviado, 600_000, 80, false, undefined, 2026)!.estado === 'no_aplica', 'cuantía de servicios sobre S/ 485 000: no aplica aunque las bases traigan el anexo');
+  const sinCargar = decidirMype(pide({ mype: true }), servicioAbreviado, 600_000, 80, false, undefined, 2031)!;
+  ok(sinCargar.estado === 'otorgada' && /No se comprobó/.test(sinCargar.detalle) && /2031/.test(sinCargar.detalle), 'un año con montos sin cargar no se mide con los de 2026: lo verifica el comité');
+  ok(anioDelProcedimiento('LP-ABR-5-2026-ENTIDAD/C-1') === 2026 && anioDelProcedimiento('CP ABR N° 012-2025-ENTIDAD') === 2025, 'el año sale de la nomenclatura del procedimiento');
   ok(decidirMype(pide({ mype: true }), { clase: 'obra', bonificaciones: { mype: true, provincia: true } }, 3_000_000, 80, false)!.estado === 'otorgada', 'obra de S/ 3 000 000: dentro del margen de la abreviada de obras');
   ok(/cada integrante/.test(decidirMype(pide({ mype: true }), servicioAbreviado, 200_000, 80, true)!.detalle), 'en consorcio pide verificar a cada integrante');
 }

@@ -13,6 +13,8 @@
  * En esta primera versión cubrimos BIEN. Servicio/Obra/Consultoría
  * tienen estructuras similares con ajustes específicos que agregaremos.
  */
+import { anioEnLima, topeDeContratoMenor } from '@/lib/generadores/rutas';
+
 export type ObjectoContractual =
   | 'bien'
   | 'servicio'
@@ -25,6 +27,10 @@ export interface ClauseDefinition {
   placeholder: string;
   aiHint: string;
 }
+
+/** El tope del año, si su UIT ya está cargada (`generadores/rutas.ts`). Decía el de 2025 durante todo 2026. */
+const TOPE = topeDeContratoMenor();
+const OCHO_UIT = TOPE ? ` (S/ ${TOPE.toLocaleString('en-US')} en ${anioEnLima()})` : '';
 
 const COMMON_AI_PREAMBLE =
   'Bajo la Ley N° 32069 y su Reglamento DS N° 009-2025-EF, redacta esta cláusula en español jurídico formal, con citas normativas precisas. NO inventes números de opinión ni resolución que no estén en el contexto normativo provisto. Profesionaliza la información puntual del usuario sin cambiar su sentido.';
@@ -199,7 +205,7 @@ const CLAUSES_BIEN: ClauseDefinition[] = [
     placeholder:
       '<p><em>Para contratos menores (≤ 8 UIT): conciliación obligatoria ante centro acreditado por MINJUS (numeral 81.3 Art. 81 Ley + numeral 330.1 Art. 330 Reglamento). Plazo de suspensión: 15 días hábiles. Para contratos mayores: conciliación o arbitraje.</em></p>',
     aiHint:
-      `${COMMON_AI_PREAMBLE} Redacta la cláusula de solución de controversias. Si la contratación es ≤ 8 UIT (S/ 42,800 con UIT 2025 = S/ 5,350) → conciliación obligatoria ante centro acreditado por MINJUS, numeral 81.3 Art. 81 Ley 32069 + numeral 330.1 Art. 330 Reglamento, plazo de suspensión 15 días hábiles. Si es mayor → mecanismos del Capítulo VI Ley 32069 (conciliación, arbitraje, Junta de Prevención y Resolución de Disputas según corresponda).`,
+      `${COMMON_AI_PREAMBLE} Redacta la cláusula de solución de controversias. Si la contratación es ≤ 8 UIT${OCHO_UIT} → conciliación obligatoria ante centro acreditado por MINJUS, numeral 81.3 Art. 81 Ley 32069 + numeral 330.1 Art. 330 Reglamento, plazo de suspensión 15 días hábiles. Si es mayor → mecanismos del Capítulo VI Ley 32069 (conciliación, arbitraje, Junta de Prevención y Resolución de Disputas según corresponda).`,
   },
   {
     id: 'otros',
@@ -406,7 +412,7 @@ const CLAUSES_SERVICIO: ClauseDefinition[] = [
     placeholder:
       '<p><em>Para contratos menores (≤ 8 UIT): conciliación obligatoria ante centro acreditado por MINJUS (numeral 81.3 Art. 81 Ley + numeral 330.1 Art. 330 Reglamento). Plazo de suspensión: 15 días hábiles. Para contratos mayores: conciliación, arbitraje, JPRD según corresponda (Capítulo VI Ley 32069).</em></p>',
     aiHint:
-      `${COMMON_AI_PREAMBLE} Redacta la cláusula de solución de controversias. Si la contratación es ≤ 8 UIT (S/ 42,800 con UIT 2025 = S/ 5,350) → conciliación obligatoria ante centro acreditado por MINJUS, numeral 81.3 Art. 81 Ley 32069 + numeral 330.1 Art. 330 Reglamento, plazo de suspensión 15 días hábiles. Si es mayor → mecanismos del Capítulo VI Ley 32069 (conciliación previa, arbitraje, Junta de Prevención y Resolución de Disputas según corresponda).`,
+      `${COMMON_AI_PREAMBLE} Redacta la cláusula de solución de controversias. Si la contratación es ≤ 8 UIT${OCHO_UIT} → conciliación obligatoria ante centro acreditado por MINJUS, numeral 81.3 Art. 81 Ley 32069 + numeral 330.1 Art. 330 Reglamento, plazo de suspensión 15 días hábiles. Si es mayor → mecanismos del Capítulo VI Ley 32069 (conciliación previa, arbitraje, Junta de Prevención y Resolución de Disputas según corresponda).`,
   },
   {
     id: 'otros',

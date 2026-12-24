@@ -33,6 +33,7 @@
  * (`colindancia.ts`): otorgada si todos cumplen, denegada si uno no. Y el
  * 5 % se confirma o se retira con lo que figure en el REMYPE.
  */
+import { anioEnLima } from '@/lib/generadores/rutas';
 import { claveDeProvincia, colindan } from './colindancia';
 import type { ResultadoPostor, SolicitudesDeBonificacion } from './etapas';
 import type { ClaseDeProcedimiento, PerfilProcedimiento } from './procedimiento';
@@ -80,18 +81,27 @@ export interface DecisionDeBonificacion {
 }
 
 /**
- * Márgenes de la modalidad abreviada en el régimen general 2026 (doc 22):
- * más de S/ 44 000 y menos de S/ 485 000; en obras, menos de S/ 5 000 000.
- * Con la cuantía fuera, el 5 % no aplica aunque las bases traigan el anexo
- * (Opinión N° D000082-2026-OECE-DTN). Hay que actualizarlos cada año.
+ * Márgenes de la modalidad abreviada, por año de la convocatoria. En el
+ * régimen general de 2026 (doc 22): más de S/ 44 000 y menos de S/ 485 000;
+ * en obras, menos de S/ 5 000 000. Con la cuantía fuera, el 5 % no aplica
+ * aunque las bases traigan el anexo (Opinión N° D000082-2026-OECE-DTN).
+ *
+ * Salen de la UIT y de la Ley de Presupuesto: **agrega aquí los de cada
+ * año**. Un año sin cargar no se mide con los de otro: negaría la
+ * bonificación con un tope que no es el suyo.
  */
-const MARGEN_ABREVIADA: Partial<Record<ClaseDeProcedimiento, [number, number]>> = {
-  bienes: [44_000, 485_000],
-  servicios: [44_000, 485_000],
-  consultoria: [44_000, 485_000],
-  consultoria_obra: [44_000, 485_000],
-  obra: [44_000, 5_000_000],
+const MARGEN_ABREVIADA: Record<number, Partial<Record<ClaseDeProcedimiento, [number, number]>>> = {
+  2026: {
+    bienes: [44_000, 485_000],
+    servicios: [44_000, 485_000],
+    consultoria: [44_000, 485_000],
+    consultoria_obra: [44_000, 485_000],
+    obra: [44_000, 5_000_000],
+  },
 };
+
+/** El año de la convocatoria, de la nomenclatura («LP-ABR-5-2026-MDX/C-1»); si no se lee, el actual. */
+export const anioDelProcedimiento = (nomenclatura?: string): number => Number(/(?:^|[-\s/])(20[2-4]\d)(?=[-\s/]|$)/.exec(nomenclatura ?? '')?.[1]) || anioEnLima();
 
 const plano = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
 const EN_LIMA_O_CALLAO = new Set(['lima', 'callao']);
@@ -105,13 +115,20 @@ export function decidirMype(
   consorcio: boolean,
   /** Lo que el comité registró del portal del REMYPE. */
   remype?: ResultadoPostor['remype'],
+  anio = anioEnLima(),
 ): DecisionDeBonificacion | null {
   if (!s.mype) return null;
-  const d = (estado: EstadoDeBonificacion, detalle: string): DecisionDeBonificacion => ({ tipo: 'mype', estado, porcentaje: 0.05, detalle });
+  const margen = MARGEN_ABREVIADA[anio]?.[perfil.clase];
+  const sinMargen = !MARGEN_ABREVIADA[anio] && !!cuantia && perfil.bonificaciones.mype;
+  const d = (estado: EstadoDeBonificacion, detalle: string): DecisionDeBonificacion => ({
+    tipo: 'mype',
+    estado,
+    porcentaje: 0.05,
+    detalle: sinMargen ? `${detalle} No se comprobó si la cuantía (${soles(cuantia)}) está dentro de los montos de la modalidad abreviada de ${anio}: verifíquelo el comité.` : detalle,
+  });
   if (!perfil.bonificaciones.mype) {
     return d('no_aplica', 'Solicitó la bonificación MYPE, pero las Bases no la prevén para este procedimiento (art. 75.5: solo en la modalidad abreviada): no se aplica.');
   }
-  const margen = MARGEN_ABREVIADA[perfil.clase];
   if (margen && cuantia && (cuantia <= margen[0] || cuantia >= margen[1])) {
     return d(
       'no_aplica',
