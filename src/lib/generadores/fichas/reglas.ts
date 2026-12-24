@@ -5,7 +5,7 @@
  * R26 y R33 a R40). Van por código y solo avisan: la vía la confirma la DEC,
  * así que ningún aviso impide seguir con el borrador.
  */
-import { preguntaDelEncargo } from '../consultoria-de-obra';
+import { preguntaDelEncargo } from '../encargo';
 import { topeDeContratoMenor, anioEnLima, NOMBRE_DE_VIA, tipoPorId, type Via } from '../rutas';
 import { parteDeCandidata, sinRequisitoEspecifico } from './dic';
 import { montoDe } from '../ensamblador';

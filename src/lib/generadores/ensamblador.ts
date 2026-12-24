@@ -180,7 +180,7 @@ export function seccionVisible(
  */
 export function bloqueVisible(
   bloque: {
-    visibleSi?: { condicion?: string; opcion?: string; valor?: string | string[] };
+    visibleSi?: { condicion?: string; opcion?: string; valor?: string | string[]; salvo?: string };
   },
   respuestas: RespuestasRequerimiento,
 ): boolean {
@@ -189,6 +189,7 @@ export function bloqueVisible(
   if (cond.condicion && !respuestas.condiciones[cond.condicion]) return false;
   if (!cond.opcion) return true;
   const elegida = respuestas.opciones[cond.opcion] ?? '';
+  if (cond.salvo) return elegida !== cond.salvo;
   if (cond.valor === undefined) return !!elegida;
   return Array.isArray(cond.valor) ? cond.valor.includes(elegida) : cond.valor === elegida;
 }

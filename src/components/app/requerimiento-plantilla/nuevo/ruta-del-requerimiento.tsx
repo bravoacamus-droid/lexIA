@@ -9,7 +9,7 @@
  */
 import { ArrowRight, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { preguntaDelEncargo } from '@/lib/generadores/consultoria-de-obra';
+import { preguntaDelEncargo } from '@/lib/generadores/encargo';
 import { alertasDeRuta } from '@/lib/generadores/fichas/reglas';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
 import { NOMBRE_DE_OBJETO, NOMBRE_DE_VIA, tipoPorId } from '@/lib/generadores/rutas';

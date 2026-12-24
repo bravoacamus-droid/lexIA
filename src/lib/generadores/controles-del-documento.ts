@@ -22,6 +22,8 @@
  */
 import type { Aviso, RespuestasRequerimiento } from './ensamblador';
 import { detectarEncargo, esEncargo, esSupervision } from './consultoria-de-obra';
+import { detectarEncargoVial, esEncargoVial, podriaSerObra } from './encargo-vial';
+import { esFormatoVial } from './encargo';
 import type { Bloque, BloqueTabla, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 
 const FUNDAMENTO = 'Propuesta v4 de César (14/12/2026)';
@@ -115,6 +117,45 @@ function pagoYVicios(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titu
     } else if (!consultoria && anios < 1) {
       poner('El plazo por vicios ocultos es menor de un año. Solo puede serlo en bienes fungibles o perecibles, si la estrategia de contratación lo determinó.', 'Ley N° 32069, art. 69.2.c', 'vicios_ocultos_plazo');
     }
+  }
+  return salida;
+}
+
+/** El mantenimiento vial, según lo que comprende (v5 de César, 15/12/2026). */
+function mantenimientoVial(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titulo: string): Aviso[] {
+  if (!esFormatoVial(p)) return [];
+  const salida: Aviso[] = [];
+  const poner = (mensaje: string, fundamento: string, bloque: string) => salida.push({ validacion: 'encargo_vial', mensaje, fundamento, nivel: 'advertencia', bloque });
+  const BASES = 'Bases estándar de mantenimiento vial, Capítulo III';
+  const nombre = titulo.match(/\*\*(.+?)\*\*/)?.[1] ?? '';
+  const obra = podriaSerObra(nombre);
+  if (obra) poner(`La denominación dice «${obra}». Si se va a construir o rehabilitar la vía, corresponde una obra y no un servicio de mantenimiento: confírmalo con el área técnica.`, 'Propuesta v5 de César (15/12/2026)', 'encargo_vial');
+  // «Como mínimo, debe incluirse la información de la situación actual».
+  const escrito = plano([...Object.values(r.redacciones), ...Object.values(r.campos)].join('\n'));
+  if ((r.redacciones.antecedentes ?? '').trim() && !/situacion actual|estado (?:actual|de conservacion|situacional)|inventario vial|diagnostico|inspeccion(?:es)? vial|se encuentra en (?:mal|regular|buen)/.test(escrito)) {
+    poner('No se describe la situación actual de la vía. Es lo mínimo que piden las bases: estado de cada tramo, con sus progresivas, la fecha y la fuente.', BASES, 'antecedentes');
+  }
+  // El cuadro trae el nombre de cada fila: en blanco no cuenta como faltante.
+  const datos = r.tablas.datos_tramo ?? [['Tipo de mantenimiento', ''], ['Longitud', ''], ['Ubicación', '']];
+  const huecos = datos.filter((f) => f[0]?.trim() && !f[1]?.trim()).map((f) => f[0].trim().toLowerCase());
+  if (huecos.length) poner(`En los datos de la vía falta: ${huecos.join(', ')}.`, 'Formato de mantenimiento vial', 'datos_tramo');
+  const e = r.opciones.encargo_vial;
+  if (!esEncargoVial(e)) return salida;
+  const delNombre = detectarEncargoVial(nombre);
+  // Solo si el nombre lo dice: «mantenimiento» a secas no excluye el plan.
+  if (delNombre && delNombre !== e && !(delNombre === 'ejecucion' && e === 'plan_y_ejecucion')) {
+    poner('La denominación habla de otro servicio que el elegido en «Qué comprende el servicio».', BASES, 'encargo_vial');
+  }
+  const sistema = r.opciones.sistema_entrega;
+  if (sistema && (e === 'plan') !== (sistema === 'diseno_operacion')) {
+    poner(e === 'plan' ? 'Solo se contrata el plan de gestión vial: su sistema de entrega es el diseño de la operación y mantenimiento.' : 'El sistema de entrega elegido es el de quien solo elabora el plan de gestión vial, y aquí también se ejecuta el mantenimiento.', 'Reglamento, art. 129', 'sistema_entrega');
+  }
+  const entregables = filasDe(r, 'entregables').map((f) => plano(f.join(' ')));
+  if (e === 'plan' && (entregables.some((f) => /valorizaci/.test(f)) || /valorizaci/.test(plano(r.campos.modalidad_pago_detalle ?? '')))) {
+    poner('Se contrata solo el plan y el documento pide valorizaciones. El plan se paga por entregable.', BASES, 'entregables');
+  }
+  if (e === 'plan_y_ejecucion' && entregables.length > 0 && !entregables.some((f) => /plan(?:es)? (?:de (?:gestion|conservacion|mantenimiento)|vial)|diseno de la operacion/.test(f))) {
+    poner('El servicio incluye elaborar el plan de gestión vial, pero no está entre los entregables.', BASES, 'entregables');
   }
   return salida;
 }
@@ -247,6 +288,7 @@ export function controlesDelDocumento(
     ...entregas(plantilla, respuestas, enElDocumento),
     ...penalidades(plantilla, respuestas, enElDocumento),
     ...pagoYVicios(plantilla, respuestas, tituloDe(markdown)),
+    ...mantenimientoVial(plantilla, respuestas, tituloDe(markdown)),
     ...porcentajesDePago(markdown),
     ...restos(markdown, corchetesDelFormato(plantilla)),
   ];

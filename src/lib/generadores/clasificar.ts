@@ -9,6 +9,7 @@
  */
 import { clasificarObra } from '@/lib/evaluacion/especialidades-de-obra';
 import { detectarEncargo } from './consultoria-de-obra';
+import { esMantenimientoVial } from './encargo-vial';
 import { tiposDe, topeDeContratoMenor, type Objeto, type Via } from './rutas';
 
 const sinTildes = (s: string) =>
@@ -49,6 +50,9 @@ export function objetoDe(texto: string): Objeto | null {
   // «Una retroexcavadora para la oficina de supervisión de obras» es una compra.
   if (/^(?:la )?(?:adquisicion|compra)\b/.test(s)) return 'bienes';
   if (/supervis|elaboracion|formulacion|estudio definitivo/.test(s) && detectarEncargo(texto)) return 'consultoria';
+  // Elaborar el plan de gestión vial va en las bases de mantenimiento vial, no
+  // en las de consultoría (literal d del artículo 129 del Reglamento).
+  if (esMantenimientoVial(texto) && !/expediente tecnico/.test(s) && !COMPRA.test(s) && !BIENES_DE_SERVICIO.test(s) && !INVERSION.test(s)) return 'servicios';
   if (!/supervis/.test(s) && DISENA_Y_EJECUTA.test(s)) return 'obras';
   if (INVERSION.test(s) && clasificarObra(texto).length > 0) return 'obras';
   if (CONSULTORIA.test(s)) return 'consultoria';
@@ -67,7 +71,8 @@ export function tipoDe(texto: string, via: Via | null, objeto: Objeto | null): s
   const s = sinTildes(texto);
   const hay = (id: string) => (opciones.some((o) => o.id === id) ? id : null);
   if (/vaso de leche/.test(s)) return hay('P03');
-  if (/mantenimiento (?:vial|rutinario|periodico).{0,40}(?:camino|carretera|via|tramo)|mantenimiento vial/.test(s)) return hay('P07');
+  // Como contrato menor no hay formato vial: va el de servicios.
+  if (objeto === 'servicios' && esMantenimientoVial(texto)) return hay('P07') ?? hay('M02');
   if (/gerente de proyecto|experto(?:s)? (?:para|que|en la evaluacion)/.test(s)) return hay('P08');
   if (objeto === 'consultoria' && (/(?:supervision|consultoria) de (?:la |una )?obra|expediente tecnico/.test(s) || detectarEncargo(texto))) return hay('P10') ?? hay('M04');
   if (/locador|persona natural|por honorarios/.test(s)) return hay('M03');

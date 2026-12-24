@@ -138,9 +138,25 @@ Ahora se reconoce por la denominación o el relato (`consultoria-de-obra.ts`),
 sin IA, y se propone para confirmar, con su pregunta y sus cuidados de la v5.
 Con 131 denominaciones reales de pronunciamientos se reconoció bien en 117; casi todas las
 demás eran obras con diseño, una compra o no lo decían. La subespecialidad de un camino
-vecinal no se decide: depende del tráfico. Pendientes de la v5: el encargo del
-mantenimiento vial (plan, ejecución o ambos), los concursos arquitectónicos y
-diseño, construcción, operación y mantenimiento.
+vecinal no se decide: depende del tráfico. Pendientes de la v5: los
+concursos arquitectónicos y diseño, construcción, operación y mantenimiento.
+
+## El encargo del mantenimiento vial (23/12/2026)
+
+Las bases separan tres casos: solo el plan de gestión vial, solo la prestación,
+o los dos (rutas VPL, VEJ y VMI de la v5). El documento salía siempre como
+prestación. Ahora se reconoce por el nombre o el relato (`encargo-vial.ts`), sin
+IA, y se propone para confirmar. Al formato le faltaban el cuadro de tipo,
+longitud y ubicación, el sistema de entrega y el periodo de valorización.
+Medido con nombres reales de la biblioteca; dos que salían mal (el expediente de un
+mantenimiento y su responsable técnico) quedaron como prueba. «Gestión y
+conservación por niveles de servicio» no se decide: el nombre no dice si
+incluye el plan.
+
+Por preguntar a César: el formato consigna «No aplica» en el sistema de entrega
+y las bases piden elegir entre diseño de la operación y mantenimiento o gestión
+de instalaciones. Mientras tanto: el plan lleva el primero (129.d), la prestación
+«No aplica», y con los dos juntos lo elige la Entidad.
 
 Falta: las pantallas como las del prototipo (portada, cinco objetos, 37
 tipos, preguntas por tipo, borrador corto con los seis estados) y las rutas de
