@@ -27,6 +27,7 @@ import type { RespuestasRequerimiento } from './ensamblador';
 import type { Expediente } from './fichas/tipos';
 import { claseDeLaObra, cuiEn, ENCARGOS, esEncargo, esSupervision, partirDenominacion, ubicacionEn } from './consultoria-de-obra';
 import { encargoDe, esFormatoVial } from './encargo';
+import { esEquipamientoMedico, NORMA_EQUIPAMIENTO_MEDICO } from './equipamiento-medico';
 import { alcanceDeLaGestion, esEncargoDeInstalaciones, esFormatoDeInstalaciones } from './operacion-y-mantenimiento';
 import { esEncargoVial, longitudEn, tipoDeMantenimiento, viaEn } from './encargo-vial';
 import { formaDePago, modalidadDePago, responsabilidadPorVicios, subcontratacion, type CasoHabitual, type OpcionHabitual } from './opciones-habituales';
@@ -88,6 +89,14 @@ interface Duracion {
   n: number;
   unidad: 'dia' | 'dia hábil' | 'semana' | 'mes' | 'año';
 }
+
+/**
+ * Cuántos meses son, para saber si se paga cada mes. «365 días calendario» es
+ * como más se escribe un servicio anual, y no proponía el pago mensual
+ * (24/12/2026). Por debajo de sesenta días no se habla de meses.
+ */
+const mesesDe = (d: Duracion): number | null =>
+  d.unidad === 'mes' ? d.n : d.unidad === 'año' ? d.n * 12 : d.unidad === 'dia' && d.n >= 60 ? Math.round(d.n / 30.4) : null;
 
 const unidadDe = (t: string): Duracion['unidad'] =>
   /^dia/.test(t) ? (/habil/.test(t) ? 'dia hábil' : 'dia') : /^sem/.test(t) ? 'semana' : /^mes/.test(t) ? 'mes' : 'año';
@@ -409,7 +418,7 @@ const SENAL_DE_VARIOS = /\bitems\b|\bpaquetes?\b|\blotes?\b|\bitem\s+(?:n\W*)?\d
 export function loEvidente(
   plantilla: PlantillaRequerimiento,
   r: Pick<RespuestasRequerimiento, 'campos' | 'tablas' | 'opciones'>,
-  ctx: { denominacion: string; relato: string; documento?: string; apagado?: (id: string) => boolean },
+  ctx: { denominacion: string; relato: string; documento?: string; apagado?: (id: string) => boolean; /** El tipo elegido en el asistente. */ prestacion?: string | null },
 ): DatoEvidente[] {
   const f = formatoDe(plantilla);
   const out: DatoEvidente[] = [];
@@ -555,8 +564,12 @@ export function loEvidente(
 
   // Sistema de entrega: «No aplica» salvo que algo apunte a uno.
   const sistema = f.opciones.get('sistema_entrega');
+  const conMantenimiento = sistema?.opciones.find((o) => o.valor === 'llave_en_mano_mantenimiento');
+  if (sistema && conMantenimiento && plantilla.familia !== 'menor_8_uit' && !r.opciones[sistema.id] && !apagado(sistema.id) && esEquipamientoMedico(ctx.denominacion)) {
+    out.push({ destino: 'opciones', campo: sistema.id, etiqueta: sistema.etiqueta, valor: conMantenimiento.valor, texto: conMantenimiento.texto, motivo: `Es obligatorio para adquirir equipamiento médico (${NORMA_EQUIPAMIENTO_MEDICO}).` });
+  }
   const noAplica = sistema?.opciones.find((o) => o.valor === 'no_aplica');
-  if (sistema && noAplica && !r.opciones[sistema.id] && !apagado(sistema.id) && !esVial && !/consultoria_obras|obras/.test(plantilla.objeto) && !SENAL_DE_SISTEMA.test(todo)) {
+  if (sistema && noAplica && !r.opciones[sistema.id] && !apagado(sistema.id) && !esVial && !/consultoria_obras|obras/.test(plantilla.objeto) && !SENAL_DE_SISTEMA.test(todo) && !esEquipamientoMedico(ctx.denominacion)) {
     out.push({
       destino: 'opciones',
       campo: sistema.id,
@@ -608,12 +621,13 @@ export function loEvidente(
     texto: sinTildes(dicho).toLowerCase(),
     denominacion: sinTildes(ctx.denominacion).toLowerCase(),
     conCantidad: colCantidad >= 0 && filas.some((x) => /\d/.test(x[colCantidad] ?? '')),
-    meses: enPlazo ? (enPlazo.unidad === 'mes' ? enPlazo.n : enPlazo.unidad === 'año' ? enPlazo.n * 12 : null) : null,
+    meses: enPlazo ? mesesDe(enPlazo) : null,
     entregables: Math.max(0, ...entregables),
     encargo,
     vial,
     mantenimiento: esVial ? tipoDeMantenimiento(dicho) : null,
     instalaciones,
+    prestacion: ctx.prestacion ?? null,
   };
   const opcion = (id: string, o: OpcionHabitual | null) => {
     const b = f.opciones.get(id);

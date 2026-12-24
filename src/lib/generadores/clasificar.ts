@@ -46,6 +46,12 @@ const BIEN =
  */
 const INVERSION = /^(?:(?:la )?(?:contratacion|ejecucion) de (?:la )?obra:? *)?[«"“]?(?:mejoramiento|creacion|construccion|ampliacion|recuperacion|rehabilitacion|instalacion|renovacion|remodelacion|reconstruccion)\b/;
 const DE_OBRA = /(?:supervision|consultoria) de (?:la |una )?obra|expediente tecnico/;
+/** «Supervisión del proyecto: Mejoramiento del servicio educativo…» salía como servicio. */
+const SUPERVISA_INVERSION = /^(?:(?:contratacion|servicio|consultoria) (?:de|para) (?:la )?)?supervision (?!del servicio|de los servicios)(?:de|del|de la)\b[^:«"“]{0,60}[:«"“] *(?:mejoramiento|creacion|construccion|ampliacion|recuperacion|rehabilitacion|instalacion|renovacion|remodelacion|reconstruccion)\b/;
+/** Los del artículo 222 y los evaluadores: tienen formato propio y el nombre no dice «servicio». */
+const EXPERTO_O_GERENTE = /gerente de proyecto|gerencia de(?:l)? proyecto|(?:evaluador(?:es)? )?expertos? (?:para|que|en la evaluacion)|evaluador(?:es)? expertos?/;
+/** «Contratación de un especialista en archivo»: alguien presta un servicio. */
+const UNA_PERSONA = /^(?:contratacion|servicio) (?:de|del) (?:una? |los? servicios? de (?:una? )?)?(?:especialista|profesional|tecnic[oa]|asistente|analista|abogad[oa]|ingenier[oa]|contador|contadora|locador|persona natural)\b/;
 /** Quien diseña y además ejecuta hace una obra, no una consultoría. */
 const DISENA_Y_EJECUTA = /(?:diseno|expediente tecnico)(?: de (?:la )?obra)? y (?:la )?(?:ejecucion|construccion)/;
 
@@ -61,7 +67,9 @@ export function objetoDe(texto: string): Objeto | null {
   if (esObraConOperacion(texto)) return 'obras';
   // Antes que la consultoría: «diseño de la gestión de instalaciones» no es el de una obra.
   if (esGestionDeInstalaciones(texto) && !COMPRA.test(s) && !INVERSION.test(s)) return 'servicios';
+  if (EXPERTO_O_GERENTE.test(s)) return 'servicios';
   if (/supervis|elaboracion|formulacion|estudio definitivo/.test(s) && detectarEncargo(texto)) return 'consultoria_obra';
+  if (SUPERVISA_INVERSION.test(s)) return 'consultoria_obra';
   // Elaborar el plan de gestión vial va en las bases de mantenimiento vial, no
   // en las de consultoría (literal d del artículo 129 del Reglamento).
   if (esMantenimientoVial(texto) && !/expediente tecnico/.test(s) && !COMPRA.test(s) && !BIENES_DE_SERVICIO.test(s) && !INVERSION.test(s)) return 'servicios';
@@ -70,7 +78,7 @@ export function objetoDe(texto: string): Objeto | null {
   if (CONSULTORIA.test(s)) return DE_OBRA.test(s) || detectarEncargo(texto) ? 'consultoria_obra' : 'consultoria';
   if (COMPRA.test(s) || BIENES_DE_SERVICIO.test(s)) return 'bienes';
   if (OBRA.test(s) && !/^servicio de mantenimiento/.test(s)) return 'obras';
-  if (SERVICIO.test(s)) return 'servicios';
+  if (SERVICIO.test(s) || UNA_PERSONA.test(s)) return 'servicios';
   if (BIEN.test(s)) return 'bienes';
   return null;
 }
@@ -87,7 +95,10 @@ export function tipoDe(texto: string, via: Via | null, objeto: Objeto | null): s
   // Como contrato menor no hay formato vial: va el de servicios.
   if (objeto === 'servicios' && esMantenimientoVial(texto)) return hay('P07') ?? hay('M02');
   if (objeto === 'servicios' && esGestionDeInstalaciones(texto)) return hay('P16') ?? hay('M02');
-  if (/gerente de proyecto|experto(?:s)? (?:para|que|en la evaluacion)/.test(s)) return hay('P08');
+  if (EXPERTO_O_GERENTE.test(s)) return hay('P08');
+  // El procedimiento, solo si la persona lo nombra (R26 de César: del nombre del bien no se deduce).
+  if (/comparacion de precios/.test(s)) return hay('P04') ?? hay('P06');
+  if (/subasta inversa/.test(s) && hay('P02')) return 'P02';
   if (objeto === 'consultoria_obra') return hay('P10');
   if (/locador|persona natural|por honorarios/.test(s)) return hay('M03');
   if (objeto === 'obras') {
@@ -97,6 +108,8 @@ export function tipoDe(texto: string, via: Via | null, objeto: Objeto | null): s
     return null;
   }
   if (objeto === 'consultoria') return hay('P09');
+  // Como contrato menor, un especialista puede ser una persona natural o una empresa: se pregunta.
+  if (UNA_PERSONA.test(s) && hay('M03')) return null;
   if (objeto === 'servicios') return hay('P05') ?? hay('M02');
   // En bienes, el general: si hay ficha técnica o catálogo, lo dirá la
   // verificación del paso 3, no el nombre del bien (R26 de César).

@@ -7,7 +7,7 @@ import { MontoSchema, normalizarRespuestas, type RespuestasRequerimiento } from 
 import { ExpedienteSchema } from '@/lib/generadores/fichas/tipos';
 import { limpiarProfundo } from '@/lib/generadores/limpiar-texto';
 import { completarConLoAnterior } from '@/lib/generadores/datos-de-la-entidad-servidor';
-import { opcionesDeLaPrestacion } from '@/lib/generadores/prestaciones';
+import { condicionesDeLaPrestacion, opcionesDeLaPrestacion } from '@/lib/generadores/prestaciones';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -116,7 +116,7 @@ export async function POST(req: Request) {
         // «Llave en mano» o «Solo diseño» ya se eligió en el asistente.
         opciones: opcionesDeLaPrestacion(parsed.data.expediente?.prestacion, plantilla),
         tablas: {},
-        condiciones: {},
+        condiciones: condicionesDeLaPrestacion(parsed.data.expediente?.prestacion, plantilla),
         ...(parsed.data.expediente ? { expediente: limpiarProfundo(parsed.data.expediente) } : {}),
       };
 

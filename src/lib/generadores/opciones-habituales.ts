@@ -39,10 +39,13 @@ export interface CasoHabitual {
   mantenimiento?: string | null;
   /** En la gestión de instalaciones, qué se encarga. */
   instalaciones?: EncargoDeInstalaciones | null;
+  /** El tipo que se eligió en el asistente (`prestaciones.ts`): lo dice mejor que el nombre. */
+  prestacion?: string | null;
 }
 
 /** Cantidades que recién se saben al ejecutar: precios unitarios. */
-const A_DEMANDA = /\ba demanda\b|segun (?:el )?consumo|cantidad(?:es)? (?:estimad|referencial|aproximad)|(?:estimad|referencial)[oa]s? al mes|por cada (?:envio|galon|atencion|viaje)/;
+// «Según demanda» es la respuesta rápida del asistente. «Por demanda» no se mira: está en el nombre de un tipo.
+const A_DEMANDA = /\ba demanda\b|segun (?:la )?demanda|segun (?:el )?consumo|cantidad(?:es)? (?:estimad|referencial|aproximad)|(?:estimad|referencial)[oa]s? al mes|por cada (?:envio|galon|atencion|viaje)/;
 /** Lo mismo, por lo que es. Solo en la denominación: las especificaciones de una camioneta también dicen «combustible». */
 const DE_CONSUMO = /mensajeria|courier|combustible|gasohol|diesel/;
 // «Suministro e instalación» es una sola entrega.
@@ -95,14 +98,16 @@ export function formaDePago(c: CasoHabitual): FormaDePago | null {
   if (/pagos? mensual|pagar\w* mensual|en forma mensual|mensualidad/.test(c.texto)) return { principal: 'a_cuenta', detalle: 'mensual', motivo: 'Dijiste que se paga cada mes.' };
   if (/pagos? por (?:cada )?entregable|(?:por|contra) cada entregable/.test(c.texto)) return { principal: 'a_cuenta', detalle: 'entregable', motivo: 'Dijiste que se paga por entregable.' };
   if (objeto === 'bienes') {
-    return /vaso-de-leche/.test(c.plantilla.id) || VARIAS_ENTREGAS.test(c.texto)
+    return /vaso-de-leche/.test(c.plantilla.id) || c.prestacion === 'BS' || VARIAS_ENTREGAS.test(c.texto)
       ? { principal: 'a_cuenta', detalle: 'parcial', motivo: 'Se entrega por partes: cada entrega se paga con su conformidad.' }
       : c.conCantidad
         ? { principal: 'unico', motivo: 'Es una sola entrega: se paga tras la conformidad de todo.' }
         : null;
   }
   if (c.entregables > 1) return { principal: 'a_cuenta', detalle: 'entregable', motivo: `Hay ${c.entregables} entregables: se paga con la conformidad de cada uno.` };
-  if (objeto === 'servicios' && c.meses !== null && c.meses >= 2 && (CONTINUO.test(c.denominacion) || c.entregables === 0)) return { principal: 'a_cuenta', detalle: 'mensual', motivo: 'Es un servicio continuado: se valoriza y paga cada mes.' };
+  // «Por resultado» se paga contra el producto: no se propone cada mes solo porque dure varios.
+  const continuo = c.prestacion === 'SC' || CONTINUO.test(c.denominacion) || (c.entregables === 0 && c.prestacion !== 'SR');
+  if (objeto === 'servicios' && c.meses !== null && c.meses >= 2 && continuo) return { principal: 'a_cuenta', detalle: 'mensual', motivo: 'Es un servicio continuado: se valoriza y paga cada mes.' };
   if (c.entregables === 1) return { principal: 'unico', motivo: 'Culmina con un único producto o informe.' };
   return null;
 }
@@ -113,7 +118,7 @@ export function subcontratacion(c: CasoHabitual): OpcionHabitual | null {
   // especialistas técnicos de los contratos estandarizados» (108.4).
   // El formato de expertos sirve también para gerentes de proyecto, que la
   // norma no menciona: ahí lo decide la Entidad.
-  if (/expertos/.test(c.plantilla.id) && /gerente/.test(c.denominacion)) return null;
+  if (/expertos/.test(c.plantilla.id) && (c.prestacion === 'GER' || (c.prestacion !== 'EXP' && /geren(?:te|cia)/.test(c.denominacion)))) return null;
   if (/expertos/.test(c.plantilla.id) || /evaluador(?:es)? experto|especialistas? tecnicos? de(?:l| los)? contratos? estandarizado/.test(c.denominacion)) {
     return { valor: 'prohibida', motivo: 'No cabe subcontratar a evaluadores expertos ni a especialistas técnicos (numeral 108.4 del Reglamento).' };
   }

@@ -31,6 +31,8 @@ import { ENCARGOS, type Encargo } from './consultoria-de-obra';
 import { ENCARGOS_VIALES, esEncargoVial, type EncargoVial } from './encargo-vial';
 import { ENCARGOS_DE_INSTALACIONES, esEncargoDeInstalaciones, esObraConOperacionFormato, OBRA_CON_OPERACION, type EncargoDeInstalaciones } from './operacion-y-mantenimiento';
 import { opcionDelEncargo, type CualquierEncargo } from './encargo';
+import { esEquipamientoMedico, NORMA_EQUIPAMIENTO_MEDICO } from './equipamiento-medico';
+import { prestacionDe, prestacionPorId } from './prestaciones';
 
 export interface PropuestaDeNaturaleza {
   /** Campo de la plantilla que se llena si está en blanco. */
@@ -294,6 +296,22 @@ export interface DecisionDeNaturaleza {
   preguntas: string[];
 }
 
+/** Un equipo médico se compra instalado, probado y con su mantenimiento (artículo 129.b del Reglamento). */
+const EQUIPAMIENTO_MEDICO: Naturaleza = {
+  id: 'equipamiento_medico',
+  nombre: 'equipamiento médico',
+  objetos: ['bienes'],
+  detectar: /(?!)/,
+  corresponde: {
+    sistema_entrega_especial: `El equipamiento médico se compra llave en mano con mantenimiento (${NORMA_EQUIPAMIENTO_MEDICO}): hay que detallar qué comprende.`,
+  },
+  pautas: [
+    'Se compra llave en mano con mantenimiento: se describen por separado la entrega, la instalación, las pruebas y puesta en funcionamiento, y el mantenimiento, con su periodo, frecuencia y repuestos.',
+    'El mantenimiento que cubre la garantía no se paga otra vez: se dice qué va en la garantía y qué va en el mantenimiento.',
+  ],
+  preguntas: ['Ambiente donde se instalará el equipo y sus condiciones (energía, espacio, blindaje si corresponde).', 'Periodo y frecuencia del mantenimiento.'],
+};
+
 /** Interruptores que declara la plantilla. */
 function condicionesDe(plantilla: PlantillaRequerimiento): Set<string> {
   const ids = new Set<string>();
@@ -338,6 +356,8 @@ export function decidirPorNaturaleza(
   plantilla: PlantillaRequerimiento,
   texto: string,
   encargo: CualquierEncargo | null = null,
+  /** El tipo elegido en el asistente (`prestaciones.ts`): manda sobre el nombre. */
+  prestacion: string | null = null,
 ): DecisionDeNaturaleza {
   const existentes = condicionesDe(plantilla);
   const campos = camposDe(plantilla);
@@ -345,6 +365,8 @@ export function decidirPorNaturaleza(
   if (encargo && opcionDelEncargo(plantilla)) {
     naturalezas.push(esEncargoVial(encargo) ? naturalezaDelEncargoVial(encargo) : esEncargoDeInstalaciones(encargo) ? naturalezaDeInstalaciones(encargo, texto) : naturalezaDelEncargo(encargo));
   }
+  // Como contrato menor el sistema lo decide la Entidad: el artículo 129 es de los procedimientos de selección.
+  if (plantilla.objeto === 'bienes' && existentes.has('sistema_entrega_especial') && esEquipamientoMedico(texto)) naturalezas.push(EQUIPAMIENTO_MEDICO);
   if (esObraConOperacionFormato(plantilla)) naturalezas.push(NATURALEZA_OBRA_CON_OPERACION);
   if (esFormatoDeConcurso(plantilla)) naturalezas.push(naturalezaDelConcurso(plantilla, encargo));
 
@@ -362,6 +384,11 @@ export function decidirPorNaturaleza(
       if (existentes.has(id)) condiciones[id] = { valor: true, razon };
     }
   }
+
+  // Lo que ya dice el tipo elegido. El formato de expertos y gerentes trae un
+  // cuadro para cada uno, y salían los dos (24/12/2026).
+  const tipo = prestacionPorId(prestacion ?? (existentes.has('es_experto') ? prestacionDe(texto, 'P08') : null));
+  for (const [id, d] of Object.entries(tipo?.apartados ?? {})) if (existentes.has(id)) condiciones[id] = d;
 
   const propuestas = naturalezas.flatMap((n) => (n.propuestas ?? []).filter((p) => campos.has(p.campo)));
   const pautas = naturalezas.flatMap((n) => n.pautas);

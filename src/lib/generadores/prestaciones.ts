@@ -13,6 +13,7 @@
  */
 import { detectarEncargo } from './consultoria-de-obra';
 import { detectarEncargoVial } from './encargo-vial';
+import { esEquipamientoMedico } from './equipamiento-medico';
 import { detectarEncargoDeInstalaciones } from './operacion-y-mantenimiento';
 import type { PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 import { objetosDe, tipoPorId, type Objeto, type Via } from './rutas';
@@ -26,6 +27,8 @@ export interface Prestacion {
   tecnica?: true;
   /** Lo que ya queda elegido en el formato al escogerla. */
   opciones?: Record<string, string>;
+  /** Los apartados «de corresponder» que el tipo ya decide, con su motivo. */
+  apartados?: Record<string, { valor: boolean; razon: string }>;
   insumos: string;
   pregunta: string;
   /** Sin ellas van las tres generales. */
@@ -107,6 +110,7 @@ export const PRESTACIONES: Prestacion[] = [
     tipo: 'P01',
     nombre: 'Llave en mano',
     opciones: { sistema_entrega: 'llave_en_mano' },
+    apartados: { sistema_entrega_especial: { valor: true, razon: 'Es llave en mano: hay que detallar la instalación, las pruebas y la puesta en funcionamiento.' } },
     insumos: 'Necesidad funcional, sitio, infraestructura, preinstalación, compatibilidad y asistencia requerida.',
     pregunta: '¿Quién adecúa el sitio y qué protocolo acredita la puesta en funcionamiento?',
     datos: ['Sitio y condiciones de instalación', 'Interfaces y compatibilidad', 'Pruebas de puesta en marcha', 'Soporte y garantía'],
@@ -118,6 +122,7 @@ export const PRESTACIONES: Prestacion[] = [
     tipo: 'P01',
     nombre: 'Llave en mano con mantenimiento',
     opciones: { sistema_entrega: 'llave_en_mano_mantenimiento' },
+    apartados: { sistema_entrega_especial: { valor: true, razon: 'Es llave en mano con mantenimiento: hay que detallar la instalación, las pruebas y el mantenimiento.' } },
     insumos: 'Datos del equipo, instalación, criticidad, vida útil, entorno, soporte y mantenimiento requerido.',
     pregunta: '¿Qué disponibilidad se necesita, desde cuándo y quién verificará las intervenciones?',
     datos: ['Sitio y condiciones de instalación', 'Protocolo de puesta en marcha', 'Cronograma de mantenimiento', 'Repuestos y garantía'],
@@ -278,6 +283,10 @@ export const PRESTACIONES: Prestacion[] = [
     id: 'EXP',
     tipo: 'P08',
     nombre: 'Evaluador experto',
+    apartados: {
+      es_experto: { valor: true, razon: 'Se contrata a un evaluador experto.' },
+      es_gerente_proyecto: { valor: false, razon: 'Es la información del gerente de proyecto, que no se contrata aquí.' },
+    },
     insumos: 'Procedimiento que requiere evaluación, materia, complejidad, calendario y sustento de contratación.',
     pregunta: '¿Qué especialidad necesita el órgano evaluador y qué conflictos deben descartarse?',
     datos: ['Procedimiento que se evaluará', 'Especialidad del experto', 'Actuaciones y calendario', 'Independencia y conflictos de interés'],
@@ -289,6 +298,10 @@ export const PRESTACIONES: Prestacion[] = [
     tipo: 'P08',
     nombre: 'Gerente de proyecto',
     tecnica: true,
+    apartados: {
+      es_gerente_proyecto: { valor: true, razon: 'Se contrata a un gerente de proyecto.' },
+      es_experto: { valor: false, razon: 'Es la información del evaluador experto, que no se contrata aquí.' },
+    },
     insumos: 'Contrato estandarizado y estrategia del proyecto, delegaciones, cronograma y responsabilidades.',
     pregunta: '¿Qué facultades le confiere el contrato y cuáles conserva la entidad?',
     datos: ['Contrato estandarizado', 'Facultades del gerente', 'Decisiones reservadas a la entidad', 'Hitos y reportes'],
@@ -534,6 +547,8 @@ export function prestacionDe(texto: string, tipo: string | null): string | null 
   const con = (campo: string, valor: string | null) => caben.find((x) => valor && x.opciones?.[campo] === valor)?.id ?? null;
   switch (tipo) {
     case 'P01':
+      // Obligatorio aunque el nombre no diga «llave en mano» (Reglamento, art. 129.b).
+      if (esEquipamientoMedico(texto)) return 'BLM';
       if (/llave en mano/.test(s)) return /mantenimiento/.test(s) ? 'BLM' : 'BL';
       return /suministro|entregas? (?:periodic|parcial|mensual)|abastecimiento/.test(s) ? 'BS' : 'BU';
     case 'P05':
@@ -543,7 +558,7 @@ export function prestacionDe(texto: string, tipo: string | null): string | null 
     case 'P07':
       return con('encargo_vial', detectarEncargoVial(texto));
     case 'P08':
-      return /gerente/.test(s) ? 'GER' : /experto|evaluador/.test(s) ? 'EXP' : null;
+      return /gerente|gerencia de(?:l)? proyecto/.test(s) ? 'GER' : /experto|evaluador/.test(s) ? 'EXP' : null;
     case 'P16':
       return con('encargo_instalaciones', detectarEncargoDeInstalaciones(texto));
     case 'P10':
@@ -561,6 +576,19 @@ export function opcionesDeLaPrestacion(id: string | null | undefined, plantilla:
   const ver = (ss: Seccion[]) =>
     ss.forEach((s) => {
       for (const b of s.bloques) if (b.clase === 'opcion' && b.opciones.some((o) => o.valor === pedidas[b.id])) salida[b.id] = pedidas[b.id];
+      ver(s.subsecciones ?? []);
+    });
+  ver(plantilla.secciones);
+  return salida;
+}
+
+/** Y los apartados que el tipo ya decide, si el formato los tiene. */
+export function condicionesDeLaPrestacion(id: string | null | undefined, plantilla: Pick<PlantillaRequerimiento, 'secciones'>): Record<string, boolean> {
+  const pedidas = prestacionPorId(id)?.apartados ?? {};
+  const salida: Record<string, boolean> = {};
+  const ver = (ss: Seccion[]) =>
+    ss.forEach((s) => {
+      if (s.condicion && pedidas[s.condicion]) salida[s.condicion] = pedidas[s.condicion].valor;
       ver(s.subsecciones ?? []);
     });
   ver(plantilla.secciones);

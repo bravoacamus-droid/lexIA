@@ -5,6 +5,7 @@
  * R26 y R33 a R40). Van por código y solo avisan: la vía la confirma la DEC,
  * así que ningún aviso impide seguir con el borrador.
  */
+import { esEquipamientoMedico, NORMA_EQUIPAMIENTO_MEDICO } from '../equipamiento-medico';
 import { ANTECEDENTES, esRespuestaDeContenido, prestacionPorId, validacionesDe } from '../prestaciones';
 import { preguntaDelEncargo } from '../encargo';
 import { topeDeContratoMenor, anioEnLima, NOMBRE_DE_VIA, tipoPorId, type Via } from '../rutas';
@@ -23,7 +24,7 @@ export interface AlertaDeRuta {
   /** A qué paso hay que ir para resolverla. */
   paso: 'clasificacion' | 'necesidad' | 'verificacion';
   /** La vía o el tipo que se propone, para cambiarlo de un clic. */
-  propone?: { via: Via; tipo?: string };
+  propone?: { via: Via; tipo?: string; /** Cómo se llama lo que se propone, si no es el tipo. */ nombre?: string };
 }
 
 const sinEspacios = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -66,6 +67,25 @@ const montoASoles = (texto: string) => {
 
 const nombreDe = (it: ItemDeFichas, i: number) => it.nombre.trim() || `Ítem ${i + 1}`;
 const soles = (n: number) => `S/ ${n.toLocaleString('es-PE', { maximumFractionDigits: 2 })}`;
+
+/**
+ * Un tomógrafo pedido como compra simple: el sistema de entrega no es opcional.
+ * Va aparte porque solo sirve mientras se elige el tipo: en un documento ya
+ * creado manda su apartado, que tiene su propio control
+ * (`controles-del-documento.ts`).
+ */
+export function avisoDeEquipamientoMedico(ex: Expediente): AlertaDeRuta | null {
+  if (ex.via !== 'seleccion' || ex.tipo !== 'P01' || !ex.prestacion || ex.prestacion === 'BLM' || !esEquipamientoMedico(ex.que)) return null;
+  return {
+    control: 'EQM',
+    nivel: 'alto',
+    titulo: 'Es equipamiento médico',
+    texto: 'Se compra con el sistema de entrega llave en mano con mantenimiento: es obligatorio, para garantizar su ciclo de vida y operatividad.',
+    norma: NORMA_EQUIPAMIENTO_MEDICO,
+    paso: 'clasificacion',
+    propone: { via: 'seleccion', tipo: 'P01', nombre: 'Llave en mano con mantenimiento' },
+  };
+}
 
 export function alertasDeRuta(ex: Expediente, anio = anioEnLima()): AlertaDeRuta[] {
   const salida: AlertaDeRuta[] = [];

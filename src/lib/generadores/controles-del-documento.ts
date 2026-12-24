@@ -25,6 +25,7 @@ import { esFormatoDeConcurso, ID_CONCURSO_OBRA } from './concurso-arquitectonico
 import { claseDeLaObra, detectarEncargo, esEncargo, esSupervision } from './consultoria-de-obra';
 import { detectarEncargoVial, esEncargoVial, podriaSerObra } from './encargo-vial';
 import { esFormatoVial } from './encargo';
+import { esEquipamientoMedico, NORMA_EQUIPAMIENTO_MEDICO } from './equipamiento-medico';
 import { detectarEncargoDeInstalaciones, esEncargoDeInstalaciones, esFormatoDeInstalaciones, esObraConOperacionFormato } from './operacion-y-mantenimiento';
 import type { Bloque, BloqueTabla, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 
@@ -121,6 +122,22 @@ function pagoYVicios(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titu
     }
   }
   return salida;
+}
+
+/** El equipamiento médico se compra llave en mano con mantenimiento (art. 129.b). */
+function equipamientoMedico(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titulo: string): Aviso[] {
+  const sistema = r.opciones.sistema_entrega;
+  if (p.objeto !== 'bienes' || p.familia === 'menor_8_uit' || !sistema || sistema === 'llave_en_mano_mantenimiento') return [];
+  if (!esEquipamientoMedico(r.campos.denominacion?.trim() || (titulo.match(/\*\*(.+?)\*\*/)?.[1] ?? ''))) return [];
+  return [
+    {
+      validacion: 'equipamiento_medico',
+      mensaje: 'Se compra equipamiento médico: el sistema de entrega obligatorio es «llave en mano con mantenimiento». Cámbialo y detalla la instalación, la puesta en funcionamiento y el mantenimiento.',
+      fundamento: NORMA_EQUIPAMIENTO_MEDICO,
+      nivel: 'advertencia',
+      bloque: 'sistema_entrega',
+    },
+  ];
 }
 
 /** El mantenimiento vial, según lo que comprende (v5 de César, 15/12/2026). */
@@ -389,6 +406,7 @@ export function controlesDelDocumento(
     ...entregas(plantilla, respuestas, enElDocumento),
     ...penalidades(plantilla, respuestas, enElDocumento),
     ...pagoYVicios(plantilla, respuestas, tituloDe(markdown)),
+    ...equipamientoMedico(plantilla, respuestas, tituloDe(markdown)),
     ...mantenimientoVial(plantilla, respuestas, tituloDe(markdown)),
     ...concurso(plantilla, respuestas, tituloDe(markdown)),
     ...operacionYMantenimiento(plantilla, respuestas, tituloDe(markdown)),
