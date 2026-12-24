@@ -126,6 +126,13 @@ export const TIPOS: TipoDeRequerimiento[] = [
   t('P14', 'seleccion', 'obras', 'Concurso arquitectónico con construcción', 'Quien gana con su propuesta arquitectónica diseña y ejecuta la obra.', 'ps-concurso-arquitectonico-obra', 'Objetivos funcionales y condiciones',
     '¿Qué resultados medibles debe conseguir el proyecto y cómo se verifican en obra?',
     'Solo para obras urbanas, edificaciones y afines. Separar los hitos del diseño y los de la obra.'),
+  // Los dos con operación y mantenimiento (v5 de César): `operacion-y-mantenimiento.ts`.
+  t('P15', 'seleccion', 'obras', 'Diseño, construcción, operación y mantenimiento', 'Quien diseña y construye también opera y mantiene la obra.', 'ps-obras-con-operacion', 'Objetivos funcionales y condiciones',
+    '¿Durante qué período debe operar el activo y en qué estado se devolverá?',
+    'Precisar niveles de servicio, medición y entrega final. Verificar cuantía y contrato estandarizado.'),
+  t('P16', 'seleccion', 'servicios', 'Gestión de instalaciones', 'Operar o mantener una edificación o infraestructura, o diseñar cómo hacerlo.', 'ps-gestion-instalaciones', TDR,
+    '¿Se encarga operación, mantenimiento o ambos, y qué diseño rige?',
+    'Partir del estado actual y del inventario. Cada indicador lleva unidad, medición y periodicidad.'),
 
   // Para el catálogo no hay formato oficial: César pidió el de bienes y
   // servicios en general, ajustado al acuerdo marco (14/12/2026,

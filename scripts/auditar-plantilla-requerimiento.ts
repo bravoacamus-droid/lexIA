@@ -38,10 +38,9 @@ let plantillasConFallo = 0;
 let totalLiterales = 0;
 
 for (const plantilla of listarPlantillas()) {
-  // Las de catálogo, la consultoría menor y las del concurso arquitectónico se
-  // derivan de otras ya auditadas (`plantillas/catalogo.ts`,
-  // `plantillas/consultoria-menor.ts`, `plantillas/concurso-arquitectonico.ts`).
-  if (/^cat-|^ps-concurso-/.test(plantilla.id) || plantilla.id === 'uit-consultoria') continue;
+  // Estas se derivan de otras ya auditadas: catálogo, consultoría menor,
+  // concurso arquitectónico, obra con operación y gestión de instalaciones.
+  if (/^cat-|^ps-concurso-|^uit-consultoria$|^ps-obras-con-operacion$|^ps-gestion-instalaciones$/.test(plantilla.id)) continue;
   const ruta = join(RAIZ, plantilla.origen.replace(/\.docx$/i, '.md'));
   if (!existsSync(ruta)) {
     console.error(`\n❌ ${plantilla.id}: no se encuentra el origen ${ruta}`);

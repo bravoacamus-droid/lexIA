@@ -24,34 +24,9 @@
  */
 import type { Bloque, PlantillaRequerimiento, Seccion } from '../plantilla-tipos';
 import { ID_CONCURSO_DISENO, ID_CONCURSO_OBRA } from '../concurso-arquitectonico';
+import { bloque, conSusAnexos, copia, ponerDespues, quitar, seccion } from './derivar';
 import { PLANTILLA_CONSULTORIA_OBRAS } from './consultoria-obras';
 import { PLANTILLA_OBRAS_DISENO_CONSTRUCCION } from './obras-diseno-construccion';
-
-const copia = <T>(x: T): T => structuredClone(x);
-
-/** La lista donde vive un apartado y su lugar en ella. Si el formato base cambia, que se note. */
-function donde(ss: Seccion[], id: string): { lista: Seccion[]; i: number } {
-  const buscar = (lista: Seccion[]): { lista: Seccion[]; i: number } | null => {
-    const i = lista.findIndex((s) => s.id === id);
-    if (i >= 0) return { lista, i };
-    for (const s of lista) {
-      const h = s.subsecciones && buscar(s.subsecciones);
-      if (h) return h;
-    }
-    return null;
-  };
-  const h = buscar(ss);
-  if (!h) throw new Error(`concurso-arquitectonico: falta el apartado «${id}»`);
-  return h;
-}
-const seccion = (ss: Seccion[], id: string) => ((h) => h.lista[h.i])(donde(ss, id));
-const quitar = (ss: Seccion[], ...ids: string[]) => ids.forEach((id) => ((h) => h.lista.splice(h.i, 1))(donde(ss, id)));
-const ponerDespues = (ss: Seccion[], id: string, ...nuevas: Seccion[]) => ((h) => h.lista.splice(h.i + 1, 0, ...nuevas))(donde(ss, id));
-function opcion(s: Seccion, id: string) {
-  const b = s.bloques.find((x) => x.clase === 'opcion' && x.id === id);
-  if (b?.clase !== 'opcion') throw new Error(`concurso-arquitectonico: falta la opción «${id}»`);
-  return b;
-}
 
 const SUSTENTO: Bloque = {
   clase: 'redactado',
@@ -137,16 +112,14 @@ const lineamientos = (): Seccion[] => [
  * Los anexos de estas bases: la experiencia del postor es el 11 (no el 10), la
  * reorganización societaria el 15 (no el 11) y el personal clave el 19 (no el 15).
  */
-const ANEXOS: Record<string, string> = { '10': '11', '11': '15', '15': '19' };
-const conSusAnexos = (ss: Seccion[]): Seccion[] =>
-  JSON.parse(JSON.stringify(ss).replace(/(Anexo N[°º] )(10|11|15)\b/g, (_, a: string, n: string) => `${a}${ANEXOS[n]}`));
+const ANEXOS = { '10': '11', '11': '15', '15': '19' };
 
 function paraDiseno(): Seccion[] {
-  const ss = conSusAnexos(copia(PLANTILLA_CONSULTORIA_OBRAS.secciones));
+  const ss = conSusAnexos(PLANTILLA_CONSULTORIA_OBRAS.secciones, ANEXOS);
   seccion(ss, 'justificacion').bloques.push(copia(SUSTENTO));
 
   // Solo los dos encargos que admite el concurso.
-  const servicio = opcion(seccion(ss, 'descripcion_general'), 'tipo_consultoria');
+  const servicio = bloque(seccion(ss, 'descripcion_general'), 'opcion', 'tipo_consultoria');
   servicio.etiqueta = 'Qué se encarga';
   servicio.instruccion = 'Precisar si se contrata solo el diseño o la formulación y el diseño: son los dos sistemas de entrega que admite el concurso para una consultoría de obra';
   servicio.opciones = servicio.opciones.filter((o) => o.valor === 'expediente' || o.valor === 'formulacion_diseno');
@@ -154,7 +127,7 @@ function paraDiseno(): Seccion[] {
 
   const sistema = seccion(ss, 'sistema_entrega');
   sistema.bloques = sistema.bloques.filter((b) => b.clase !== 'nota');
-  const entrega = opcion(sistema, 'sistema_entrega');
+  const entrega = bloque(sistema, 'opcion', 'sistema_entrega');
   entrega.instruccion = 'Consignar el sistema de entrega determinado en la estrategia de contratación, de conformidad con el numeral 135.1 del artículo 135 del Reglamento';
   // El valor es el del formato base, que junta solo formulación y solo diseño.
   entrega.opciones = [

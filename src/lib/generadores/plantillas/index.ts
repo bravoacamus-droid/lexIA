@@ -28,6 +28,8 @@ import { PLANTILLA_UIT_TDR } from './uit-tdr';
 import { PLANTILLA_UIT_LOCADORES } from './uit-locadores';
 import { PLANTILLA_CATALOGO_BIENES, PLANTILLA_CATALOGO_SERVICIOS } from './catalogo';
 import { PLANTILLA_CONSULTORIA_MENOR } from './consultoria-menor';
+import { PLANTILLA_OBRAS_CON_OPERACION } from './obras-con-operacion';
+import { PLANTILLA_GESTION_INSTALACIONES } from './gestion-instalaciones';
 import { PLANTILLA_CONCURSO_DISENO, PLANTILLA_CONCURSO_OBRA } from './concurso-arquitectonico';
 
 const REGISTRO: PlantillaRequerimiento[] = [
@@ -49,6 +51,8 @@ const REGISTRO: PlantillaRequerimiento[] = [
   PLANTILLA_OBRAS_SOLO_CONSTRUCCION,
   PLANTILLA_CONCURSO_DISENO,
   PLANTILLA_CONCURSO_OBRA,
+  PLANTILLA_OBRAS_CON_OPERACION,
+  PLANTILLA_GESTION_INSTALACIONES,
   PLANTILLA_CATALOGO_BIENES,
   PLANTILLA_CATALOGO_SERVICIOS,
 ];

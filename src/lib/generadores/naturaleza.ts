@@ -29,6 +29,7 @@ import type { PlantillaRequerimiento } from './plantilla-tipos';
 import { CONCURSO, esEncargoDeConcurso, esFormatoDeConcurso, ID_CONCURSO_OBRA, PAUTAS_DEL_CONCURSO } from './concurso-arquitectonico';
 import { ENCARGOS, type Encargo } from './consultoria-de-obra';
 import { ENCARGOS_VIALES, esEncargoVial, type EncargoVial } from './encargo-vial';
+import { ENCARGOS_DE_INSTALACIONES, esEncargoDeInstalaciones, esObraConOperacionFormato, OBRA_CON_OPERACION, type EncargoDeInstalaciones } from './operacion-y-mantenimiento';
 import { opcionDelEncargo, type CualquierEncargo } from './encargo';
 
 export interface PropuestaDeNaturaleza {
@@ -233,6 +234,39 @@ export function naturalezaDelEncargoVial(e: EncargoVial): Naturaleza {
   };
 }
 
+/** En la gestión de instalaciones, igual: el diseño, la prestación o los dos. */
+function naturalezaDeInstalaciones(e: EncargoDeInstalaciones, texto: string): Naturaleza {
+  const { nombre, pautas, pregunta } = ENCARGOS_DE_INSTALACIONES[e];
+  return {
+    id: e,
+    nombre,
+    objetos: ['servicios'],
+    detectar: /(?!)/,
+    corresponde: {
+      tiene_anexos: 'La instalación se describe en sus anexos: inventario, diagnóstico, planos y, si ya existe, el diseño de la gestión.',
+      exige_capacidad_economica: 'El volumen de ventas es requisito obligatorio en las bases de gestión de instalaciones.',
+      ...(e === 'diseno_gestion' ? {} : { tiene_gestion_calidad: 'Se contrata un nivel de servicio: hay que decir cómo se asegura y se controla.' }),
+    },
+    // Encendido, el apartado afirma que se usa un NEC4: no se dice si nadie lo decidió.
+    ...(/contrato estandarizado|\bnec ?4?\b/i.test(texto) ? {} : { noCorresponde: { usa_contrato_estandarizado: 'No mencionas un contrato estandarizado. Inclúyelo solo si lo determinó la estrategia de contratación.' } }),
+    pautas,
+    preguntas: [pregunta],
+  };
+}
+
+const NATURALEZA_OBRA_CON_OPERACION: Naturaleza = {
+  id: 'obra_con_operacion',
+  nombre: 'obra con operación y mantenimiento',
+  objetos: ['obras'],
+  detectar: /(?!)/,
+  corresponde: {
+    exige_capacidad_economica: 'El volumen de ventas es requisito obligatorio en las bases que recogen este sistema de entrega.',
+    usa_contrato_estandarizado: 'De las bases estándar de obras, solo las del contrato estandarizado recogen este sistema de entrega. Confírmalo con la DEC.',
+  },
+  pautas: OBRA_CON_OPERACION.pautas,
+  preguntas: [OBRA_CON_OPERACION.pregunta],
+};
+
 /** El concurso arquitectónico: se describe lo que debe lograr el proyecto, no su forma. */
 function naturalezaDelConcurso(p: PlantillaRequerimiento, encargo: CualquierEncargo | null): Naturaleza {
   const variante = p.id === ID_CONCURSO_OBRA ? CONCURSO.diseno_construccion : esEncargoDeConcurso(encargo) ? CONCURSO[encargo] : null;
@@ -308,7 +342,10 @@ export function decidirPorNaturaleza(
   const existentes = condicionesDe(plantilla);
   const campos = camposDe(plantilla);
   const naturalezas = NATURALEZAS.filter((n) => n.objetos.includes(plantilla.objeto) && n.detectar.test(texto));
-  if (encargo && opcionDelEncargo(plantilla)) naturalezas.push(esEncargoVial(encargo) ? naturalezaDelEncargoVial(encargo) : naturalezaDelEncargo(encargo));
+  if (encargo && opcionDelEncargo(plantilla)) {
+    naturalezas.push(esEncargoVial(encargo) ? naturalezaDelEncargoVial(encargo) : esEncargoDeInstalaciones(encargo) ? naturalezaDeInstalaciones(encargo, texto) : naturalezaDelEncargo(encargo));
+  }
+  if (esObraConOperacionFormato(plantilla)) naturalezas.push(NATURALEZA_OBRA_CON_OPERACION);
   if (esFormatoDeConcurso(plantilla)) naturalezas.push(naturalezaDelConcurso(plantilla, encargo));
 
   const condiciones: DecisionDeNaturaleza['condiciones'] = {};

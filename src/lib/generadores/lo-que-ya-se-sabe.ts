@@ -27,6 +27,7 @@ import type { RespuestasRequerimiento } from './ensamblador';
 import type { Expediente } from './fichas/tipos';
 import { claseDeLaObra, cuiEn, ENCARGOS, esEncargo, esSupervision, partirDenominacion, ubicacionEn } from './consultoria-de-obra';
 import { encargoDe, esFormatoVial } from './encargo';
+import { alcanceDeLaGestion, esEncargoDeInstalaciones, esFormatoDeInstalaciones } from './operacion-y-mantenimiento';
 import { esEncargoVial, longitudEn, tipoDeMantenimiento, viaEn } from './encargo-vial';
 import { formaDePago, modalidadDePago, responsabilidadPorVicios, subcontratacion, type CasoHabitual, type OpcionHabitual } from './opciones-habituales';
 
@@ -426,6 +427,7 @@ export function loEvidente(
   const cualquiera = encargoDe(plantilla, r.opciones, ctx.denominacion, ctx.relato);
   const encargo = esEncargo(cualquiera) ? cualquiera : null;
   const vial = esEncargoVial(cualquiera) ? cualquiera : null;
+  const instalaciones = esEncargoDeInstalaciones(cualquiera) ? cualquiera : null;
   const proyecto = deObra ? partirDenominacion(ctx.denominacion).proyecto : null;
   if (deObra) {
     const poner = (id: string, valor: string | null, motivo: string) => {
@@ -480,6 +482,28 @@ export function loEvidente(
     const cual = vial === 'plan' ? 'diseno_operacion' : vial === 'ejecucion' ? 'no_aplica' : null;
     if (sis && cual && !r.opciones[sis.id] && !apagado(sis.id)) {
       out.push({ destino: 'opciones', campo: sis.id, etiqueta: sis.etiqueta, valor: cual, texto: sis.opciones.find((o) => o.valor === cual)!.texto, motivo: cual === 'no_aplica' ? 'Es lo que consigna el formato de mantenimiento vial. Cámbialo si tu estrategia de contratación determinó un sistema.' : 'El plan de gestión vial es el diseño de la operación y mantenimiento (literal d del artículo 129 del Reglamento).' });
+    }
+  }
+
+  // En la gestión de instalaciones, lo mismo.
+  if (esFormatoDeInstalaciones(plantilla)) {
+    const elegir = (id: string, valor: string | null, motivo: string) => {
+      const b = f.opciones.get(id);
+      const o = valor && b?.opciones.find((x) => x.valor === valor);
+      if (b && o && !r.opciones[id] && !apagado(id)) out.push({ destino: 'opciones', campo: id, etiqueta: b.etiqueta, valor: o.valor, texto: o.texto, motivo });
+    };
+    elegir('encargo_instalaciones', instalaciones, 'Lo dice el nombre de la contratación o lo que contaste. De esto dependen los plazos, los entregables y el pago.');
+    if (instalaciones && instalaciones !== 'diseno_gestion') {
+      elegir('alcance_gestion', alcanceDeLaGestion(ctx.denominacion) ?? alcanceDeLaGestion(ctx.relato), 'Es lo que dijiste que hará el contratista en la instalación.');
+      if (libre('periodo_valorizacion')) campo('periodo_valorizacion', 'mensual', 'mensual', 'La operación y el mantenimiento se valorizan al finalizar cada mes, salvo que las bases fijen otro periodo (numeral 149.1 del Reglamento).');
+    }
+    if (instalaciones) {
+      elegir('sistema_entrega', { diseno_gestion: 'diseno_operacion', gestion: 'gestion_instalaciones', diseno_y_gestion: 'gestion_con_diseno' }[instalaciones], 'Es el que corresponde a lo que se encarga (literales d y e del artículo 129 del Reglamento). Confírmalo con la estrategia de contratación.');
+    }
+    const cuadro = f.tablas.get('datos_instalacion');
+    const donde = ubicacionEn(dicho);
+    if (cuadro && donde && !apagado(cuadro.id) && !conAlgo((r.tablas[cuadro.id] ?? []).map((x) => x.slice(1))).length) {
+      out.push({ destino: 'tablas', campo: cuadro.id, etiqueta: cuadro.etiqueta, valor: '', filas: cuadro.filasIniciales!.map(([a]) => [a, a === 'Ubicación' ? donde : '']), texto: donde, motivo: 'Es la ubicación que escribiste.' });
     }
   }
 
@@ -589,6 +613,7 @@ export function loEvidente(
     encargo,
     vial,
     mantenimiento: esVial ? tipoDeMantenimiento(dicho) : null,
+    instalaciones,
   };
   const opcion = (id: string, o: OpcionHabitual | null) => {
     const b = f.opciones.get(id);
@@ -608,6 +633,10 @@ export function loEvidente(
   if (vial && vial !== 'plan' && libre('otra_documentacion_pago')) {
     const v = 'Valorización del periodo, sustentada con el informe de ejecución, los metrados, el registro fotográfico y los controles de calidad.';
     campo('otra_documentacion_pago', v, v, 'Es el sustento de las valorizaciones que señala el formato de mantenimiento vial.');
+  }
+  if (instalaciones && instalaciones !== 'diseno_gestion' && libre('otra_documentacion_pago')) {
+    const v = 'Valorización del periodo, sustentada con el informe de las actividades por activo o sistema y la medición de los niveles de servicio.';
+    campo('otra_documentacion_pago', v, v, 'Las bases piden señalar qué sustenta cada valorización. Ajústalo a tus registros.');
   }
   const vicios = responsabilidadPorVicios(caso);
   for (const id of ['vicios_ocultos_plazo', 'plazo_responsabilidad']) if (vicios && libre(id)) campo(id, vicios.valor, vicios.valor, vicios.motivo);

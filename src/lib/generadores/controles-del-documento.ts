@@ -25,6 +25,7 @@ import { esFormatoDeConcurso, ID_CONCURSO_OBRA } from './concurso-arquitectonico
 import { claseDeLaObra, detectarEncargo, esEncargo, esSupervision } from './consultoria-de-obra';
 import { detectarEncargoVial, esEncargoVial, podriaSerObra } from './encargo-vial';
 import { esFormatoVial } from './encargo';
+import { detectarEncargoDeInstalaciones, esEncargoDeInstalaciones, esFormatoDeInstalaciones, esObraConOperacionFormato } from './operacion-y-mantenimiento';
 import type { Bloque, BloqueTabla, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 
 const FUNDAMENTO = 'Propuesta v4 de César (14/12/2026)';
@@ -211,6 +212,55 @@ function concurso(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titulo:
   return salida;
 }
 
+/** La obra con operación y la gestión de instalaciones (v5 de César, 15/12/2026). */
+function operacionYMantenimiento(p: PlantillaRequerimiento, r: RespuestasRequerimiento, titulo: string): Aviso[] {
+  const instalaciones = esFormatoDeInstalaciones(p);
+  if (!instalaciones && !esObraConOperacionFormato(p)) return [];
+  const salida: Aviso[] = [];
+  const poner = (mensaje: string, fundamento: string, bloque: string) => salida.push({ validacion: 'operacion_mantenimiento', mensaje, fundamento, nivel: 'advertencia', bloque });
+  const BASES = instalaciones ? 'Bases estándar de gestión de instalaciones, Capítulo III' : 'Bases estándar de obras con contrato estandarizado, Capítulo III';
+  const V5 = 'Propuesta v5 de César (15/12/2026)';
+  const nombre = titulo.match(/\*\*(.+?)\*\*/)?.[1] ?? '';
+
+  // «Indicadores sin unidad, fuente, periodicidad o regla de atribución».
+  const sinMedir = filasDe(r, 'niveles_servicio').filter((f) => f[0]?.trim() && !(f[2]?.trim() && f[3]?.trim())).map((f) => `«${f[0].trim()}»`);
+  if (sinMedir.length) poner(`Falta decir con qué indicador o cómo y cada cuánto se mide: ${sinMedir.slice(0, 3).join(', ')}${sinMedir.length > 3 ? ' y otros' : ''}. Un nivel que no se mide no se puede exigir ni penalizar.`, V5, 'niveles_servicio');
+
+  if (!instalaciones) {
+    const plazos = filasDe(r, 'plazo_ejecucion').map((f) => plano(f.join(' ')));
+    if (plazos.length > 0 && !plazos.some((f) => /operacion|mantenimiento/.test(f))) poner('El cuadro de plazos no incluye la operación y mantenimiento.', BASES, 'plazo_ejecucion');
+    const entregables = filasDe(r, 'entregables_operacion').map((f) => plano(f.join(' ')));
+    if (entregables.length > 0 && !entregables.some((f) => /(?:diseno|plan|manual) de (?:la )?operacion/.test(f))) poner('Entre los entregables de la operación falta su diseño, que se presenta antes de la recepción total de la obra.', 'Reglamento, art. 148.2', 'entregables_operacion');
+    const cuadro = ['personal_clave', 'calificaciones_personal_clave', 'experiencia_personal_clave'].find((id) => filasDe(r, id).length > 0);
+    if (cuadro) {
+      const cargos = filasDe(r, cuadro).map((f) => plano(f[0] ?? ''));
+      const faltan = [
+        !cargos.some((c) => /(?:jefe|responsable|director).*(?:expediente|diseno|proyecto|estudio)/.test(c)) && 'el jefe de elaboración del expediente técnico',
+        !cargos.some((c) => /residente/.test(c)) && 'el residente de obra',
+      ].filter(Boolean);
+      if (faltan.length) poner(`En el personal clave falta ${faltan.join(' y ')}: es el mínimo que piden las bases.`, `${BASES}; Reglamento, arts. 172 y 177`, cuadro);
+    }
+    return salida;
+  }
+
+  if (/\bmantenimiento\b/.test(plano(nombre)) && /ascensor|aire acondicionado|equipos?\b|vehicul|camioneta|impresora|grupo electrogeno/.test(plano(nombre)) && !/instalaciones|edific|infraestructura|operacion/.test(plano(nombre))) {
+    poner('La denominación habla de mantener equipos. Un mantenimiento aislado de equipos no es por sí solo una gestión de instalaciones: revisa si corresponde el formato de servicio en general.', V5, 'encargo_instalaciones');
+  }
+  const e = r.opciones.encargo_instalaciones;
+  if (!esEncargoDeInstalaciones(e)) return salida;
+  const delNombre = detectarEncargoDeInstalaciones(nombre);
+  if (delNombre && delNombre !== e && !(delNombre === 'gestion' && e === 'diseno_y_gestion')) poner('La denominación habla de otro encargo que el elegido en «Qué comprende el servicio».', BASES, 'encargo_instalaciones');
+  const sistema = r.opciones.sistema_entrega;
+  const suyo = { diseno_gestion: 'diseno_operacion', gestion: 'gestion_instalaciones', diseno_y_gestion: 'gestion_con_diseno' }[e];
+  if (sistema && sistema !== suyo) poner('El sistema de entrega elegido no es el de lo que se encarga en «Qué comprende el servicio».', 'Reglamento, art. 129', 'sistema_entrega');
+  const entregables = filasDe(r, 'entregables').map((f) => plano(f.join(' ')));
+  if (e === 'diseno_gestion' && (entregables.some((f) => /valorizaci/.test(f)) || /valorizaci/.test(plano(r.campos.modalidad_pago_detalle ?? '')))) {
+    poner('Se contrata solo el diseño y el documento pide valorizaciones. El diseño se paga por entregable.', BASES, 'entregables');
+  }
+  if (e === 'diseno_y_gestion' && entregables.length > 0 && !entregables.some((f) => /diseno/.test(f))) poner('El servicio incluye el diseño de la gestión, pero no está entre los entregables.', BASES, 'entregables');
+  return salida;
+}
+
 /** El comienzo del documento, hasta la primera sección: trae la denominación. */
 const tituloDe = (markdown: string) => markdown.split(/\n#{1,3}\s*\d/)[0].slice(0, 800);
 
@@ -341,6 +391,7 @@ export function controlesDelDocumento(
     ...pagoYVicios(plantilla, respuestas, tituloDe(markdown)),
     ...mantenimientoVial(plantilla, respuestas, tituloDe(markdown)),
     ...concurso(plantilla, respuestas, tituloDe(markdown)),
+    ...operacionYMantenimiento(plantilla, respuestas, tituloDe(markdown)),
     ...porcentajesDePago(markdown),
     ...restos(markdown, corchetesDelFormato(plantilla)),
   ];

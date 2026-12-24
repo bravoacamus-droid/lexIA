@@ -11,6 +11,7 @@ import { clasificarObra } from '@/lib/evaluacion/especialidades-de-obra';
 import { esConcursoArquitectonico } from './concurso-arquitectonico';
 import { detectarEncargo } from './consultoria-de-obra';
 import { esMantenimientoVial } from './encargo-vial';
+import { esGestionDeInstalaciones, esObraConOperacion } from './operacion-y-mantenimiento';
 import { tiposDe, topeDeContratoMenor, type Objeto, type Via } from './rutas';
 
 const sinTildes = (s: string) =>
@@ -53,6 +54,9 @@ export function objetoDe(texto: string): Objeto | null {
   // «Supervisión de la ejecución de la obra» salía como obra.
   // «Una retroexcavadora para la oficina de supervisión de obras» es una compra.
   if (/^(?:la )?(?:adquisicion|compra)\b/.test(s)) return 'bienes';
+  if (esObraConOperacion(texto)) return 'obras';
+  // Antes que la consultoría: «diseño de la gestión de instalaciones» no es el de una obra.
+  if (esGestionDeInstalaciones(texto) && !COMPRA.test(s) && !INVERSION.test(s)) return 'servicios';
   if (/supervis|elaboracion|formulacion|estudio definitivo/.test(s) && detectarEncargo(texto)) return 'consultoria';
   // Elaborar el plan de gestión vial va en las bases de mantenimiento vial, no
   // en las de consultoría (literal d del artículo 129 del Reglamento).
@@ -78,10 +82,12 @@ export function tipoDe(texto: string, via: Via | null, objeto: Objeto | null): s
   if (esConcursoArquitectonico(texto) && (hay('P13') || hay('P14'))) return hay('P13') ?? hay('P14');
   // Como contrato menor no hay formato vial: va el de servicios.
   if (objeto === 'servicios' && esMantenimientoVial(texto)) return hay('P07') ?? hay('M02');
+  if (objeto === 'servicios' && esGestionDeInstalaciones(texto)) return hay('P16') ?? hay('M02');
   if (/gerente de proyecto|experto(?:s)? (?:para|que|en la evaluacion)/.test(s)) return hay('P08');
   if (objeto === 'consultoria' && (/(?:supervision|consultoria) de (?:la |una )?obra|expediente tecnico/.test(s) || detectarEncargo(texto))) return hay('P10') ?? hay('M04');
   if (/locador|persona natural|por honorarios/.test(s)) return hay('M03');
   if (objeto === 'obras') {
+    if (esObraConOperacion(texto)) return hay('P15');
     if (DISENA_Y_EJECUTA.test(s)) return hay('P12');
     if (/expediente (?:tecnico )?aprobado/.test(s)) return hay('P11');
     return null;
