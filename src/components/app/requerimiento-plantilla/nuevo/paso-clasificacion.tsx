@@ -1,26 +1,26 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ArrowRight, CircleHelp, FileText, Info, Lightbulb, Sparkles, TriangleAlert } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronDown, Circle, CircleHelp, FileText, Info, Lightbulb, Sparkles, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { preguntaDelEncargo } from '@/lib/generadores/encargo';
+import { objetoEnVia, prestacionDe, prestacionesDe, prestacionPorId } from '@/lib/generadores/prestaciones';
 import {
   DETALLE_DE_VIA,
   NOMBRE_DE_OBJETO,
   NOMBRE_DE_VIA,
   objetosDe,
+  OBJETOS,
   tipoPorId,
-  tiposDe,
   VIAS,
   type Objeto,
   type Via,
 } from '@/lib/generadores/rutas';
-import { tipoDe, type Clasificacion } from '@/lib/generadores/clasificar';
+import { proponerTipo, type Clasificacion } from '@/lib/generadores/clasificar';
 import { alertasDeRuta, type AlertaDeRuta } from '@/lib/generadores/fichas/reglas';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
 import { cn } from '@/lib/utils';
 import { DialogoDeVias, DialogoIdentificar } from './dialogos';
-import { ASPECTO_DE_VIA, ICONO_DE_OBJETO, Nota, Opcion, Panel } from './piezas';
+import { ASPECTO_DE_VIA, ICONO_DE_OBJETO, Nota, Opcion, Panel, TINTA_DE_OBJETO } from './piezas';
 
 /** Un aviso de ruta, con su botón para aplicar lo que propone. */
 export function AvisoDeRuta({
@@ -51,8 +51,11 @@ export function AvisoDeRuta({
 
 /** Cambiar de vía conserva el objeto si esa vía lo tiene, y propone el tipo. */
 export function cambioDeVia(ex: Expediente, via: Via, tipo?: string): Partial<Expediente> {
-  const objeto = ex.objeto && objetosDe(via).includes(ex.objeto) ? ex.objeto : null;
-  return { via, objeto, tipo: tipo ?? tipoDe(ex.que, via, objeto) };
+  if (tipo) return { via, objeto: tipoPorId(tipo)!.objeto, tipo, prestacion: prestacionDe(ex.que, tipo) };
+  const objeto = objetoEnVia(ex.objeto, via);
+  // La que ya se eligió se conserva si la vía la tiene.
+  const misma = prestacionesDe(via, objeto).find((x) => x.id === ex.prestacion);
+  return { via, objeto, ...(misma ? { tipo: misma.tipo, prestacion: misma.id } : proponerTipo(ex.que, via, objeto)) };
 }
 
 export function PasoClasificacion({
@@ -70,6 +73,8 @@ export function PasoClasificacion({
   const [vias, setVias] = useState(false);
   const [identificar, setIdentificar] = useState(false);
   const tipo = tipoPorId(ex.tipo);
+  const prestacion = prestacionPorId(ex.prestacion);
+  const opciones = prestacionesDe(ex.via, ex.objeto);
   const alertas = alertasDeRuta(ex).filter((a) => a.paso === 'clasificacion');
 
   const elegirVia = (via: Via) => {
@@ -78,11 +83,11 @@ export function PasoClasificacion({
     setVias(false);
   };
   const elegirObjeto = (objeto: Objeto) => {
-    onCambio({ objeto, tipo: tipoDe(ex.que, ex.via, objeto) });
+    onCambio({ objeto, ...proponerTipo(ex.que, ex.via, objeto) });
     onRazones([]);
   };
   const aplicar = (datos: { que: string; monto: string }, c: Clasificacion) => {
-    onCambio({ ...datos, via: c.via, objeto: c.objeto, tipo: c.tipo });
+    onCambio({ ...datos, via: c.via, objeto: c.objeto, tipo: c.tipo, prestacion: c.prestacion });
     onRazones(razonesOAviso(c));
     setIdentificar(false);
   };
@@ -148,17 +153,35 @@ export function PasoClasificacion({
             Ayúdame a identificarlo
           </Button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {objetosDe(ex.via).map((o) => {
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {OBJETOS.map((o) => {
             const Icono = ICONO_DE_OBJETO[o];
+            const elegida = ex.objeto === o;
+            const hay = objetosDe(ex.via).includes(o);
             return (
-              <Opcion
+              <button
                 key={o}
-                elegida={ex.objeto === o}
-                onElegir={() => elegirObjeto(o)}
-                titulo={NOMBRE_DE_OBJETO[o]}
-                icono={<Icono className="h-5 w-5 shrink-0 text-brand-600 dark:text-brand-400" />}
-              />
+                type="button"
+                role="radio"
+                aria-checked={elegida}
+                disabled={!hay}
+                title={hay ? undefined : `No hay formato para ${NOMBRE_DE_VIA[ex.via!].toLowerCase()}`}
+                onClick={() => elegirObjeto(o)}
+                className={cn(
+                  'relative flex flex-col items-center gap-3 rounded-xl border px-3 pb-4 pt-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45',
+                  elegida
+                    ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600 dark:border-brand-500 dark:bg-brand-950/50 dark:ring-brand-500'
+                    : 'border-border bg-background enabled:hover:border-brand-300 dark:enabled:hover:border-brand-700',
+                )}
+              >
+                <span className="absolute right-2.5 top-2.5">
+                  {elegida ? <CheckCircle2 className="h-[18px] w-[18px] text-brand-600 dark:text-brand-400" /> : <Circle className="h-[18px] w-[18px] text-muted-foreground/40" />}
+                </span>
+                <span className={cn('flex h-11 w-11 items-center justify-center rounded-xl', TINTA_DE_OBJETO[o], elegida && 'bg-white dark:bg-brand-900')}>
+                  <Icono className="h-[22px] w-[22px]" />
+                </span>
+                <span className={cn('text-[14px] font-semibold leading-snug', elegida && 'text-brand-700 dark:text-brand-300')}>{NOMBRE_DE_OBJETO[o]}</span>
+              </button>
             );
           })}
         </div>
@@ -169,25 +192,37 @@ export function PasoClasificacion({
         )}
       </div>
 
-      {ex.via && ex.objeto ? (
-        <div role="radiogroup" aria-labelledby="titulo-tipo">
-          <h3 id="titulo-tipo" className="mb-3 text-base font-semibold">
-            Tipo de requerimiento
-          </h3>
-          <div className="grid gap-3 md:grid-cols-2">
-            {tiposDe(ex.via, ex.objeto).map((t) => (
-              <Opcion key={t.id} elegida={ex.tipo === t.id} onElegir={() => onCambio({ tipo: t.id })} titulo={t.nombre} detalle={t.detalle} />
-            ))}
-          </div>
+      <div>
+        <label htmlFor="tipo-de-requerimiento" className="mb-3 block text-base font-semibold">
+          Tipo de requerimiento
+        </label>
+        <div className="relative">
+        <FileText className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-brand-600 dark:text-brand-400" />
+        <select
+          id="tipo-de-requerimiento"
+          value={ex.prestacion ?? ''}
+          disabled={opciones.length === 0}
+          onChange={(e) => {
+            const p = prestacionPorId(e.target.value);
+            onCambio({ prestacion: p?.id ?? null, tipo: p?.tipo ?? null });
+          }}
+          className="h-12 w-full appearance-none truncate rounded-xl border border-input bg-background pl-11 pr-11 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-secondary/50 disabled:text-muted-foreground"
+        >
+          <option value="">{opciones.length === 0 ? 'Selecciona la vía y el objeto para ver las opciones' : 'Selecciona el tipo de requerimiento'}</option>
+          {opciones.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nombre}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted-foreground" />
         </div>
-      ) : (
-        <p className="text-[13.5px] text-muted-foreground">Elige la vía y el objeto para ver los tipos de requerimiento.</p>
-      )}
+      </div>
 
-      {tipo && (
+      {tipo && prestacion && (
         <Nota icono={FileText}>
           <p className="font-semibold">{tipo.documento}</p>
-          <p className="text-muted-foreground">{preguntaDelEncargo(tipo, ex.que).control}</p>
+          <p className="text-muted-foreground">{prestacion.cuidado}</p>
         </Nota>
       )}
 

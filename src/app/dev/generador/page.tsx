@@ -6,6 +6,7 @@ import { obtenerPlantilla } from '@/lib/generadores/plantillas';
 import { completarConElAsistente, loEvidente } from '@/lib/generadores/lo-que-ya-se-sabe';
 import { encargoDe } from '@/lib/generadores/encargo';
 import { decidirPorNaturaleza } from '@/lib/generadores/naturaleza';
+import { leerDireccion } from '@/components/app/requerimiento-plantilla/nuevo/direccion';
 import { VistaDelAsistente } from './vista-del-asistente';
 import { EXPEDIENTE_DE_EJEMPLO } from './ejemplo';
 
@@ -26,11 +27,11 @@ const EJEMPLOS: Record<string, { plantilla: string; denominacion: string; relato
   'plan-vial': { plantilla: 'ps-mantenimiento-vial', denominacion: 'Elaboración del plan de gestión vial del camino vecinal Villa Ejemplo – Alto Ejemplo', relato: `${DONDE} Dura 90 días calendario.` },
 };
 
-export default function Page({ searchParams }: { searchParams: { ver?: string; entrada?: string; b?: string; de?: string } }) {
+export default function Page({ searchParams }: { searchParams: { ver?: string; entrada?: string; b?: string; de?: string; via?: string; objeto?: string; tipo?: string } }) {
   if (process.env.NODE_ENV === 'production') notFound();
 
   if (searchParams.ver === 'nuevo') {
-    return <VistaDelAsistente entrada={searchParams.entrada === 'describir' ? 'describir' : searchParams.entrada === 'documento' ? 'documento' : 'clasificar'} borrador={searchParams.b ?? null} />;
+    return <VistaDelAsistente entrada={searchParams.entrada === 'describir' ? 'describir' : searchParams.entrada === 'documento' ? 'documento' : 'clasificar'} borrador={searchParams.b ?? null} inicial={leerDireccion(searchParams)} />;
   }
 
   // Una supervisión de obra o un mantenimiento vial con lo que se deduce de su

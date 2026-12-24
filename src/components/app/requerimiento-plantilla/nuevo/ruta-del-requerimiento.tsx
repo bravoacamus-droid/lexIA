@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { preguntaDelEncargo } from '@/lib/generadores/encargo';
 import { alertasDeRuta } from '@/lib/generadores/fichas/reglas';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
+import { objetoAlDia, prestacionPorId } from '@/lib/generadores/prestaciones';
 import { NOMBRE_DE_OBJETO, NOMBRE_DE_VIA, tipoPorId } from '@/lib/generadores/rutas';
 import { AvisoDeRuta, cambioDeVia } from './paso-clasificacion';
 import { Nota, Panel } from './piezas';
@@ -25,10 +26,12 @@ export function RutaDelRequerimiento({
   onOtra: (cambio: Partial<Expediente>) => void;
 }) {
   const tipo = tipoPorId(ex.tipo);
+  const objeto = objetoAlDia(ex.objeto, ex.tipo);
+  const prestacion = prestacionPorId(ex.prestacion);
   const datos: Array<[string, string]> = [
     ['Vía de contratación', ex.via ? NOMBRE_DE_VIA[ex.via] : 'Por definir'],
-    ['Objeto', ex.objeto ? NOMBRE_DE_OBJETO[ex.objeto] : 'Por definir'],
-    ['Tipo de requerimiento', tipo?.nombre ?? 'Por definir'],
+    ['Objeto', objeto ? NOMBRE_DE_OBJETO[objeto] : 'Por definir'],
+    ['Tipo de requerimiento', prestacion?.nombre ?? tipo?.nombre ?? 'Por definir'],
   ];
   return (
     <Panel className="space-y-6">

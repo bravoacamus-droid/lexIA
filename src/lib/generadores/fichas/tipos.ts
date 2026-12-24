@@ -73,7 +73,7 @@ export type ItemDeFichas = z.infer<typeof ItemSchema>;
 
 export const ExpedienteSchema = z.object({
   via: z.enum(['menor', 'seleccion', 'catalogo']).nullable(),
-  objeto: z.enum(['bienes', 'servicios', 'consultoria', 'obras']).nullable(),
+  objeto: z.enum(['bienes', 'servicios', 'consultoria', 'consultoria_obra', 'obras']).nullable(),
   tipo: corto(10).nullable(),
   que: corto(3000),
   paraQue: corto(2000),
@@ -84,6 +84,13 @@ export const ExpedienteSchema = z.object({
   plazo: corto(300),
   detalle: corto(2000),
   respuesta: corto(800),
+  /** La prestación de `prestaciones.ts` (prototipo v5 de César). Los anteriores no la tienen. */
+  prestacion: corto(10).nullish(),
+  /** Los datos que pide esa prestación, por su nombre. */
+  datos: z.record(corto(120), corto(900)).refine((d) => Object.keys(d).length <= 20).optional(),
+  /** Cómo va cada validación de la prestación. Es control interno: no sale en el documento. */
+  validaciones: z.record(corto(220), z.enum(['confirmado', 'observado'])).refine((d) => Object.keys(d).length <= 20).optional(),
+  evidencia: corto(2000).optional(),
   items: z.array(ItemSchema).max(30),
   historial: z
     .array(

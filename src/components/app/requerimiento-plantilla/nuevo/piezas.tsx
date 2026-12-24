@@ -5,6 +5,7 @@ import {
   BriefcaseBusiness,
   CheckCircle2,
   Circle,
+  ClipboardPen,
   DraftingCompass,
   HardHat,
   Landmark,
@@ -19,8 +20,18 @@ import type { Objeto, Via } from '@/lib/generadores/rutas';
 export const ICONO_DE_OBJETO: Record<Objeto, LucideIcon> = {
   bienes: Package,
   servicios: BriefcaseBusiness,
-  consultoria: DraftingCompass,
+  consultoria: ClipboardPen,
+  consultoria_obra: DraftingCompass,
   obras: HardHat,
+};
+
+/** Cada objeto con su color, como en el prototipo v5 de César. */
+export const TINTA_DE_OBJETO: Record<Objeto, string> = {
+  bienes: 'bg-brand-50 text-brand-600 dark:bg-brand-950/50 dark:text-brand-300',
+  servicios: 'bg-generar-50 text-generar-600 dark:bg-generar-900/40 dark:text-generar-400',
+  consultoria: 'bg-evaluar-50 text-evaluar-600 dark:bg-evaluar-900/40 dark:text-evaluar-400',
+  consultoria_obra: 'bg-consultar-50 text-consultar-600 dark:bg-consultar-900/40 dark:text-consultar-400',
+  obras: 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400',
 };
 
 /** Cada vía con su color, como en el prototipo: verde, azul y violeta. */

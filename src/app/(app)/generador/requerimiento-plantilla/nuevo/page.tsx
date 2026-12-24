@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { RoleGateBlocked, isRoleAllowed } from '@/components/app/role-gate';
 import { AsistenteDeRequerimiento } from '@/components/app/requerimiento-plantilla/nuevo/asistente';
-import { VIAS, type Via } from '@/lib/generadores/rutas';
+import { leerDireccion } from '@/components/app/requerimiento-plantilla/nuevo/direccion';
 import type { ProfileRole } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ export const metadata = { title: 'Nuevo requerimiento' };
 export default async function NuevoRequerimientoPage({
   searchParams,
 }: {
-  searchParams: { via?: string; entrada?: string; b?: string };
+  searchParams: { via?: string; objeto?: string; tipo?: string; entrada?: string; b?: string };
 }) {
   const supabase = createClient();
   const {
@@ -32,14 +32,14 @@ export default async function NuevoRequerimientoPage({
     );
   }
 
-  const via = VIAS.includes(searchParams.via as Via) ? (searchParams.via as Via) : null;
+  const inicial = leerDireccion(searchParams);
   const entrada = searchParams.entrada === 'documento' ? 'documento' : searchParams.entrada === 'describir' ? 'describir' : 'clasificar';
   return (
     <AsistenteDeRequerimiento
       // Otra entrada es otro asistente: sin la clave conservaría el anterior.
-      key={`${searchParams.b ?? ''}-${via}-${entrada}`}
+      key={`${searchParams.b ?? ''}-${inicial.via}-${inicial.objeto}-${inicial.prestacion}-${entrada}`}
       usuario={user.id}
-      via={via}
+      inicial={inicial}
       borradorId={searchParams.b ?? null}
       entrada={entrada}
     />

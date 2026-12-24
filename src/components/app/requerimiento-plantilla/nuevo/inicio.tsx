@@ -1,19 +1,19 @@
 'use client';
 
 /**
- * La entrada del generador de requerimientos (prototipo de César,
- * 14/12/2026): se empieza contando la necesidad o eligiendo la vía, y los
- * requerimientos hechos están debajo, con su vía y su estado.
+ * La entrada del generador de requerimientos (prototipo v5 de César,
+ * 15/12/2026): la portada es ya el primer paso. Se cuenta la necesidad, se
+ * adjunta un documento o se clasifica aquí mismo, y los requerimientos hechos
+ * están debajo, con su vía y su estado.
  *
  * Antes se elegía uno de los quince formatos por su nombre oficial. Los
  * formatos son los mismos; ahora se llega a ellos con tres preguntas.
  */
-import { useEffect, useState } from 'react';
-import Image from 'next/image';
+import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { ArrowRight, CircleHelp, Copy, FilePen, FolderClock, Loader2, MoreHorizontal, Paperclip, Search, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowRight, Copy, FilePen, FolderClock, Loader2, MoreHorizontal, Search, Trash2 } from 'lucide-react';
 import { LineaDeConsumo } from '@/components/app/billing/consumo-estimado';
 import { MigaDePan, Pagina } from '@/components/app/seccion/piezas';
 import { Button } from '@/components/ui/button';
@@ -22,12 +22,18 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { avisoDePlan, creditosCambiaron } from '@/lib/billing/aviso-de-plan';
-import { DETALLE_DE_VIA, NOMBRE_DE_OBJETO, NOMBRE_DE_VIA, tipoDePlantilla, tipoPorId, VIAS, type Objeto, type Via } from '@/lib/generadores/rutas';
+import { expedienteVacio } from '@/lib/generadores/fichas/expediente';
+import type { Expediente } from '@/lib/generadores/fichas/tipos';
+import { objetoAlDia, prestacionPorId } from '@/lib/generadores/prestaciones';
+import { NOMBRE_DE_OBJETO, NOMBRE_DE_VIA, tipoDePlantilla, tipoPorId, type Objeto, type Via } from '@/lib/generadores/rutas';
 import { cn } from '@/lib/utils';
-import { leerBorradores, quitarBorrador, type BorradorLocal } from './borradores-locales';
-import { DialogoDeVias } from './dialogos';
+import { clasificado } from './asistente';
+import { BarraDePasos, PASOS } from './barra-de-pasos';
+import { guardarBorrador, leerBorradores, quitarBorrador, type BorradorLocal } from './borradores-locales';
+import { direccionDe } from './direccion';
+import { PasoClasificacion } from './paso-clasificacion';
 import { ASPECTO_DE_VIA, ICONO_DE_OBJETO } from './piezas';
-import { PASOS } from './barra-de-pasos';
+import { Portada } from './portada';
 
 const BASE = '/generador/requerimiento-plantilla';
 const NUEVO = `${BASE}/nuevo`;
@@ -40,6 +46,8 @@ export interface FilaDeRequerimiento {
   updated_at: string;
   /** El tipo del asistente: dos tipos pueden usar el mismo formato. */
   tipo?: string | null;
+  /** Y dentro del tipo, la prestación («Llave en mano», «Supervisión de obra»). */
+  prestacion?: string | null;
 }
 
 const ESTADO: Record<string, { texto: string; clase: string }> = {
@@ -75,7 +83,9 @@ function hace(iso: string, ahora: number): string {
 
 export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: string; requerimientos: FilaDeRequerimiento[] }) {
   const router = useRouter();
-  const [vias, setVias] = useState(false);
+  const [ex, setEx] = useState<Expediente>(() => expedienteVacio());
+  const [razones, setRazones] = useState<string[]>([]);
+  const [abriendo, abrir] = useTransition();
   const [locales, setLocales] = useState<BorradorLocal[]>([]);
   const [borradas, setBorradas] = useState<Set<string>>(new Set());
   const [busqueda, setBusqueda] = useState('');
@@ -99,8 +109,8 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
         id: b.id,
         nombre: b.expediente.que.trim().split('\n')[0] || b.documento?.nombre || 'Requerimiento sin nombre',
         via: b.expediente.via,
-        objeto: b.expediente.objeto,
-        detalle: `${tipo ? `${tipo.nombre}, ` : ''}en ${PASOS[b.paso].toLowerCase()}`,
+        objeto: objetoAlDia(b.expediente.objeto, b.expediente.tipo),
+        detalle: `${tipo ? `${(prestacionPorId(b.expediente.prestacion) ?? tipo).nombre}, ` : ''}en ${PASOS[b.paso].toLowerCase()}`,
         estado: 'empezado',
         actualizado: b.actualizado,
         href: `${NUEVO}?b=${b.id}`,
@@ -117,7 +127,7 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
           nombre: r.denominacion,
           via: tipo?.via ?? null,
           objeto: tipo?.objeto ?? null,
-          detalle: tipo ? `${NOMBRE_DE_OBJETO[tipo.objeto]}: ${tipo.nombre.toLowerCase()}` : r.plantilla_id,
+          detalle: tipo ? `${NOMBRE_DE_OBJETO[tipo.objeto]}: ${(prestacionPorId(r.prestacion) ?? tipo).nombre.toLowerCase()}` : r.plantilla_id,
           estado: r.status,
           actualizado: r.updated_at,
           href: `${BASE}/${r.id}`,
@@ -131,6 +141,17 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
   const halladas = busqueda.trim() ? filas.filter((f) => sinTildes(`${f.nombre} ${f.detalle} ${f.via ? NOMBRE_DE_VIA[f.via] : ''}`).includes(sinTildes(busqueda.trim()))) : filas;
   const visibles = todos || busqueda.trim() ? halladas : halladas.slice(0, 6);
   const borradores = filas.filter((f) => f.estado === 'draft' || f.estado === 'empezado').length;
+
+  /** Al paso 2 con lo elegido. Lo escrito en «Ayúdame a identificarlo» va por el navegador, no en la dirección. */
+  const seguir = (entrada: 'describir' | 'documento') => {
+    let destino = direccionDe(ex, entrada);
+    if (ex.que.trim()) {
+      const b: BorradorLocal = { id: crypto.randomUUID(), expediente: ex, paso: 1, documento: null, actualizado: new Date().toISOString() };
+      if (guardarBorrador(usuario, b)) destino = `b=${b.id}&entrada=${entrada}`;
+    }
+    abrir(() => router.push(`${NUEVO}?${destino}`));
+  };
+  const faltaTipo = !!ex.via && !!ex.objeto && !clasificado(ex);
 
   async function borrar(f: Fila) {
     if (f.local) {
@@ -176,103 +197,34 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
   }
 
   return (
-    <Pagina className="max-w-[1180px] space-y-8">
-      <div className="space-y-4">
-        <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Generar', href: '/generar' }, { label: 'Requerimientos' }]} />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold tracking-tight sm:text-[2.35rem]">Nuevo requerimiento</h1>
-          {borradores > 0 && (
-            <Button variant="outline" asChild>
-              <a href="#mis-requerimientos">
-                <FolderClock className="h-4 w-4" />
-                Mis borradores
-                <span className="rounded-md bg-brand-50 px-1.5 text-xs font-semibold tabular-nums text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
-                  {borradores}
-                </span>
-              </a>
-            </Button>
-          )}
+    <Pagina className="max-w-[1180px] space-y-6">
+      <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Generar', href: '/generar' }, { label: 'Requerimientos' }]} />
+      <Portada onDescribir={() => seguir('describir')} onAdjuntar={() => seguir('documento')} />
+      <BarraDePasos actual={0} alcanzable={(i) => i === 0 || (i === 1 && !faltaTipo)} hecho={(i) => i === 0 && clasificado(ex)} onIr={(i) => i === 1 && seguir('describir')} />
+      <PasoClasificacion expediente={ex} onCambio={(c) => setEx((p) => ({ ...p, ...c }))} razones={razones} onRazones={setRazones} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button variant="outline" asChild>
+          <a href="#mis-requerimientos">
+            <FolderClock className="h-4 w-4" />
+            Mis borradores
+            {borradores > 0 && (
+              <span className="rounded-md bg-brand-50 px-1.5 text-xs font-semibold tabular-nums text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+                {borradores}
+              </span>
+            )}
+          </a>
+        </Button>
+        <div className="flex items-center gap-3">
+          {faltaTipo && <span className="hidden text-[13px] text-muted-foreground sm:inline">Falta elegir el tipo de requerimiento</span>}
+          <Button onClick={() => seguir('describir')} disabled={faltaTipo || abriendo}>
+            Continuar
+            {abriendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+          </Button>
         </div>
       </div>
 
-      <section className="relative overflow-hidden rounded-3xl border border-brand-100 bg-gradient-to-r from-brand-50 via-brand-50 to-consultar-100 dark:border-brand-900/60 dark:from-brand-950/60 dark:via-brand-950/40 dark:to-consultar-900/40">
-        <div className="relative z-10 max-w-[560px] p-7 sm:p-10">
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Empieza con <span className="text-consultar-600 dark:text-consultar-400">A-LexIA</span>
-          </h2>
-          <p className="mt-2 text-pretty text-[15.5px] leading-relaxed text-foreground/75">
-            Cuéntanos qué necesitas, para qué lo necesitas y qué resultado esperas. Te guiaremos paso a paso.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button size="lg" className="rounded-lg" asChild>
-              <Link href={`${NUEVO}?entrada=describir`}>
-                <Sparkles className="h-[18px] w-[18px]" />
-                Describir mi necesidad
-              </Link>
-            </Button>
-            <Button size="lg" variant="outline" className="rounded-lg" asChild>
-              <Link href={`${NUEVO}?entrada=documento`}>
-                <Paperclip className="h-[18px] w-[18px]" />
-                Usar documento
-              </Link>
-            </Button>
-          </div>
-        </div>
-        <Image
-          src="/marca/companero-redacta.webp"
-          alt=""
-          width={428}
-          height={800}
-          priority
-          className="pointer-events-none absolute bottom-0 right-16 hidden h-[96%] w-auto md:block"
-        />
-      </section>
-
-      <section aria-labelledby="elige-via">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="elige-via" className="text-xl font-bold tracking-tight">
-            Elige una vía de contratación
-          </h2>
-          <Button variant="link" className="h-auto px-0" onClick={() => setVias(true)}>
-            <CircleHelp className="h-4 w-4" />
-            ¿Cuál elegir?
-          </Button>
-        </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          {VIAS.map((v) => {
-            const a = ASPECTO_DE_VIA[v];
-            return (
-              <Link
-                key={v}
-                href={`${NUEVO}?via=${v}`}
-                className={cn(
-                  'group flex flex-col rounded-2xl border border-border bg-card bg-gradient-to-br to-40% to-transparent p-6 shadow-soft transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transform-none',
-                  a.panel,
-                )}
-              >
-                <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-soft', a.ficha)}>
-                  <a.icono className="h-7 w-7" strokeWidth={1.8} />
-                </span>
-                <span className="mt-4 text-lg font-bold tracking-tight">{NOMBRE_DE_VIA[v]}</span>
-                <span className="mt-1 flex-1 text-pretty text-[14px] leading-relaxed text-muted-foreground">{DETALLE_DE_VIA[v]}</span>
-                <span className={cn('mt-5 rounded-lg border px-4 py-2.5 text-center text-[14px] font-semibold transition-colors', a.boton)}>
-                  {{ menor: 'Elegir contrato menor', seleccion: 'Elegir procedimiento', catalogo: 'Elegir catálogo' }[v]}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-        <Link
-          href={`${NUEVO}?entrada=describir`}
-          className="group mt-4 flex items-center justify-center gap-2 rounded-xl border border-dashed border-brand-300 px-4 py-3 text-[14.5px] font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-brand-800 dark:text-brand-300 dark:hover:bg-brand-950/40"
-        >
-          <Sparkles className="h-4 w-4 shrink-0" />
-          Ayúdame a identificar cómo debo contratar
-          <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
-        </Link>
-      </section>
-
-      <section id="mis-requerimientos" className="scroll-mt-20" aria-labelledby="titulo-recientes">
+      <section id="mis-requerimientos" className="scroll-mt-20 pt-4" aria-labelledby="titulo-recientes">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 id="titulo-recientes" className="text-xl font-bold tracking-tight">
             Requerimientos recientes
@@ -375,8 +327,6 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
         </Link>
         .
       </p>
-
-      <DialogoDeVias abierto={vias} onCerrar={() => setVias(false)} onElegir={(v) => router.push(`${NUEVO}?via=${v}`)} />
 
       <Dialog open={!!aBorrar} onOpenChange={(v) => !v && !trabajando && setABorrar(null)}>
         <DialogContent>
