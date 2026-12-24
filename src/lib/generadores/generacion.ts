@@ -74,7 +74,7 @@ import {
 import { apartadosPorRedactar, motivoNoCorresponde, redactarEnLote } from './redaccion-masiva';
 import { decidirPorNaturaleza, type DecisionDeNaturaleza } from './naturaleza';
 import { loEvidente } from './lo-que-ya-se-sabe';
-import { detectarEncargo, esEncargo } from './consultoria-de-obra';
+import { encargoDe, opcionDelEncargo } from './encargo';
 
 export interface CambioGenerado {
   destino: DestinoRespuesta;
@@ -299,14 +299,14 @@ export async function generarRequerimiento(
   // ── 0. Lo que decide la naturaleza de lo que se contrata ──
   // Primero por la denominación: «mantenimiento de camionetas» no compra
   // una camioneta, y el relato puede mencionar de todo.
-  // En una consultoría de obra, el encargo se elige antes que nada: de él
+  // En una consultoría de obra y en un mantenimiento vial, el encargo se elige antes que nada: de él
   // depende qué apartados existen, y el reparto de datos mira los que se ven.
   const propuestos: DatoPropuesto[] = [];
   const opcionesPropuestas: Record<string, string> = {};
-  const elegido = r.opciones.tipo_consultoria;
-  const encargo = plantilla.objeto !== 'consultoria_obras' ? null : esEncargo(elegido) ? elegido : detectarEncargo(opts.denominacion, opts.relato);
-  if (encargo && !elegido) {
-    const e = loEvidente(plantilla, r, { denominacion: opts.denominacion, relato: opts.relato }).find((x) => x.campo === 'tipo_consultoria')!;
+  const idEncargo = opcionDelEncargo(plantilla);
+  const encargo = encargoDe(plantilla, r.opciones, opts.denominacion, opts.relato);
+  if (idEncargo && encargo && !r.opciones[idEncargo]) {
+    const e = loEvidente(plantilla, r, { denominacion: opts.denominacion, relato: opts.relato }).find((x) => x.campo === idEncargo)!;
     r.opciones[e.campo] = opcionesPropuestas[e.campo] = e.valor;
     propuestos.push({ campo: e.campo, etiqueta: e.etiqueta, texto: e.texto, motivo: e.motivo });
   }

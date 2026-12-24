@@ -79,6 +79,32 @@ export const PLANTILLA_MANTENIMIENTO_VIAL: PlantillaRequerimiento = {
       titulo: 'DESCRIPCIÓN GENERAL DEL REQUERIMIENTO',
       bloques: [
         {
+          // Los tres casos de las bases estándar («solo al diseño», «solo a la
+          // prestación», «el diseño y la prestación»): de esto dependen las
+          // partidas, los plazos y el pago. V5 de César (15/12/2026).
+          clase: 'opcion',
+          id: 'encargo_vial',
+          etiqueta: 'Qué comprende el servicio',
+          instruccion:
+            'Precisar si se contrata solo el plan de gestión vial, solo la prestación del mantenimiento, o ambos',
+          opciones: [
+            {
+              valor: 'plan',
+              texto:
+                'La contratación comprende únicamente el diseño de la operación y mantenimiento, que en el mantenimiento vial equivale al plan de gestión vial.',
+            },
+            {
+              valor: 'ejecucion',
+              texto: 'La contratación comprende únicamente la prestación del servicio de mantenimiento vial.',
+            },
+            {
+              valor: 'plan_y_ejecucion',
+              texto:
+                'La contratación comprende el diseño de la operación y mantenimiento (plan de gestión vial) y la prestación del servicio de mantenimiento vial.',
+            },
+          ],
+        },
+        {
           clase: 'tabla',
           id: 'items',
           etiqueta: 'Tramos y actividades requeridos',
@@ -109,6 +135,21 @@ export const PLANTILLA_MANTENIMIENTO_VIAL: PlantillaRequerimiento = {
                 'Los servicios antes descritos serán contratados por paquete único, debiendo el postor presentar oferta por la totalidad de las prestaciones comprendidas en el paquete.',
             },
           ],
+        },
+        {
+          // El cuadro del formato que faltaba: tipo, longitud y ubicación.
+          clase: 'tabla',
+          id: 'datos_tramo',
+          etiqueta: 'Datos de la vía',
+          instruccion:
+            'Precisar si el mantenimiento es rutinario o periódico, los kilómetros a intervenir y el distrito, provincia y departamento',
+          columnas: ['Aspecto', 'Descripción'],
+          filasIniciales: [
+            ['Tipo de mantenimiento', ''],
+            ['Longitud', ''],
+            ['Ubicación', ''],
+          ],
+          minimo: 1,
         },
       ],
     },
@@ -142,6 +183,8 @@ export const PLANTILLA_MANTENIMIENTO_VIAL: PlantillaRequerimiento = {
         {
           id: 'partidas',
           titulo: 'Partidas y actividades del servicio de mantenimiento vial',
+          // Quien solo elabora el plan no ejecuta partidas.
+          visibleSi: { opcion: 'encargo_vial', salvo: 'plan' },
           bloques: [
             {
               clase: 'fijo',
@@ -393,6 +436,34 @@ export const PLANTILLA_MANTENIMIENTO_VIAL: PlantillaRequerimiento = {
           ],
         },
         {
+          id: 'sistema_entrega',
+          titulo: 'Sistema de entrega para servicios',
+          bloques: [
+            {
+              // El formato dice «No aplica»; las bases piden consignar uno. El
+              // plan de gestión vial sí tiene el suyo en la norma (129.d).
+              clase: 'opcion',
+              id: 'sistema_entrega',
+              etiqueta: 'Sistema de entrega',
+              instruccion:
+                'Consignar el sistema de entrega determinado en la estrategia de contratación, de conformidad con el artículo 129 del Reglamento',
+              opciones: [
+                { valor: 'no_aplica', texto: 'No aplica.' },
+                {
+                  valor: 'diseno_operacion',
+                  texto:
+                    'El contrato se rige por el sistema de entrega de Diseño de la operación y mantenimiento, de conformidad con el artículo 129 del Reglamento. Comprende la elaboración del plan de gestión vial.',
+                },
+                {
+                  valor: 'gestion_instalaciones',
+                  texto:
+                    'El contrato se rige por el sistema de entrega de Gestión de instalaciones, de conformidad con el artículo 129 del Reglamento. El contratista se encarga del mantenimiento de la infraestructura vial, pudiendo incluir la elaboración del plan de gestión vial.',
+                },
+              ],
+            },
+          ],
+        },
+        {
           id: 'plazo_prestacion',
           titulo: 'Plazo de prestación del servicio',
           bloques: [
@@ -423,6 +494,28 @@ export const PLANTILLA_MANTENIMIENTO_VIAL: PlantillaRequerimiento = {
                     { valor: 'acta_instalacion', texto: 'computados a partir del día siguiente de la suscripción del acta de instalación' },
                     { valor: 'plan_trabajo', texto: 'computados a partir del día siguiente de la aprobación del plan de trabajo' },
                     { valor: 'comunicacion', texto: 'computados a partir del día siguiente de la comunicación o notificación de la Entidad que acredite el cumplimiento de las condiciones previstas para el inicio, cuando así se haya establecido contractualmente' },
+                  ],
+                  obligatorio: true,
+                },
+              ],
+            },
+            {
+              // «Solo en caso el servicio comprenda la prestación (…), caso
+              // contrario eliminar este párrafo» (formato de César).
+              clase: 'parrafo',
+              visibleSi: { opcion: 'encargo_vial', salvo: 'plan' },
+              texto: 'El periodo de valorización es {{periodo_valorizacion}}.',
+              campos: [
+                {
+                  clase: 'campo',
+                  id: 'periodo_valorizacion',
+                  etiqueta: 'Periodo de valorización',
+                  ayuda: 'Mensual u otro, según lo determinado en la estrategia de contratación',
+                  tipo: 'opciones',
+                  permiteOtro: true,
+                  opciones: [
+                    { valor: 'mensual', texto: 'mensual' },
+                    { valor: 'quincenal', texto: 'quincenal' },
                   ],
                   obligatorio: true,
                 },

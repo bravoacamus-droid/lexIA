@@ -4,7 +4,7 @@ import { FormularioRequerimiento } from '@/components/app/requerimiento-plantill
 import { ensamblarRequerimiento, normalizarRespuestas } from '@/lib/generadores/ensamblador';
 import { obtenerPlantilla } from '@/lib/generadores/plantillas';
 import { completarConElAsistente, loEvidente } from '@/lib/generadores/lo-que-ya-se-sabe';
-import { detectarEncargo } from '@/lib/generadores/consultoria-de-obra';
+import { encargoDe } from '@/lib/generadores/encargo';
 import { decidirPorNaturaleza } from '@/lib/generadores/naturaleza';
 import { VistaDelAsistente } from './vista-del-asistente';
 import { EXPEDIENTE_DE_EJEMPLO } from './ejemplo';
@@ -15,6 +15,13 @@ import { EXPEDIENTE_DE_EJEMPLO } from './ejemplo';
  */
 export const metadata = { title: 'Vista previa · Generador', robots: { index: false, follow: false } };
 
+const DONDE = 'En el distrito de Villa Ejemplo, provincia de San Ejemplo, departamento de Prueba.';
+const EJEMPLOS: Record<string, { plantilla: string; denominacion: string; relato: string }> = {
+  obra: { plantilla: 'ps-consultoria-obras', denominacion: 'Supervisión de la ejecución de la obra: Mejoramiento de pistas y veredas de Villa Ejemplo', relato: `CUI 2123456. ${DONDE} Dura 180 días calendario.` },
+  vial: { plantilla: 'ps-mantenimiento-vial', denominacion: 'Servicio de mantenimiento rutinario del camino vecinal Villa Ejemplo – Alto Ejemplo, L=12.5 km', relato: `${DONDE} Por 12 meses.` },
+  'plan-vial': { plantilla: 'ps-mantenimiento-vial', denominacion: 'Elaboración del plan de gestión vial del camino vecinal Villa Ejemplo – Alto Ejemplo', relato: `${DONDE} Dura 90 días calendario.` },
+};
+
 export default function Page({ searchParams }: { searchParams: { ver?: string; entrada?: string; b?: string; de?: string } }) {
   if (process.env.NODE_ENV === 'production') notFound();
 
@@ -22,13 +29,14 @@ export default function Page({ searchParams }: { searchParams: { ver?: string; e
     return <VistaDelAsistente entrada={searchParams.entrada === 'describir' ? 'describir' : searchParams.entrada === 'documento' ? 'documento' : 'clasificar'} borrador={searchParams.b ?? null} />;
   }
 
-  // Una supervisión de obra con lo que se deduce de su nombre, sin IA.
-  if (searchParams.ver === 'editor' && searchParams.de === 'obra') {
-    const plantilla = obtenerPlantilla('ps-consultoria-obras')!;
-    const denominacion = 'Supervisión de la ejecución de la obra: Mejoramiento de pistas y veredas de Villa Ejemplo';
-    const relato = 'CUI 2123456. En el distrito de Villa Ejemplo, provincia de San Ejemplo, departamento de Prueba. Dura 180 días calendario.';
+  // Una supervisión de obra o un mantenimiento vial con lo que se deduce de su
+  // nombre, sin IA: `?ver=editor&de=obra`, `de=vial`, `de=plan-vial`.
+  const ejemplo = searchParams.ver === 'editor' && searchParams.de ? EJEMPLOS[searchParams.de] : undefined;
+  if (ejemplo) {
+    const plantilla = obtenerPlantilla(ejemplo.plantilla)!;
+    const { denominacion, relato } = ejemplo;
     const respuestas = normalizarRespuestas({}, denominacion, plantilla);
-    const { condiciones } = decidirPorNaturaleza(plantilla, denominacion, detectarEncargo(denominacion));
+    const { condiciones } = decidirPorNaturaleza(plantilla, denominacion, encargoDe(plantilla, {}, denominacion, relato));
     for (const [id, d] of Object.entries(condiciones)) respuestas.condiciones[id] = d.valor;
     for (const e of loEvidente(plantilla, respuestas, { denominacion, relato })) {
       if (e.destino === 'opciones') respuestas.opciones[e.campo] = e.valor;

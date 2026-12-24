@@ -27,6 +27,8 @@
  */
 import type { PlantillaRequerimiento } from './plantilla-tipos';
 import { ENCARGOS, type Encargo } from './consultoria-de-obra';
+import { ENCARGOS_VIALES, esEncargoVial, type EncargoVial } from './encargo-vial';
+import { opcionDelEncargo, type CualquierEncargo } from './encargo';
 
 export interface PropuestaDeNaturaleza {
   /** Campo de la plantilla que se llena si está en blanco. */
@@ -213,6 +215,23 @@ export function naturalezaDelEncargo(e: Encargo): Naturaleza {
   };
 }
 
+/** Lo mismo en el mantenimiento vial: solo el plan, solo la ejecución o los dos. */
+export function naturalezaDelEncargoVial(e: EncargoVial): Naturaleza {
+  const ANEXOS = 'La vía se describe en sus anexos: inventario, diagnóstico y, si se ejecuta, el plan de gestión vial o el expediente del servicio.';
+  return {
+    id: e,
+    nombre: ENCARGOS_VIALES[e].nombre,
+    objetos: ['servicios'],
+    detectar: /(?!)/,
+    corresponde: {
+      tiene_anexos: ANEXOS,
+      ...(e === 'plan' ? {} : { tiene_gestion_calidad: 'Se contrata un estado de la vía: hay que decir qué nivel de servicio se exige y cómo se acepta cada partida.' }),
+    },
+    pautas: ENCARGOS_VIALES[e].pautas,
+    preguntas: [ENCARGOS_VIALES[e].pregunta],
+  };
+}
+
 /** Pauta que vale para cualquier servicio: César no quiere títulos sueltos. */
 export const PAUTA_ACTIVIDADES =
   'Las actividades se desarrollan como procedimiento —qué se hace, quién, cuándo, cómo y con qué constancia o entregable—, no como una lista de títulos («recoger», «distribuir»). Lo que no se deduce del relato (un plazo, una cantidad) va como [Pendiente: …].';
@@ -270,12 +289,12 @@ function camposDe(plantilla: PlantillaRequerimiento): Set<string> {
 export function decidirPorNaturaleza(
   plantilla: PlantillaRequerimiento,
   texto: string,
-  encargo: Encargo | null = null,
+  encargo: CualquierEncargo | null = null,
 ): DecisionDeNaturaleza {
   const existentes = condicionesDe(plantilla);
   const campos = camposDe(plantilla);
   const naturalezas = NATURALEZAS.filter((n) => n.objetos.includes(plantilla.objeto) && n.detectar.test(texto));
-  if (encargo && plantilla.objeto === 'consultoria_obras') naturalezas.push(naturalezaDelEncargo(encargo));
+  if (encargo && opcionDelEncargo(plantilla)) naturalezas.push(esEncargoVial(encargo) ? naturalezaDelEncargoVial(encargo) : naturalezaDelEncargo(encargo));
 
   const condiciones: DecisionDeNaturaleza['condiciones'] = {};
   for (const n of naturalezas) {

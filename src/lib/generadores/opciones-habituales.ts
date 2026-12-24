@@ -11,6 +11,7 @@
  */
 import type { PlantillaRequerimiento } from './plantilla-tipos';
 import { esSupervision, type Encargo } from './consultoria-de-obra';
+import type { EncargoVial } from './encargo-vial';
 
 export interface OpcionHabitual {
   valor: string;
@@ -31,6 +32,10 @@ export interface CasoHabitual {
   entregables: number;
   /** En consultoría de obra, el servicio elegido o reconocido. */
   encargo?: Encargo | null;
+  /** En mantenimiento vial, lo mismo. */
+  vial?: EncargoVial | null;
+  /** «Rutinario», «Periódico» o los dos. */
+  mantenimiento?: string | null;
 }
 
 /** Cantidades que recién se saben al ejecutar: precios unitarios. */
@@ -53,6 +58,11 @@ export function modalidadDePago(c: CasoHabitual): OpcionHabitual | null {
     }
     return supervisa(c) ? { valor: 'tarifas', motivo: 'La supervisión se paga por tarifas o con esquema mixto (numeral 161.2 del Reglamento).' } : null;
   }
+  if (/mantenimiento-vial/.test(c.plantilla.id) && !A_DEMANDA.test(c.texto)) {
+    if (c.vial === 'plan') return { valor: 'suma_alzada', motivo: 'Lo que se contrata es un producto definido: el plan de gestión vial (artículo 130 del Reglamento).' };
+    if (c.vial === 'ejecucion' && c.mantenimiento === 'Rutinario') return { valor: 'suma_alzada', motivo: 'Es el ejemplo del formato para el mantenimiento rutinario con metrados definidos en su expediente. Si las cantidades pueden variar, corresponden precios unitarios.' };
+    return null; // En el periódico depende de los metrados.
+  }
   if (A_DEMANDA.test(c.texto) || DE_CONSUMO.test(c.denominacion)) return { valor: 'precios_unitarios', motivo: 'La cantidad exacta se conocerá durante la ejecución (artículo 130 del Reglamento).' };
   if (c.plantilla.objeto === 'bienes' ? c.conCantidad : c.meses !== null || c.entregables > 0) {
     return { valor: 'suma_alzada', motivo: 'Lo que se contrata está definido desde el inicio (artículo 130 del Reglamento). Si las cantidades son estimadas, corresponden precios unitarios.' };
@@ -60,7 +70,7 @@ export function modalidadDePago(c: CasoHabitual): OpcionHabitual | null {
   return null;
 }
 
-export type FormaDePago = { principal: 'unico' | 'a_cuenta'; detalle?: 'mensual' | 'entregable' | 'parcial'; motivo: string };
+export type FormaDePago = { principal: 'unico' | 'a_cuenta'; detalle?: 'mensual' | 'entregable' | 'parcial'; /** Un detalle que no está en la lista del formato. */ conOtroDetalle?: string; motivo: string };
 
 /** Un solo pago o pagos a cuenta, y cada cuánto. */
 export function formaDePago(c: CasoHabitual): FormaDePago | null {
@@ -68,6 +78,10 @@ export function formaDePago(c: CasoHabitual): FormaDePago | null {
   if (objeto === 'obras' || objeto === 'consultoria_obras') return null; // Valorizaciones: lo dice su formato.
   // Lo que se contó manda sobre lo habitual.
   if (/pagos? unicos?\b|(?:unico|un solo) pago\b|en una sola armada/.test(c.texto)) return { principal: 'unico', motivo: 'Dijiste que se paga de una sola vez.' };
+  // El plan se paga por producto; la ejecución, por valorizaciones (149.1).
+  if (c.vial === 'ejecucion') return { principal: 'a_cuenta', conOtroDetalle: ', por valorizaciones mensuales', motivo: 'El mantenimiento se paga por valorizaciones, al finalizar cada mes (numeral 149.1 del Reglamento).' };
+  if (c.vial === 'plan_y_ejecucion') return { principal: 'a_cuenta', conOtroDetalle: ': el plan de gestión vial, con su conformidad, y la prestación del mantenimiento, por valorizaciones mensuales', motivo: 'Cada componente con su forma de pago, como piden las bases de mantenimiento vial.' };
+  if (c.vial === 'plan') return c.entregables === 1 ? { principal: 'unico', motivo: 'El plan se presenta en un único entregable.' } : { principal: 'a_cuenta', detalle: 'entregable', motivo: 'Solo se contrata el plan: se paga por entregable, no por valorizaciones.' };
   if (/pagos? mensual|pagar\w* mensual|en forma mensual|mensualidad/.test(c.texto)) return { principal: 'a_cuenta', detalle: 'mensual', motivo: 'Dijiste que se paga cada mes.' };
   if (/pagos? por (?:cada )?entregable|(?:por|contra) cada entregable/.test(c.texto)) return { principal: 'a_cuenta', detalle: 'entregable', motivo: 'Dijiste que se paga por entregable.' };
   if (objeto === 'bienes') {

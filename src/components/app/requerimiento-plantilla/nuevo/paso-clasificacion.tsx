@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowRight, CircleHelp, FileText, Info, Lightbulb, Sparkles, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { preguntaDelEncargo } from '@/lib/generadores/consultoria-de-obra';
+import { preguntaDelEncargo } from '@/lib/generadores/encargo';
 import {
   DETALLE_DE_VIA,
   NOMBRE_DE_OBJETO,

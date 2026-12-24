@@ -106,6 +106,11 @@ export interface VisibleSi {
   opcion?: string;
   /** Valor —o valores— que lo hacen aparecer. */
   valor?: string | string[];
+  /**
+   * Al revés: aparece siempre, también sin elegir, salvo con este valor. Así
+   * un documento anterior a la opción no pierde el apartado.
+   */
+  salvo?: string;
 }
 
 /** Dato puntual que aporta el usuario. */
@@ -430,7 +435,7 @@ export interface Seccion {
    * y el título quedaba a la vista con el apartado vacío debajo.
    * Observación de César del 16/09/2026.
    */
-  visibleSi?: { condicion?: string; opcion?: string; valor?: string | string[] };
+  visibleSi?: VisibleSi;
 }
 
 /** Tope normativo que el generador verifica al armar el documento. */

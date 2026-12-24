@@ -25,7 +25,9 @@ import { enteroEnLetras } from '@/lib/evaluacion/letras';
 import type { Bloque, BloqueCampo, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
 import type { RespuestasRequerimiento } from './ensamblador';
 import type { Expediente } from './fichas/tipos';
-import { claseDeLaObra, cuiEn, detectarEncargo, ENCARGOS, esEncargo, esSupervision, partirDenominacion, ubicacionEn } from './consultoria-de-obra';
+import { claseDeLaObra, cuiEn, ENCARGOS, esEncargo, esSupervision, partirDenominacion, ubicacionEn } from './consultoria-de-obra';
+import { encargoDe, esFormatoVial } from './encargo';
+import { esEncargoVial, longitudEn, tipoDeMantenimiento, viaEn } from './encargo-vial';
 import { formaDePago, modalidadDePago, responsabilidadPorVicios, subcontratacion, type CasoHabitual, type OpcionHabitual } from './opciones-habituales';
 
 type Tabla = Extract<Bloque, { clase: 'tabla' }>;
@@ -421,7 +423,9 @@ export function loEvidente(
   // proyecto (v5 de César, 15/12/2026).
   const deObra = plantilla.objeto === 'obras' || plantilla.objeto === 'consultoria_obras';
   const elegido = r.opciones.tipo_consultoria;
-  const encargo = plantilla.objeto !== 'consultoria_obras' ? null : esEncargo(elegido) ? elegido : detectarEncargo(ctx.denominacion, ctx.relato);
+  const cualquiera = encargoDe(plantilla, r.opciones, ctx.denominacion, ctx.relato);
+  const encargo = esEncargo(cualquiera) ? cualquiera : null;
+  const vial = esEncargoVial(cualquiera) ? cualquiera : null;
   const proyecto = deObra ? partirDenominacion(ctx.denominacion).proyecto : null;
   if (deObra) {
     const poner = (id: string, valor: string | null, motivo: string) => {
@@ -455,13 +459,37 @@ export function loEvidente(
     }
   }
 
+  // En el mantenimiento vial, qué comprende y los datos de la vía.
+  const esVial = esFormatoVial(plantilla);
+  const viaDicha = esVial ? viaEn(ctx.denominacion) : null;
+  if (esVial) {
+    const comprende = f.opciones.get('encargo_vial');
+    if (vial && comprende && !r.opciones.encargo_vial) {
+      out.push({ destino: 'opciones', campo: comprende.id, etiqueta: comprende.etiqueta, valor: vial, texto: comprende.opciones.find((o) => o.valor === vial)!.texto, motivo: 'Lo dice el nombre de la contratación o lo que contaste. De esto dependen las partidas, los plazos y el pago.' });
+    }
+    const cuadro = f.tablas.get('datos_tramo');
+    const valores = [tipoDeMantenimiento(dicho), longitudEn(dicho), ubicacionEn(dicho)];
+    if (cuadro && !apagado(cuadro.id) && valores.some(Boolean) && !conAlgo((r.tablas[cuadro.id] ?? []).map((x) => x.slice(1))).length) {
+      out.push({ destino: 'tablas', campo: cuadro.id, etiqueta: cuadro.etiqueta, valor: '', filas: cuadro.filasIniciales!.map(([aspecto], i) => [aspecto, valores[i] ?? '']), texto: valores.filter(Boolean).join(' · '), motivo: 'Son los datos de la vía que escribiste. Cotéjalos con el inventario vial.' });
+    }
+    if (vial && vial !== 'plan' && libre('periodo_valorizacion')) {
+      campo('periodo_valorizacion', 'mensual', 'mensual', 'El mantenimiento se valoriza al finalizar cada mes, salvo que las bases fijen otro periodo (numeral 149.1 del Reglamento).');
+    }
+    const sis = f.opciones.get('sistema_entrega');
+    // Con el plan y la ejecución juntos la norma admite dos lecturas: se elige.
+    const cual = vial === 'plan' ? 'diseno_operacion' : vial === 'ejecucion' ? 'no_aplica' : null;
+    if (sis && cual && !r.opciones[sis.id] && !apagado(sis.id)) {
+      out.push({ destino: 'opciones', campo: sis.id, etiqueta: sis.etiqueta, valor: cual, texto: sis.opciones.find((o) => o.valor === cual)!.texto, motivo: cual === 'no_aplica' ? 'Es lo que consigna el formato de mantenimiento vial. Cámbialo si tu estrategia de contratación determinó un sistema.' : 'El plan de gestión vial es el diseño de la operación y mantenimiento (literal d del artículo 129 del Reglamento).' });
+    }
+  }
+
   // Qué se contrata y cuánto.
   const idItems = CUADROS_DE_ITEMS.find((id) => f.tablas.has(id) && !apagado(id));
   let filas = idItems ? conAlgo(r.tablas[idItems]) : [];
   // En el Vaso de Leche y en el catálogo, el cuadro pide las raciones o la
   // ficha-producto; en el mantenimiento vial, los tramos. La denominación no
-  // los dice.
-  const seDeduce = !/vaso-de-leche|mantenimiento-vial|^cat-/.test(plantilla.id);
+  // los dice, salvo que nombre la vía.
+  const seDeduce = !/vaso-de-leche|mantenimiento-vial|^cat-/.test(plantilla.id) || (!!viaDicha && !/\bitem|paquete|tramo (?:i|1|01)\b/i.test(ctx.denominacion));
   if (idItems && filas.length === 0 && seDeduce) {
     const tabla = f.tablas.get(idItems)!;
     let nuevas: string[][] | null = null;
@@ -504,7 +532,7 @@ export function loEvidente(
   // Sistema de entrega: «No aplica» salvo que algo apunte a uno.
   const sistema = f.opciones.get('sistema_entrega');
   const noAplica = sistema?.opciones.find((o) => o.valor === 'no_aplica');
-  if (sistema && noAplica && !r.opciones[sistema.id] && !apagado(sistema.id) && !/consultoria_obras|obras/.test(plantilla.objeto) && !SENAL_DE_SISTEMA.test(todo)) {
+  if (sistema && noAplica && !r.opciones[sistema.id] && !apagado(sistema.id) && !esVial && !/consultoria_obras|obras/.test(plantilla.objeto) && !SENAL_DE_SISTEMA.test(todo)) {
     out.push({
       destino: 'opciones',
       campo: sistema.id,
@@ -530,7 +558,13 @@ export function loEvidente(
     if (idHito && h) campo(idHito, h, h, 'Lo dijiste al contar el plazo.');
   }
   const idLugar = CAMPOS_DEL_LUGAR.find(libre);
-  const lugar = idLugar && !/mantenimiento-vial/.test(plantilla.id) ? lugarDelRelato(ctx.relato, plantilla.objeto) : null;
+  const lugar = idLugar && !esVial ? lugarDelRelato(ctx.relato, plantilla.objeto) : null;
+  if (idLugar && viaDicha) {
+    // La ubicación, solo si el nombre de la vía no la trae ya.
+    const donde = /distrito|provincia|departamento/i.test(viaDicha) ? null : ubicacionEn(dicho);
+    const completo = donde ? `${viaDicha}, ${donde}` : viaDicha;
+    campo(idLugar, completo, completo, `Es la vía del nombre de la contratación.${donde || viaDicha !== completo || /distrito/i.test(viaDicha) ? '' : ' Añade el distrito, la provincia y el departamento.'}`);
+  }
   if (idLugar && lugar) campo(idLugar, lugar, lugar, 'Es el lugar que contaste. Añade la dirección exacta y el horario.');
 
   // La conformidad la da el área usuaria.
@@ -553,6 +587,8 @@ export function loEvidente(
     meses: enPlazo ? (enPlazo.unidad === 'mes' ? enPlazo.n : enPlazo.unidad === 'año' ? enPlazo.n * 12 : null) : null,
     entregables: Math.max(0, ...entregables),
     encargo,
+    vial,
+    mantenimiento: esVial ? tipoDeMantenimiento(dicho) : null,
   };
   const opcion = (id: string, o: OpcionHabitual | null) => {
     const b = f.opciones.get(id);
@@ -565,9 +601,13 @@ export function loEvidente(
   const pago = libre('modalidad_pago_principal') ? formaDePago(caso) : null;
   const como = pago && deLista('modalidad_pago_principal', pago.principal);
   if (pago && como) {
-    const cada = pago.detalle && libre('modalidad_pago_detalle') ? deLista('modalidad_pago_detalle', pago.detalle) : undefined;
+    const cada = libre('modalidad_pago_detalle') ? pago.conOtroDetalle ?? (pago.detalle ? deLista('modalidad_pago_detalle', pago.detalle) : undefined) : undefined;
     campo('modalidad_pago_principal', como, `${como}${cada ?? ''}`, pago.motivo);
     if (cada) campo('modalidad_pago_detalle', cada, cada.replace(/^,\s*/, ''), pago.motivo);
+  }
+  if (vial && vial !== 'plan' && libre('otra_documentacion_pago')) {
+    const v = 'Valorización del periodo, sustentada con el informe de ejecución, los metrados, el registro fotográfico y los controles de calidad.';
+    campo('otra_documentacion_pago', v, v, 'Es el sustento de las valorizaciones que señala el formato de mantenimiento vial.');
   }
   const vicios = responsabilidadPorVicios(caso);
   for (const id of ['vicios_ocultos_plazo', 'plazo_responsabilidad']) if (vicios && libre(id)) campo(id, vicios.valor, vicios.valor, vicios.motivo);
