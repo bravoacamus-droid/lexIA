@@ -12,6 +12,7 @@
 import type { PlantillaRequerimiento } from './plantilla-tipos';
 import { esSupervision, type Encargo } from './consultoria-de-obra';
 import type { EncargoVial } from './encargo-vial';
+import type { EncargoDeInstalaciones } from './operacion-y-mantenimiento';
 
 export interface OpcionHabitual {
   valor: string;
@@ -36,6 +37,8 @@ export interface CasoHabitual {
   vial?: EncargoVial | null;
   /** «Rutinario», «Periódico» o los dos. */
   mantenimiento?: string | null;
+  /** En la gestión de instalaciones, qué se encarga. */
+  instalaciones?: EncargoDeInstalaciones | null;
 }
 
 /** Cantidades que recién se saben al ejecutar: precios unitarios. */
@@ -63,6 +66,10 @@ export function modalidadDePago(c: CasoHabitual): OpcionHabitual | null {
     if (c.vial === 'ejecucion' && c.mantenimiento === 'Rutinario') return { valor: 'suma_alzada', motivo: 'Es el ejemplo del formato para el mantenimiento rutinario con metrados definidos en su expediente. Si las cantidades pueden variar, corresponden precios unitarios.' };
     return null; // En el periódico depende de los metrados.
   }
+  if (/gestion-instalaciones/.test(c.plantilla.id)) {
+    // La prestación suele ir por esquema mixto, según el sistema: lo decide la estrategia.
+    return c.instalaciones === 'diseno_gestion' ? { valor: 'suma_alzada', motivo: 'Lo que se contrata es un producto definido: el diseño de la gestión de instalaciones (artículo 130 del Reglamento).' } : null;
+  }
   if (A_DEMANDA.test(c.texto) || DE_CONSUMO.test(c.denominacion)) return { valor: 'precios_unitarios', motivo: 'La cantidad exacta se conocerá durante la ejecución (artículo 130 del Reglamento).' };
   if (c.plantilla.objeto === 'bienes' ? c.conCantidad : c.meses !== null || c.entregables > 0) {
     return { valor: 'suma_alzada', motivo: 'Lo que se contrata está definido desde el inicio (artículo 130 del Reglamento). Si las cantidades son estimadas, corresponden precios unitarios.' };
@@ -82,6 +89,9 @@ export function formaDePago(c: CasoHabitual): FormaDePago | null {
   if (c.vial === 'ejecucion') return { principal: 'a_cuenta', conOtroDetalle: ', por valorizaciones mensuales', motivo: 'El mantenimiento se paga por valorizaciones, al finalizar cada mes (numeral 149.1 del Reglamento).' };
   if (c.vial === 'plan_y_ejecucion') return { principal: 'a_cuenta', conOtroDetalle: ': el plan de gestión vial, con su conformidad, y la prestación del mantenimiento, por valorizaciones mensuales', motivo: 'Cada componente con su forma de pago, como piden las bases de mantenimiento vial.' };
   if (c.vial === 'plan') return c.entregables === 1 ? { principal: 'unico', motivo: 'El plan se presenta en un único entregable.' } : { principal: 'a_cuenta', detalle: 'entregable', motivo: 'Solo se contrata el plan: se paga por entregable, no por valorizaciones.' };
+  if (c.instalaciones === 'gestion') return { principal: 'a_cuenta', conOtroDetalle: ', por valorizaciones mensuales', motivo: 'La operación y el mantenimiento se pagan por valorizaciones, al finalizar cada mes (numeral 149.1 del Reglamento).' };
+  if (c.instalaciones === 'diseno_y_gestion') return { principal: 'a_cuenta', conOtroDetalle: ': el diseño de la gestión de instalaciones, con su conformidad, y la prestación, por valorizaciones mensuales', motivo: 'Cada componente con su forma de pago, como piden las bases de gestión de instalaciones.' };
+  if (c.instalaciones === 'diseno_gestion') return c.entregables === 1 ? { principal: 'unico', motivo: 'El diseño se presenta en un único entregable.' } : { principal: 'a_cuenta', detalle: 'entregable', motivo: 'Solo se contrata el diseño: se paga por entregable, no por valorizaciones.' };
   if (/pagos? mensual|pagar\w* mensual|en forma mensual|mensualidad/.test(c.texto)) return { principal: 'a_cuenta', detalle: 'mensual', motivo: 'Dijiste que se paga cada mes.' };
   if (/pagos? por (?:cada )?entregable|(?:por|contra) cada entregable/.test(c.texto)) return { principal: 'a_cuenta', detalle: 'entregable', motivo: 'Dijiste que se paga por entregable.' };
   if (objeto === 'bienes') {

@@ -138,8 +138,7 @@ Ahora se reconoce por la denominación o el relato (`consultoria-de-obra.ts`),
 sin IA, y se propone para confirmar, con su pregunta y sus cuidados de la v5.
 Con 131 denominaciones reales de pronunciamientos se reconoció bien en 117; casi todas las
 demás eran obras con diseño, una compra o no lo decían. La subespecialidad de un camino
-vecinal no se decide: depende del tráfico. Pendiente de la v5: diseño,
-construcción, operación y mantenimiento.
+vecinal no se decide: depende del tráfico.
 
 ## El encargo del mantenimiento vial (23/12/2026)
 
@@ -177,3 +176,31 @@ Mientras tanto: lo de su formato, y el residente se avisa.
 Falta: las pantallas como las del prototipo (portada, cinco objetos, 37
 tipos, preguntas por tipo, borrador corto con los seis estados) y las rutas de
 la v5 que siguen pendientes.
+
+## Obra con operación y gestión de instalaciones (24/12/2026)
+
+Los dos formatos con operación y mantenimiento que faltaban de la v5.
+
+- **Diseño, construcción, operación y mantenimiento** (P15): el formato de
+  diseño y construcción, completado con el período, los niveles de servicio, el
+  estado en que se devuelve el activo, el contrato estandarizado, la experiencia
+  en operación y la capacidad económica. De las bases estándar de obras, solo
+  las del contrato estandarizado (desde S/ 79 000 000) recogen este sistema.
+- **Gestión de instalaciones** (P16): situación actual, inventario, niveles de
+  servicio, accesos, custodia y transición. Reconoce si se contrata solo el
+  diseño, solo la prestación o los dos, y de ahí salen el sistema de entrega, la
+  valorización y el pago.
+
+El contrato estandarizado queda fuera en instalaciones si nadie lo menciona. Un
+mantenimiento aislado de equipos sigue en servicios en general.
+
+Preguntas para César:
+
+1. Obra con operación por menos de S/ 79 000 000: el Reglamento la admite, pero
+   ninguna base estándar de obras por debajo de ese monto la recoge. Mientras
+   tanto se avisa y se manda a confirmar con la DEC.
+2. Experiencia en gestión de instalaciones: las bases dicen quince años en el
+   requisito y veinticinco en los servicios periódicos. Mientras tanto, quince
+   en los dos, como en servicios en general.
+
+Pendiente de la v5: las pantallas como su prototipo.

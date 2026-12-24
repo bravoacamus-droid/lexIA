@@ -21,6 +21,8 @@ const EJEMPLOS: Record<string, { plantilla: string; denominacion: string; relato
   vial: { plantilla: 'ps-mantenimiento-vial', denominacion: 'Servicio de mantenimiento rutinario del camino vecinal Villa Ejemplo – Alto Ejemplo, L=12.5 km', relato: `${DONDE} Por 12 meses.` },
   concurso: { plantilla: 'ps-concurso-arquitectonico', denominacion: 'Concurso de proyectos arquitectónicos para la elaboración del expediente técnico: Creación del centro cultural y biblioteca de Villa Ejemplo', relato: `CUI 2123456. ${DONDE} Dura 150 días calendario.` },
   'concurso-obra': { plantilla: 'ps-concurso-arquitectonico-obra', denominacion: 'Concurso arquitectónico de diseño y construcción: Creación del centro cultural y biblioteca de Villa Ejemplo', relato: DONDE },
+  'obra-operacion': { plantilla: 'ps-obras-con-operacion', denominacion: 'Diseño, construcción, operación y mantenimiento: Creación del hospital de Villa Ejemplo', relato: DONDE },
+  instalaciones: { plantilla: 'ps-gestion-instalaciones', denominacion: 'Servicio de gestión de instalaciones: operación y mantenimiento de la sede central de la Entidad de Ejemplo', relato: `${DONDE} Por 24 meses.` },
   'plan-vial': { plantilla: 'ps-mantenimiento-vial', denominacion: 'Elaboración del plan de gestión vial del camino vecinal Villa Ejemplo – Alto Ejemplo', relato: `${DONDE} Dura 90 días calendario.` },
 };
 
@@ -33,7 +35,7 @@ export default function Page({ searchParams }: { searchParams: { ver?: string; e
 
   // Una supervisión de obra o un mantenimiento vial con lo que se deduce de su
   // nombre, sin IA: `?ver=editor&de=obra`, `de=vial`, `de=plan-vial`, `de=concurso`,
-  // `de=concurso-obra`.
+  // `de=concurso-obra`, `de=obra-operacion`, `de=instalaciones`.
   const ejemplo = searchParams.ver === 'editor' && searchParams.de ? EJEMPLOS[searchParams.de] : undefined;
   if (ejemplo) {
     const plantilla = obtenerPlantilla(ejemplo.plantilla)!;
