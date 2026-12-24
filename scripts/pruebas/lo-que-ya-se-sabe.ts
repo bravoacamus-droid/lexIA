@@ -134,7 +134,7 @@ console.log('\n— Lo que se deduce de lo que se cuenta —');
   ok(!item('Adquisición de útiles de escritorio', 'Para todo el año.'), 'Sin cantidad, el cuadro se sigue preguntando');
 
   const med = evidente('ps-bienes-general', 'Adquisición de ecógrafo', 'Un ecógrafo para el servicio de obstetricia.');
-  ok(!('sistema_entrega' in med), 'Un equipo médico: el sistema de entrega no se da por descartado');
+  ok(med.sistema_entrega === 'llave_en_mano_mantenimiento', 'Un equipo médico: llave en mano con mantenimiento, que es obligatorio (Reglamento, art. 129.b)', med);
   ok(!('sistema_entrega' in evidente('ps-bienes-general', 'Adquisición de aire acondicionado', 'Un aire acondicionado con su instalación.')), 'Con instalación, tampoco');
   ok(!('sistema_entrega' in evidente('ps-consultoria-obras', 'Consultoría de obra', 'Para el puente.')), 'En consultoría de obras, sin saber qué se encarga no se toca');
 

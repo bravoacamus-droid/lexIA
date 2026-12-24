@@ -16,7 +16,7 @@ import {
   type Via,
 } from '@/lib/generadores/rutas';
 import { proponerTipo, type Clasificacion } from '@/lib/generadores/clasificar';
-import { alertasDeRuta, type AlertaDeRuta } from '@/lib/generadores/fichas/reglas';
+import { alertasDeRuta, avisoDeEquipamientoMedico, type AlertaDeRuta } from '@/lib/generadores/fichas/reglas';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
 import { cn } from '@/lib/utils';
 import { DialogoDeVias, DialogoIdentificar } from './dialogos';
@@ -32,7 +32,7 @@ export function AvisoDeRuta({
   onProponer?: (p: NonNullable<AlertaDeRuta['propone']>) => void;
   children?: ReactNode;
 }) {
-  const destino = a.propone && (a.propone.tipo ? tipoPorId(a.propone.tipo)!.nombre : NOMBRE_DE_VIA[a.propone.via]);
+  const destino = a.propone && (a.propone.nombre ?? (a.propone.tipo ? tipoPorId(a.propone.tipo)!.nombre : NOMBRE_DE_VIA[a.propone.via]));
   return (
     <Nota icono={a.nivel === 'aviso' ? Info : TriangleAlert} tono={a.nivel === 'critico' ? 'rojo' : a.nivel === 'alto' ? 'ambar' : 'azul'}>
       <p className="font-semibold">{a.titulo}</p>
@@ -75,7 +75,8 @@ export function PasoClasificacion({
   const tipo = tipoPorId(ex.tipo);
   const prestacion = prestacionPorId(ex.prestacion);
   const opciones = prestacionesDe(ex.via, ex.objeto);
-  const alertas = alertasDeRuta(ex).filter((a) => a.paso === 'clasificacion');
+  const equipo = avisoDeEquipamientoMedico(ex);
+  const alertas = [...(equipo ? [equipo] : []), ...alertasDeRuta(ex).filter((a) => a.paso === 'clasificacion')];
 
   const elegirVia = (via: Via) => {
     onCambio(cambioDeVia(ex, via));

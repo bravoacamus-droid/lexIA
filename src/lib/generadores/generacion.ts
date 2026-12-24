@@ -310,9 +310,10 @@ export async function generarRequerimiento(
     r.opciones[e.campo] = opcionesPropuestas[e.campo] = e.valor;
     propuestos.push({ campo: e.campo, etiqueta: e.etiqueta, texto: e.texto, motivo: e.motivo });
   }
-  let naturaleza: DecisionDeNaturaleza = decidirPorNaturaleza(plantilla, opts.denominacion, encargo);
+  const prestacion = r.expediente?.prestacion ?? null;
+  let naturaleza: DecisionDeNaturaleza = decidirPorNaturaleza(plantilla, opts.denominacion, encargo, prestacion);
   if (naturaleza.naturalezas.length === 0) {
-    naturaleza = decidirPorNaturaleza(plantilla, `${opts.denominacion}\n${opts.relato}`);
+    naturaleza = decidirPorNaturaleza(plantilla, `${opts.denominacion}\n${opts.relato}`, null, prestacion);
   }
 
   // ── 0b. El proyecto adjunto, a sus apartados, tal cual ──
@@ -604,7 +605,7 @@ export async function generarRequerimiento(
   // ── 2c. Lo evidente, por código, donde el reparto no lo puso ──
   // El modelo no colocó ningún dato de la camioneta («se entrega en la sede
   // central…»), y quedaban 23 apartados sin completar (17/12/2026).
-  for (const e of loEvidente(plantilla, r, { denominacion: opts.denominacion, relato: opts.relato, documento, apagado })) {
+  for (const e of loEvidente(plantilla, r, { denominacion: opts.denominacion, relato: opts.relato, documento, apagado, prestacion })) {
     if (e.destino === 'opciones') {
       r.opciones[e.campo] = e.valor;
       opcionesPropuestas[e.campo] = e.valor;

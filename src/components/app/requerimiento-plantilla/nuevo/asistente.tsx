@@ -275,6 +275,7 @@ export function AsistenteDeRequerimiento({
         <PasoClasificacion expediente={ex} onCambio={cambiar} razones={razones} onRazones={setRazones} />
       ) : paso === 1 ? (
         <PasoNecesidad
+          seEligeElTipo
           expediente={ex}
           onCambio={(c) => {
             cambiar(c);

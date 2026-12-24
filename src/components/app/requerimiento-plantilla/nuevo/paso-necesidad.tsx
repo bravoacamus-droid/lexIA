@@ -29,6 +29,8 @@ import { tipoPorId, type Objeto } from '@/lib/generadores/rutas';
 import { preguntaDeSeguimiento } from '@/lib/generadores/clasificar';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
 import { cn } from '@/lib/utils';
+import { avisoDeEquipamientoMedico } from '@/lib/generadores/fichas/reglas';
+import { AvisoDeRuta, cambioDeVia } from './paso-clasificacion';
 import { Panel } from './piezas';
 
 /** Los ejemplos del prototipo de César, uno por objeto. */
@@ -149,6 +151,7 @@ export function PasoNecesidad({
   onSubir,
   onQuitarDocumento,
   bajada,
+  seEligeElTipo,
 }: {
   expediente: Expediente;
   onCambio: (c: Partial<Expediente>) => void;
@@ -160,8 +163,11 @@ export function PasoNecesidad({
   onSubir?: (f: File) => void;
   onQuitarDocumento?: () => void;
   bajada?: string;
+  /** Antes de crear el documento: el tipo todavía se puede cambiar. */
+  seEligeElTipo?: boolean;
 }) {
   const archivo = useRef<HTMLInputElement>(null);
+  const equipo = seEligeElTipo ? avisoDeEquipamientoMedico(ex) : null;
   const tipo = tipoPorId(ex.tipo);
   // Los requerimientos anteriores al 24/12/2026 no tienen prestación: siguen
   // con su pregunta, para que lo contestado no cambie de sentido.
@@ -268,6 +274,9 @@ export function PasoNecesidad({
           />
         )}
       </Campo>
+
+      {/* Se sabe al escribir el nombre, y los datos de abajo dependen del tipo. */}
+      {equipo && <AvisoDeRuta alerta={equipo} onProponer={(p) => onCambio(cambioDeVia(ex, p.via, p.tipo))} />}
 
       <div className="grid gap-5 md:grid-cols-2">
         <Campo icono={Landmark} rotulo={prestacion ? 'Finalidad pública' : '¿Para qué lo necesita?'}>

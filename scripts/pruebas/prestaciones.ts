@@ -6,10 +6,15 @@
  */
 import { direccionDe, leerDireccion } from '../../src/components/app/requerimiento-plantilla/nuevo/direccion';
 import { clasificar } from '../../src/lib/generadores/clasificar';
+import { controlesDelDocumento } from '../../src/lib/generadores/controles-del-documento';
+import { encargoDe } from '../../src/lib/generadores/encargo';
 import { ensamblarRequerimiento, normalizarRespuestas } from '../../src/lib/generadores/ensamblador';
+import { esEquipamientoMedico } from '../../src/lib/generadores/equipamiento-medico';
 import { expedienteVacio } from '../../src/lib/generadores/fichas/expediente';
-import { alertasDeRuta, fuentesDe, relatoDelExpediente } from '../../src/lib/generadores/fichas/reglas';
+import { alertasDeRuta, avisoDeEquipamientoMedico, fuentesDe, relatoDelExpediente } from '../../src/lib/generadores/fichas/reglas';
 import { ExpedienteSchema, type Expediente } from '../../src/lib/generadores/fichas/tipos';
+import { completarConElAsistente, loEvidente } from '../../src/lib/generadores/lo-que-ya-se-sabe';
+import { decidirPorNaturaleza } from '../../src/lib/generadores/naturaleza';
 import { obtenerPlantilla } from '../../src/lib/generadores/plantillas';
 import {
   objetoAlDia,
@@ -59,8 +64,11 @@ console.log('\n— Lo que se propone —');
   const casos: Array<[string, string, string | null]> = [
     ['P01', 'Adquisición de computadoras portátiles', 'BU'],
     ['P01', 'Suministro de combustible para la flota', 'BS'],
-    ['P01', 'Adquisición de un tomógrafo llave en mano', 'BL'],
-    ['P01', 'Adquisición de un tomógrafo llave en mano con mantenimiento preventivo', 'BLM'],
+    ['P01', 'Adquisición de un grupo electrógeno llave en mano', 'BL'],
+    ['P01', 'Adquisición de un grupo electrógeno llave en mano con mantenimiento preventivo', 'BLM'],
+    ['P01', 'Adquisición de un tomógrafo llave en mano', 'BLM'],
+    ['P01', 'Adquisición de ecógrafo para el centro de salud', 'BLM'],
+    ['P01', 'Adquisición de repuestos para el tomógrafo', 'BU'],
     ['P05', 'Servicio de limpieza de oficinas', 'SC'],
     ['P05', 'Servicio de digitalización de expedientes', 'SR'],
     ['P07', 'Elaboración del plan de gestión vial del camino vecinal', 'VPL'],
@@ -132,6 +140,79 @@ console.log('\n— El documento sale con lo elegido —');
   const llave = armar('BL', 'Adquisición de tomógrafo');
   ok(simple !== llave && /llave en mano/i.test(llave), 'llave en mano y entrega única dan documentos distintos');
   ok(armar('VPL', 'Camino vecinal') !== armar('VEJ', 'Camino vecinal'), 'plan de gestión vial y ejecución también');
+}
+
+console.log('\n— El tipo elegido manda sobre el nombre (24/12/2026) —');
+{
+  // El mismo camino de «Generar», sin el modelo.
+  const generar = (id: string, que: string, cambios: Partial<Expediente> = {}) => {
+    const t = tipoPorId(prestacionPorId(id)!.tipo)!;
+    const p = obtenerPlantilla(t.plantilla!)!;
+    const ex: Expediente = { ...expedienteVacio(t.via), objeto: t.objeto, tipo: t.id, prestacion: id, que, area: 'Área de Ejemplo', plazo: '365 días calendario', ...cambios };
+    const relato = relatoDelExpediente(ex);
+    const r = normalizarRespuestas({ expediente: ex, campos: { denominacion: que }, opciones: opcionesDeLaPrestacion(id, p) }, que, p);
+    completarConElAsistente(p, r);
+    const { condiciones } = decidirPorNaturaleza(p, que, encargoDe(p, r.opciones, que, relato), id);
+    for (const [k, d] of Object.entries(condiciones)) r.condiciones[k] = d.valor;
+    for (const e of loEvidente(p, r, { denominacion: que, relato, prestacion: id })) {
+      if (e.destino === 'opciones') r.opciones[e.campo] = e.valor;
+      else if (e.destino === 'tablas') r.tablas[e.campo] = e.filas!;
+      else r.campos[e.campo] = e.valor;
+    }
+    return { p, r, md: ensamblarRequerimiento(p, r, { cuantia: 420000 }).markdown };
+  };
+  const rotos = PRESTACIONES.filter((x) => {
+    const { md } = generar(x.id, `Contratación de ejemplo: ${x.nombre}`);
+    return /undefined|\[object|\bNaN\b|\{\{|\}\}|,,| ,/.test(md);
+  }).map((x) => x.id);
+  ok(rotos.length === 0, 'los 39 documentos se arman sin textos rotos', rotos);
+
+  const gerente = generar('GER', 'Servicio de conducción del proyecto del hospital');
+  const experto = generar('EXP', 'Servicio para la evaluación de ofertas');
+  ok(gerente.md.includes('Información del Proyecto') && !gerente.md.includes('solo para Expertos'), 'el del gerente no trae el cuadro del experto');
+  ok(experto.md.includes('solo para Expertos') && !experto.md.includes('Información del Proyecto'), 'ni el del experto, el del gerente');
+  ok(gerente.r.opciones.subcontratacion === undefined && experto.r.opciones.subcontratacion === 'prohibida', 'subcontratar: con el gerente lo decide la Entidad; con el experto no cabe');
+
+  const detalle = (x: { r: { campos: Record<string, string> } }) => x.r.campos.modalidad_pago_detalle ?? '';
+  ok(/mensual/.test(detalle(generar('SC', 'Servicio de soporte de la mesa de ayuda'))), 'un servicio continuo de 365 días calendario se paga cada mes');
+  ok(!/mensual/.test(detalle(generar('SR', 'Servicio de digitalización de expedientes'))), 'uno por resultado, no solo por durar');
+  ok(/entrega parcial/.test(detalle(generar('BS', 'Adquisición de papel para fotocopia'))), 'un suministro periódico se paga por entrega, aunque el nombre no lo diga');
+  ok(generar('SC', 'Servicio de soporte de la mesa de ayuda', { respuesta: 'Según demanda' }).r.opciones.modalidad_pago === 'precios_unitarios', '«Según demanda» son precios unitarios');
+
+  // Reglamento, art. 129, literal b).
+  const equipos = ['Adquisición de tomógrafo computarizado', 'Adquisición de equipos biomédicos para el hospital', 'Compra de monitores multiparámetro y desfibriladores', 'Adquisición de equipo videobroncoscopio', 'Adquisición de equipo de rayos X'];
+  const otros = ['Adquisición de repuestos para el tomógrafo', 'Adquisición de papel para ecógrafo', 'Servicio de mantenimiento de equipos médicos', 'Adquisición de ventiladores de techo', 'Adquisición de monitores LED de 24 pulgadas', 'Adquisición de incubadora de huevos', 'Adquisición de insumos médicos', 'Adquisición de camioneta'];
+  ok(equipos.every(esEquipamientoMedico), 'reconoce el equipamiento médico', equipos.filter((x) => !esEquipamientoMedico(x)));
+  ok(!otros.some(esEquipamientoMedico), 'y no lo confunde con sus repuestos ni con otros equipos', otros.filter(esEquipamientoMedico));
+  ok(generar('BU', 'Adquisición de tomógrafo').r.opciones.sistema_entrega === 'llave_en_mano_mantenimiento', 'se propone llave en mano con mantenimiento');
+  ok(generar('BU', 'Adquisición de tomógrafo').md.includes('Prestaciones comprendidas en el sistema de entrega'), 'con su cuadro de prestaciones');
+  ok(generar('M1', 'Adquisición de tomógrafo').r.opciones.sistema_entrega === undefined, 'como contrato menor lo decide la Entidad');
+  const controla = (sistema: string, que = 'Adquisición de tomógrafo') => {
+    const x = generar('BU', que);
+    return controlesDelDocumento(x.p, { ...x.r, opciones: { ...x.r.opciones, sistema_entrega: sistema } }, x.md, () => true).filter((a) => a.validacion === 'equipamiento_medico').length;
+  };
+  ok(controla('no_aplica') === 1 && controla('llave_en_mano') === 1 && controla('llave_en_mano_mantenimiento') === 0 && controla('no_aplica', 'Adquisición de escritorios') === 0, 'y el documento avisa si se elige otro');
+  const alerta = (prestacion: string) => avisoDeEquipamientoMedico({ ...expedienteVacio(), via: 'seleccion', objeto: 'bienes', tipo: 'P01', prestacion, que: 'Adquisición de tomógrafo' });
+  ok(!!alerta('BU') && !alerta('BLM'), 'el asistente lo dice antes de generar');
+}
+
+console.log('\n— Lo que se escribe sin decir «servicio» —');
+{
+  const casos: Array<[string, 'seleccion' | 'menor', string | null, string | null]> = [
+    ['Contratación de un gerente de proyecto', 'seleccion', 'servicios', 'GER'],
+    ['Contratación de un evaluador experto para el comité', 'seleccion', 'servicios', 'EXP'],
+    ['Supervisión del proyecto: Mejoramiento del servicio educativo de la I.E. de Villa Ejemplo', 'seleccion', 'consultoria_obra', null],
+    ['Supervisión del servicio: Instalación de cámaras', 'seleccion', 'servicios', 'SR'],
+    ['Adquisición de arroz por subasta inversa electrónica', 'seleccion', 'bienes', 'SIB'],
+    ['Adquisición de útiles por comparación de precios', 'seleccion', 'bienes', 'CPB'],
+    ['Servicio de impresión de afiches por comparación de precios', 'seleccion', 'servicios', 'CPS'],
+    ['Contratación de un especialista en archivo', 'menor', 'servicios', null],
+    ['Servicio de fumigación de locales', 'menor', 'servicios', 'M2'],
+  ];
+  for (const [que, via, objeto, prestacion] of casos) {
+    const c = clasificar(que, { via });
+    ok(c.objeto === objeto && c.prestacion === prestacion, `«${que}» → ${prestacion ? prestacionPorId(prestacion)!.nombre : 'se pregunta el tipo'}`, c);
+  }
 }
 
 console.log(fallos ? `\n❌ ${fallos} fallos` : '\n✅ Todo correcto');

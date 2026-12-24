@@ -218,3 +218,24 @@ Preguntas para César:
 - No se hizo: el borrador con una sección a la vez (consultado a César, sin
   respuesta) y el selector de «Modelo de referencia», que en el prototipo es
   «para simulación».
+
+## El tipo elegido manda sobre el nombre (24/12/2026)
+
+Se armó el documento de cada uno de los 39 tipos, sin IA, con nombres que no
+dicen por sí solos de qué se trata. Lo que se corrigió:
+
+- Gerente de proyecto y evaluador experto: cada uno con su cuadro; salían los
+  dos. Al gerente ya no se le prohíbe subcontratar si el nombre no dice
+  «gerente».
+- Equipamiento médico: se propone «llave en mano con mantenimiento», que es
+  obligatorio (Reglamento, art. 129.b), y se avisa si se elige otro sistema.
+- Pago: un servicio de 365 días calendario ya propone pago mensual; el
+  suministro periódico, por entrega; el servicio por resultado, no cada mes solo
+  por durar. «Según demanda» son precios unitarios.
+- La descripción libre reconoce gerentes, expertos, subasta inversa y
+  comparación de precios si se nombran, y la supervisión de un proyecto de
+  inversión, que salía como servicio.
+
+Comprobado también con la fecha en enero de 2027: sin la UIT del año, la app
+avisa que no pudo comprobar el tope de 8 UIT. **Falta cargar la UIT 2027** en
+`rutas.ts` cuando salga el decreto (el 24/12/2026 no se encontró publicado).
