@@ -12,6 +12,7 @@
  */
 import { idsOcultos } from '@/lib/normativa/ocultos';
 import { createAdminClient } from '@/lib/supabase/server';
+import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from './montos-vigentes';
 import { acuerdosQueUnifican, puntosUnificados, quedoAtras } from './acuerdos-que-unifican';
 import { embedOne } from '@/lib/ai/embeddings';
 import { expandLegalQuery, tipoDeFoco } from '@/lib/ai/query-expansion';
@@ -413,6 +414,26 @@ export async function searchNormativa(
     snippet: f.content,
     similarity: 1,
   }));
+
+  // La norma del año para los topes y la UIT, con la fecha de hoy.
+  const temaMontos = filterType ? null : temaDeMontos(opts.query);
+  const aniosMontos = temaMontos ? aniosDeLaPregunta(opts.query) : [];
+  const deMontos = temaMontos ? await normasDeMontos(admin, temaMontos, aniosMontos) : [];
+  if (deMontos.length > 0) {
+    const suyos = new Set(deMontos.map((f) => f.content));
+    rows = rows.filter((r) => !suyos.has(r.content));
+    const aviso = avisoDeMontos(aniosMontos, [1]).split('\nLas normas están en')[0].trim();
+    comoResultado.push(
+      ...deMontos.map((f, i): NormativaSearchResult => ({
+        type: f.type as NormativaSearchResult['type'],
+        documentId: f.document_id,
+        citation: f.number ?? f.title,
+        title: f.title,
+        snippet: i === 0 ? `${aviso}\nDi siempre de qué año es el monto.\n\n${f.content}` : f.content,
+        similarity: 1,
+      })),
+    );
+  }
 
   return [...comoResultado, ...deLaConsecuencia, ...rows.map((r) => {
     const numberPart = r.doc_number ? ` ${r.doc_number}` : '';

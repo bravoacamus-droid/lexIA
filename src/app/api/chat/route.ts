@@ -9,6 +9,7 @@ import {
 } from '@/lib/ai/generacion-en-bloque';
 import { embedOne } from '@/lib/ai/embeddings';
 import { chatModel, fastModel, CHAT_MODEL_ID, FAST_MODEL_ID } from '@/lib/ai/gemini';
+import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '@/lib/ai/montos-vigentes';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '@/lib/ai/acuerdos-que-unifican';
 import { buildChatSystemPrompt, TITLE_SYSTEM_PROMPT } from '@/lib/ai/prompts';
 import type { ChatSource, NormativeDocType } from '@/lib/supabase/types';
@@ -1429,6 +1430,27 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     }
   }
 
+  // Los topes de los procedimientos y la UIT, con la norma del año y la fecha
+  // de hoy (`montos-vigentes.ts`, 24/12/2026).
+  let avisoMontos = '';
+  const temaMontos = temaDeMontos(lastUser.content);
+  if (temaMontos) {
+    const anios = aniosDeLaPregunta(lastUser.content);
+    const normas = await normasDeMontos(supabase, temaMontos, anios);
+    if (normas.length > 0) {
+      const suyas = new Set(normas.map((f) => f.id));
+      // Detrás del acuerdo de Sala Plena, si lo hubo: su aviso ya dijo su [N].
+      const delante = avisoUnificado ? sources.findIndex((s) => (s.doc_type as string) !== 'acuerdo_sala_plena') : 0;
+      const corte = delante < 0 ? sources.length : delante;
+      sources = [
+        ...sources.slice(0, corte),
+        ...normas.map((f) => ({ chunk_id: f.id, doc_id: f.document_id, doc_title: f.title, doc_type: f.type as ChatSource['doc_type'], doc_number: f.number, snippet: f.content })),
+        ...sources.slice(corte).filter((s) => !suyas.has(s.chunk_id)),
+      ];
+      avisoMontos = avisoDeMontos(anios, normas.map((_, i) => corte + i + 1));
+    }
+  }
+
   // La lista «Otras fuentes de la biblioteca sobre este tema»: los
   // documentos del tema que no están ya entre las fuentes. No van al
   // prompt —el modelo solo recibe el aviso de que existen— y se guardan
@@ -1517,7 +1539,8 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     avisoCriterio +
     avisoConsecuencia +
     avisoTema +
-    avisoUnificado;
+    avisoUnificado +
+    avisoMontos;
   const trimmedHistory = messages.slice(-MAX_HISTORY);
 
   // 5. Stream

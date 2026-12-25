@@ -33,7 +33,7 @@
  * (`colindancia.ts`): otorgada si todos cumplen, denegada si uno no. Y el
  * 5 % se confirma o se retira con lo que figure en el REMYPE.
  */
-import { anioEnLima } from '@/lib/generadores/rutas';
+import { MONTOS, anioEnLima, topeDeContratoMenor } from '@/lib/normativa/montos-del-anio';
 import { claveDeProvincia, colindan } from './colindancia';
 import type { ResultadoPostor, SolicitudesDeBonificacion } from './etapas';
 import type { ClaseDeProcedimiento, PerfilProcedimiento } from './procedimiento';
@@ -81,24 +81,18 @@ export interface DecisionDeBonificacion {
 }
 
 /**
- * Márgenes de la modalidad abreviada, por año de la convocatoria. En el
- * régimen general de 2026 (doc 22): más de S/ 44 000 y menos de S/ 485 000;
- * en obras, menos de S/ 5 000 000. Con la cuantía fuera, el 5 % no aplica
- * aunque las bases traigan el anexo (Opinión N° D000082-2026-OECE-DTN).
- *
- * Salen de la UIT y de la Ley de Presupuesto: **agrega aquí los de cada
- * año**. Un año sin cargar no se mide con los de otro: negaría la
- * bonificación con un tope que no es el suyo.
+ * El monto desde el que ya no cabe la modalidad abreviada, por año de la
+ * convocatoria (`normativa/montos-del-anio.ts`), y las 8 UIT hasta las que hay
+ * contrato menor. Con la cuantía fuera, el 5 % no aplica aunque las bases
+ * traigan el anexo (doc 22; Opinión N° D000082-2026-OECE-DTN). Un año sin
+ * cargar no se mide con los de otro: negaría la bonificación con un tope que
+ * no es el suyo.
  */
-const MARGEN_ABREVIADA: Record<number, Partial<Record<ClaseDeProcedimiento, [number, number]>>> = {
-  2026: {
-    bienes: [44_000, 485_000],
-    servicios: [44_000, 485_000],
-    consultoria: [44_000, 485_000],
-    consultoria_obra: [44_000, 485_000],
-    obra: [44_000, 5_000_000],
-  },
-};
+function margenDeLaAbreviada(clase: ClaseDeProcedimiento, anio: number): { desde: number | null; hasta: number } | null {
+  const t = MONTOS[anio]?.topes;
+  const hasta = clase === 'obra' ? t?.obras : clase === 'bienes' ? t?.bienes : ['servicios', 'consultoria', 'consultoria_obra'].includes(clase) ? t?.servicios : undefined;
+  return hasta ? { desde: topeDeContratoMenor(anio), hasta } : null;
+}
 
 /** El año de la convocatoria, de la nomenclatura («LP-ABR-5-2026-MDX/C-1»); si no se lee, el actual. */
 export const anioDelProcedimiento = (nomenclatura?: string): number => Number(/(?:^|[-\s/])(20[2-4]\d)(?=[-\s/]|$)/.exec(nomenclatura ?? '')?.[1]) || anioEnLima();
@@ -118,8 +112,9 @@ export function decidirMype(
   anio = anioEnLima(),
 ): DecisionDeBonificacion | null {
   if (!s.mype) return null;
-  const margen = MARGEN_ABREVIADA[anio]?.[perfil.clase];
-  const sinMargen = !MARGEN_ABREVIADA[anio] && !!cuantia && perfil.bonificaciones.mype;
+  const margen = margenDeLaAbreviada(perfil.clase, anio);
+  // Las clases que nunca tuvieron margen (mantenimiento vial, expertos…) no llevan la nota.
+  const sinMargen = !margen && !!margenDeLaAbreviada(perfil.clase, 2026) && !!cuantia && perfil.bonificaciones.mype;
   const d = (estado: EstadoDeBonificacion, detalle: string): DecisionDeBonificacion => ({
     tipo: 'mype',
     estado,
@@ -129,10 +124,10 @@ export function decidirMype(
   if (!perfil.bonificaciones.mype) {
     return d('no_aplica', 'Solicitó la bonificación MYPE, pero las Bases no la prevén para este procedimiento (art. 75.5: solo en la modalidad abreviada): no se aplica.');
   }
-  if (margen && cuantia && (cuantia <= margen[0] || cuantia >= margen[1])) {
+  if (margen && cuantia && ((margen.desde && cuantia <= margen.desde) || cuantia >= margen.hasta)) {
     return d(
       'no_aplica',
-      `Solicitó la bonificación MYPE, pero la cuantía (${soles(cuantia)}) está fuera del margen de la modalidad abreviada (más de ${soles(margen[0])} y menos de ${soles(margen[1])}): el 5 % no aplica aunque las Bases traigan el anexo (art. 75.5; Opinión N° D000082-2026-OECE-DTN).`,
+      `Solicitó la bonificación MYPE, pero la cuantía (${soles(cuantia)}) está fuera del margen de la modalidad abreviada de ${anio} (${margen.desde ? `más de ${soles(margen.desde)} y ` : ''}menos de ${soles(margen.hasta)}): el 5 % no aplica aunque las Bases traigan el anexo (art. 75.5; Opinión N° D000082-2026-OECE-DTN).`,
     );
   }
   if (remype) {

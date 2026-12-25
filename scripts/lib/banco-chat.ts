@@ -21,6 +21,8 @@ import { createClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { chatModel } from '../../src/lib/ai/gemini';
 import { buildChatSystemPrompt } from '../../src/lib/ai/prompts';
+import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '../../src/lib/ai/montos-vigentes';
+import { MONTOS } from '../../src/lib/normativa/montos-del-anio';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '../../src/lib/ai/acuerdos-que-unifican';
 import { embedOne } from '../../src/lib/ai/embeddings';
 import type { ChatSource } from '../../src/lib/supabase/types';
@@ -90,6 +92,14 @@ export interface Caso {
 }
 
 export const CASOS: Caso[] = [
+  {
+    id: 'tope-licitacion-2027',
+    pregunta: '¿Desde qué monto una compra de bienes va por licitación pública en 2027?',
+    porque: 'la Ley de Presupuesto 2027 bajó el tope de S/ 485 000 a S/ 468 000, y las opiniones de la biblioteca solo mencionan el anterior (24/12/2026)',
+    debeDecir: [/468[\s.,]?000/],
+    noDebeDecir: [],
+    debeCitarNorma: true,
+  },
   {
     id: 'plazo-bienes',
     pregunta:
@@ -735,7 +745,28 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     ];
   }
 
+  // Las normas de los montos del año, como en la ruta.
+  const temaMontos = temaDeMontos(pregunta);
+  const normas = temaMontos ? await normasDeMontos(admin, temaMontos, aniosDeLaPregunta(pregunta)) : [];
+  if (normas.length > 0) {
+    const suyas = new Set(normas.map((f) => f.id));
+    const corte = delAcuerdo.length;
+    fuentes = [
+      ...fuentes.slice(0, corte),
+      ...normas.map((f) => ({ chunk_id: f.id, doc_id: f.document_id, doc_title: f.title, doc_type: f.type as ChatSource['doc_type'], doc_number: f.number, snippet: f.content })),
+      ...fuentes.slice(corte).filter((s) => !suyas.has(s.chunk_id)),
+    ];
+  }
+
   return fuentes;
+}
+
+/** Lo que la ruta añade al prompt en las preguntas de topes y de UIT. */
+export function avisoMontos(pregunta: string, fuentes: ChatSource[]): string {
+  if (!temaDeMontos(pregunta)) return '';
+  const anios = aniosDeLaPregunta(pregunta);
+  const numeros = new Set(anios.flatMap((a) => [MONTOS[a]?.topes?.norma?.numero, MONTOS[a]?.uit?.norma?.numero]));
+  return avisoDeMontos(anios, fuentes.flatMap((f, i) => (f.doc_number && numeros.has(f.doc_number) ? [i + 1] : [])));
 }
 
 /** Lo que la ruta añade al prompt cuando el punto ya está unificado. */
@@ -747,7 +778,7 @@ export function avisoUnificado(pregunta: string, fuentes: ChatSource[]): string 
 
 export async function responder(pregunta: string): Promise<{ texto: string; fuentes: ChatSource[] }> {
   const fuentes = await recuperar(pregunta);
-  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes);
+  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes) + avisoMontos(pregunta, fuentes);
   const { text } = await generateText({
     model: chatModel,
     system,
