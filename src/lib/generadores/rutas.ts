@@ -165,19 +165,5 @@ export function objetosDe(via: Via | null): Objeto[] {
  */
 export const tipoDePlantilla = (plantilla: string) => TIPOS.find((x) => x.plantilla === plantilla) ?? null;
 
-/**
- * La UIT de cada año. **Agrega aquí la de cada ejercicio** en cuanto salga
- * el decreto supremo: 2025, D.S. 260-2024-EF; 2026, D.S. 301-2025-EF.
- */
-const UIT: Record<number, number> = { 2025: 5350, 2026: 5500 };
-
-export const anioEnLima = (ahora = new Date()) =>
-  Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(ahora));
-
-/** La UIT de un año en soles, o null si todavía no está cargada. */
-export const uitDelAnio = (anio = anioEnLima()): number | null => UIT[anio] ?? null;
-
-/** 8 UIT en soles, o null si la UIT del año todavía no está cargada. */
-export function topeDeContratoMenor(anio = anioEnLima()): number | null {
-  return UIT[anio] ? UIT[anio] * 8 : null;
-}
+/** La UIT y los demás montos de cada año se cargan en `normativa/montos-del-anio.ts`. */
+export { anioEnLima, topeDeContratoMenor, uitDelAnio } from '@/lib/normativa/montos-del-anio';

@@ -31,6 +31,7 @@
  * otros». No ponemos números propios donde el estándar no los da. Las
  * horas de capacitación se comprueban por código (`capacitacion.ts`).
  */
+import { MONTOS, lineaDelAnio } from '@/lib/normativa/montos-del-anio';
 import type { FactorDelCuadro } from './reglas-fijas';
 
 // ───────────── Los siete bloques ─────────────
@@ -328,6 +329,14 @@ export function reglasDeLosFactores(factores: Pick<FactorDelCuadro, 'nombre' | '
 export function comprobacionesDelDoc19(titulo: string, estandarId?: string, factores?: Pick<FactorDelCuadro, 'nombre' | 'puntos'>[]): string {
   const parte = parteDelCapitulo(titulo);
   const lineas = [BLOQUES[parte]];
+  // Los topes de cada año, con su norma: sin ellos la revisión comparaba la
+  // cuantía con el monto que recordaba.
+  if (parte === 'generalidades')
+    lineas.push(
+      `Topes de los procedimientos, según el AÑO DE LA CONVOCATORIA (el de la nomenclatura):\n${Object.keys(MONTOS)
+        .map((a) => `· ${a}: ${lineaDelAnio(Number(a))}.`)
+        .join('\n')}\nLa abreviada también procede por otras causas (ficha de homologación, un procedimiento que quedó desierto…): si la cuantía no calza, revisa esas causas antes de observar, y si las bases no las dicen, formúlalo como consulta. No uses montos de un año que no figure aquí.`,
+    );
   const delFormato = (estandarId && DEL_FORMATO[estandarId]?.[parte]) || [];
   if (delFormato.length) lineas.push(`Propio de este formato:\n${delFormato.map((l) => `· ${l}`).join('\n')}`);
   if (parte === 'evaluacion' && factores?.length) {
