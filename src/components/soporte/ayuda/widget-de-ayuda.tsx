@@ -174,11 +174,13 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
         aria-label={abierto ? 'Cerrar la ayuda' : sinLeer > 0 ? `Ayuda: ${sinLeer} respuesta(s) nueva(s)` : 'Abrir la ayuda'}
         className={cn(
           'flotante-entra fixed right-4 z-40 md:right-6',
+          // Debajo de la barra de la conversación: más arriba tapaba el filtro
+          // de la Ley 30225 (24/12/2026).
           // En el celular, en el chat, el cuadro de texto crece hacia arriba
           // al dictar o escribir varias líneas, y a una altura fija el botón
           // terminaba encima del micrófono y de «Enviar» (César, 17/10/2026).
           // Ahí va arriba, bajo la barra superior, solo con el ícono.
-          conCompositor ? 'top-[4.5rem] md:top-auto md:bottom-[7.5rem]' : conBarra ? cn(conBarraAlta ? 'bottom-60' : 'bottom-36', 'md:bottom-[5.75rem]') : 'bottom-20 md:bottom-6',
+          conCompositor ? 'top-28 md:top-auto md:bottom-[7.5rem]' : conBarra ? cn(conBarraAlta ? 'bottom-60' : 'bottom-36', 'md:bottom-[5.75rem]') : 'bottom-20 md:bottom-6',
           abierto && 'hidden md:block',
         )}
         style={{ animationDelay: '1.2s', marginBottom: 'env(safe-area-inset-bottom)' }}

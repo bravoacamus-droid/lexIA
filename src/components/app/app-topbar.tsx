@@ -57,7 +57,8 @@ export function AppTopbar({ user, onOpenPalette, onOpenMobileSidebar }: Props) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  const oscuro = resolvedTheme === 'dark';
+  // En el servidor no se sabe el tema: hasta montar, claro en los dos lados.
+  const oscuro = mounted && resolvedTheme === 'dark';
   const nombre = (user.full_name || '').trim().split(/\s+/)[0] || 'de nuevo';
   const oficio = user.profile_role
     ? ROLE_LABELS[user.profile_role]

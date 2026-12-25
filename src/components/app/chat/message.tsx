@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm';
 import { normalizarMarkdownModelo } from '@/lib/markdown/normalizar-modelo';
 import { detectTextCitations, type TextCitationMatch } from '@/lib/citations/detect';
 import { detectFocusHint } from '@/lib/citations/focus';
+import { MARCA, marcarCitas, separarCitasAgrupadas, sinMarcas, type FilaDeCitas } from '@/lib/citations/marcas';
 import { extractSnippetRef } from '@/lib/citation-ref';
 import { motion } from 'framer-motion';
 import {
@@ -207,8 +208,7 @@ function AssistantMarkdown({
   // fragmento citado — bug reportado por César 08/07/2026: el modal
   // mostraba el chunk completo y daba la impresión de que la respuesta
   // ("125.2") y la fuente (con 125.1 + 125.2 + 125.3) se contradecían.
-  const sentinel = '⟨LEXC⟩';
-  const { transformed, focusByN } = useMemo(() => {
+  const { transformed, filas, focusByN } = useMemo(() => {
     const content = separarCitasAgrupadas(contenido);
     const focusByN: Record<number, string | null> = {};
     const re = /\[(\d+)\]/g;
@@ -219,40 +219,43 @@ function AssistantMarkdown({
       const hint = detectFocusHint(content, m.index);
       focusByN[n] = hint?.value ?? null;
     }
-    return {
-      // Se endereza antes de pintar: media base de respuestas guardadas
-      // trae los encabezados envueltos en negritas y markdown no los
-      // reconoce como tales.
-      transformed: normalizarMarkdownModelo(content).replace(
-        /\[(\d+)\]/g,
-        `${sentinel}$1${sentinel}`,
-      ),
-      focusByN,
-    };
+    // Se endereza antes de pintar: media base de respuestas guardadas
+    // trae los encabezados envueltos en negritas y markdown no los
+    // reconoce como tales.
+    const marcado = marcarCitas(normalizarMarkdownModelo(content));
+    return { transformed: marcado.texto, filas: marcado.filas, focusByN };
   }, [contenido]);
+  // Qué filas largas se abrieron. Aquí y no en cada fila: ReactMarkdown vuelve
+  // a crear los párrafos en cada cambio y la fila se cerraría sola.
+  const [abiertas, setAbiertas] = useState<number[]>([]);
+  const conCitas = (children: React.ReactNode) =>
+    renderWithCitations(children, sources, onCitationClick, focusByN, textuales, filas, abiertas, (i) =>
+      setAbiertas((v) => [...v, i]),
+    );
+  const enTexto = (children: React.ReactNode) =>
+    typeof children === 'string' ? sinMarcas(children, filas) : children;
 
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       components={{
-        // Custom text component to inject citation chips
-        p: ({ children }) => (
-          <p>{renderWithCitations(children, sources, sentinel, onCitationClick, focusByN, textuales)}</p>
-        ),
-        li: ({ children }) => (
-          <li>{renderWithCitations(children, sources, sentinel, onCitationClick, focusByN, textuales)}</li>
-        ),
-        h1: ({ children }) => (
-          <h1 className="font-semibold">
-            {renderWithCitations(children, sources, sentinel, onCitationClick, focusByN, textuales)}
-          </h1>
-        ),
-        h2: ({ children }) => (
-          <h2>{renderWithCitations(children, sources, sentinel, onCitationClick, focusByN, textuales)}</h2>
-        ),
-        h3: ({ children }) => (
-          <h3>{renderWithCitations(children, sources, sentinel, onCitationClick, focusByN, textuales)}</h3>
-        ),
+        // Cada elemento con texto propio convierte sus marcas en botones. Los
+        // que faltaban (negrita, cursiva, celdas, títulos menores) mostraban
+        // la marca cruda: «diez días hábiles ⟨LEXC⟩3⟨LEXC⟩» (24/12/2026).
+        p: ({ children }) => <p>{conCitas(children)}</p>,
+        li: ({ children }) => <li>{conCitas(children)}</li>,
+        h1: ({ children }) => <h1 className="font-semibold">{conCitas(children)}</h1>,
+        h2: ({ children }) => <h2>{conCitas(children)}</h2>,
+        h3: ({ children }) => <h3>{conCitas(children)}</h3>,
+        h4: ({ children }) => <h4>{conCitas(children)}</h4>,
+        h5: ({ children }) => <h5>{conCitas(children)}</h5>,
+        h6: ({ children }) => <h6>{conCitas(children)}</h6>,
+        strong: ({ children }) => <strong>{conCitas(children)}</strong>,
+        em: ({ children }) => <em>{conCitas(children)}</em>,
+        del: ({ children }) => <del>{conCitas(children)}</del>,
+        td: ({ children, style }) => <td style={style}>{conCitas(children)}</td>,
+        th: ({ children, style }) => <th style={style}>{conCitas(children)}</th>,
+        code: ({ children, className }) => <code className={className}>{enTexto(children)}</code>,
         blockquote: ({ children }) => (
           <blockquote className="border-l-4 border-brand-500 bg-brand-50/40 dark:bg-brand-950/30 pl-4 py-1 my-3 italic">
             {children}
@@ -260,7 +263,7 @@ function AssistantMarkdown({
         ),
         a: ({ children, href }) => (
           <a href={href} target="_blank" rel="noreferrer">
-            {children}
+            {enTexto(children)}
           </a>
         ),
       }}
@@ -270,84 +273,93 @@ function AssistantMarkdown({
   );
 }
 
-/**
- * «[15, 28, 31]» → «[15][28][31]».
- *
- * El modelo agrupa las citas en un solo corchete aunque se le pida lo
- * contrario, y el chip solo reconoce [N]: la respuesta a César del
- * 16/10/2026 sobre experiencia en obras traía «[15, 28, 31, 32]» como
- * texto suelto, sin enlace, justo donde nombraba cuatro documentos.
- */
-function separarCitasAgrupadas(texto: string): string {
-  return texto.replace(/\[(\d+(?:\s*[,;]\s*\d+)+)\]/g, (_m, grupo: string) =>
-    grupo
-      .split(/[,;]/)
-      .map((n) => `[${n.trim()}]`)
-      .join(''),
-  );
-}
-
 function renderWithCitations(
   children: React.ReactNode,
   sources: ChatSource[],
-  sentinel: string,
   onClick: (src: ChatSource, focus?: string | null) => void,
-  focusByN: Record<number, string | null> = {},
-  textuales: ChatSource[] = sources,
+  focusByN: Record<number, string | null>,
+  textuales: ChatSource[],
+  filas: FilaDeCitas[],
+  abiertas: number[],
+  abrir: (fila: number) => void,
 ): React.ReactNode {
+  function chip(n: number, key: string): React.ReactNode {
+    const src = sources[n - 1];
+    if (!src) {
+      return (
+        <span
+          key={key}
+          className="citation-chip opacity-50"
+          title="Cita no disponible"
+        >
+          {n}
+        </span>
+      );
+    }
+    const focus = focusByN[n] ?? null;
+    return (
+      <Tooltip key={key}>
+        <TooltipTrigger asChild>
+          <button
+            onClick={() => onClick(src, focus)}
+            className="citation-chip"
+            aria-label={`Cita ${n}${focus ? ` — ${focus}` : ''}`}
+          >
+            {n}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs">
+          <p className="font-semibold mb-1">
+            {shortLabel(src)}
+            {focus && (
+              <span className="ml-1 text-brand-500 dark:text-brand-400">
+                · {focus}
+              </span>
+            )}
+          </p>
+          <p className="line-clamp-3 opacity-80 text-[11px]">
+            {src.snippet}
+          </p>
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+
   // Procesa un string nodo: primero busca el sentinel ⟨LEXC⟩N⟨LEXC⟩ que
   // representa el chip [N] del modelo, luego dentro de los fragmentos
   // de texto restantes detecta menciones textuales (Art. X, Opinión N°...,
   // Pronunciamiento N°..., etc.) y las enlaza si coinciden con un source.
   function processString(s: string, baseKey: string | number): React.ReactNode {
-    const parts = s.split(sentinel);
+    const parts = s.split(MARCA);
     if (parts.length < 2) {
       return processTextualCitations(s, textuales, baseKey, onClick);
     }
     return parts.map((p, i) => {
       const key = `${baseKey}-${i}`;
       if (i % 2 === 1) {
+        const indice = p.startsWith('F') ? Number(p.slice(1)) : -1;
+        const fila = filas[indice];
+        if (fila) {
+          const abierta = abiertas.includes(indice);
+          return (
+            <span key={key}>
+              {(abierta ? [...fila.visibles, ...fila.resto] : fila.visibles).map((n) => chip(n, `${key}-${n}`))}
+              {!abierta && (
+                <button
+                  type="button"
+                  onClick={() => abrir(indice)}
+                  className="mx-0.5 align-text-bottom rounded-md px-1.5 h-5 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  aria-label={`Ver las otras ${fila.resto.length} citas`}
+                >
+                  +{fila.resto.length} más
+                </button>
+              )}
+            </span>
+          );
+        }
         const n = parseInt(p, 10);
         if (Number.isFinite(n) && n >= 1) {
-          const src = sources[n - 1];
-          if (!src) {
-            return (
-              <span
-                key={key}
-                className="citation-chip opacity-50"
-                title="Cita no disponible"
-              >
-                {n}
-              </span>
-            );
-          }
-          const focus = focusByN[n] ?? null;
-          return (
-            <Tooltip key={key}>
-              <TooltipTrigger asChild>
-                <button
-                  onClick={() => onClick(src, focus)}
-                  className="citation-chip"
-                  aria-label={`Cita ${n}${focus ? ` — ${focus}` : ''}`}
-                >
-                  {n}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-xs">
-                <p className="font-semibold mb-1">
-                  {shortLabel(src)}
-                  {focus && (
-                    <span className="ml-1 text-brand-500 dark:text-brand-400">
-                      · {focus}
-                    </span>
-                  )}
-                </p>
-                <p className="line-clamp-3 opacity-80 text-[11px]">
-                  {src.snippet}
-                </p>
-              </TooltipContent>
-            </Tooltip>
-          );
+          return chip(n, key);
         }
       }
       return processTextualCitations(p, textuales, key, onClick);
