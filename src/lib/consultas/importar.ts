@@ -20,6 +20,7 @@
  */
 import * as cheerio from 'cheerio';
 import type { Element } from 'domhandler';
+import { ROTULOS_ANTERIORES } from './apartados';
 import {
   ROTULOS_DEL_ENCABEZADO,
   TRAMOS_DE_CONSULTA,
@@ -70,7 +71,7 @@ function columnaDe(cabecera: string): Columna | null {
   if (c.startsWith('seccion')) return 'seccion';
   if (c.startsWith('numeral')) return 'numeral';
   if (c.startsWith('literal')) return 'literal';
-  if (c.startsWith('pagina') || c.startsWith('folio')) return 'pagina';
+  if (c.startsWith('pag') || c.startsWith('folio')) return 'pagina';
   if (c.startsWith('precision')) return 'precision';
   if (c.includes('norma que se vulnera') || c.startsWith('articulo')) return 'norma';
   if (c.includes('consulta') || c.includes('observacion') || c.includes('absolucion') || c === 'detalle' || c === 'texto presentado') return 'texto';
@@ -93,6 +94,8 @@ function textoConNegritas($: cheerio.CheerioAPI, el: Element): string {
   });
   return copia
     .text()
+    // El guion opcional que A-LexIA pone en las palabras largas.
+    .replace(/\u00AD/g, '')
     .replace(/\s+/g, ' ')
     .replace(/\*\*\s*\*\*/g, '')
     .trim();
@@ -104,8 +107,10 @@ function lineasDeCelda($: cheerio.CheerioAPI, td: Element): Linea[] {
     for (const n of nodos) {
       const tag = n.tagName.toLowerCase();
       if (tag === 'p' || /^h\d$/.test(tag)) {
+        // La viñeta del Word de A-LexIA va escrita («▪»), no es una lista.
         const t = textoConNegritas($, n);
-        if (t) lineas.push({ texto: t, vineta: false, nivel });
+        const sinMarca = t.replace(/^(?:\*\*)?▪(?:\*\*)?\s*/, '');
+        if (sinMarca) lineas.push({ texto: sinMarca, vineta: sinMarca !== t, nivel });
       } else if (tag === 'ul' || tag === 'ol') {
         $(n)
           .children('li')
@@ -150,10 +155,17 @@ function rotuloAlInicio(texto: string): { rotulo: string; resto: string } | null
 
 const ROTULOS_DEL_ESCRITO: Array<{ patron: RegExp; rotulo: string }> = [
   { patron: /^referencia\b/, rotulo: 'Referencia' },
-  { patron: /^consulta\b/, rotulo: 'Consulta' },
-  { patron: /^(1\.?\s*)?sustento factico\b/, rotulo: TRAMOS_DE_OBSERVACION[1] },
-  { patron: /^(2\.?\s*)?sustento juridico\b/, rotulo: TRAMOS_DE_OBSERVACION[2] },
-  { patron: /^(3\.?\s*)?solicitud\b/, rotulo: TRAMOS_DE_OBSERVACION[3] },
+  { patron: /^consulta\b/, rotulo: ROTULOS_ANTERIORES.consulta },
+  { patron: /^(1\.?\s*)?sustento factico\b/, rotulo: ROTULOS_ANTERIORES.factico },
+  { patron: /^(2\.?\s*)?sustento juridico\b/, rotulo: ROTULOS_ANTERIORES.juridico },
+  { patron: /^3\.?\s*solicitud\b/, rotulo: ROTULOS_ANTERIORES.solicitud },
+  // Los de César, documento 32 (28/12/2026), con o sin su número.
+  { patron: /^(\d\.?\s*)?que dicen las bases\b/, rotulo: TRAMOS_DE_OBSERVACION[1] },
+  { patron: /^(\d\.?\s*)?que dice la norma\b/, rotulo: TRAMOS_DE_OBSERVACION[2] },
+  { patron: /^(\d\.?\s*)?por que no se cumple\b/, rotulo: TRAMOS_DE_OBSERVACION[3] },
+  { patron: /^(\d\.?\s*)?por que conviene aclararlo\b/, rotulo: TRAMOS_DE_CONSULTA[3] },
+  { patron: /^(\d\.?\s*)?que puede pasar si queda asi\b/, rotulo: TRAMOS_DE_OBSERVACION[4] },
+  { patron: /^(\d\.?\s*)?solicitud\b/, rotulo: TRAMOS_DE_OBSERVACION[5] },
 ];
 
 /** Si la línea abre un tramo del escrito («Referencia:», «1. Sustento Fáctico:»…). */
@@ -336,7 +348,7 @@ export async function leerPliegoDeWord(buffer: Buffer): Promise<PliegoImportado>
         ? 'consulta'
         : tipoEscrito.startsWith('observ')
           ? 'observacion'
-          : cuerpo.some((t) => t.rotulo === TRAMOS_DE_CONSULTA[1])
+          : cuerpo.some((t) => t.rotulo === ROTULOS_ANTERIORES.consulta || t.rotulo === TRAMOS_DE_CONSULTA[3])
             ? 'consulta'
             : 'observacion';
       filas.push({ numero, tipo, participante, ubicacion, cuerpo, normaVulnerada: valor('norma') });
@@ -412,6 +424,15 @@ function encabezadoDelDocumento($: cheerio.CheerioAPI, tabla: Element | null): E
   const parrafos: string[] = [];
   for (const el of $('body').children().toArray() as Element[]) {
     if (el === tabla) break;
+    if (el.tagName.toLowerCase() === 'table') {
+      // La carátula del documento 32: «Entidad contratante: | …».
+      for (const tr of $(el).find('tr').toArray()) {
+        const [etiqueta, valor] = $(tr).children('td, th').toArray().map((c) => $(c).text().replace(/\s+/g, ' ').trim());
+        const r = (etiqueta ?? '').replace(/:$/, '');
+        if (valor && Object.values(ROTULOS_DEL_ENCABEZADO).some((x) => sinTildes(x) === sinTildes(r))) parrafos.push(`${r}: ${valor}`);
+      }
+      continue;
+    }
     if (el.tagName.toLowerCase() !== 'p') continue;
     const t = $(el).text().replace(/\s+/g, ' ').trim();
     if (t && !/^(formulacion|absolucion|observaciones y\/o)/.test(sinTildes(t))) parrafos.push(t);
@@ -429,6 +450,7 @@ function encabezadoDelDocumento($: cheerio.CheerioAPI, tabla: Element | null): E
   const participante = rotulada(sinTildes(ROTULOS_DEL_ENCABEZADO.participante));
   const entidad = rotulada(sinTildes(ROTULOS_DEL_ENCABEZADO.entidad), 'entidad');
   const referenciaBases = rotulada(sinTildes(ROTULOS_DEL_ENCABEZADO.referenciaBases));
+  rotulada(sinTildes(ROTULOS_DEL_ENCABEZADO.fecha));
   const vacio: Encabezado = { procedimiento: '', numeroProcedimiento: '', objeto: '', participante, entidad, referenciaBases };
   const resto = parrafos.filter((p) => !rotuladas.has(p));
   if (!resto.length) return vacio;

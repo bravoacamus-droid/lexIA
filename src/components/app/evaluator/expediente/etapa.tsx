@@ -8,17 +8,17 @@
  * análisis no pudo resolver.
  */
 import { useEffect, useState } from 'react';
-import { BookOpen, ChevronDown, FileCheck2, FileText, Gavel, GitCompareArrows, Scale, Undo2 } from 'lucide-react';
+import { ChevronDown, Gavel, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { ETIQUETA_RESULTADO, type Etapa, type Evidencia, type FichaRequisito, type ResultadoPostor } from '@/lib/evaluacion/etapas';
-import { conflictoEnBreve, resumenDeLaExperiencia } from '@/lib/evaluacion/experiencia-legible';
+import { ETIQUETA_RESULTADO, type Etapa, type FichaRequisito, type ResultadoPostor } from '@/lib/evaluacion/etapas';
 import { porPersonaOEquipo, sustentoDeLaFicha, tituloDelDesglose } from '@/lib/evaluacion/items-de-ficha';
+import type { ObjetoDelSustento } from '@/lib/evaluacion/sustento-del-documento';
 import { cn } from '@/lib/utils';
 import { Campo } from './datos-del-expediente';
 import { Integrantes, Opciones, Pastilla, puntos, ResultadoDeEtapa, ResultadoDeFicha, useExpediente } from './piezas';
-import { Bloque, CertificadosEvaluados, ContratacionesEvaluadas, MontosDeLaExperiencia } from './tarjetas-de-calificacion';
+import { CuerpoDeLaCalificacion, Hojas } from './tarjetas-de-calificacion';
 import type { ResultadoEtapas } from './tipos';
 
 const ENCABEZADO: Record<Etapa, { titulo: string; bajada: string }> = {
@@ -153,23 +153,6 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
   );
 }
 
-/** «Folio 53» y «53» se muestran igual. */
-const enFolio = (u: string) => (/^\s*\d+(?:\s*[-–y,]\s*\d+)*\s*$/.test(u) ? `Folio ${u.trim()}` : u);
-
-function Documentos({ lista }: { lista: Evidencia[] }) {
-  return (
-    <ul className="space-y-2">
-      {lista.map((x, i) => (
-        <li key={i} className="rounded-lg bg-secondary/50 px-3.5 py-2.5">
-          <span className="font-semibold">{x.ubicacion ? enFolio(x.ubicacion) : x.documento}</span>
-          {x.ubicacion && <span className="text-muted-foreground"> · {x.documento}</span>}
-          {x.cita && <span className="mt-0.5 block text-[13.5px] text-foreground/80">«{x.cita}»</span>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 const MARCA_DEL_ITEM = { cumple: 'Acredita', subsanable: 'Subsanable', no_cumple: 'No acredita', revision_humana: 'Por decidir' } as const;
 
 /**
@@ -206,7 +189,7 @@ function Desglose({ titulo, items }: { titulo: string; items: ReturnType<typeof 
                   </div>
                 )}
                 {x.observaciones.length > 0 && (
-                  <Dato etiqueta={x.certificados?.length ? 'Conclusión del cargo' : 'Observaciones'}>
+                  <Dato etiqueta="Observaciones">
                     <ul className="list-disc space-y-1 pl-5">
                       {x.observaciones.map((o, k) => (
                         <li key={k}>{o}</li>
@@ -214,10 +197,9 @@ function Desglose({ titulo, items }: { titulo: string; items: ReturnType<typeof 
                     </ul>
                   </Dato>
                 )}
-                {x.certificados?.length ? <CertificadosEvaluados lista={x.certificados} exigidos={x.meses?.exigidos} acreditados={x.meses?.acreditados} /> : null}
                 {x.documentos.length > 0 ? (
                   <Dato etiqueta="Dónde consta">
-                    <Documentos lista={x.documentos} />
+                    <Hojas lista={x.documentos} />
                   </Dato>
                 ) : (
                   <p className="text-[13.5px] text-muted-foreground">No se citó ningún documento de la oferta para este ítem.</p>
@@ -244,16 +226,6 @@ function Criterios({ lista }: { lista: FichaRequisito['jurisprudencia'] }) {
   );
 }
 
-/** El texto entero, a un clic: lo corto se lee primero. */
-function Completo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <details className="mt-1.5">
-      <summary className="cursor-pointer text-[13px] font-medium text-muted-foreground hover:text-foreground">{titulo}</summary>
-      <p className="mt-1 break-words text-[13.5px]">{children}</p>
-    </details>
-  );
-}
-
 function PieDeLaFicha({ ficha: f, decidida }: { ficha: FichaRequisito; decidida: boolean }) {
   return (
     <p className="text-[12.5px] text-muted-foreground">
@@ -262,7 +234,7 @@ function PieDeLaFicha({ ficha: f, decidida }: { ficha: FichaRequisito; decidida:
   );
 }
 
-export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; ficha: FichaRequisito; etapa: Etapa; postor: ResultadoPostor }) {
+export function Ficha({ numero, ficha: f, etapa, postor, objeto = null }: { numero: number; ficha: FichaRequisito; etapa: Etapa; postor: ResultadoPostor; /** Para el sustento de cada documento, en la calificación. */ objeto?: ObjetoDelSustento }) {
   const decision = postor.decisiones?.[f.id];
   const porDecidir = f.resultado === 'revision_humana' && f.id !== 'impedimento_oece';
   // En la evaluación técnica todos los factores nacen cerrados: quien evalúa
@@ -273,9 +245,7 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
   const { items, comunes } = porPersonaOEquipo(f);
   // Cada ítem ya dice lo suyo: el bloque general repetiría todo junto.
   const separado = items.length > 1 && items.every((x) => x.exigido && x.acreditado);
-  // Con las tarjetas de cada contrato, el sustento ya no repite su detalle (César, doc 27).
-  const { analisis, despues, contrataciones, montos, sueltas } = sustentoDeLaFicha(f);
-  const enBreve = f.conflicto ? conflictoEnBreve(f.conflicto) : null;
+  const { analisis, despues } = sustentoDeLaFicha(f);
   return (
     <li>
       <button type="button" aria-expanded={abierta} aria-controls={id} onClick={() => setAbierta((v) => !v)} className="flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
@@ -295,59 +265,15 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
         </span>
         <ChevronDown aria-hidden className={cn('mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', abierta && 'rotate-180')} />
       </button>
-      {abierta && !!contrataciones?.length && (
-        // La experiencia, en cajas separadas y en el orden de la maqueta de
-        // César (22/12/2026): sustento, Bases y oferta, cada contrato, los
-        // criterios y la decisión.
-        <div id={id} className="space-y-3 bg-secondary/20 px-3 pb-5 pt-3 sm:px-5">
-          {despues.map((d, i) => (
-            <Bloque key={i} titulo={d.rotulo} icono={Gavel}>
-              {d.texto}
-            </Bloque>
-          ))}
-          <Bloque titulo="Sustento de la evaluación" icono={FileText}>
-            {resumenDeLaExperiencia(contrataciones, montos, analisis)}
-            {/Advertencia sobre las Bases:|No se pudo revisar/.test(analisis) && <p className="mt-1.5">{analisis.slice(analisis.search(/Advertencia sobre las Bases:|No se pudo revisar/))}</p>}
-            <Completo titulo="Ver el análisis completo">{analisis}</Completo>
-            {montos && <MontosDeLaExperiencia m={montos} />}
-          </Bloque>
-          <div className="grid gap-3 md:grid-cols-2">
-            {f.reglaBases && (
-              <Bloque titulo="Lo que exigen las Bases" icono={BookOpen}>
-                {f.reglaBases}
-              </Bloque>
-            )}
-            {(f.documentoPresentado || !!sueltas?.length) && (
-              <Bloque titulo="Lo que presentó" icono={FileCheck2}>
-                {f.documentoPresentado && <p>{f.documentoPresentado}</p>}
-                {sueltas?.map((x, i) => (
-                  <p key={i} className="mt-0.5 text-[13.5px] text-muted-foreground">
-                    {[x.documento, x.ubicacion && enFolio(x.ubicacion)].filter(Boolean).join(' · ')}
-                    {x.cita && ` · ${x.cita}`}
-                  </p>
-                ))}
-              </Bloque>
-            )}
-          </div>
-          <div className="py-1.5">
-            <ContratacionesEvaluadas lista={contrataciones} />
-          </div>
-          {f.jurisprudencia.length > 0 && (
-            <Bloque titulo="Criterios del Tribunal" icono={Scale}>
-              <Criterios lista={f.jurisprudencia} />
-            </Bloque>
-          )}
-          {f.conflicto && (
-            <Bloque titulo="Criterios que se contradicen" icono={GitCompareArrows}>
-              {enBreve ?? f.conflicto}
-              {enBreve && <Completo titulo="Ver las dos lecturas">{f.conflicto}</Completo>}
-            </Bloque>
-          )}
-          <PieDeLaFicha ficha={f} decidida={!!decision} />
-          {(porDecidir || decision) && <DecisionSobreFicha ficha={f} etapa={etapa} postor={postor} />}
+      {abierta && etapa === 'calificacion' && (
+        <div id={id}>
+          <CuerpoDeLaCalificacion ficha={f} postor={{ nombre: postor.postor, esConsorcio: !!postor.consorcio?.length }} objeto={objeto}>
+            <PieDeLaFicha ficha={f} decidida={!!decision} />
+            {(porDecidir || decision) && <DecisionSobreFicha ficha={f} etapa={etapa} postor={postor} />}
+          </CuerpoDeLaCalificacion>
         </div>
       )}
-      {abierta && !contrataciones?.length && (
+      {abierta && etapa !== 'calificacion' && (
         <div id={id} className="space-y-4 px-5 pb-5 sm:pl-14">
           {despues.map((d, i) => (
             <Dato key={i} etiqueta={d.rotulo}>
@@ -364,7 +290,7 @@ export function Ficha({ numero, ficha: f, etapa, postor }: { numero: number; fic
           {items.length > 0 && <Desglose titulo={tituloDelDesglose(f.requisito)} items={items} />}
           {comunes.length > 0 && (
             <Dato etiqueta={items.length ? 'Documentos que tratan de varios' : 'Dónde consta'}>
-              <Documentos lista={comunes} />
+              <Hojas lista={comunes} />
             </Dato>
           )}
           {f.jurisprudencia.length > 0 && (

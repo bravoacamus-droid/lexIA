@@ -14,9 +14,10 @@
  * ## Por qué esto no es texto libre
  *
  * El cuerpo de cada entrada **no** es un párrafo: es un escrito con
- * partes nombradas. Una consulta lleva referencia y pregunta; una
- * observación lleva sustento fáctico, sustento jurídico con sus normas
- * y solicitud; una absolución empieza por el veredicto, enumera sus
+ * partes nombradas: qué dicen las bases, qué dice la norma, por qué no se
+ * cumple, qué puede pasar y la solicitud (César, documento 32,
+ * 28/12/2026; hasta entonces, sustento fáctico y jurídico). Una
+ * absolución empieza por el veredicto, enumera sus
  * fundamentos con rótulo y cierra con «En consecuencia…».
  *
  * Si se guardara como un solo texto, ni la pantalla podría enseñarlo
@@ -57,16 +58,15 @@ export interface Ubicacion {
 /**
  * Un tramo del escrito con su rótulo.
  *
- * Los rótulos no se inventan: son los del modelo —«Referencia»,
- * «Consulta», «1. Sustento Fáctico», «2. Sustento Jurídico»,
- * «3. Solicitud»— y se reproducen tal cual.
+ * Los rótulos no se inventan: son los de César (`TRAMOS_DE_OBSERVACION`
+ * y `TRAMOS_DE_CONSULTA`) y se reproducen tal cual.
  */
 export interface Tramo {
   /** `null` cuando el tramo va sin rótulo, como el cierre. */
   rotulo: string | null;
   parrafos: string[];
   /**
-   * Las normas del sustento jurídico y los fundamentos de una
+   * Las normas de «Qué dice la norma» y los fundamentos de una
    * absolución van en lista, cada uno con su nombre en negrita.
    */
   vinetas?: Array<{ titulo?: string; texto: string }>;
@@ -88,7 +88,7 @@ export interface Formulacion {
   /** El rótulo corto de la tabla: «Experiencia del personal clave». */
   tema: string;
   ubicacion: Ubicacion;
-  /** Referencia + consulta, o referencia + los tres sustentos. */
+  /** Los apartados del escrito, desde la referencia hasta la solicitud. */
   cuerpo: Tramo[];
   /**
    * «Artículo y norma que se vulnera». Solo en observaciones: una
@@ -172,6 +172,7 @@ export const ROTULOS_DEL_ENCABEZADO = {
   entidad: 'Entidad contratante',
   referenciaBases: 'Bases de referencia',
   participante: 'Participante',
+  fecha: 'Fecha de elaboración',
 } as const;
 
 /** La cabecera que comparten los dos documentos. */
@@ -207,36 +208,47 @@ export interface Pliego {
 }
 
 /** Los rótulos del escrito de una consulta, en su orden. */
-export const TRAMOS_DE_CONSULTA = ['Referencia', 'Consulta'] as const;
+export const TRAMOS_DE_CONSULTA = [
+  'Referencia',
+  'Qué dicen las bases',
+  'Qué dice la norma',
+  // Una consulta no denuncia nada: «A-LexIA no debe inventar
+  // incumplimientos para justificar una consulta» (César, documento 32).
+  'Por qué conviene aclararlo',
+  'Qué puede pasar si queda así',
+  'Solicitud',
+] as const;
 
 /** Los rótulos del escrito de una observación, en su orden. */
 export const TRAMOS_DE_OBSERVACION = [
   'Referencia',
-  '1. Sustento Fáctico',
-  '2. Sustento Jurídico',
-  '3. Solicitud',
+  'Qué dicen las bases',
+  'Qué dice la norma',
+  'Por qué no se cumple',
+  'Qué puede pasar si queda así',
+  'Solicitud',
 ] as const;
 
 /** Las columnas de la tabla, en el orden del modelo. */
 export const COLUMNAS_FORMULACION = [
   'N.°',
-  'Tipo Formulación',
+  'Tipo de formulación',
   'Sección',
   'Numeral',
   'Literal',
-  'Página',
-  'Consulta u Observación',
-  'Artículo y norma que se vulnera (en el caso de observaciones)',
+  'Pág.',
+  'Consulta u observación',
+  'Artículo y norma que se vulnera',
 ] as const;
 
 export const COLUMNAS_ABSOLUCION = [
   'N.°',
-  'Tipo Formulación',
+  'Tipo de formulación',
   'Sección',
   'Numeral',
   'Literal',
-  'Página',
-  'Consulta u Observación',
+  'Pág.',
+  'Consulta u observación',
   'Precisión de aquello que se incorporará en las Bases a integrarse, de corresponder',
 ] as const;
 
@@ -282,11 +294,12 @@ export function faltasDeFormulacion(f: Formulacion): string[] {
   if (!f.ubicacion.pagina.trim()) faltas.push('el folio');
 
   const rotulos = f.cuerpo.filter(tramoTieneTexto).map((t) => (t.rotulo ?? '').toLowerCase());
-  const exigidos =
-    f.tipo === 'consulta' ? TRAMOS_DE_CONSULTA : TRAMOS_DE_OBSERVACION;
+  // Los que César marca «cuando corresponda» o «según el hallazgo» no se
+  // exigen (documento 32, «Tratamiento diferenciado»).
+  const exigidos = f.tipo === 'consulta' ? [TRAMOS_DE_CONSULTA[0], TRAMOS_DE_CONSULTA[5]] : TRAMOS_DE_OBSERVACION.filter((_, i) => i !== 4);
   for (const r of exigidos) {
-    if (!rotulos.some((x) => x.includes(r.toLowerCase().replace(/^\d+\.\s*/, '')))) {
-      faltas.push(`el tramo «${r}»`);
+    if (!rotulos.some((x) => x.includes(r.toLowerCase()))) {
+      faltas.push(`el apartado «${r}»`);
     }
   }
   if (f.tipo === 'observacion' && !f.normaVulnerada.trim()) {

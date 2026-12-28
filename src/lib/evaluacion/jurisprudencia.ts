@@ -38,7 +38,7 @@ import { embedOne } from '@/lib/ai/embeddings';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { CASOS_DEL_TRIBUNAL, SECCIONES_DE_CASOS, type CasoDelTribunal } from './casos-tribunal.generado';
 import { conAvisoDeCuenta, SIN_CUENTA } from './experiencia';
-import type { Etapa, FichaRequisito, Resultado } from './etapas';
+import type { EstadoDeLaPieza, Etapa, FichaRequisito, Resultado, SustentoDelDocumento } from './etapas';
 import { recortar } from './recortar';
 
 /** Qué sección de la guía corresponde a un requisito, por su nombre. */
@@ -239,9 +239,10 @@ QUÉ HACES
 8. Solo puedes citar resoluciones, opiniones y artículos que aparezcan en los casos o fragmentos que recibes. Ningún número de memoria.
 9. Esta es la PRIMERA evaluación de la oferta: no hay observación previa del comité, ni apelante, ni impugnación. No escribas como si las hubiera. Los casos de la guía son de otros procedimientos: de ellos tomas el criterio, no los hechos.
 10. Si la ficha dice "verificada": true, ya se revisó ítem por ítem contra la oferta, con folios. Esos hechos no se discuten aquí: conserva en el "hallazgo" CADA ítem observado con su problema y su folio, y añade la jurisprudencia. Si un caso comparable dice que un problema verificado no impide cumplir, no lo borres: explica las dos lecturas en "conflicto".
+11. Si recibes DOCUMENTOS EVALUADOS (D1, D2…), en "porDocumento" va el sustento de los que están observados o no se aceptan (los aceptados ya tienen el suyo): la fuente recibida que resuelve ese MISMO problema, en el mismo sentido y con hechos comparables. En "cita", copia al pie de la letra la frase del caso o del fragmento donde se decide el punto —nunca lo que alegó una parte—. Hasta dos fuentes por documento. Si ninguna de las recibidas trata lo de un documento, no lo incluyas: no repitas la misma fuente en todos para llenar.
 
 Devuelve SOLO este JSON:
-{"resultado": "cumple"|"subsanable"|"no_cumple"|"revision_humana", "subsanable": true|false, "naturalezaDefecto": "formal"|"sustancial"|"ninguno", "hallazgo": "la conclusión final de la ficha, completa y coherente", "norma": "artículo o numeral aplicable si consta en los fragmentos", "jurisprudencia": [{"resolucion": "N.° …", "criterio": "qué resolvió", "aplicable": "por qué se aplica o no a este caso"}], "conflicto": "las posiciones divergentes, si las hay; si no, vacío", "cambio": "qué cambió respecto de la conclusión provisional y por qué, o «sin cambio»", "confianza": "alta"|"media"|"baja"}`;
+{"resultado": "cumple"|"subsanable"|"no_cumple"|"revision_humana", "subsanable": true|false, "naturalezaDefecto": "formal"|"sustancial"|"ninguno", "hallazgo": "la conclusión final de la ficha, completa y coherente", "norma": "artículo o numeral aplicable si consta en los fragmentos", "jurisprudencia": [{"resolucion": "N.° …", "criterio": "qué resolvió", "aplicable": "por qué se aplica o no a este caso"}], "porDocumento": [{"documento": "D1", "fuente": "N.° …", "cita": "frase LITERAL de la fuente", "aplicacion": "cómo se aplica a ESE documento, sin escribir D1"}], "conflicto": "las posiciones divergentes, si las hay; si no, vacío", "cambio": "qué cambió respecto de la conclusión provisional y por qué, o «sin cambio»", "confianza": "alta"|"media"|"baja"}`;
 
 function bloqueCasos(casos: CasoDelTribunal[]): string {
   if (casos.length === 0) return '(ninguno)';
@@ -303,6 +304,129 @@ export function contrasteSeDesmiente(hallazgo: string, contraste: Resultado): bo
   return contraste === 'cumple' && tiene < pide;
 }
 
+const NUMERO = /(\d{1,5})-(\d{4})(?=$|[^\d])/g;
+const numerosDe = (t: string) => [...t.matchAll(NUMERO)].map((m) => `${Number(m[1])}-${m[2]}`);
+const ARTICULO = /\bart(?:[íi]culos?|s?\.)\s*(\d{1,3})/gi;
+const articulosDe = (t: string) => [...t.matchAll(ARTICULO)].map((m) => m[1]);
+
+const ALEGATO = /\b(?:sostiene|sostuvo|aleg[óaó]|aduce|manifiesta|refiere|solicit[óa])\b|\b(?:impugnante|adjudicatario|recurrente)\b[^.]{0,60}\b(?:indica|se[ñn]ala|agrega|considera)\b/i;
+const REVOCA = /(?:revoc|dej)[óo]\s+(?:sin efecto\s+)?(?:la|su|dicha)\s+(?:decisi[óo]n[^.]{0,30}\s)?(?:descalificaci|no admisi)|corresponde\s+revocar\s+la\s+(?:descalificaci|no admisi)/i;
+/** «N.° 7147-2025-TCP-S1» → «Resolución N° 7147-2025-TCP-S1». */
+const nombreDeLaFuente = (f: string) => (/\d+-20\d\d-TC[EP]/i.test(f) && !/acuerdo/i.test(f) ? `Resolución N° ${f.match(/\d+-20\d\d-TC[EP][\w-]*/i)![0]}` : f);
+
+export interface FuentesRecibidas {
+  tiene: (fuente: string) => boolean;
+  documento: (fuente: string) => string | undefined;
+  /** La frase citada, si está en esa fuente y no es lo que alegó una parte. */
+  frase: (fuente: string, cita: string) => string | null;
+  /** El caso de la guía revocó una descalificación: no respalda que un documento no se acepte. */
+  aFavorDelPostor: (fuente: string) => boolean;
+}
+
+/**
+ * Lo que el contraste puede citar: las resoluciones, acuerdos y opiniones que
+ * recibió, por su número, y los artículos que están en los fragmentos. Que
+ * solo citara eso estaba pedido, pero no comprobado (28/12/2026).
+ */
+export function fuentesRecibidas(casos: Array<Pick<CasoDelTribunal, 'resolucion'> & Partial<Pick<CasoDelTribunal, 'resolvio' | 'recordar' | 'precision'>>>, biblioteca: Array<{ fragmentos: Array<Pick<Fragmento, 'document_id' | 'doc_number' | 'doc_title' | 'doc_type' | 'content'>> }>, ficha: Pick<FichaRequisito, 'hallazgo' | 'reglaBases' | 'jurisprudencia' | 'norma'>): FuentesRecibidas {
+  const numeros = new Set([...casos.flatMap((c) => numerosDe(c.resolucion)), ...ficha.jurisprudencia.flatMap((j) => numerosDe(j.resolucion)), ...numerosDe(`${ficha.hallazgo} ${ficha.reglaBases}`)]);
+  const ids = new Map<string, string>();
+  const articulos = new Set(articulosDe(`${ficha.reglaBases} ${ficha.norma ?? ''} ${ficha.hallazgo}`));
+  for (const f of biblioteca.flatMap((c) => c.fragmentos)) {
+    if (f.doc_type === 'ley' || f.doc_type === 'bases_estandar') for (const a of articulosDe(f.content)) articulos.add(a);
+    for (const n of numerosDe(`${f.doc_number ?? ''} ${f.doc_number ? '' : f.doc_title}`)) {
+      if (f.doc_type === 'ley' || f.doc_type === 'bases_estandar') continue;
+      numeros.add(n);
+      ids.set(n, f.document_id);
+    }
+  }
+  // El texto de cada fuente: lo que resolvió el caso de la guía (no lo que se
+  // cuestionó) y los fragmentos de la biblioteca.
+  const textos = new Map<string, string[]>();
+  const suma = (n: string, t: string) => textos.set(n, [...(textos.get(n) ?? []), t]);
+  for (const c of casos) for (const n of numerosDe(c.resolucion)) suma(n, [c.resolvio, c.recordar, c.precision].filter(Boolean).join(' '));
+  const fragmentos = biblioteca.flatMap((c) => c.fragmentos);
+  for (const f of fragmentos) if (f.doc_type !== 'ley' && f.doc_type !== 'bases_estandar') for (const n of numerosDe(f.doc_number || f.doc_title)) suma(n, f.content);
+  const normas = fragmentos.filter((f) => f.doc_type === 'ley' || f.doc_type === 'bases_estandar').map((f) => f.content);
+  // «zzz» marca dónde acaba cada oración, para no salir de la de la frase.
+  const llano = (t: string) => t.trim().replace(/\.\s+(?=[A-ZÁÉÍÓÚÑ(“"«])/g, ' zzz ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const textosDe = (fuente: string) => (deUnDocumento(fuente) || (numerosDe(fuente).length && !/ley|reglamento|decreto|bases/i.test(fuente)) ? numerosDe(fuente).flatMap((n) => textos.get(n) ?? []) : normas);
+  const deUnDocumento = (f: string) => /resoluci[óo]n(?! directoral)|\bTC[EP]\b|acuerdo|opini[óo]n|informe/i.test(f);
+  return {
+    tiene: (fuente) => {
+      const suyos = numerosDe(fuente);
+      if (deUnDocumento(fuente) || (suyos.length && !/ley|reglamento|decreto|directoral|bases/i.test(fuente))) return suyos.length > 0 && suyos.every((n) => numeros.has(n));
+      const arts = articulosDe(fuente);
+      return arts.length ? arts.every((a) => articulos.has(a)) : /bases/i.test(fuente);
+    },
+    frase: (fuente, cita) => {
+      const buscada = llano(cita);
+      if (buscada.split(' ').length < 7 || ALEGATO.test(cita)) return null;
+      const t = textosDe(fuente).find((x) => llano(x).includes(buscada));
+      if (!t) return null;
+      // La frase puede ser el final de un alegato: «Sostiene que … ».
+      const antes = llano(t).slice(0, llano(t).indexOf(buscada)).split('zzz').at(-1)!;
+      return /\b(?:sostiene|sostuvo|alega|alego|manifiesta|refiere|indica|senala|agrega|solicita|solicito) que\b/.test(antes) && !/\b(?:colegiado|sala|tribunal)\b/.test(antes) ? null : cita;
+    },
+    aFavorDelPostor: (fuente) => textosDe(fuente).some((t) => REVOCA.test(t)),
+    documento: (fuente) => (deUnDocumento(fuente) ? numerosDe(fuente).map((n) => ids.get(n)).find(Boolean) : undefined),
+  };
+}
+
+type Pieza = { texto: string; estado?: EstadoDeLaPieza; poner: (f: FichaRequisito, s: SustentoDelDocumento[]) => void };
+
+/** Los contratos, certificados y demás documentos de una ficha, para pedir el sustento de cada uno (César, 28/12/2026). */
+export function piezasDeLaFicha(ficha: FichaRequisito): Pieza[] {
+  const estado = { computa: 'aceptado', por_verificar: 'observado, lo decide el comité', no_computa: 'no se acepta' } as const;
+  return [
+    ...(ficha.contrataciones ?? []).map((c, i): Pieza => ({
+      estado: c.estado,
+      texto: `${c.contrato ?? `Contratación ${c.n}`} — ${c.cliente}: ${c.objeto.slice(0, 200)}. ${estado[c.estado]}. ${c.participacion < 100 ? `En consorcio, ${c.participacion} %. ` : ''}${c.documentoDeCierre ? `Cierre: ${c.documentoDeCierre}. ` : ''}${c.observaciones.join(' ').slice(0, 700)}`,
+      poner: (f, s) => void (f.contrataciones![i].sustento = s),
+    })),
+    ...(ficha.items ?? []).flatMap((x, i) =>
+      (x.certificados ?? []).map((c, k): Pieza => ({
+        estado: c.estado,
+        texto: `${c.documento ?? 'Certificado'} de ${c.empleador} (${x.persona ?? x.item}), cargo «${c.cargo}», del ${c.desde || '¿?'} al ${c.hasta || '¿?'}, para «${x.item}». ${estado[c.estado]}. ${c.motivo.slice(0, 600)}`,
+        poner: (f, s) => void (f.items![i].certificados![k].sustento = s),
+      })),
+    ),
+    ...(ficha.documentosEvaluados ?? []).map((d, i): Pieza => ({
+      estado: d.estado,
+      texto: `${d.documento}${d.de ? ` (${d.de})` : ''}: ${d.datos.map(([a, b]) => `${a}: ${b}`).join('; ').slice(0, 400)}. ${d.estado ? estado[d.estado] : 'sin resultado propio'}. ${d.observacion.slice(0, 600)}`,
+      poner: (f, s) => void (f.documentosEvaluados![i].sustento = s),
+    })),
+  ].slice(0, 40);
+}
+
+/**
+ * Pone en cada documento observado las fuentes que el contraste le asignó: solo
+ * si las recibió, con la frase copiada de la fuente y no contada por el modelo,
+ * y nunca un caso que revocó la descalificación para respaldar que no se acepte.
+ * En la prueba del 28/12/2026 citó como apoyo de un descarte la Resolución
+ * N° 6745-2026-TCP-S5, que resolvió lo contrario.
+ */
+export function conSustentoPorDocumento(ficha: FichaRequisito, leido: unknown, recibidas: FuentesRecibidas): FichaRequisito {
+  const nueva: FichaRequisito = { ...structuredClone(ficha), sustentoPorDocumento: true };
+  const piezas = piezasDeLaFicha(nueva);
+  if (!piezas.length) return ficha;
+  if (!Array.isArray(leido)) return nueva;
+  const porPieza = new Map<number, SustentoDelDocumento[]>();
+  for (const x of leido as Array<Record<string, unknown>>) {
+    const i = Number(String(x.documento ?? '').match(/\d+/)?.[0]) - 1;
+    const [leida, cita, aplicacion] = [x.fuente, x.cita, x.aplicacion].map((t) => String(t ?? '').trim());
+    if (!piezas[i] || !leida || !cita || piezas[i].estado === 'computa' || !recibidas.tiene(leida)) continue;
+    const criterio = recibidas.frase(leida, cita.replace(/^[«"“]+|[»"”]+$/g, ''));
+    if (!criterio || (piezas[i].estado === 'no_computa' && recibidas.aFavorDelPostor(leida))) continue;
+    const fuente = nombreDeLaFuente(leida);
+    const documentId = recibidas.documento(leida);
+    const lista = porPieza.get(i) ?? [];
+    if (lista.length < 2) porPieza.set(i, [...lista, { fuente, criterio: `«${criterio}»`, aplicacion: aplicacion.replace(/\bD\d{1,2}\b/g, 'este documento').replace(/^e/, 'E'), ...(documentId ? { documentId } : {}) }]);
+  }
+  for (const [i, s] of porPieza) piezas[i].poner(nueva, s);
+  return nueva;
+}
+
 /** Contrasta una ficha. Si algo falla, la devuelve como estaba. */
 export async function contrastarFicha(args: {
   cliente: SupabaseClient;
@@ -322,6 +446,8 @@ export async function contrastarFicha(args: {
     biblioteca.unshift({ capa: 'RESOLUCIONES QUE LA FICHA YA APLICA (léelas: confirma si su criterio se ajusta a estos hechos)', fragmentos: citadas });
   }
   const seccion = SECCIONES_DE_CASOS.find((s) => s.id === seccionesDe(etapa, ficha.requisito)[0]);
+  const piezas = etapa === 'calificacion' ? piezasDeLaFicha(ficha) : [];
+  const recibidas = fuentesRecibidas(casos, biblioteca, ficha);
 
   const peticion = `POSTOR: ${args.nombrePostor}
 ${args.identificacion ?? ''}
@@ -350,7 +476,7 @@ ${seccion?.antes ? `Orientación de la guía: ${seccion.antes}\n` : ''}${bloqueC
 
 ═══ FRAGMENTOS DE LA BIBLIOTECA (por orden de jerarquía) ═══
 ${bloqueBiblioteca(biblioteca) || '(ninguno)'}
-
+${piezas.length ? `\n═══ DOCUMENTOS EVALUADOS ═══\n${piezas.map((p, i) => `D${i + 1}. ${p.texto}`).join('\n')}\n` : ''}
 Contrasta la ficha y devuelve el JSON.`;
 
   try {
@@ -371,7 +497,8 @@ Contrasta la ficha y devuelve el JSON.`;
             criterio: String(j.criterio ?? '').trim(),
             aplicable: String(j.aplicable ?? '').trim(),
           }))
-          .filter((j) => j.resolucion)
+          // La regla 8, comprobada: una resolución que no se le dio es de memoria.
+          .filter((j) => j.resolucion && recibidas.tiene(j.resolucion))
       : ficha.jurisprudencia;
     // Lo verificado ítem por ítem no se pierde en el contraste. En el CP
     // SER-SM-6-2026 el contraste reescribió el equipamiento como «cumple»
@@ -430,7 +557,7 @@ Contrasta la ficha y devuelve el JSON.`;
     // En la etapa de evaluación el puntaje lo decide la etapa: el
     // contraste no lo toca, salvo que deje el factor sin acreditar.
     if (etapa === 'evaluacion' && final === 'no_cumple') nueva.puntaje = 0;
-    return { ficha: nueva, cambio: String(o.cambio ?? '').trim() };
+    return { ficha: conSustentoPorDocumento(nueva, o.porDocumento, recibidas), cambio: String(o.cambio ?? '').trim() };
   } catch (e) {
     console.warn(`[evaluacion] contraste de «${ficha.requisito}» omitido:`, (e as Error).message.slice(0, 160));
     return { ficha, cambio: '' };

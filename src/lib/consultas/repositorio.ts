@@ -6,6 +6,7 @@
  * traducción vive aquí y no repartida por cada ruta.
  */
 import { createClient } from '@/lib/supabase/server';
+import { conApartados } from '@/lib/consultas/apartados';
 import type { FilaImportada } from '@/lib/consultas/importar';
 import type {
   Absolucion,
@@ -167,7 +168,9 @@ export async function leerPliego(id: string): Promise<PliegoGuardado | null> {
       referenciaBases: fila.referencia_bases ?? '',
       organoEvaluador: fila.organo_evaluador ?? '',
     },
-    formulaciones: entradas.map(aFormulacion),
+    // Lo que presenta un participante se absuelve tal como lo escribió; lo
+    // que se formula aquí lleva los apartados del documento 32 de César.
+    formulaciones: entradas.map(aFormulacion).map((f) => (fila.cara === 'formulacion' ? { ...f, cuerpo: conApartados(f.cuerpo, f.tipo) } : f)),
     absoluciones: entradas.map(aAbsolucion).filter((a): a is Absolucion => a !== null),
   };
 }

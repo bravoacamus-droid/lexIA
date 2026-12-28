@@ -124,9 +124,11 @@ async function word(titulo: string, cabecera: string[], filas: Array<Array<Parag
           ubicacion: { seccion: 'General', numeral: '4.4.1', literal: 'B.1', pagina: '42' },
           cuerpo: [
             { rotulo: 'Referencia', parrafos: ['Numeral 4.4.1.'] },
-            { rotulo: '1. Sustento Fáctico', parrafos: ['Se exige **sesenta (60) meses**.', 'Es excesivo.'] },
-            { rotulo: '2. Sustento Jurídico', parrafos: ['Se vulnera:'], vinetas: [{ titulo: 'Artículo 5 de la Ley', texto: 'libertad de concurrencia.' }] },
-            { rotulo: '3. Solicitud', parrafos: ['Reducir a 36 meses.'] },
+            { rotulo: 'Qué dicen las bases', parrafos: ['Se exige **sesenta (60) meses**.', 'No se dice por qué.'] },
+            { rotulo: 'Qué dice la norma', parrafos: ['Se vulnera:'], vinetas: [{ titulo: 'Artículo 5 de la Ley', texto: 'libertad de concurrencia.' }] },
+            { rotulo: 'Por qué no se cumple', parrafos: ['Es excesivo y no corresponde.'] },
+            { rotulo: 'Qué puede pasar si queda así', parrafos: ['Menos postores.'] },
+            { rotulo: 'Solicitud', parrafos: ['Reducir a 36 meses.'] },
           ],
           normaVulnerada: 'Artículo 5 de la Ley N° 32069.',
           avisos: [],
@@ -145,8 +147,8 @@ async function word(titulo: string, cabecera: string[], filas: Array<Array<Parag
       'la entidad, las bases de referencia y el participante vuelven (doc 29)',
     );
     ok(f?.numero === 3 && f.ubicacion.seccion === 'General' && f.ubicacion.pagina === '42' && f.normaVulnerada === 'Artículo 5 de la Ley N° 32069.', 'la fila y la norma vuelven');
-    ok(f?.cuerpo.find((t) => t.rotulo === '1. Sustento Fáctico')?.parrafos.join(' / ') === 'Se exige **sesenta (60) meses**. / Es excesivo.', 'los párrafos y las negritas vuelven');
-    ok(f?.cuerpo.find((t) => t.rotulo === '2. Sustento Jurídico')?.vinetas?.[0].titulo === 'Artículo 5 de la Ley', 'la viñeta vuelve con su título');
+    ok(JSON.stringify(f?.cuerpo) === JSON.stringify(pliego.formulaciones[0].cuerpo), 'los seis apartados vuelven iguales, con sus párrafos y negritas');
+    ok(f?.cuerpo.find((t) => t.rotulo === 'Qué dice la norma')?.vinetas?.[0].titulo === 'Artículo 5 de la Ley', 'la viñeta vuelve con su título');
 
     const conAbsolucion: Pliego = {
       ...pliego,

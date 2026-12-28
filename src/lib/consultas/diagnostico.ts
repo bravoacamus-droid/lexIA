@@ -13,6 +13,8 @@ import {
   faltasDeFormulacion,
   textoDelEscrito,
   tramoTieneTexto,
+  TRAMOS_DE_CONSULTA,
+  TRAMOS_DE_OBSERVACION,
   type Absolucion,
   type Formulacion,
 } from './tipos';
@@ -51,7 +53,10 @@ export function diagnosticar(e: EntradaDelPliego, esAbsolucion: boolean): Diagno
     if (!e.cuerpo.some(tramoTieneTexto)) return { faltan: ['el escrito'], conviene: [] };
     faltan.push(...faltasDeFormulacion(e), ...faltasParaSeace(e));
     const texto = textoDelEscrito(e.cuerpo);
-    marcador(texto);
+    // Los corchetes de las bases transcritas son suyos, no algo por completar.
+    marcador(textoDelEscrito(e.cuerpo.filter((t) => !/^qué dicen? /i.test(t.rotulo ?? ''))));
+    if (e.tipo === 'consulta' && !e.cuerpo.some((t) => t.rotulo === TRAMOS_DE_CONSULTA[1] && tramoTieneTexto(t))) conviene.push('transcribir lo que dicen las bases');
+    if (e.tipo === 'observacion' && !e.cuerpo.some((t) => t.rotulo === TRAMOS_DE_OBSERVACION[4] && tramoTieneTexto(t))) conviene.push('explicar qué puede pasar si queda así');
     if (e.tipo === 'observacion') fundamentacion(`${texto}\n${e.normaVulnerada}`);
     return { faltan: sinRepetir(faltan), conviene };
   }

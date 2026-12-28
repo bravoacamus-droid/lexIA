@@ -23,9 +23,11 @@ const AZUL = 'CBD6E4';
 const AZUL_CLARO = 'E3EBF3';
 const LINEA = '404040';
 const BORDE = { style: BorderStyle.SINGLE, size: 4, color: LINEA } as const;
+const RAYA = { style: BorderStyle.SINGLE, size: 2, color: LINEA, space: 3 } as const;
 const BORDES = { top: BORDE, bottom: BORDE, left: BORDE, right: BORDE, insideHorizontal: BORDE, insideVertical: BORDE };
 /** Más estrecho que el de Word: en 1,4 cm tiene que caber «Página» en negrita. */
 const MARGEN_CELDA = { top: 40, bottom: 0, left: 60, right: 60 };
+const MARGEN_ANGOSTO = { ...MARGEN_CELDA, left: 10, right: 10 };
 const ESPACIO = { before: 0, after: 100, line: 240, lineRule: LineRuleType.EXACT };
 
 /** Un centímetro son 567 veinteavos de punto. */
@@ -36,17 +38,17 @@ const fondo = (color: string) => ({ type: ShadingType.CLEAR, fill: color, color:
  * Dónde partir con guion las palabras que no caben en una columna de
  * 1,4 cm: sin esto Word las corta por cualquier letra («correspond|e»).
  */
-const SILABAS: Record<string, string> = { corresponde: 'corres|ponde', paginación: 'pagina|ción' };
+const SILABAS: Record<string, string> = { corresponde: 'corres|ponde', paginación: 'pagina|ción', decimo: 'decimo|' };
 
 /** Sin lo que Word no admite en un texto, y sin separar «N°» de su número al cambiar de línea. */
 // eslint-disable-next-line no-control-regex
 const limpio = (t: string) => t.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/(N\.?[°º]) (?=\d)/g, '$1\u00A0');
 
-function run(texto: string, extra: { bold?: boolean; italics?: boolean; size?: number } = {}): TextRun {
+function run(texto: string, extra: { bold?: boolean; italics?: boolean; size?: number; allCaps?: boolean } = {}): TextRun {
   const children: Array<string | SoftHyphen> = [];
-  for (const parte of limpio(texto).split(/(corresponde|paginación)/)) {
+  for (const parte of limpio(texto).split(/(corresponde|paginación|decimo(?=[a-z]{4}))/)) {
     const silabas = SILABAS[parte]?.split('|');
-    if (silabas) children.push(silabas[0], new SoftHyphen(), silabas[1]);
+    if (silabas) children.push(silabas[0], new SoftHyphen(), ...(silabas[1] ? [silabas[1]] : []));
     else if (parte) children.push(parte);
   }
   return new TextRun({ children, font: FUENTE, size: 20, color: '000000', ...extra });
@@ -77,7 +79,9 @@ const parrafo = (children: TextRun[], o: { alineacion?: Alineacion; pegado?: boo
     // La viñeta va escrita, como en los demás documentos de la casa.
     ...(o.vineta ? { indent: { left: 200, hanging: 200 }, tabStops: [{ type: 'left' as const, position: 200 }] } : {}),
     // La línea divisoria es el borde del propio párrafo: nada que mover ni borrar aparte.
-    ...(o.raya ? { border: { top: { style: BorderStyle.SINGLE, size: 2, color: LINEA, space: 3 } } } : {}),
+    // Word junta los párrafos seguidos con el mismo borde y solo pinta el
+    // primero: `between` es la línea entre dos apartados de un párrafo.
+    ...(o.raya ? { border: { top: RAYA, between: RAYA } } : {}),
     children: o.vineta ? [run('▪\t'), ...children] : children,
   });
 
@@ -137,7 +141,7 @@ function contenido(bloques: BloqueDePliego[], ancho: number, alineacion?: Alinea
 }
 
 function caratula(p: PiezaPliego, ancho: number): Table {
-  const etiqueta = deCm(6.4);
+  const etiqueta = deCm(p.etiquetaCm ?? 6.4);
   const celda = (texto: string, w: number, gris: boolean) =>
     new TableCell({
       width: { size: w, type: WidthType.DXA },
@@ -179,7 +183,15 @@ function titulo(p: PiezaPliego, ancho: number): Table {
 export function componerPliego(p: PiezaPliego, ancho: number): Array<Paragraph | Table> {
   // Dos tablas seguidas sin nada en medio, Word las junta en una.
   const separador = () => new Paragraph({ spacing: { ...ESPACIO, after: 0, line: 160 }, children: [] });
-  const salida: Array<Paragraph | Table> = [titulo(p, ancho), separador(), caratula(p, ancho)];
+  const centrado = (t: string, extra: { bold?: boolean; size?: number; allCaps?: boolean } = {}) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { ...ESPACIO, ...(extra.size ? { line: 260 } : {}) }, keepNext: true, children: [run(t, extra)] });
+  const e = p.encabezado;
+  const salida: Array<Paragraph | Table> = [
+    titulo(p, ancho),
+    separador(),
+    ...(e?.nomenclatura ? [centrado(e.nomenclatura, { bold: true, size: 22 })] : []),
+    ...(e?.objeto ? [centrado(e.objeto, { allCaps: true })] : []),
+    caratula(p, ancho),
+  ];
   for (const t of p.tablas) {
     const cm = t.columnas.reduce((s, c) => s + c.cm, 0);
     const anchos = t.columnas.map((c) => Math.round((c.cm / cm) * ancho));
@@ -201,8 +213,8 @@ export function componerPliego(p: PiezaPliego, ancho: number): Array<Paragraph |
                 new TableCell({
                   width: { size: anchos[i], type: WidthType.DXA },
                   shading: fondo(AZUL),
-                  margins: MARGEN_CELDA,
-                  verticalAlign: VerticalAlign.TOP,
+                  margins: c.angosta ? MARGEN_ANGOSTO : MARGEN_CELDA,
+                  verticalAlign: e ? VerticalAlign.CENTER : VerticalAlign.TOP,
                   children: [parrafo([run(c.titulo, { bold: true })], { alineacion: 'centro' })],
                 }),
             ),
@@ -215,7 +227,7 @@ export function componerPliego(p: PiezaPliego, ancho: number): Array<Paragraph |
                   (bloques, i) =>
                     new TableCell({
                       width: { size: anchos[i], type: WidthType.DXA },
-                      margins: MARGEN_CELDA,
+                      margins: t.columnas[i].angosta ? MARGEN_ANGOSTO : MARGEN_CELDA,
                       verticalAlign: VerticalAlign.TOP,
                       children: contenido(bloques, anchos[i], t.columnas[i].alineacion),
                     }),

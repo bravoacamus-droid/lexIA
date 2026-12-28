@@ -7,7 +7,7 @@
  * Con un archivo, deja ahí el informe en Word para mirarlo.
  */
 import { writeFileSync } from 'node:fs';
-import { analisisParaWord, bloquesDelAnalisis, separarHechosYDerecho } from '../../src/lib/evaluacion/bases/analisis-en-bloques';
+import { analisisParaWord, bloquesDelAnalisis } from '../../src/lib/evaluacion/bases/analisis-en-bloques';
 import { PRECEDENTES_DE_LA_CARTA, cartasDelFabricante } from '../../src/lib/evaluacion/bases/carta-del-fabricante';
 import type { CapituloDeLasBases } from '../../src/lib/evaluacion/bases/capitulos';
 import { prepararBases } from '../../src/lib/evaluacion/bases/cotejo';
@@ -181,8 +181,6 @@ async function main() {
 
   console.log('\n── El Word, el pliego y la edición ──');
   ok(analisisParaWord(d.analisis).startsWith('**Qué dicen las bases**\n'), 'los subtítulos van en negrita');
-  const partes = separarHechosYDerecho(d.analisis);
-  ok(partes.derecho.length === 1 && partes.hechos.length === 3, 'en el pliego, la norma va al sustento jurídico y el resto al fáctico');
   ok(bloquesDelAnalisis('Un análisis de antes, en un solo párrafo.').length === 1 && !bloquesDelAnalisis('Un análisis de antes, en un solo párrafo.')[0].subtitulo, 'una evaluación anterior se sigue viendo igual');
   ok(CamposEditablesZ.partial().safeParse({ analisis: pen.analisis }).success && CamposEditablesZ.partial().safeParse({ analisis: carta.hallazgo.analisis }).success, 'el análisis largo se puede editar y guardar');
   ok(sinDocumentosInternos('Reglamento, art. 75; documento 19 de César, «Para evaluar las bases»') === 'Reglamento, art. 75' && !/César/.test(sinDocumentosInternos('documento 19 de César')), 'un documento de revisión no se cita como norma');

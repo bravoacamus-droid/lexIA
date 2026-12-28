@@ -50,12 +50,3 @@ export function analisisParaWord(analisis: string): string {
     .map((b) => (b.subtitulo ? `**${b.subtitulo}**\n${b.texto}` : b.texto))
     .join('\n');
 }
-
-/** La parte del derecho, para el «Sustento Jurídico» del pliego. */
-const ES_DEL_DERECHO = /\bnorma|\bOECE\b|\bTribunal\b|bases est[áa]ndar/i;
-
-export function separarHechosYDerecho(analisis: string): { hechos: BloqueDeAnalisis[]; derecho: BloqueDeAnalisis[] } {
-  const bloques = bloquesDelAnalisis(analisis);
-  const derecho = bloques.filter((b) => b.subtitulo && ES_DEL_DERECHO.test(b.subtitulo));
-  return { hechos: bloques.filter((b) => !derecho.includes(b)), derecho };
-}
