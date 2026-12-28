@@ -78,6 +78,55 @@ export function ubicar(pajar: string, aguja: string, desde = 0): Tramo | null {
   return { inicio, fin };
 }
 
+/** Todas las veces que `aguja` está en `pajar`. */
+export function ubicarTodas(pajar: string, aguja: string): Tramo[] {
+  const p = normalizar(pajar);
+  const a = normalizar(aguja).texto.toLowerCase();
+  const donde = p.texto.toLowerCase();
+  const salida: Tramo[] = [];
+  if (!a) return salida;
+  for (let i = donde.indexOf(a); i >= 0; i = donde.indexOf(a, i + a.length)) salida.push({ inicio: p.origen[i], fin: p.origen[i + a.length - 1] + 1 });
+  return salida;
+}
+
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Los tríos de palabras seguidas de un texto: lo que se compara cuando la cita no es exacta. */
+export function trios(texto: string): string[] {
+  const p = sinTildes(texto).match(/[a-z0-9ñ]+/g) ?? [];
+  return p.slice(0, -2).map((_, i) => p.slice(i, i + 3).join(' '));
+}
+
+/**
+ * Dónde está una cita que el modelo no copió exacta: cambió una palabra,
+ * quitó una tilde o saltó un renglón. Es el tramo que reúne más tríos de
+ * palabras de la cita; hace falta la mitad, y que ningún otro sitio se le
+ * parezca tanto. Así la página sale del documento y no de la memoria del
+ * modelo (César, documento 32, 28/12/2026: «ubicar con mayor precisión el
+ * número de página exacto»). Solo para ubicar: nunca para cambiar un texto.
+ */
+export function ubicarAproximado(documento: string, cita: string): Tramo | null {
+  const buscados = new Set(trios(cita));
+  if (buscados.size < 5) return null;
+  const palabras = Array.from(documento.matchAll(/[\p{L}\p{N}]+/gu), (m) => ({ t: sinTildes(m[0]), i: m.index!, f: m.index! + m[0].length }));
+  const golpes: Array<{ k: number; trio: string }> = [];
+  for (let k = 0; k + 2 < palabras.length; k++) {
+    const trio = `${palabras[k].t} ${palabras[k + 1].t} ${palabras[k + 2].t}`;
+    if (buscados.has(trio)) golpes.push({ k, trio });
+  }
+  const ancho = Math.ceil((buscados.size + 2) * 1.4);
+  const ventanas = golpes.map((g, i) => {
+    const vistos = new Set<string>();
+    let fin = g.k;
+    for (let j = i; j < golpes.length && golpes[j].k - g.k < ancho; j++) (vistos.add(golpes[j].trio), (fin = golpes[j].k));
+    return { desde: g.k, hasta: fin + 2, n: vistos.size };
+  });
+  const mejor = ventanas.reduce<(typeof ventanas)[number] | null>((m, v) => (!m || v.n > m.n ? v : m), null);
+  if (!mejor || mejor.n < buscados.size * 0.5) return null;
+  if (ventanas.some((v) => (v.desde > mejor.hasta || v.hasta < mejor.desde) && v.n > mejor.n * 0.85)) return null;
+  return { inicio: palabras[mejor.desde].i, fin: palabras[mejor.hasta].f };
+}
+
 /** ¿Aparece más de una vez? Entonces no se sabe cuál tocar. */
 export function apariciones(pajar: string, aguja: string): number {
   const p = normalizar(pajar).texto.toLowerCase();

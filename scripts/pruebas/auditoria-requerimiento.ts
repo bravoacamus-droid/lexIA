@@ -27,6 +27,7 @@ import { articulosCitados, citaComprobada } from '@/lib/evaluacion/requerimiento
 import { leerEnConjunto, sumarConjunto } from '@/lib/evaluacion/requerimiento/lectura-de-conjunto';
 import { conLaAcreditacion } from '@/lib/evaluacion/requerimiento/acreditacion-de-distribuidor';
 import { conLlaveEnMano } from '@/lib/evaluacion/requerimiento/llave-en-mano';
+import { conPersonalYGarantia } from '@/lib/evaluacion/requerimiento/personal-y-garantia';
 import { evaluarIndice } from '@/lib/evaluacion/requerimiento/evaluar-indice';
 import { NOMBRE_ESTADO, controlPorId, type EstadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { segmentarRequerimiento } from '@/lib/evaluacion/requerimiento/segmentar';
@@ -152,7 +153,8 @@ void (async () => {
   ok(conjunto.fallidas.length === 0, `${conjunto.hallazgos.length} observaciones de conjunto, ninguna parte falló`);
 
   const acreditada = await conLaAcreditacion(db, sumarConjunto(fusionarConElContraste(a, contraste), conjunto.hallazgos), texto);
-  const fusionada = await conLlaveEnMano(db, acreditada, texto, denominacionPorRotulo(texto) ?? acreditada.denominacion ?? '');
+  const conSistema = await conLlaveEnMano(db, acreditada, texto, denominacionPorRotulo(texto) ?? acreditada.denominacion ?? '');
+  const fusionada = await conPersonalYGarantia(db, conSistema, texto);
   console.log(`Fusión: ${a.hallazgos.length} del auditor + ${contraste.hallazgos.length} del índice + ${conjunto.hallazgos.length} de conjunto → ${fusionada.hallazgos.length}`);
 
   // ── Biblioteca ──

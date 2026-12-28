@@ -662,7 +662,7 @@ ok(unirDiscrepancias([d1], [disc()!], undefined).length === 1, 'la misma contrad
 const enWord = discrepanciaEnTexto(d1);
 ok(/Pronunciamiento A-2025/.test(enWord) && /Resolución B-2026/.test(enWord) && /Criterio aplicable: \*\*Pronunciamiento A-2025\*\*, por los hechos del caso/.test(enWord), 'el Word lleva los dos y el que se aplica');
 ok(discrepanciaEnTexto(disc({ aplicable: null })!).includes('Criterio no uniforme — requiere revisión jurídica') && CRITERIO_NO_UNIFORME.startsWith('Criterio no uniforme'), 'o registra «Criterio no uniforme — requiere revisión jurídica»');
-ok(JSON.stringify(piezasDeObservaciones({ denominacion: 'S', observaciones: [h({ discrepancias: [d1] })] })).includes('Criterios que se contradicen'), 'van en el sustento jurídico de la observación');
+ok(JSON.stringify(piezasDeObservaciones({ denominacion: 'S', observaciones: [h({ discrepancias: [d1] })] })).includes('Criterios que se contradicen'), 'van en «Comprobado contra la norma»');
 
 const delJuez = leerRespuestaDelJuez(
   {
@@ -733,7 +733,7 @@ const conNulidad = h({
   posible_nulidad: { disposicion: 'art. 119', acto: 'la convocatoria', incidencia: 'no se puede costear' },
 });
 const word = JSON.stringify(piezasDeObservaciones({ denominacion: 'Servicio', observaciones: [conNulidad] }));
-ok(/Efecto en la competencia: Quedan fuera/.test(word) && /para evaluación de la autoridad competente conforme al artículo 70/.test(word), 'el Word lleva la competencia y el posible vicio, sin declararlo');
+ok(/Efecto en la competencia: Quedan fuera/.test(word) && /Corresponde a la autoridad competente determinar si se configura el vicio, conforme al artículo 70/.test(word), 'el Word lleva la competencia y el posible vicio, sin declararlo');
 const editado = conEdicion(conNulidad, { campos: { descripcion: 'Mi fundamento.' }, version: 1, editadoEn: '', historial: [] });
 ok(fundamentoCompleto(editado) === 'Mi fundamento.', 'si el usuario edita el fundamento, manda su texto y no se agrega el de la IA');
 const soloTitulo = conEdicion(conNulidad, { campos: { titulo: 'Otro' }, version: 1, editadoEn: '', historial: [] });

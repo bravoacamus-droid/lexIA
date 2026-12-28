@@ -9,17 +9,16 @@
  * su modelo, palabra por palabra; los datos que no se conocen quedan entre
  * corchetes, como en él.
  *
- * El Anexo N.° 1 va en el mismo archivo, con la sección o numeral revisado
- * y el sustento de cada observación. El modelo añadía «la modificación
- * propuesta para atenderla»; César la quitó después (14/12/2026): «se tiene
- * que quitar a fin de que no se introduzca otra información o contradecir».
- * Con ella salen las frases del modelo que la anunciaban.
+ * El Anexo N.° 1 va en el mismo archivo y es el mismo pliego que se baja
+ * con «Descargar en Word» (César, documento 32, 28/12/2026: «este anexo debe
+ * ser igual al documento que se descarga»). Reemplaza al cuadro de tres
+ * columnas del 14/12/2026, que no llevaba la modificación propuesta: ahora
+ * va dentro del «Dice / Debe decir», igual que en el otro.
  */
-import type { CeldaCuadro, Pieza } from '@/lib/documentos/piezas';
+import type { Pieza } from '@/lib/documentos/piezas';
 import { FORMATO_DOCUMENTO, piezasADocx } from '@/lib/documentos/word';
-import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { esConsulta } from './consultas';
-import { NOTA_DE_PAGINAS, cuadroDeConsultas, sustentoCompleto } from './informe-observaciones';
+import { piezasDeObservaciones, type ObservacionParaElWord } from './informe-observaciones';
 import type { DatosDelInforme } from './observaciones';
 
 const ANEXO = 'Anexo N.° 1 – Observaciones al requerimiento';
@@ -31,7 +30,7 @@ export interface DatosDelProyecto {
   tipoDeDocumento?: 'TDR' | 'EETT' | 'MIXTO' | null;
   objeto?: 'bienes' | 'servicios' | 'consultoria_obras' | 'obras' | null;
   /** Con las consultas, que van en un segundo cuadro del anexo. */
-  observaciones: HallazgoDeAuditoria[];
+  observaciones: ObservacionParaElWord[];
   datos?: DatosDelInforme;
   paginasEstimadas?: boolean;
 }
@@ -55,30 +54,6 @@ function conArticulo(area: string): string {
 /** «Servicio de limpieza» dentro de una oración; «SERVICIO…» o «N.°…» se dejan como están. */
 const enLaOracion = (t: string) => (/^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
 
-const celda = (texto: string, extra: Partial<CeldaCuadro> = {}): CeldaCuadro => ({ texto, ...extra });
-const NO = 'No corresponde';
-
-/** «Cap. 5. CONDICIONES — PENALIDADES · Numeral 5.8 · Literal b) · Pág. 12». */
-function dondeSeReviso(h: HallazgoDeAuditoria): string {
-  const u = h.ubicacion_detalle;
-  if (!u) return h.ubicacion || NO;
-  return (
-    [
-      u.capitulo !== NO && u.capitulo,
-      u.numeral !== NO && `Numeral ${u.numeral}`,
-      u.literal !== NO && `Literal ${u.literal}`,
-      u.pagina !== NO && (/^\d/.test(u.pagina) ? `Página ${u.pagina}` : u.pagina),
-    ]
-      .filter(Boolean)
-      .join('\n') || NO
-  );
-}
-
-const textoObservado = (h: HallazgoDeAuditoria) => {
-  const t = h.extracto_literal.trim();
-  return /^\(omisi[óo]n\)/i.test(t) ? `No figura en el requerimiento: ${t.replace(/^\(omisi[óo]n\)\s*/i, '')}` : `El requerimiento dice: «${t}»`;
-};
-
 export function piezasDelInforme(d: DatosDelProyecto): Pieza[] {
   const x = d.datos ?? {};
   const o = (v: string | undefined, hueco: string) => v?.trim() || `[${hueco}]`;
@@ -87,7 +62,6 @@ export function piezasDelInforme(d: DatosDelProyecto): Pieza[] {
   const area = conArticulo(o(x.areaUsuaria, 'denominación del área usuaria'));
   const contratacion = enLaOracion(d.denominacion);
   const consultas = d.observaciones.filter(esConsulta);
-  const observaciones = d.observaciones.filter((h) => !esConsulta(h));
   const p = (texto: string): Pieza => ({ clase: 'parrafo', texto });
   const titulo = (numero: string, texto: string): Pieza => ({ clase: 'titulo', nivel: 1, numero, texto });
 
@@ -130,30 +104,13 @@ export function piezasDelInforme(d: DatosDelProyecto): Pieza[] {
     { clase: 'parrafo', texto: '', margen: true },
     { clase: 'parrafo', texto: `Adjunto ${ANEXO} ([número] páginas).`, margen: true },
 
-    { clase: 'seccion', orientacion: 'horizontal' },
-    { clase: 'titulo', rol: 'encabezado', nivel: 0, texto: 'ANEXO N.° 1' },
-    { clase: 'titulo', rol: 'subtitulo', nivel: 0, texto: 'OBSERVACIONES AL REQUERIMIENTO' },
-    { clase: 'parrafo', texto: `**Contratación:** ${d.denominacion}`, alineacion: 'izquierda' },
-    ...(observaciones.length
-      ? [
-          {
-            clase: 'cuadro' as const,
-            proporciones: [5, 23, 72],
-            partible: true,
-            repetirCabecera: true,
-            filas: [
-              ['N.°', 'Sección o numeral revisado', 'Sustento de la observación'].map((t) => celda(t, { gris: true })),
-              ...observaciones.map((h, i) => [
-                celda(String(i + 1)),
-                celda(dondeSeReviso(h)),
-                celda(`**${h.titulo.replace(/[.\s]+$/, '')}.**\n${textoObservado(h)}\n${sustentoCompleto(h)}`),
-              ]),
-            ],
-          },
-        ]
-      : []),
-    ...(consultas.length ? [{ clase: 'parrafo' as const, texto: '**Consultas al área usuaria**', alineacion: 'izquierda' as const }, cuadroDeConsultas(consultas)] : []),
-    ...(d.paginasEstimadas ? [{ clase: 'parrafo' as const, texto: `*${NOTA_DE_PAGINAS}*` }] : []),
+    ...piezasDeObservaciones({
+      anexo: 'ANEXO N.° 1',
+      denominacion: d.denominacion,
+      observaciones: d.observaciones,
+      caratula: { entidad: x.entidad, dirigidoA: x.dirigidoA, elaboradoPor: x.remitente, referencia: x.referencia, fecha: x.fecha },
+      paginasEstimadas: d.paginasEstimadas,
+    }),
   ];
 }
 

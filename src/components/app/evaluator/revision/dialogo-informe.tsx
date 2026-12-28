@@ -108,7 +108,7 @@ export function DialogoInforme({
         <DialogHeader>
           <DialogTitle>Proyecto de informe</DialogTitle>
           <DialogDescription>
-            La DEC remite las observaciones a su jefe inmediato superior y recomienda trasladarlas al área usuaria. El Anexo N.° 1 lleva{' '}
+            La DEC remite las observaciones a su jefe inmediato superior y recomienda trasladarlas al área usuaria. El Anexo N.° 1 es el mismo documento de «Descargar en Word» y lleva{' '}
             {todas ? `todas: ${cuantas(ids.length - consultas, consultas)}` : `lo que elegiste: ${cuantas(ids.length - consultas, consultas)}`}.
           </DialogDescription>
         </DialogHeader>

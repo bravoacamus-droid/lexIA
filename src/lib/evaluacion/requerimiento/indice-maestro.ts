@@ -34,6 +34,7 @@
  * Lo que dice «revisar» en este archivo es para los procedimientos de
  * selección, salvo los controles que `contratos-menores.ts` no cambia.
  */
+import { PARA_EL_MODELO } from '@/lib/evaluacion/bases/personal-y-garantia';
 import type { ObjetoDeContratacion } from './comprobaciones';
 import type { Discrepancia } from './discrepancias';
 
@@ -351,7 +352,7 @@ export const CONTROLES: ControlDelIndice[] = [
     revisar: [
       'Operación: los parámetros, el ambiente y las pruebas son medibles y tienen sustento.',
       'Mantenimiento: dice si es preventivo o correctivo, principal o accesorio, su alcance, frecuencia, plazos de atención y repuestos incluidos.',
-      'Garantía comercial: cobertura, exclusiones, inicio y duración, plazos de atención y reposición; no se confunde con la vida útil ni con el vencimiento del bien.',
+      `${PARA_EL_MODELO.garantia} No se confunde con la vida útil ni con el vencimiento del bien.`,
       'Repuestos y servicios: qué piezas, por cuánto tiempo, desde cuándo y en qué plazo. La acreditación de talleres se reserva, por regla general, para la suscripción del contrato.',
     ],
   },
@@ -792,7 +793,10 @@ export const CONTROLES: ControlDelIndice[] = [
       // Doc 18: «requisitos de pago». Son los de calificación: César lo confirmó (01/12/2026).
       'Describe con qué personal clave se ejecuta, sus actividades y su perfil. No es el lugar para establecer requisitos de calificación.',
       'Cada cargo es necesario para el objeto, sin perfiles incompatibles en una misma persona.',
-      'Las carreras admiten afines o equivalentes pertinentes; la colegiatura y la habilitación se piden solo si la norma las exige para la función y en la etapa que corresponde.',
+      // César, doc 32 (28/12/2026): «carreras afines» es un término abierto. Antes decía lo contrario.
+      PARA_EL_MODELO.afines,
+      PARA_EL_MODELO.funciones,
+      'La colegiatura y la habilitación se piden solo si la norma las exige para la función y en la etapa que corresponde.',
     ],
   },
   {
@@ -804,7 +808,7 @@ export const CONTROLES: ControlDelIndice[] = [
     expresiones: [['personal no clave']],
     revisar: [
       'La dotación, los turnos y el perfil son razonables para las actividades de apoyo y dicen cómo se reemplaza.',
-      'No se acredita en la oferta: se verifica en la ejecución o, excepcionalmente, para el contrato.',
+      PARA_EL_MODELO.noClave,
     ],
   },
   {
@@ -859,7 +863,7 @@ export const CONTROLES: ControlDelIndice[] = [
     expresiones: [['calificaciones del personal clave', 'título profesional']],
     revisar: [
       'El grado, título o certificación guarda relación con las funciones y no exige maestrías, doctorados ni certificaciones desproporcionadas.',
-      'Admite las equivalencias pertinentes, y se acredita como dice la base estándar, sin cambios.',
+      'Se acredita como dice la base estándar, sin cambios. Las carreras que se admiten van por su nombre, sin «afines».',
       // César, doc 31 (22/12/2026): si otras carreras también sirven, «se debe sugerir ampliar».
       'Es un requisito mínimo: si otras carreras también pueden cumplir la función, se propone ampliar la lista para tener más postores.',
     ],

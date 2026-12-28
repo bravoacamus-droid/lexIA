@@ -35,6 +35,8 @@ export interface LoQueResolvio {
    * dijo que la razón había sido el certificado (28/12/2026).
    */
   trata: boolean;
+  /** La frase en que la Sala dice por qué decidió así el punto, y su fragmento. */
+  motivo?: { texto: string; id: string } | null;
   /** Las frases cierran el tramo del factor, pero no lo nombran. */
   porCierre?: boolean;
   /** El fragmento con más conclusiones de la Sala sobre el punto. */
@@ -58,6 +60,8 @@ const ANUNCIA = /\b(?:determinar si|corresponde (?:revisar|analizar|determinar|v
 const CONCLUYE =
   /\b(?:en consecuencia|por (?:lo )?tanto|por lo expuesto|en ese sentido|en esa medida|en el caso concreto|en el presente caso|este (?:colegiado|tribunal)|esta sala|se concluye|concluye que|corresponde|correspondia|no (?:resulta|impidio|impide|constituye|es)|carece de|queda acreditad|no se configura)\b/;
 const CONSECUENCIA = /subsana|descalific|exigib|obligatori|no admi|admision|calificad|valida|incertidumbre|contenido esencial|motivacion|nulidad|suficiente|incumpl|no (?:se haya |ha |haya )?cumpl[ie]|no (?:se encuentra|esta) acreditad|forma de acreditacion/;
+/** La frase dice por qué, y no solo qué. */
+const POR_QUE = /\b(?:toda vez que|debido a|en la medida (?:en )?que|dado que|ya que|puesto que|en tanto|en vista (?:de )?que|al no|al haber|basad[ao] en|sino que|no (?:se encuentra|esta) acreditad|no fue previst|por cuanto)\b/;
 /** Más lejos, la conclusión ya puede ser de otra cosa. */
 const CERCA_DEL_FACTOR = 30;
 /** Así empieza la conclusión de un punto, aunque no lo nombre. */
@@ -156,7 +160,17 @@ export function loQueResolvio(filas: FilaDeResolucion[], figuras: string[], porP
   // Solo se afirma que no lo trata si se ve dónde empieza el análisis.
   const otros = tambien.flatMap((x) => variantesDeTermino(x).split('|')).map((v) => llano(v).trim()).filter(Boolean);
   const delAnalisis = antesDelVoto(analisis).map((f, k) => llano(limpio(k === 0 && inicio >= 0 ? f.content.slice(f.content.search(INICIO_DEL_ANALISIS)) : f.content)));
-  const trata = inicio < 0 || delAnalisis.some((t) => nombra(t) || otros.some((n) => t.includes(n)));
+  // «Entrevista» es una palabra corriente: salía en casos de documentos falsos,
+  // por las que se hicieron para verificarlos (28/12/2026). Ahí hace falta que
+  // se hable del factor o de su puntaje. A los de nombre propio no se les pide:
+  // la N° 9711-2026-TCP-S3 trata la infraestructura estratégica sin decirlo.
+  const corriente = porPunto && !!figuras[0] && !/\s/.test(figuras[0].trim());
+  const comoFactor = (t: string) =>
+    nombres.some((n) => {
+      for (let i = t.indexOf(n); i >= 0; i = t.indexOf(n, i + n.length)) if (/\bfactor|puntaje|\bpuntos\b(?! controvertid)|requisitos? de calificacion/.test(t.slice(Math.max(0, i - 220), i + 220))) return true;
+      return false;
+    });
+  const trata = corriente ? delAnalisis.some(comoFactor) : inicio < 0 || delAnalisis.some((t) => nombra(t) || otros.some((n) => t.includes(n)));
 
   const vistas = new Set<string>();
   const frases: Array<{ texto: string; id: string; puntos: number; orden: number }> = [];
@@ -214,7 +228,11 @@ export function loQueResolvio(filas: FilaDeResolucion[], figuras: string[], porP
     ? [...frases].sort((a, b) => b.puntos - a.puntos || b.orden - a.orden).slice(0, 4).sort((a, b) => a.orden - b.orden)
     : deCierre.slice(-3);
   const resolutiva = parteResolutiva(filas);
+  // El motivo: la conclusión que dice por qué. Las que cierran el tramo sin
+  // nombrar el punto no valen para ponerlas en boca de la Sala sobre él.
+  const conPorQue = trata ? frases.filter((x) => POR_QUE.test(llano(x.texto))).sort((a, b) => b.puntos - a.puntos || b.orden - a.orden)[0] : undefined;
   return {
+    motivo: conPorQue ? { texto: recortarMotivo(conPorQue.texto), id: conPorQue.id } : null,
     // Se recorta por el medio: lo que se decide suele estar al final de la frase.
     frases: mejores.map((x) => (x.texto.length > 600 ? `${x.texto.slice(0, 200)} (…) ${x.texto.slice(-380)}` : x.texto)),
     resolutiva: resolutiva?.texto ?? null,
@@ -249,7 +267,7 @@ export function posicionSobreLaOmision(r: LoQueResolvio): 'salva' | 'no_salva' |
  * no estaba acreditado (28/12/2026).
  */
 export const MOTIVO_TEXTUAL =
-  ' El MOTIVO de cada resolución va entre comillas «», copiado palabra por palabra de esas frases (la parte que decide, no más de 40 palabras): no lo resumas ni cambies el nombre del documento, de la prueba o de quien incumplió. Si en el análisis o en la conclusión sacas una regla de esas resoluciones, que sea la de esas frases y no una más amplia; si dos parecen opuestas, di qué hecho las distingue.';
+  ' El MOTIVO de cada resolución es el de esas frases: no cambies el nombre del documento, de la prueba o de quien incumplió. La frase textual la añade la aplicación junto a cada resolución, así que no la copies ni escribas «En palabras de la Sala». Si en el análisis o en la conclusión sacas una regla de esas resoluciones, que sea la de esas frases y no una más amplia; si dos parecen opuestas, di qué hecho las distingue.';
 
 export function citarLoResuelto(r: LoQueResolvio): string {
   if (!r.trata) return '\n      LA SALA NO DECIDIÓ ESTE PUNTO: solo aparece en lo que alegaron las partes, y el recurso se resolvió por otro motivo. No la presentes como un caso sobre este punto ni digas que se resolvió por él.';
@@ -368,9 +386,9 @@ export async function sinVotos<T>(db: SupabaseClient, lista: T[], de: (f: T) => 
   return votos.size ? lista.filter((f) => !votos.has(de(f).chunk_id ?? '')) : lista;
 }
 
-/** Ese fragmento, si la Sala concluyó algo. */
+/** El fragmento con el motivo o, si no lo hay, con la conclusión. */
 export const delQueConcluye = <F extends { id: string }>(r: LoQueResolvio, filas: F[]): F | undefined =>
-  r.frases.length ? filas.find((x) => x.id === r.idDeLaConclusion) : undefined;
+  r.frases.length ? filas.find((x) => x.id === (r.motivo?.id ?? r.idDeLaConclusion)) : undefined;
 
 /** Quien pregunta por los votos sí los quiere leer. */
 export const pideLosVotos = (pregunta: string) => /\bvotos?\b|en discordia|dirimente/i.test(pregunta);
@@ -405,17 +423,83 @@ export async function soloLoDeLaSala<T>(
       const r = loQueResolvio(data as FilaDeResolucion[], [factor], true);
       if (!r.trata) no.add(id);
       const mejor = delQueConcluye(r, data as FilaDeResolucion[]);
-      if (mejor && !sin.some((f) => r.ids.includes(de(f).chunk_id ?? ''))) concluye.set(id, mejor);
+      // De la N° 4187-2026-TCP-S1 llegaba el fragmento siguiente al del motivo.
+      if (mejor && !sin.some((f) => de(f).chunk_id === mejor.id)) concluye.set(id, mejor);
     }),
   );
+  const suyos = (id: string) => sin.filter((x) => de(x).document_id === id).length;
+  const pasados = new Map<string, number>();
   return sin.flatMap((f) => {
     const id = de(f).document_id ?? '';
+    // Cede el último de esa resolución: el primero es el que más se parece a la pregunta.
+    pasados.set(id, (pasados.get(id) ?? 0) + 1);
+    if (con && concluye.has(id) && !no.has(id) && pasados.get(id)! < suyos(id)) return [f];
     if (no.has(id)) return [];
     const mejor = con && concluye.get(id);
     if (!mejor) return [f];
     concluye.delete(id);
     return [con(f, mejor)];
   });
+}
+
+/** Lo que cabe en una línea, sin cortar la palabra ni el por qué. */
+function recortarMotivo(texto: string): string {
+  const limpia = texto.replace(/^\d{1,3}\.\s+/, '').replace(/\s\d{1,3}\.$/, '').replace(/[«»]/g, '"').trim();
+  if (limpia.length <= 520) return limpia;
+  const porQue = llano(limpia).search(POR_QUE);
+  if (porQue < 0 || porQue < 420) return `${limpia.slice(0, 500).replace(/\s+\S*$/, '')}…`;
+  const desde = limpia.slice(Math.max(0, porQue - 180)).replace(/^\S*\s+/, '');
+  return `…${desde.length > 500 ? `${desde.slice(0, 480).replace(/\s+\S*$/, '')}…` : desde}`;
+}
+
+/** «Resolución N° 04187-2026-TCP-S1» → «4187-2026-TCP-S1». */
+const NUMERO_DE_RESOLUCION = /\b0*(\d{1,5}-20\d\d-T(?:CE|CP)-S\d)\b/gi;
+export const numeroCorto = (x: string): string | null => {
+  const m = [...x.matchAll(NUMERO_DE_RESOLUCION)][0];
+  return m ? m[1].toUpperCase() : null;
+};
+
+/**
+ * Pone la frase de la Sala junto a la resolución que el modelo cuenta.
+ *
+ * Pedírselo no bastó: en la prueba del 28/12/2026 no copió ninguna, y el motivo
+ * de la N° 4187-2026-TCP-S1 salió cambiado por segunda vez. Lo escribe el
+ * código, al acabar el párrafo que la nombra, y una sola vez por resolución. Si
+ * el párrafo nombra varias no se pone: no se sabría de cuál es.
+ */
+export function conMotivosTextuales(motivos: Map<string, string>) {
+  const puestas = new Set<string>();
+  let linea = '';
+  const anade = (): string => {
+    const nombradas = [...new Set([...linea.matchAll(NUMERO_DE_RESOLUCION)].map((m) => m[1].toUpperCase()))];
+    const suya = nombradas.length === 1 ? nombradas[0] : null;
+    const motivo = suya && !puestas.has(suya) ? motivos.get(suya) : undefined;
+    // En una tabla o en un título rompería el formato.
+    if (!motivo || /^\s*(?:\||#)/.test(linea) || linea.length < 90) return '';
+    puestas.add(suya!);
+    return ` **En palabras de la Sala:** «${motivo}»`;
+  };
+  return {
+    /** Lo que se manda por cada trozo de texto que llega. */
+    trozo(texto: string): string {
+      let salida = '';
+      for (const [i, parte] of texto.split('\n').entries()) {
+        if (i > 0) {
+          salida += `${anade()}\n`;
+          linea = '';
+        }
+        linea += parte;
+        salida += parte;
+      }
+      return salida;
+    },
+    /** Lo que falta por mandar cuando la respuesta termina sin salto de línea. */
+    fin(): string {
+      const x = anade();
+      linea = '';
+      return x;
+    },
+  };
 }
 
 export const avisoDelVoto = (lista: Array<{ n: number; voto: string }>): string =>

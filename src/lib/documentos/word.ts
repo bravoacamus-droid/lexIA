@@ -46,6 +46,7 @@ import {
   WidthType,
   LineRuleType,
 } from 'docx';
+import { MARGEN_DEL_PLIEGO, componerPliego } from './pliego';
 import type { CeldaCuadro, MarcaDePieza, Pieza, PiezaCuadro, PiezaParrafo, PiezaTabla } from './piezas';
 
 // ── Los formatos ─────────────────────────────────────────────────────
@@ -958,6 +959,9 @@ class Compositor {
         case 'datos':
           salida.push(...this.datos(p.filas));
           break;
+        case 'pliego':
+          salida.push(...componerPliego(p, this.anchoTexto));
+          break;
         case 'firmas':
           salida.push(...this.firmas(p.personas));
           break;
@@ -1175,13 +1179,21 @@ function encabezadoYPieDeMarca(m: MarcaDelDocumento, f: Formato) {
   };
 }
 
+/** «Pág. X de Y», contando solo las hojas del pliego: como anexo de un informe empieza en 1. */
+function pieDelPliego(): Footer {
+  const t = (children: Array<string | (typeof PageNumber)[keyof typeof PageNumber]>) => new TextRun({ children, font: FUENTE, size: 20, color: '000000' });
+  return new Footer({
+    children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [t(['Pág. ', PageNumber.CURRENT, ' de ', PageNumber.TOTAL_PAGES_IN_SECTION])] })],
+  });
+}
+
 export async function piezasADocx(piezas: Pieza[], formato: Formato): Promise<Buffer> {
   // Una pieza `seccion` abre hoja nueva: los anexos del acta van
   // apaisados, y con la página girada también cambia el ancho que queda
   // para escribir, así que cada hoja se compone con el suyo.
-  const hojas: Array<{ horizontal: boolean; piezas: Pieza[] }> = [{ horizontal: false, piezas: [] }];
+  const hojas: Array<{ horizontal: boolean; pliego?: boolean; piezas: Pieza[] }> = [{ horizontal: false, piezas: [] }];
   for (const p of piezas) {
-    if (p.clase === 'seccion') hojas.push({ horizontal: p.orientacion === 'horizontal', piezas: [] });
+    if (p.clase === 'seccion') hojas.push({ horizontal: p.orientacion === 'horizontal', pliego: p.pliego, piezas: [] });
     else hojas[hojas.length - 1].piezas.push(p);
   }
 
@@ -1193,7 +1205,10 @@ export async function piezasADocx(piezas: Pieza[], formato: Formato): Promise<Bu
       const pagina = h.horizontal
         ? { ancho: formato.pagina.alto, alto: formato.pagina.ancho }
         : formato.pagina;
-      const c = new Compositor({ ...formato, pagina });
+      const margenes = h.pliego
+        ? { arriba: MARGEN_DEL_PLIEGO, abajo: MARGEN_DEL_PLIEGO, izquierda: MARGEN_DEL_PLIEGO, derecha: MARGEN_DEL_PLIEGO }
+        : formato.margenes;
+      const c = new Compositor({ ...formato, pagina, margenes });
       const cuerpo = [
         ...(formato.marca && h === hojas[0] ? c.portadaDeMarca(formato.marca) : []),
         ...(formato.maqueta === 'ficha' ? c.maquetaFicha(h.piezas) : c.maquetaNormal(h.piezas)),
@@ -1210,15 +1225,18 @@ export async function piezasADocx(piezas: Pieza[], formato: Formato): Promise<Bu
               orientation: h.horizontal ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
             },
             margin: {
-              top: formato.margenes.arriba,
-              bottom: formato.margenes.abajo,
-              left: formato.margenes.izquierda,
-              right: formato.margenes.derecha,
+              top: margenes.arriba,
+              bottom: margenes.abajo,
+              left: margenes.izquierda,
+              right: margenes.derecha,
+              ...(h.pliego ? { footer: 400 } : {}),
             },
+            ...(h.pliego ? { pageNumbers: { start: 1 } } : {}),
           },
         },
         ...(formato.marca ? encabezadoYPieDeMarca(formato.marca, formato) : {}),
-        ...(formato.pie && !formato.marca
+        ...(h.pliego ? { footers: { default: pieDelPliego() } } : {}),
+        ...(formato.pie && !formato.marca && !h.pliego
           ? {
               footers: {
                 default: new Footer({

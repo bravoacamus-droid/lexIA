@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/pruebas/casos-pedidos-y-obras.ts
  */
-import { NO_LEIDA, antesDelVoto, avisoDelVoto, pideLosVotos, sinVotos, soloLoDeLaSala, avisoDeResolutivas, citarLoResuelto, loQueResolvio, posicionSobreLaOmision, resolutivasDe, resumirResolutiva } from '../../src/lib/ai/lo-que-resolvio';
+import { conMotivosTextuales, numeroCorto, NO_LEIDA, antesDelVoto, avisoDelVoto, pideLosVotos, sinVotos, soloLoDeLaSala, avisoDeResolutivas, citarLoResuelto, loQueResolvio, posicionSobreLaOmision, resolutivasDe, resumirResolutiva } from '../../src/lib/ai/lo-que-resolvio';
 import { avisoDeObras, obrasDeLaPregunta } from '../../src/lib/ai/especialidad-de-obras';
 import { avisoDeFigura, bloqueDelTema, casosParaElModelo, completarTema, tipoDeCasosPedido, type DocumentoDelTema, type FuentesDelTema } from '../../src/lib/ai/fuentes-del-tema';
 
@@ -156,6 +156,25 @@ async function main() {
   ok(haSenalado.frases.length === 1 && /retirar los 5 puntos/.test(haSenalado.frases[0]), '«el Adjudicatario ha señalado» es de una parte, no de la Sala', haSenalado.frases);
   const conMotivo = loQueResolvio([cierraSinNombrar[0], fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. 9. Sobre el particular, mediante informe, la Entidad expresó que no correspondía otorgar puntaje en el factor de evaluación preferencia de los consumidores. 10. En consecuencia, el certificado presentado para el factor de evaluación preferencia de los consumidores no cumple con las bases, toda vez que la empresa no se encuentra acreditada para esa prueba.'), fila(3, 'LA SALA RESUELVE: 1. Declarar fundado el recurso de apelación.')], ['preferencia de los consumidores'], true);
   ok(conMotivo.frases.length === 1 && /no se encuentra acreditada para esa prueba/.test(conMotivo.frases[0]), 'llega la frase con el motivo, y no lo que expresó la Entidad', conMotivo.frases);
+  // El motivo lo escribe el código, no el modelo.
+  ok(conMotivo.motivo?.id === '1' || /no se encuentra acreditada para esa prueba/.test(conMotivo.motivo?.texto ?? ''), 'se guarda la frase que dice por qué', conMotivo.motivo);
+  ok(cs.motivo === null, 'la que cierra sin nombrar el factor no se pone en boca de la Sala', cs.motivo);
+  ok(numeroCorto('Resolución N° 04187-2026-TCP-S1') === '4187-2026-TCP-S1', 'el número, sin ceros delante');
+  const cuenta = 'El Tribunal revocó el puntaje del adjudicatario por el certificado presentado para ese factor de evaluación [3].';
+  const escrito = `## Qué se resolvió\n- **Resolución N° 00012-2026-TCP-S1:** ${cuenta}\n- **Resolución N° 13-2026-TCP-S2 y Resolución N° 14-2026-TCP-S2:** ${cuenta}\n\nEn la Resolución N° 12-2026-TCP-S1, ${cuenta}\n- **Resolución N° 14-2026-TCP-S2:** ${cuenta}`;
+  const motivosDePrueba = new Map([['12-2026-TCP-S1', 'porque el emisor no está acreditado'], ['13-2026-TCP-S2', 'trece'], ['14-2026-TCP-S2', 'catorce']]);
+  const deUna = conMotivosTextuales(motivosDePrueba);
+  const entero = deUna.trozo(escrito) + deUna.fin();
+  const aTrozos = conMotivosTextuales(motivosDePrueba);
+  const partido = (escrito.match(/[^]{1,7}/g) ?? []).map((x) => aTrozos.trozo(x)).join('') + aTrozos.fin();
+  ok(entero === partido, 'da igual cómo llegue partida la respuesta', { entero, partido });
+  ok(entero.split('«porque el emisor no está acreditado»').length === 2 && entero.split('\n')[1].endsWith('acreditado»'), 'la frase va una vez, al final de su párrafo', entero);
+  ok(!entero.includes('trece') && entero.endsWith('«catorce»'), 'si el párrafo nombra varias no se pone', entero);
+  const sinMotivos = conMotivosTextuales(new Map());
+  ok(sinMotivos.trozo(escrito) + sinMotivos.fin() === escrito, 'sin motivos, la respuesta no cambia');
+  const deVerificacion = [fila(0, 'ANTECEDENTES.'), fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. 5. El representante hizo una entrevista al profesional para verificar su certificado de trabajo.'), fila(2, 'LA SALA RESUELVE: 1. Declarar no ha lugar a la imposición de sanción.')];
+  ok(!loQueResolvio(deVerificacion, ['entrevista'], true).trata, 'una entrevista para verificar un certificado no es el factor');
+  ok(loQueResolvio([deVerificacion[0], fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. 5. En el factor de evaluación entrevista el comité no motivó el puntaje.'), deVerificacion[2]], ['entrevista'], true).trata, 'y la del factor sí');
   // Ni con el voto delante: el 28/12/2026 el chat lo contó como lo que resolvió el Tribunal.
   const deDosTablas = { from: () => ({ select: () => ({
     in: (col: string) => (col === 'id' ? Promise.resolve({ data: soloAlegado, error: null }) : { or: async () => ({ data: soloAlegado.map((x) => ({ ...x, document_id: 'd' })), error: null }) }),

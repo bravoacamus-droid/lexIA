@@ -44,7 +44,7 @@ import { pedidoPorContenido } from '@/lib/ai/pronunciamientos-por-contenido';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
-import { antesDelVoto, citarLoResuelto, MOTIVO_TEXTUAL, delQueConcluye, loQueResolvio, posicionSobreLaOmision, type FilaDeResolucion, type LoQueResolvio } from '@/lib/ai/lo-que-resolvio';
+import { antesDelVoto, citarLoResuelto, MOTIVO_TEXTUAL, numeroCorto, delQueConcluye, loQueResolvio, posicionSobreLaOmision, type FilaDeResolucion, type LoQueResolvio } from '@/lib/ai/lo-que-resolvio';
 import { pideElRequisitoEntero, requisitoDeLaPregunta } from '@/lib/ai/factores-y-requisitos';
 import { DECISION } from '@/lib/ai/consulta-de-criterio';
 import { bajadaDeResolucion, variantesDeTermino } from '@/lib/busqueda/todas-las-palabras';
@@ -619,6 +619,17 @@ export async function casosParaElModelo(supabase: SupabaseClient, f: FuentesDelT
   });
 }
 
+/** La frase con el motivo de cada resolución leída, por su número. */
+export function motivosDelTema(f: FuentesDelTema): Map<string, string> {
+  const salida = new Map<string, string>();
+  for (const d of f.documentos) {
+    const n = d.tipo === 'resolucion_tce' ? numeroCorto(d.numero ?? '') : null;
+    const m = f.resuelto?.get(d.document_id)?.motivo;
+    if (n && m) salida.set(n, m.texto);
+  }
+  return salida;
+}
+
 /**
  * Lo resuelto por las demás resoluciones que ya estaban entre las fuentes: el
  * modelo también las nombra, y con solo el alegato las contaría al revés.
@@ -644,7 +655,7 @@ export function soloLasQueDeciden<T extends { id: string; content: string; docum
     // Con el alegato y sin la conclusión, el modelo lo cuenta como lo resuelto.
     const mejor = delQueConcluye(r, filas);
     const suyas = salida.filter((p) => p.document_id === d.document_id);
-    if (mejor && suyas.length && !suyas.some((p) => r.ids.includes(p.id))) {
+    if (mejor && suyas.length && !suyas.some((p) => p.id === mejor.id)) {
       const ultima = suyas.at(-1)!;
       salida = salida.map((p) => (p === ultima ? { ...p, id: mejor.id, content: mejor.content } : p));
     }

@@ -19,7 +19,9 @@ export type TipoHallazgoBases =
   | 'restriccion_injustificada'
   | 'inconsistencia'
   /** Se puede exigir, pero con un sustento que hay que confirmar (César, documento 25, 14/12/2026). */
-  | 'por_sustentar';
+  | 'por_sustentar'
+  /** Un término abierto o una condición incompleta (César, documento 32, 28/12/2026). */
+  | 'por_precisar';
 
 export const TEXTO_TIPO: Record<TipoHallazgoBases, string> = {
   modificacion_indebida: 'Modificación indebida',
@@ -28,6 +30,7 @@ export const TEXTO_TIPO: Record<TipoHallazgoBases, string> = {
   restriccion_injustificada: 'Restricción injustificada',
   inconsistencia: 'Inconsistencia',
   por_sustentar: 'Exigencia por sustentar',
+  por_precisar: 'Condición por precisar',
 };
 
 export type Severidad = 'critico' | 'alto' | 'medio' | 'bajo';

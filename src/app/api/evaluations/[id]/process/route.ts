@@ -4,6 +4,7 @@ import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { chatModel, CHAT_MODEL_ID } from '@/lib/ai/gemini';
 import { recordAiUsage } from '@/lib/ai/usage-log';
 import {
+  assertHasExtractableText,
   extractPdfText,
   PdfHasNoTextError,
   PDF_OCR_INSTRUCTIONS,
@@ -21,7 +22,7 @@ import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { textoDelWord } from '@/lib/evaluacion/mejora/control-de-cambios';
 import { conMarcasDePagina, wordPorPaginas } from '@/lib/evaluacion/requerimiento/paginas-del-word';
 import { segmentarRequerimiento } from '@/lib/evaluacion/requerimiento/segmentar';
-import { ubicarHallazgo } from '@/lib/evaluacion/requerimiento/ubicar-en-el-documento';
+import { confirmarPagina, ubicarHallazgo } from '@/lib/evaluacion/requerimiento/ubicar-en-el-documento';
 import { origenDe } from '@/lib/evaluacion/mejora/fuente';
 import { evaluarBases } from '@/lib/evaluacion/bases/evaluar';
 import { cacheEnEvaluacion, camposDeLaLectura, leerBases } from '@/lib/evaluacion/bases/leer';
@@ -33,6 +34,7 @@ import { leerEnConjunto, sumarConjunto } from '@/lib/evaluacion/requerimiento/le
 import { contrastarConFichas } from '@/lib/evaluacion/requerimiento/fichas-del-objeto';
 import { conLaAcreditacion } from '@/lib/evaluacion/requerimiento/acreditacion-de-distribuidor';
 import { conLlaveEnMano } from '@/lib/evaluacion/requerimiento/llave-en-mano';
+import { conPersonalYGarantia } from '@/lib/evaluacion/requerimiento/personal-y-garantia';
 import { denominacionPorRotulo } from '@/lib/evaluacion/denominacion';
 import { sinLoQueEsValido } from '@/lib/evaluacion/criterios-validos';
 import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
@@ -234,11 +236,12 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       // El requerimiento puede venir en Word: es lo que permite entregar
       // la versión mejorada con control de cambios sobre su documento. Se
       // lee con el mismo lector de párrafos que después marca los cambios.
-      // Del PDF, extractPdfText lanza PdfHasNoTextError si es un escaneo.
+      // Un PDF que es solo imagen se transcribe abajo; antes se rechazaba
+      // aquí, sin llegar a leerlo (César, doc 32, 28/12/2026).
       const esWord = origenDe(ev.bases_file_path) === 'docx';
       const fullTdrText = esWord
         ? await textoDelWord(Buffer.from(tdrBlob))
-        : (await extractPdfText(tdrBlob)).text;
+        : (await extractPdfText(tdrBlob, { detectScanned: false })).text;
 
       // Reunión con César, 27/11/2026: «¿qué página, qué numeral, qué
       // literal?». Del PDF se le pasan al modelo las páginas marcadas; el
@@ -276,6 +279,8 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
           // Sin páginas, el texto corrido. No se sabe si había escaneadas.
           console.error('[tdr-audit] no se leyó por páginas:', (e as Error).message);
         }
+        // Ni texto ni transcripción: sin nada leído no se puede evaluar.
+        assertHasExtractableText(textoCompleto.replace(/\s+/g, ' ').trim(), 1);
       }
       // Antes se cortaba a 60 mil caracteres quitando el medio: en un
       // requerimiento largo se perdían justo el alcance y las penalidades.
@@ -385,7 +390,9 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       );
       const acreditado = await conLaAcreditacion(supabase, sinLoQueEsValido(sumarConjunto(fusionado, conjunto.hallazgos, conjunto.consultas)), paraElModelo);
       // El equipamiento médico va «llave en mano con mantenimiento» (Reglamento, art. 129.b).
-      const auditado = await conLlaveEnMano(supabase, acreditado, paraElModelo, denominacionPorRotulo(textoCompleto) ?? acreditado.denominacion ?? '');
+      const conSistema = await conLlaveEnMano(supabase, acreditado, paraElModelo, denominacionPorRotulo(textoCompleto) ?? acreditado.denominacion ?? '');
+      // «Carreras afines», personal no clave, funciones y garantía comercial (César, documento 32).
+      const auditado = await conPersonalYGarantia(supabase, conSistema, paraElModelo);
       // La biblioteca (Tribunal, Sala Plena, OECE) para cada hallazgo y el
       // control de obras como servicios similares (documento 14 de César).
       // Si algo falla, queda la auditoría tal como vino.
@@ -450,6 +457,8 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
 
       const finalResult: TdrAuditResult = {
         ...parsed,
+        // También las que ubicó el juez o la lectura de conjunto.
+        ...(conPaginas ? { hallazgos: parsed.hallazgos.map((h) => confirmarPagina(h, clausulas)) } : {}),
         resumen_ejecutivo: resumen,
       };
 

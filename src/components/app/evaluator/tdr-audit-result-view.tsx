@@ -624,6 +624,7 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
         ids={enOrden(elegidas).map((h) => h.id)}
         consultas={consultasElegidas}
         porBloque={seleccionadosPorBloque}
+        sinComprobar={!mejora}
         onCerrar={() => setWordAbierto(false)}
       />
       {informeAbierto && (

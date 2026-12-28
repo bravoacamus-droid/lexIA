@@ -138,7 +138,7 @@ function renglon(texto: string, a: number, b: number): [number, number] {
 }
 
 /** En qué apartado cae: el rótulo más cercano hacia atrás. */
-function momentoEn(texto: string, plano: string, pos: number, frase: string): MomentoDeLaCarta {
+export function momentoEn(texto: string, plano: string, pos: number, frase: string): MomentoDeLaCarta {
   const f = plegarConLongitud(frase);
   if (ANTES_DEL_CONTRATO.test(f)) return 'perfeccionamiento';
   if (EN_LA_EJECUCION.test(f)) return 'ejecucion';

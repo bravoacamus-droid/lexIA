@@ -27,7 +27,7 @@
  *   · el numeral, si el modelo no lo dio, igual: el último rótulo
  *     numerado antes de la cita.
  */
-import { ubicarCita } from '@/lib/evaluacion/mejora/texto';
+import { ubicarAproximado, ubicarCita, ubicarTodas, type Tramo } from '@/lib/evaluacion/mejora/texto';
 import { aplanarBases } from './cotejo';
 import type { HallazgoBases } from './tipos';
 
@@ -271,6 +271,22 @@ export interface UbicacionCalculada {
  * texto preparado de las bases. Sin `paginas` (un Word) la página queda
  * vacía: un Word no tiene páginas fijas.
  */
+/**
+ * Dónde está la cita. Si la frase se repite —en el requerimiento y otra vez
+ * en los requisitos de calificación—, la del numeral que señala el hallazgo
+ * y no la primera; y si no está copiada exacta, la más parecida (César,
+ * documento 32, 28/12/2026: la página exacta de cada observación).
+ */
+function tramoDeLaCita(texto: string, cita: string, numeral: string): Tramo | null {
+  const primera = ubicarCita(texto, cita);
+  if (!primera) return ubicarAproximado(texto, cita);
+  if (!numeral) return primera;
+  const todas = ubicarTodas(texto, texto.slice(primera.inicio, primera.fin));
+  if (todas.length < 2) return primera;
+  const suyo = (n: string) => n === numeral || n.startsWith(`${numeral}.`);
+  return todas.find((t) => suyo(numeralAntes(texto, t.inicio).replace(/\.$/, ''))) ?? primera;
+}
+
 export function ubicarEnCapitulo(args: {
   hallazgo: Pick<HallazgoBases, 'numeral' | 'enLasBases' | 'titulo' | 'analisis'> & { literal?: string; paraElProveedor?: { solicitud: string } };
   capitulo: string;
@@ -283,15 +299,15 @@ export function ubicarEnCapitulo(args: {
   posicion?: number;
 }): UbicacionCalculada {
   const { hallazgo: h, capitulo: texto } = args;
+  const numeralDado = (h.numeral.match(/^\d{1,2}(?:\.\d{1,2}){0,4}/)?.[0] ?? '').replace(/\.$/, '');
   const tramo =
     args.posicion !== undefined
       ? { inicio: args.posicion, fin: args.posicion + Math.max(1, h.enLasBases.length) }
       : h.enLasBases
-        ? ubicarCita(texto, h.enLasBases)
+        ? tramoDeLaCita(texto, h.enLasBases, numeralDado)
         : null;
 
   // Sin cita (una omisión), el ancla es el rótulo del numeral, si está.
-  const numeralDado = (h.numeral.match(/^\d{1,2}(?:\.\d{1,2}){0,4}/)?.[0] ?? '').replace(/\.$/, '');
   let ancla = tramo?.inicio ?? null;
   const rotulo = numeralDado ? rotuloDelNumeral(texto, numeralDado, ancla ?? texto.length) : null;
   if (ancla === null && rotulo !== null) ancla = rotulo;

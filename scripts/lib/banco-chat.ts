@@ -23,9 +23,9 @@ import { chatModel } from '../../src/lib/ai/gemini';
 import { buildChatSystemPrompt } from '../../src/lib/ai/prompts';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido, type DocumentoPorContenido } from '../../src/lib/ai/pronunciamientos-por-contenido';
 import { avisoDelRequisito, requisitoDeLaPregunta, requisitoEnLasBases } from '../../src/lib/ai/factores-y-requisitos';
-import { avisoDelVoto, avisoDeResolutivas, fragmentosDeVoto, pideLosVotos, resolutivasDe, soloLoDeLaSala } from '../../src/lib/ai/lo-que-resolvio';
+import { avisoDelVoto, avisoDeResolutivas, conMotivosTextuales, fragmentosDeVoto, pideLosVotos, resolutivasDe, soloLoDeLaSala } from '../../src/lib/ai/lo-que-resolvio';
 import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '../../src/lib/ai/especialidad-de-obras';
-import { avisoDeFigura, bloqueDelTema, buscarFuentesDelTema, casosParaElModelo, completarLoResuelto, elegirParaElModelo, fragmentosParaElModelo, siNombraElRequisito, soloLasQueDeciden, temaDeLaPregunta } from '../../src/lib/ai/fuentes-del-tema';
+import { avisoDeFigura, bloqueDelTema, buscarFuentesDelTema, casosParaElModelo, completarLoResuelto, elegirParaElModelo, motivosDelTema, fragmentosParaElModelo, siNombraElRequisito, soloLasQueDeciden, temaDeLaPregunta } from '../../src/lib/ai/fuentes-del-tema';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '../../src/lib/ai/montos-vigentes';
 import { MONTOS } from '../../src/lib/normativa/montos-del-anio';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '../../src/lib/ai/acuerdos-que-unifican';
@@ -840,6 +840,7 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     const leidos = delTema.documentos.filter((d) => posiciones.has(d.document_id));
     const deCasos = leidos.filter((d) => !['ley', 'reglamento', 'bases_estandar', 'directiva', 'lineamiento'].includes(d.tipo));
     await completarLoResuelto(admin, delTema, leidos);
+    MOTIVOS.set(pregunta, motivosDelTema(delTema));
     if (leidos.length) AVISOS.set(pregunta, (AVISOS.get(pregunta) ?? '') + bloqueDelTema(delTema, leidos, posiciones, deCasos.length >= 2));
   }
 
@@ -869,6 +870,7 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
 }
 
 const AVISOS = new Map<string, string>();
+const MOTIVOS = new Map<string, Map<string, string>>();
 
 const ELEGIDOS = new Map<string, { docs: DocumentoPorContenido[]; primera: number }>();
 
@@ -896,7 +898,9 @@ export async function responder(pregunta: string): Promise<{ texto: string; fuen
     messages: [{ role: 'user', content: pregunta }],
     temperature: 0.2,
   });
-  return { texto: text, fuentes };
+  // La frase textual de la Sala, como la añade la ruta.
+  const poner = conMotivosTextuales(MOTIVOS.get(pregunta) ?? new Map());
+  return { texto: poner.trozo(text) + poner.fin(), fuentes };
 }
 
 export function primeraLinea(t: string): string {

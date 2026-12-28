@@ -11,6 +11,7 @@ import { PDFDocument } from 'pdf-lib';
 import { fastModel } from '@/lib/ai/gemini';
 import { deleteGeminiFile, uploadFileToGemini } from '@/lib/ai/gemini-files';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
+import { quitarTextoInvisible } from '@/lib/ai/ocr-pdf';
 import { nomenclaturaDeLasBases, type DatosDeCaratula, type ObjetoDelRequerimiento } from './caratula';
 import { MAX_NOMBRE } from './limite-del-nombre';
 import { RUTAS } from './rutas-de-evaluacion';
@@ -33,7 +34,11 @@ export async function caratulaDeLaImagen(pdf: Buffer, tipo: 'bases' | 'requerimi
     const origen = await PDFDocument.load(pdf, { ignoreEncryption: true });
     const hojas = await PDFDocument.create();
     const n = Math.min(origen.getPageCount(), HOJAS[tipo]);
-    for (const p of await hojas.copyPages(origen, Array.from({ length: n }, (_, i) => i))) hojas.addPage(p);
+    for (const p of await hojas.copyPages(origen, Array.from({ length: n }, (_, i) => i))) {
+      // El texto que el escáner puso debajo confunde al modelo: que lea la imagen.
+      quitarTextoInvisible(p);
+      hojas.addPage(p);
+    }
     archivo = await uploadFileToGemini(Buffer.from(await hojas.save()), 'application/pdf', 'caratula.pdf');
     const { text } = await generateText({
       model: fastModel,
