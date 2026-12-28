@@ -10,7 +10,8 @@ import {
 import { embedOne } from '@/lib/ai/embeddings';
 import { chatModel, fastModel, CHAT_MODEL_ID, FAST_MODEL_ID } from '@/lib/ai/gemini';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido } from '@/lib/ai/pronunciamientos-por-contenido';
-import { avisoDeResolutivas, resolutivasDe } from '@/lib/ai/lo-que-resolvio';
+import { avisoDelRequisito, requisitoDeLaPregunta, requisitoEnLasBases } from '@/lib/ai/factores-y-requisitos';
+import { avisoDelVoto, avisoDeResolutivas, fragmentosDeVoto, pideLosVotos, resolutivasDe, soloLoDeLaSala } from '@/lib/ai/lo-que-resolvio';
 import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '@/lib/ai/especialidad-de-obras';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '@/lib/ai/montos-vigentes';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '@/lib/ai/acuerdos-que-unifican';
@@ -43,6 +44,8 @@ import {
   tipoDeCasosPedido,
   elegirParaElModelo,
   fragmentosParaElModelo,
+  siNombraElRequisito,
+  soloLasQueDeciden,
   comoFuentesRelacionadas,
   bloqueDelTema,
   type FuentesDelTema,
@@ -375,6 +378,15 @@ export async function POST(req: Request) {
             console.error('[chat] fuentes del tema no se pudieron buscar:', e.message);
             return null;
           });
+  // El factor o requisito que nombra la pregunta, con el texto de las bases
+  // estándar (`factores-y-requisitos.ts`, 28/12/2026).
+  const requisito = referencias.length === 0 ? requisitoDeLaPregunta(lastUser.content) : null;
+  const requisitoPromesa = requisito
+    ? requisitoEnLasBases(supabase, requisito, lastUser.content).catch((e: Error) => {
+        console.error('[chat] texto del factor no leído:', e.message);
+        return null;
+      })
+    : Promise.resolve(null);
   const chunksCitados: HybridSearchRow[] = [];
   if (referencias.length > 0) {
     // Se limita a dos documentos por turno: pedir tres o más resúmenes a
@@ -1106,7 +1118,7 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
             } else if (casosPedidos.length > 0) {
               piezas = casosPedidos;
             } else {
-              piezas = await fragmentosParaElModelo(supabase, elegidos, [...fuentesDelTema.terminos, ...fuentesDelTema.objeto]);
+              piezas = soloLasQueDeciden(fuentesDelTema, await fragmentosParaElModelo(supabase, elegidos, [...fuentesDelTema.terminos, ...fuentesDelTema.objeto], 2, siNombraElRequisito(fuentesDelTema), fuentesDelTema.requisito ? (fuentesDelTema.filas ??= new Map()) : undefined));
             }
             const yaEsta = new Set(reranked.map((c) => c.chunk_id));
             for (const p of piezas) {
@@ -1429,6 +1441,12 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     }
   }
 
+  // Antes de numerar: los votos y las resoluciones que no tratan el factor
+  // preguntado no llegan al modelo (`soloLoDeLaSala`, 28/12/2026).
+  if (!pideLosVotos(lastUser.content)) {
+    sources = await soloLoDeLaSala(supabase, sources, (s) => ({ document_id: s.doc_id, chunk_id: s.chunk_id, tipo: s.doc_type }), requisito && !requisito.comun ? requisito.termino : null, (s, x) => ({ ...s, chunk_id: x.id, snippet: x.content }));
+  }
+
   // El acuerdo de Sala Plena que ya unificó el punto va primero, y antes de
   // numerar las fuentes (`acuerdos-que-unifican.ts`; César, 22/12/2026).
   let avisoUnificado = '';
@@ -1502,6 +1520,19 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     avisoObras = avisoDeObras(obras, listado.map((_, i) => corte + i + 1));
   }
 
+  // El texto del factor en las bases. Va al final para no mover los [N] que ya
+  // llevan los avisos de los montos, las obras y los acuerdos.
+  let avisoRequisito = '';
+  const enLasBases = await requisitoPromesa;
+  if (enLasBases) {
+    const yaEstan = new Set(sources.map((s) => s.chunk_id));
+    sources = [
+      ...sources,
+      ...enLasBases.textos.filter((t) => !yaEstan.has(t.id)).map((t) => ({ chunk_id: t.id, doc_id: t.document_id, doc_title: t.titulo, doc_type: 'bases_estandar' as ChatSource['doc_type'], doc_number: null, snippet: t.content })),
+    ];
+    avisoRequisito = avisoDelRequisito(enLasBases, (_doc, id) => sources.flatMap((s, i) => (s.chunk_id === id ? [i + 1] : [])));
+  }
+
   // La lista «Otras fuentes de la biblioteca sobre este tema»: los
   // documentos del tema que no están ya entre las fuentes. No van al
   // prompt —el modelo solo recibe el aviso de que existen— y se guardan
@@ -1552,10 +1583,16 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
   const porResolver = sources.filter(
     (s) => s.doc_type === 'resolucion_tce' && !yaResueltas.has(s.doc_id) && !(decisionesDeConsecuencia.get(s.doc_id)?.length),
   );
-  const resolutivas = await resolutivasDe(supabase, porResolver.map((s) => s.doc_id)).catch((e: Error) => {
-    console.error('[chat] parte resolutiva no leída:', e.message);
-    return new Map<string, string>();
-  });
+  const [resolutivas, votos] = await Promise.all([
+    resolutivasDe(supabase, porResolver.map((s) => s.doc_id)).catch((e: Error) => {
+      console.error('[chat] parte resolutiva no leída:', e.message);
+      return new Map<string, string>();
+    }),
+    fragmentosDeVoto(supabase, sources.filter((s) => s.doc_type === 'resolucion_tce').map((s) => ({ document_id: s.doc_id, chunk_id: s.chunk_id }))).catch((e: Error) => {
+      console.error('[chat] votos no leídos:', e.message);
+      return new Map<string, string>();
+    }),
+  ]);
   const avisoResolutivas = avisoDeResolutivas(
     [...resolutivas].map(([id, resolutiva]) => ({
       numero: sources.find((s) => s.doc_id === id)?.doc_number ?? 'Resolución',
@@ -1609,7 +1646,9 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     avisoCriterio +
     avisoConsecuencia +
     avisoTema +
+    avisoRequisito +
     avisoResolutivas +
+    avisoDelVoto(sources.flatMap((s, i) => (votos.has(s.chunk_id) ? [{ n: i + 1, voto: votos.get(s.chunk_id)! }] : []))) +
     avisoUnificado +
     avisoMontos +
     avisoContenido +

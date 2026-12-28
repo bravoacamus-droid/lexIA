@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/pruebas/casos-pedidos-y-obras.ts
  */
-import { avisoDeResolutivas, citarLoResuelto, loQueResolvio, posicionSobreLaOmision, resolutivasDe, resumirResolutiva } from '../../src/lib/ai/lo-que-resolvio';
+import { NO_LEIDA, antesDelVoto, avisoDelVoto, pideLosVotos, sinVotos, soloLoDeLaSala, avisoDeResolutivas, citarLoResuelto, loQueResolvio, posicionSobreLaOmision, resolutivasDe, resumirResolutiva } from '../../src/lib/ai/lo-que-resolvio';
 import { avisoDeObras, obrasDeLaPregunta } from '../../src/lib/ai/especialidad-de-obras';
 import { avisoDeFigura, bloqueDelTema, casosParaElModelo, completarTema, tipoDeCasosPedido, type DocumentoDelTema, type FuentesDelTema } from '../../src/lib/ai/fuentes-del-tema';
 
@@ -87,7 +87,7 @@ async function main() {
   ok(contraria.frases.length === 1 && contraria.resolutiva === null, 'el anexo con otro número y otro título también se reconoce', contraria);
   ok(/No le atribuyas ninguna/.test(citarLoResuelto(loQueResolvio(favorable.slice(0, 2), FIGURA))), 'sin conclusión, se dice que no la hay');
   ok(posicionSobreLaOmision(r) === 'salva' && posicionSobreLaOmision(contraria) === 'no_salva', 'qué posición tomó cada una', [posicionSobreLaOmision(r), posicionSobreLaOmision(contraria)]);
-  const dice = (frase: string) => posicionSobreLaOmision({ frases: [frase], resolutiva: null, ids: [], puntos: 9 });
+  const dice = (frase: string) => posicionSobreLaOmision({ frases: [frase], resolutiva: null, trata: true, ids: [], puntos: 9 });
   ok(dice('Por tanto, los supuestos de subsanación del artículo 78 no contemplan la posibilidad de subsanar la omisión del Anexo N° 14.') === 'no_salva' && dice('Se ha verificado que la omisión del Anexo N° 14 era subsanable en el presente caso.') === 'salva' && dice('La oferta incluye el Anexo N° 14.') === null, 'con las palabras con que lo dicen las salas');
   const dos = { ...f, porOmision: true, resuelto: new Map([['trata', r], ['disperso', contraria]]) };
   ok(/NO ES UNIFORME[^]*N° disperso[^]*N° trata/.test(bloqueDelTema(dos, f.documentos.slice(0, 2), new Map(), true)), 'si hay dos posiciones, el aviso las separa');
@@ -102,8 +102,73 @@ async function main() {
   const base = { from: () => ({ select: () => ({ or: () => Promise.resolve({ data: [partida[1]], error: null }), in: () => ({ like: () => ({ order: () => Promise.resolve({ data: [{ ...favorable[3], document_id: 'a' }, { ...fila(9, 'LA SALA RESUELVE:'), document_id: 'b' }, partida[0]], error: null }) }) }) }) }) };
   const varias = await resolutivasDe(base as never, ['a', 'b', 'a', 'c']);
   ok(/IMPROCEDENTE.*NULIDAD.*retrotraerse/.test(varias.get('c') ?? '') && !/garantía/.test(varias.get('c') ?? ''), 'la nulidad de oficio que va después de la garantía, en el fragmento siguiente', varias.get('c'));
-  ok(varias.size === 2 && /Revocar la descalificación/.test(varias.get('a') ?? ''), 'para cada resolución citada; la que quedó cortada no se inventa', [...varias]);
+  ok(varias.get('b') === NO_LEIDA && /Revocar la descalificación/.test(varias.get('a') ?? ''), 'para cada resolución citada; la que quedó cortada no se inventa', [...varias]);
   ok(avisoDeResolutivas([]) === '' && /N° 1-2026 \[2\]/.test(avisoDeResolutivas([{ numero: 'N° 1-2026', fuentes: [2], resolutiva: 'x' }])), 'el aviso, solo si hay resoluciones');
+  // La N° 7259-2025-TCP-S3 no traía «LA SALA RESUELVE» y el chat la contó al revés.
+  const sinRotulo = [
+    fila(0, 'ANTECEDENTES. El Impugnante presentó su recurso.'),
+    fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. QUINTO PUNTO CONTROVERTIDO: Determinar si corresponde revocar el puntaje otorgado al Adjudicatario en el factor de evaluación “Preferencia de los consumidores beneficiarios”. El Impugnante alega que, por tanto, el certificado sin símbolo no es válido para otorgar puntaje.'),
+    fila(2, 'Este Colegiado considera que las bases no exigen ese símbolo en el certificado presentado. 50. Por lo expuesto, corresponde declarar infundada la pretensión del Impugnante en este extremo. SEXTO PUNTO CONTROVERTIDO: Determinar si corresponde descalificar la oferta. 51. Por lo expuesto, corresponde declarar fundado este otro extremo.'),
+    fila(3, 'III. CONCLUSIONES: el vocal ponente es de la opinión que corresponde: 1. Declarar infundado el recurso de apelación presentado por la empresa EJEMPLO S.A.C., por los fundamentos expuestos; en consecuencia: 1.1. Confirmar el otorgamiento de la buena pro.'),
+  ];
+  const sr = loQueResolvio(sinRotulo, ['preferencia de los consumidores'], true);
+  ok(/infundado el recurso/.test(sr.resolutiva ?? ''), 'sin el rótulo, la parte resolutiva sale de su primer numeral', sr.resolutiva);
+  ok(sr.frases.some((x) => /infundada la pretensión/.test(x)) && !sr.frases.some((x) => /alega|otro extremo/.test(x)), 'y la conclusión, del punto controvertido que trata el factor', sr.frases);
+  ok(loQueResolvio([...sinRotulo, fila(4, 'La vocal que suscribe el presente voto considera que corresponde: 1. Declarar fundado el recurso de apelación presentado por la empresa EJEMPLO S.A.C. y revocar la buena pro.')], ['x']).resolutiva === null, 'con un voto en discordia al final no se toma por fallo');
+  // El voto del vocal que perdió decía lo contrario que la Sala.
+  const conVoto = [
+    fila(0, 'ANTECEDENTES. El Impugnante presentó su recurso.'),
+    fila(1, 'por mayoría, LA SALA RESUELVE: 1. Declarar fundado el recurso de apelación presentado por la empresa EJEMPLO S.A.C. y revocar la buena pro. Regístrese. VOTO EN DISCORDIA DEL VOCAL EJEMPLO. El suscrito discrepa.'),
+    fila(2, 'el vocal ponente es de la opinión que corresponde: 1. Declarar infundado el recurso de apelación presentado por la empresa EJEMPLO S.A.C., por los fundamentos expuestos, y confirmar la buena pro otorgada en su oportunidad.'),
+  ];
+  ok(/^1?\.?\s*Declarar fundado/.test(loQueResolvio(conVoto, ['x']).resolutiva ?? ''), 'el fallo es el de la Sala y no el del voto en discordia', loQueResolvio(conVoto, ['x']).resolutiva);
+  ok(!antesDelVoto(conVoto).some((x) => /discrepa|infundado/.test(x.content)) && antesDelVoto(conVoto).length === 2, 'lo que va detrás del voto no se lee como criterio');
+  const baseConVoto = { from: () => ({ select: (c: string) => ({ in: () => (c.includes('content') ? { or: async () => ({ data: conVoto.map((x) => ({ ...x, document_id: 'd' })), error: null }) } : Promise.resolve({ data: conVoto, error: null })) }) }) } as never;
+  const traidos = conVoto.map((x) => ({ document_id: 'd', chunk_id: x.id, tipo: 'resolucion_tce' }));
+  ok((await sinVotos(baseConVoto, traidos, (x) => x)).length === 2, 'los evaluadores y la voz no reciben el voto como precedente');
+  ok((await sinVotos({} as never, traidos, (x) => x)).length === 3, 'si no se puede comprobar, los precedentes quedan como vinieron');
+  ok(/\[3\] es de un voto en discordia/.test(avisoDelVoto([{ n: 3, voto: 'voto en discordia' }])) && avisoDelVoto([]) === '', 'el chat avisa qué fuente es el voto de un vocal');
+  const soloAlegado = [
+    fila(0, 'ANTECEDENTES. El Impugnante cuestiona la preferencia de los consumidores por el certificado sin símbolo.'),
+    fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. PRIMER PUNTO CONTROVERTIDO: Determinar si corresponde no admitir la oferta por el plan HACCP. Por lo expuesto, corresponde declarar no admitida la oferta.'),
+    fila(2, 'LA SALA RESUELVE: 1. Declarar fundado el recurso de apelación presentado por la empresa EJEMPLO S.A.C. y revocar la buena pro. VOTO EN DISCORDIA DEL VOCAL EJEMPLO.'),
+    fila(3, 'QUINTO PUNTO CONTROVERTIDO: sobre la preferencia de los consumidores, por lo expuesto, corresponde declarar infundada la pretensión.'),
+  ];
+  // La Sala cierra el punto sin nombrar el factor: antes solo quedaba el alegato.
+  const cierraSinNombrar = [
+    fila(0, 'ANTECEDENTES. El Impugnante sostiene que el certificado no es válido para el factor preferencia de los consumidores.'),
+    fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. 10. El Impugnante alega que el certificado del factor de evaluación preferencia de los consumidores no lleva el símbolo de acreditación.'),
+    fila(2, '11. Ahora bien, las bases piden para el factor de evaluación preferencia de los consumidores un certificado emitido por un organismo acreditado. 12. En consecuencia, la precisión consignada en el certificado no implica el incumplimiento de lo exigido en las bases integradas.'),
+    fila(3, 'LA SALA RESUELVE: 1. Declarar infundado el recurso de apelación presentado por la empresa EJEMPLO S.A.C.'),
+  ];
+  const cs = loQueResolvio(cierraSinNombrar, ['preferencia de los consumidores'], true);
+  ok(cs.porCierre === true && cs.frases.length === 1 && /no implica el incumplimiento/.test(cs.frases[0]) && /sin nombrarlo/.test(citarLoResuelto(cs)), 'la conclusión que no nombra el factor también se lee, y se dice con cautela', cs);
+  const baseCierre = { from: () => ({ select: () => ({ in: () => ({ or: async () => ({ data: [], error: null }) }), eq: () => ({ order: () => ({ limit: async () => ({ data: cierraSinNombrar, error: null }) }) }) }) }) } as never;
+  const cambiado = await soloLoDeLaSala(baseCierre, [{ document_id: 'd', chunk_id: cierraSinNombrar[1].id, tipo: 'resolucion_tce' }], (x) => x, 'preferencia de los consumidores', (x, f) => ({ ...x, chunk_id: f.id }));
+  ok(cambiado.length === 1 && cambiado[0].chunk_id === cierraSinNombrar[2].id, 'en vez del alegato llega el fragmento donde la Sala concluye', cambiado);
+  // La pregunta por las resoluciones de un factor se busca por el factor, no por las palabras del modelo rápido.
+  const porFactor = completarTema({ terminos: ['aceptabilidad', 'evaluación'], objeto: [] } as never, 'en qué resoluciones se evaluó el factor preferencia de los consumidores beneficiarios');
+  ok(porFactor?.requisito === 'preferencia de los consumidores' && porFactor.terminos.length === 1 && porFactor.terminos[0] === porFactor.requisito, 'las resoluciones de un factor se buscan por el factor', porFactor);
+  const repetida = '20. Por tanto, corresponde retirar los 5 puntos otorgados en el factor de evaluación preferencia de los consumidores, al no estar acreditado el emisor.';
+  const dosVeces = loQueResolvio([cierraSinNombrar[0], fila(1, `ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. ${repetida} 21.`), fila(2, repetida), fila(3, 'LA SALA RESUELVE: 1. Declarar fundado el recurso de apelación.')], ['preferencia de los consumidores'], true);
+  ok(dosVeces.frases.length === 1, 'una frase repetida entre fragmentos se cita una vez', dosVeces.frases);
+  const haSenalado = loQueResolvio([cierraSinNombrar[0], fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. 9. Por su parte, el Adjudicatario ha señalado que no se configura vicio alguno, ya que las bases fijaron el factor de evaluación preferencia de los consumidores. 10. En consecuencia, corresponde retirar los 5 puntos otorgados en el factor de evaluación preferencia de los consumidores.'), fila(3, 'LA SALA RESUELVE: 1. Declarar fundado el recurso de apelación.')], ['preferencia de los consumidores'], true);
+  ok(haSenalado.frases.length === 1 && /retirar los 5 puntos/.test(haSenalado.frases[0]), '«el Adjudicatario ha señalado» es de una parte, no de la Sala', haSenalado.frases);
+  const conMotivo = loQueResolvio([cierraSinNombrar[0], fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. 9. Sobre el particular, mediante informe, la Entidad expresó que no correspondía otorgar puntaje en el factor de evaluación preferencia de los consumidores. 10. En consecuencia, el certificado presentado para el factor de evaluación preferencia de los consumidores no cumple con las bases, toda vez que la empresa no se encuentra acreditada para esa prueba.'), fila(3, 'LA SALA RESUELVE: 1. Declarar fundado el recurso de apelación.')], ['preferencia de los consumidores'], true);
+  ok(conMotivo.frases.length === 1 && /no se encuentra acreditada para esa prueba/.test(conMotivo.frases[0]), 'llega la frase con el motivo, y no lo que expresó la Entidad', conMotivo.frases);
+  // Ni con el voto delante: el 28/12/2026 el chat lo contó como lo que resolvió el Tribunal.
+  const deDosTablas = { from: () => ({ select: () => ({
+    in: (col: string) => (col === 'id' ? Promise.resolve({ data: soloAlegado, error: null }) : { or: async () => ({ data: soloAlegado.map((x) => ({ ...x, document_id: 'd' })), error: null }) }),
+    eq: () => ({ order: () => ({ limit: async () => ({ data: soloAlegado, error: null }) }) }),
+  }) }) } as never;
+  const suyos = soloAlegado.map((x) => ({ document_id: 'd', chunk_id: x.id, tipo: 'resolucion_tce' }));
+  ok((await soloLoDeLaSala(deDosTablas, suyos, (x) => x, 'preferencia de los consumidores')).length === 0, 'si la Sala no trató el factor, la resolución no llega al modelo');
+  ok((await soloLoDeLaSala(deDosTablas, suyos, (x) => x, null)).length === 3 && (await soloLoDeLaSala(deDosTablas, suyos, (x) => x, 'plan haccp')).length === 3, 'sin factor, o con el que sí trató, solo se quita el voto');
+  ok(pideLosVotos('¿Qué dice el voto en discordia de esa resolución?') && !pideLosVotos('¿Se evalúa la entrevista?'), 'quien pregunta por los votos sí los recibe');
+  const sa = loQueResolvio(soloAlegado, ['preferencia de los consumidores'], true);
+  ok(!sa.trata && /NO DECIDIÓ ESTE PUNTO/.test(citarLoResuelto(sa)) && sr.trata, 'si la Sala no analizó el factor, el chat no dice que resolvió por él');
+  const descuenta = [soloAlegado[0], fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. En tal sentido, corresponde descontar diez (10) puntos otorgados al Adjudicatario por el factor de evaluación “Condiciones de Procesamiento”.')];
+  ok(loQueResolvio(descuenta, ['condiciones de procesamiento'], true).frases.length === 1, 'descontar los puntos del factor es una conclusión de la Sala');
   f.resuelto = new Map([['trata', r]]);
   ok(/no resulta suficiente[^]*Revocar la descalificación[^]*SEGÚN ESAS FRASES/.test(bloqueDelTema(f, [f.documentos[1]], new Map([['trata', [3]]]), false)), 'el aviso las lleva bajo cada resolución');
 

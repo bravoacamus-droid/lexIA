@@ -22,9 +22,10 @@ import { generateText } from 'ai';
 import { chatModel } from '../../src/lib/ai/gemini';
 import { buildChatSystemPrompt } from '../../src/lib/ai/prompts';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido, type DocumentoPorContenido } from '../../src/lib/ai/pronunciamientos-por-contenido';
-import { avisoDeResolutivas, resolutivasDe } from '../../src/lib/ai/lo-que-resolvio';
+import { avisoDelRequisito, requisitoDeLaPregunta, requisitoEnLasBases } from '../../src/lib/ai/factores-y-requisitos';
+import { avisoDelVoto, avisoDeResolutivas, fragmentosDeVoto, pideLosVotos, resolutivasDe, soloLoDeLaSala } from '../../src/lib/ai/lo-que-resolvio';
 import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '../../src/lib/ai/especialidad-de-obras';
-import { avisoDeFigura, bloqueDelTema, buscarFuentesDelTema, casosParaElModelo, completarLoResuelto, elegirParaElModelo, fragmentosParaElModelo, temaDeLaPregunta } from '../../src/lib/ai/fuentes-del-tema';
+import { avisoDeFigura, bloqueDelTema, buscarFuentesDelTema, casosParaElModelo, completarLoResuelto, elegirParaElModelo, fragmentosParaElModelo, siNombraElRequisito, soloLasQueDeciden, temaDeLaPregunta } from '../../src/lib/ai/fuentes-del-tema';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '../../src/lib/ai/montos-vigentes';
 import { MONTOS } from '../../src/lib/normativa/montos-del-anio';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '../../src/lib/ai/acuerdos-que-unifican';
@@ -765,6 +766,10 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     if (mejores.length > 0) fuentes = [...mejores, ...fuentes];
   }
 
+  // Solo lo que resolvió la Sala, como en la ruta.
+  const elFactor = requisitoDeLaPregunta(pregunta);
+  if (!pideLosVotos(pregunta)) fuentes = await soloLoDeLaSala(admin, fuentes, (s) => ({ document_id: s.doc_id, chunk_id: s.chunk_id, tipo: s.doc_type }), elFactor && !elFactor.comun ? elFactor.termino : null, (s, x) => ({ ...s, chunk_id: x.id, snippet: x.content }));
+
   // El acuerdo que ya unificó el punto, como en la ruta.
   const unificados = puntosUnificados(pregunta);
   const delAcuerdo = unificados.length ? await acuerdosQueUnifican(admin, unificados) : [];
@@ -824,7 +829,7 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
   if (delTema) {
     const presentes = new Set(fuentes.map((s) => s.doc_id));
     const casos = delTema.tipoPedido ? await casosParaElModelo(admin, delTema, 8) : [];
-    const piezas = casos.length ? casos : await fragmentosParaElModelo(admin, elegirParaElModelo(delTema.documentos, 8, presentes), [...delTema.terminos, ...delTema.objeto]);
+    const piezas = casos.length ? casos : soloLasQueDeciden(delTema, await fragmentosParaElModelo(admin, elegirParaElModelo(delTema.documentos, 8, presentes), [...delTema.terminos, ...delTema.objeto], 2, siNombraElRequisito(delTema), delTema.requisito ? (delTema.filas ??= new Map()) : undefined));
     const puestos = new Set(fuentes.map((s) => s.chunk_id));
     fuentes = [
       ...fuentes,
@@ -838,12 +843,26 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     if (leidos.length) AVISOS.set(pregunta, (AVISOS.get(pregunta) ?? '') + bloqueDelTema(delTema, leidos, posiciones, deCasos.length >= 2));
   }
 
+  // El factor que nombra la pregunta, con el texto de las bases, como en la ruta.
+  const requisito = requisitoDeLaPregunta(pregunta);
+  const enLasBases = requisito ? await requisitoEnLasBases(admin, requisito, pregunta) : null;
+  if (enLasBases) {
+    const puestos = new Set(fuentes.map((s) => s.chunk_id));
+    fuentes = [
+      ...fuentes,
+      ...enLasBases.textos.filter((t) => !puestos.has(t.id)).map((t) => ({ chunk_id: t.id, doc_id: t.document_id, doc_title: t.titulo, doc_type: 'bases_estandar' as ChatSource['doc_type'], doc_number: null, snippet: t.content })),
+    ];
+    AVISOS.set(pregunta, (AVISOS.get(pregunta) ?? '') + avisoDelRequisito(enLasBases, (_doc, id) => fuentes.flatMap((s, i) => (s.chunk_id === id ? [i + 1] : []))));
+  }
+
   // Qué resolvió cada resolución, como en la ruta.
   const resolutivas = await resolutivasDe(admin, fuentes.filter((s) => s.doc_type === 'resolucion_tce' && !delTema?.resuelto?.has(s.doc_id)).map((s) => s.doc_id));
+  const votos = await fragmentosDeVoto(admin, fuentes.filter((s) => s.doc_type === 'resolucion_tce').map((s) => ({ document_id: s.doc_id, chunk_id: s.chunk_id })));
   AVISOS.set(
     pregunta,
     (AVISOS.get(pregunta) ?? '') +
-      avisoDeResolutivas([...resolutivas].map(([id, resolutiva]) => ({ numero: fuentes.find((s) => s.doc_id === id)?.doc_number ?? 'Resolución', fuentes: fuentes.flatMap((s, i) => (s.doc_id === id ? [i + 1] : [])), resolutiva }))),
+      avisoDeResolutivas([...resolutivas].map(([id, resolutiva]) => ({ numero: fuentes.find((s) => s.doc_id === id)?.doc_number ?? 'Resolución', fuentes: fuentes.flatMap((s, i) => (s.doc_id === id ? [i + 1] : [])), resolutiva }))) +
+      avisoDelVoto(fuentes.flatMap((s, i) => (votos.has(s.chunk_id) ? [{ n: i + 1, voto: votos.get(s.chunk_id)! }] : []))),
   );
 
   return fuentes;

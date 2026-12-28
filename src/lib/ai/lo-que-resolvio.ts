@@ -28,6 +28,17 @@ export interface LoQueResolvio {
   resolutiva: string | null;
   /** Los fragmentos donde están esas frases y la parte resolutiva. */
   ids: string[];
+  /**
+   * `false`: el análisis de la Sala ni nombra el punto; solo está en lo que
+   * alegaron las partes. En la N° 7259-2025-TCP-S3 se apeló también por el
+   * certificado de aceptabilidad, la Sala falló por el plan HACCP y el chat
+   * dijo que la razón había sido el certificado (28/12/2026).
+   */
+  trata: boolean;
+  /** Las frases cierran el tramo del factor, pero no lo nombran. */
+  porCierre?: boolean;
+  /** El fragmento con más conclusiones de la Sala sobre el punto. */
+  idDeLaConclusion?: string | null;
   /** Cuánto decide sobre el punto: ordena los casos. */
   puntos: number;
 }
@@ -42,11 +53,17 @@ const VOTO = /VOTO\s+(?:SINGULAR|EN\s+DISCORDIA|DIRIMENTE)|FUNDAMENTO\s+DE\s+VOT
 
 /** Habla una parte, o el Tribunal cuenta lo que dijo. */
 const ALEGA =
-  /\b(?:solicita|solicito|sostiene|sostuvo|senala que|senalo|refiere|refirio|manifiesta|manifesto|indica que|indico|alega|alego|argumenta|argumento|afirma|afirmo|precisa que|preciso que|agrega que|anade|cuestiona|cuestiono|a (?:su )?criterio (?:de la entidad|del comite|del impugnante)|segun (?:el|la) (?:impugnante|entidad|comite|adjudicatari)|el comite (?:de seleccion )?(?:concluyo|considero|determino|decidio|sustento|descalifico|senalo)|los evaluadores (?:concluyeron|consideraron))\b/;
-const ANUNCIA = /\b(?:determinar si|corresponde (?:revisar|analizar|determinar|verificar|evaluar|remitir|traer|precisar)|es pertinente (?:remitir|traer|revisar))\b/;
+  /\b(?:solicita|solicito|sostiene|sostuvo|senala que|senalo|refiere|refirio|manifiesta|manifesto|indica que|indico|alega|alego|argumenta|argumento|afirma|afirmo|ha(?:n)? (?:senalado|sostenido|indicado|manifestado|alegado|referido|precisado|argumentado|afirmado|cuestionado)|precisa que|preciso que|agrega que|anade|cuestiona|cuestiono|a (?:su )?criterio (?:de la entidad|del comite|del impugnante)|la entidad (?:contratante )?(?:expreso|informo|reconoc|concluyo|ha dado cuenta)|segun (?:lo indicado por la propia entidad|(?:el|la) (?:impugnante|entidad|comite|adjudicatari))|el comite (?:de seleccion )?(?:concluyo|considero|determino|decidio|sustento|descalifico|senalo)|los evaluadores (?:concluyeron|consideraron))\b/;
+const ANUNCIA = /\b(?:determinar si|corresponde (?:revisar|analizar|determinar|verificar|evaluar|remitir(?:nos|se)?|traer|precisar)|es pertinente (?:remitir(?:nos|se)?|traer|revisar))\b/;
 const CONCLUYE =
   /\b(?:en consecuencia|por (?:lo )?tanto|por lo expuesto|en ese sentido|en esa medida|en el caso concreto|en el presente caso|este (?:colegiado|tribunal)|esta sala|se concluye|concluye que|corresponde|correspondia|no (?:resulta|impidio|impide|constituye|es)|carece de|queda acreditad|no se configura)\b/;
-const CONSECUENCIA = /subsana|descalific|exigib|obligatori|no admi|admision|calificad|valida|incertidumbre|contenido esencial|motivacion|nulidad|suficiente|incumpl|no (?:se haya |ha |haya )?cumpli|forma de acreditacion/;
+const CONSECUENCIA = /subsana|descalific|exigib|obligatori|no admi|admision|calificad|valida|incertidumbre|contenido esencial|motivacion|nulidad|suficiente|incumpl|no (?:se haya |ha |haya )?cumpl[ie]|no (?:se encuentra|esta) acreditad|forma de acreditacion/;
+/** Más lejos, la conclusión ya puede ser de otra cosa. */
+const CERCA_DEL_FACTOR = 30;
+/** Así empieza la conclusión de un punto, aunque no lo nombre. */
+const CIERRA_EL_PUNTO = /^(?:\d{1,3}\. )?(?:en consecuencia|por (?:lo )?tanto|por lo expuesto|en conclusion|en tal sentido|de lo expuesto|estando a lo expuesto)\b/;
+/** Lo que cierra el recurso y no el punto. */
+const DE_TRAMITE = /garantia|por estos fundamentos|no se advierte la concurrencia|causal(?:es)? de improcedencia|agotad[ao] la via|puntos? controvertidos?/;
 /** Vuelve a hablar el Tribunal. */
 const COLEGIADO = /\b(?:este (?:colegiado|tribunal)|esta sala|la sala|el tribunal (?:advierte|concluye|considera)|al respecto|ahora bien|sobre el particular|en el presente caso|en el caso concreto)\b/;
 const FALTA = /omisi|omiti|no (?:se )?(?:present|adjunt|inclu|acompan|incorpor)|falta de|ausencia|no fue (?:present|incorpor)/;
@@ -61,13 +78,49 @@ function anexoDeLaFigura(texto: string, nombres: string[]): string | null {
   return [...veces.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
-function parteResolutiva(filas: FilaDeResolucion[]): { texto: string; entero: string; id: string } | null {
+/**
+ * Lo que va antes del voto en discordia o singular. 523 resoluciones lo traen
+ * al final, a veces más largo que la propia resolución, y dice lo que quería el
+ * vocal que perdió: en la N° 7259-2025-TCP-S3 la Sala declaró fundado el
+ * recurso y revocó la buena pro, y el voto, infundado. El chat contó el voto.
+ */
+export function antesDelVoto<T extends { chunk_index: number; content: string }>(filas: T[]): T[] {
+  const orden = [...filas].sort((a, b) => a.chunk_index - b.chunk_index);
+  const k = orden.findIndex((f) => VOTO.test(f.content));
+  if (k < 0) return orden;
+  return [...orden.slice(0, k), { ...orden[k], content: orden[k].content.slice(0, orden[k].content.search(VOTO)) }];
+}
+
+/**
+ * A 363 resoluciones de 18 328 les falta el rótulo «LA SALA RESUELVE» en el
+ * texto cargado. Se busca su primer numeral al final. Si el texto habla de un
+ * voto y no se ve dónde empieza, mejor ninguna.
+ */
+const PRIMER_NUMERAL = /(?:^|\s)1\s?[.)]{0,2}\s*(?=(?:Declarar|Sancionar|Imponer|No ha lugar|Rectificar|Revocar|Confirmar|Disponer)\b)/i;
+function sinRotulo(filas: FilaDeResolucion[], conVoto: boolean): { f: FilaDeResolucion; t: string; i: number } | null {
+  const ultimo = Math.max(-1, ...filas.map((f) => f.chunk_index));
+  const cierre = filas.filter((f) => f.chunk_index >= ultimo - 6);
+  if (!conVoto && cierre.some((f) => /presente\s+voto|voto\s+en\s+discordia|por\s+mayor[íi]a/i.test(f.content))) return null;
+  // El que más texto trae detrás del numeral: los fragmentos se solapan.
+  return (
+    cierre
+      .map((f) => ({ f, t: limpio(f.content) }))
+      .map((x) => ({ ...x, i: x.t.search(PRIMER_NUMERAL) }))
+      .filter((x) => x.i >= 0 && x.t.length - x.i > 60)
+      .sort((a, b) => b.t.length - b.i - (a.t.length - a.i))[0] ?? null
+  );
+}
+
+function parteResolutiva(todas: FilaDeResolucion[]): { texto: string; entero: string; id: string } | null {
+  const filas = antesDelVoto(todas);
+  const conVoto = todas.some((f) => VOTO.test(f.content));
   // Los fragmentos se solapan: el rótulo sale en dos, y en el primero cortado.
   const con = filas.filter((f) => RESUELVE.test(f.content)).map((f) => ({ f, t: limpio(f.content) }));
-  if (!con.length) return null;
   const cola = ({ t }: { t: string }) => t.slice(t.search(RESUELVE)).replace(RESUELVE, '').replace(/^[\s:]+/, '');
-  const mejor = con.sort((a, b) => cola(b).length - cola(a).length)[0];
-  let texto = cola(mejor);
+  const otra = con.length ? null : sinRotulo(filas, conVoto);
+  if (!con.length && !otra) return null;
+  const mejor = otra ?? con.sort((a, b) => cola(b).length - cola(a).length)[0];
+  let texto = otra ? otra.t.slice(otra.i).trim() : cola(mejor);
   const siguiente = filas.find((f) => f.chunk_index === mejor.f.chunk_index + 1);
   if (siguiente && !RESUELVE.test(siguiente.content)) {
     // El solape: lo que ya estaba al final de uno abre el siguiente.
@@ -87,7 +140,12 @@ function parteResolutiva(filas: FilaDeResolucion[]): { texto: string; entero: st
   return { texto: texto.length > 1100 ? `${texto.slice(0, 1100)}…` : texto, entero: texto, id: mejor.f.id };
 }
 
-export function loQueResolvio(filas: FilaDeResolucion[], figuras: string[]): LoQueResolvio {
+/**
+ * `porPunto`: si el punto controvertido trata de la figura, valen también las
+ * conclusiones que lo cierran sin volver a nombrarla («corresponde declarar
+ * infundada la pretensión en este extremo»).
+ */
+export function loQueResolvio(filas: FilaDeResolucion[], figuras: string[], porPunto = false, tambien: string[] = []): LoQueResolvio {
   const nombres = figuras.flatMap((x) => variantesDeTermino(x).split('|')).map((v) => llano(v).trim()).filter(Boolean);
   const inicio = filas.findIndex((f) => INICIO_DEL_ANALISIS.test(f.content) && f.chunk_index > filas.length / 10);
   const analisis = filas.slice(inicio >= 0 ? inicio : Math.floor(filas.length / 3));
@@ -95,13 +153,26 @@ export function loQueResolvio(filas: FilaDeResolucion[], figuras: string[]): LoQ
   const delAnexo = anexo ? new RegExp(`anexo n[^\\w]{0,4}${anexo}\\b`) : null;
   const nombra = (t: string) => nombres.some((n) => t.includes(n)) || (delAnexo?.test(t) ?? false);
 
+  // Solo se afirma que no lo trata si se ve dónde empieza el análisis.
+  const otros = tambien.flatMap((x) => variantesDeTermino(x).split('|')).map((v) => llano(v).trim()).filter(Boolean);
+  const delAnalisis = antesDelVoto(analisis).map((f, k) => llano(limpio(k === 0 && inicio >= 0 ? f.content.slice(f.content.search(INICIO_DEL_ANALISIS)) : f.content)));
+  const trata = inicio < 0 || delAnalisis.some((t) => nombra(t) || otros.some((n) => t.includes(n)));
+
   const vistas = new Set<string>();
   const frases: Array<{ texto: string; id: string; puntos: number; orden: number }> = [];
+  // La Sala cierra el punto sin volver a nombrar el factor: «En consecuencia, la
+  // precisión consignada en el certificado no implica el incumplimiento…». Sin
+  // esto, de la N° 3269-2026-TCP-S6 solo quedaba el alegato, y el chat la citó a
+  // favor de lo que la Sala rechazó (28/12/2026). Se usa si no hay otra cosa.
+  const deCierre: typeof frases = [];
+  /** Frases desde la última vez que se nombró el factor en este punto. */
+  let trasElFactor = Infinity;
   // «El comité concluyó… Finalmente, no es susceptible de subsanación»: la
   // segunda frase sigue siendo del comité hasta el párrafo siguiente. De ahí
   // salió que la N° 4708-2025-TCP-S1 confirmaba lo que en verdad revocó.
   let habla: 'sala' | 'parte' = 'sala';
   let desdeLaFigura = 99;
+  let enSuPunto = false;
   let orden = 0;
   recorrido: for (const f of analisis) {
     for (const cruda of limpio(f.content).split(/(?<=[.;])\s+(?=(?:\d{1,3}\.\s+)?[A-ZÁÉÍÓÚÑ¿«“"])/)) {
@@ -113,24 +184,43 @@ export function loQueResolvio(filas: FilaDeResolucion[], figuras: string[]): LoQ
       else if (COLEGIADO.test(t)) habla = 'sala';
       const deParte = habla === 'parte';
       if (/(?:^|\s)\d{1,3}\.$/.test(t)) habla = 'sala';
-      const clave = t.slice(-90);
+      // El título sale dos veces: en la lista de puntos y donde se resuelve.
+      if (/puntos? controvertidos?\s*:/.test(t)) {
+        enSuPunto = porPunto && nombra(t);
+        trasElFactor = enSuPunto ? 0 : Infinity;
+        if (enSuPunto) habla = 'sala';
+        continue;
+      }
+      // …o con el número del párrafo siguiente pegado al final.
+      const clave = t.replace(/\s\d{1,3}\.$/, '').slice(-90);
       if (t.length < 50 || vistas.has(clave)) continue;
       vistas.add(clave);
       orden++;
       const directa = nombra(t);
+      // «Entrevista» también sale en un caso de documentos falsos: hace falta que se hable del factor.
+      trasElFactor = porPunto && directa && /\bfactor|puntaje|\bpuntos\b/.test(t) ? 0 : trasElFactor + 1;
+      if (trasElFactor <= CERCA_DEL_FACTOR && !deParte && !ANUNCIA.test(t.slice(0, 160)) && CIERRA_EL_PUNTO.test(t) && !DE_TRAMITE.test(t)) deCierre.push({ texto, id: f.id, puntos: 5, orden });
+      const cierra = enSuPunto && /\b(?:por lo expuesto|en consecuencia|por (?:lo )?tanto|estando a lo expuesto|en ese sentido|en atencion a lo expuesto)\b/.test(t) && /(?:in)?fundad|acog|ampara|desestima|otorga|asigna|puntaje|puntos|revoca|confirma|ratifica|cumpl|acredita/.test(t);
       desdeLaFigura = directa ? 0 : desdeLaFigura + 1;
       const remite = desdeLaFigura <= 3 && /\b(?:dicho|referido|citado|mencionado|aludido) (?:anexo|documento)|dicha (?:omision|declaracion|exigencia|finalidad|transformacion)/.test(t);
-      if (!(directa || remite) || !CONCLUYE.test(t) || deParte || ANUNCIA.test(t)) continue;
-      const puntos = (directa ? 2 : 0) + (FALTA.test(t) ? 3 : 0) + (CONSECUENCIA.test(t) ? 3 : 0) + (/\b(?:en consecuencia|por (?:lo )?tanto|por lo expuesto|se concluye|concluye)\b/.test(t) ? 2 : 0);
+      if (!(directa || remite || cierra) || !CONCLUYE.test(t) || deParte || ANUNCIA.test(t)) continue;
+      // «Corresponde descontar diez puntos por el factor…»: en un factor, eso es lo resuelto.
+      const mueve = porPunto && directa && /\bpuntos?\b|puntaje/.test(t) && /descont|otorgar|retir|asign|revoca|confirma|restar|manten/.test(t);
+      const puntos = (cierra || mueve ? 4 : 0) + (directa ? 2 : 0) + (FALTA.test(t) ? 3 : 0) + (CONSECUENCIA.test(t) ? 3 : 0) + (/\b(?:en consecuencia|por (?:lo )?tanto|por lo expuesto|se concluye|concluye)\b/.test(t) ? 2 : 0);
       if (puntos >= 5) frases.push({ texto, id: f.id, puntos, orden });
     }
   }
-  const mejores = [...frases].sort((a, b) => b.puntos - a.puntos || b.orden - a.orden).slice(0, 4).sort((a, b) => a.orden - b.orden);
+  const mejores = frases.length
+    ? [...frases].sort((a, b) => b.puntos - a.puntos || b.orden - a.orden).slice(0, 4).sort((a, b) => a.orden - b.orden)
+    : deCierre.slice(-3);
   const resolutiva = parteResolutiva(filas);
   return {
     // Se recorta por el medio: lo que se decide suele estar al final de la frase.
     frases: mejores.map((x) => (x.texto.length > 600 ? `${x.texto.slice(0, 200)} (…) ${x.texto.slice(-380)}` : x.texto)),
     resolutiva: resolutiva?.texto ?? null,
+    trata,
+    porCierre: !frases.length && mejores.length > 0,
+    idDeLaConclusion: [...mejores].reverse().sort((a, b) => mejores.filter((x) => x.id === b.id).length - mejores.filter((x) => x.id === a.id).length)[0]?.id ?? null,
     ids: [...new Set([...mejores.map((x) => x.id), ...(resolutiva ? [resolutiva.id] : [])])],
     puntos: mejores.length ? Math.max(...mejores.map((x) => x.puntos)) : 0,
   };
@@ -152,8 +242,20 @@ export function posicionSobreLaOmision(r: LoQueResolvio): 'salva' | 'no_salva' |
 }
 
 /** Lo resuelto, como va bajo el nombre de cada resolución en el aviso al modelo. */
+/**
+ * El fallo salía bien y el motivo no: de la N° 4961-2025-TCP-S4 el chat dijo que
+ * faltaba el certificado de aceptabilidad, y era el microbiológico; de la N°
+ * 4187-2026-TCP-S1, que lo decidió una nota del certificado, y fue que el emisor
+ * no estaba acreditado (28/12/2026).
+ */
+export const MOTIVO_TEXTUAL =
+  ' El MOTIVO de cada resolución va entre comillas «», copiado palabra por palabra de esas frases (la parte que decide, no más de 40 palabras): no lo resumas ni cambies el nombre del documento, de la prueba o de quien incumplió. Si en el análisis o en la conclusión sacas una regla de esas resoluciones, que sea la de esas frases y no una más amplia; si dos parecen opuestas, di qué hecho las distingue.';
+
 export function citarLoResuelto(r: LoQueResolvio): string {
-  const punto = r.frases.length
+  if (!r.trata) return '\n      LA SALA NO DECIDIÓ ESTE PUNTO: solo aparece en lo que alegaron las partes, y el recurso se resolvió por otro motivo. No la presentes como un caso sobre este punto ni digas que se resolvió por él.';
+  const punto = r.frases.length && r.porCierre
+    ? `\n      Así cerró la Sala el tramo donde trata este factor, sin nombrarlo: ${r.frases.map((x) => `«${x}»`).join(' ')} Es lo que decidió la Sala, no una parte. Comprueba en el fragmento que se refiera a este punto; si es de otro, no se lo atribuyas.`
+    : r.frases.length
     ? `\n      Lo que concluyó el Tribunal sobre el punto: ${r.frases.map((x) => `«${x}»`).join(' ')}`
     : '\n      No se halló una conclusión del Tribunal sobre este punto. No le atribuyas ninguna: di que la resolución lo menciona y quién lo planteó.';
   return `${punto}${r.resolutiva ? `\n      Parte resolutiva: «${r.resolutiva}»` : ''}`;
@@ -175,6 +277,9 @@ export function resumirResolutiva(texto: string): string {
   return [corto(cabeza, 260), ...otros.map((o) => corto(o, 220)), ...(extremos ? [corto(extremos, 320)] : []), ...puntos.slice(0, 4).map((p) => corto(p, 190)), ...(puntos.length > 4 ? ['(siguen otras decisiones)'] : []), ...(nulidad ? [corto(nulidad, 220)] : [])].join(' | ').replace(/\s+/g, ' ');
 }
 
+/** Mejor decirlo que callar: sin aviso, el modelo tomó por fallo lo que alegó una parte. */
+export const NO_LEIDA = 'NO SE PUDO LEER su parte resolutiva. No digas qué resolvió: cuenta solo lo que se discutía, salvo que el fragmento muestre a la Sala decidiéndolo.';
+
 const TOPE_DE_RESOLUTIVAS = 10;
 
 /**
@@ -193,6 +298,15 @@ export async function resolutivasDe(db: SupabaseClient, ids: string[]): Promise<
   const { data, error } = await db.from('normative_chunks').select('id, document_id, chunk_index, content').in('document_id', pedidos).like('content', '%RESUELVE%').order('chunk_index');
   if (error) throw new Error(error.message);
   const filas = (data ?? []) as Array<FilaDeResolucion & { document_id: string }>;
+  // Las que no traen el rótulo se leen enteras: hay que ver si traen un voto.
+  await Promise.all(
+    pedidos
+      .filter((id) => !filas.some((f) => f.document_id === id))
+      .map(async (id) => {
+        const r = await db.from('normative_chunks').select('id, document_id, chunk_index, content').eq('document_id', id).order('chunk_index').limit(200);
+        if (!r.error) filas.push(...((r.data ?? []) as typeof filas));
+      }),
+  );
   // La decisión suele seguir en el fragmento siguiente.
   const ultimos = pedidos.flatMap((id) => filas.filter((f) => f.document_id === id).slice(-1));
   if (ultimos.length) {
@@ -204,6 +318,7 @@ export async function resolutivasDe(db: SupabaseClient, ids: string[]): Promise<
     const r = parteResolutiva(filas.filter((f) => f.document_id === id));
     // Cortada tras el rótulo no dice nada: mejor ninguna.
     if (r && r.texto.length > 60) salida.set(id, resumirResolutiva(r.entero));
+    else salida.set(id, NO_LEIDA);
   }
   return salida;
 }
@@ -211,6 +326,99 @@ export async function resolutivasDe(db: SupabaseClient, ids: string[]): Promise<
 export function avisoDeResolutivas(lista: Array<{ numero: string; fuentes: number[]; resolutiva: string }>): string {
   if (!lista.length) return '';
   return `\n\nQUÉ SE RESOLVIÓ EN CADA RESOLUCIÓN QUE TIENES ENTRE TUS FUENTES (copiado de su parte resolutiva):\n${lista
-    .map((x) => `  - ${x.numero} ${x.fuentes.slice(0, 3).map((n) => `[${n}]`).join(' ')}: «${x.resolutiva}»`)
+    .map((x) => `  - ${x.numero} ${x.fuentes.slice(0, 3).map((n) => `[${n}]`).join(' ')}: ${x.resolutiva === NO_LEIDA ? NO_LEIDA : `«${x.resolutiva}»`}`)
     .join('\n')}\nNo hace falta citarlas todas. Pero si dices que el Tribunal confirmó, revocó, admitió, descalificó o anuló algo, tiene que coincidir con esta lista: los fragmentos suelen traer el motivo del comité o el alegato de una parte, que la Sala pudo rechazar. La lista resuelve el recurso entero; si no dice qué pasó con el punto de la pregunta y el fragmento tampoco muestra a la Sala decidiéndolo, cuéntalo como lo que se discutió y no como lo que se resolvió.`;
 }
+
+/** De esos fragmentos, los que salen del voto de un vocal: id → qué voto es. */
+export async function fragmentosDeVoto(db: SupabaseClient, lista: Array<{ document_id: string; chunk_id: string }>): Promise<Map<string, string>> {
+  const salida = new Map<string, string>();
+  if (!lista.length) return salida;
+  const { data, error } = await db
+    .from('normative_chunks')
+    .select('document_id, chunk_index, content')
+    .in('document_id', [...new Set(lista.map((f) => f.document_id))])
+    .or('content.like.%VOTO%EN%DISCORDIA%,content.like.%VOTO%SINGULAR%');
+  if (error) throw new Error(error.message);
+  const desde = new Map<string, { i: number; voto: string }>();
+  for (const f of (data ?? []) as Array<{ document_id: string; chunk_index: number; content: string }>) {
+    const m = f.content.match(VOTO);
+    if (m && f.chunk_index < (desde.get(f.document_id)?.i ?? Infinity)) desde.set(f.document_id, { i: f.chunk_index, voto: m[0].replace(/\s+/g, ' ').toLowerCase() });
+  }
+  const dudosos = lista.filter((f) => desde.has(f.document_id));
+  if (!dudosos.length) return salida;
+  const r = await db.from('normative_chunks').select('id, chunk_index').in('id', dudosos.map((f) => f.chunk_id));
+  if (r.error) throw new Error(r.error.message);
+  const indice = new Map(((r.data ?? []) as Array<{ id: string; chunk_index: number }>).map((x) => [x.id, x.chunk_index]));
+  // El fragmento donde empieza trae también el final de la resolución.
+  for (const f of dudosos) if ((indice.get(f.chunk_id) ?? -1) > desde.get(f.document_id)!.i) salida.set(f.chunk_id, desde.get(f.document_id)!.voto);
+  return salida;
+}
+
+/**
+ * Los precedentes sin los votos de los vocales: el evaluador los citaba como
+ * criterio del Tribunal. Si no se puede comprobar, quedan como vinieron.
+ */
+export async function sinVotos<T>(db: SupabaseClient, lista: T[], de: (f: T) => { document_id?: string | null; chunk_id?: string | null; tipo: string }): Promise<T[]> {
+  const suyos = lista.map(de).flatMap((x) => (x.tipo === 'resolucion_tce' && x.document_id && x.chunk_id ? [{ document_id: x.document_id, chunk_id: x.chunk_id }] : []));
+  const votos = await fragmentosDeVoto(db, suyos).catch((e: Error) => {
+    console.error('[votos] no comprobados:', e.message);
+    return new Map<string, string>();
+  });
+  return votos.size ? lista.filter((f) => !votos.has(de(f).chunk_id ?? '')) : lista;
+}
+
+/** Ese fragmento, si la Sala concluyó algo. */
+export const delQueConcluye = <F extends { id: string }>(r: LoQueResolvio, filas: F[]): F | undefined =>
+  r.frases.length ? filas.find((x) => x.id === r.idDeLaConclusion) : undefined;
+
+/** Quien pregunta por los votos sí los quiere leer. */
+export const pideLosVotos = (pregunta: string) => /\bvotos?\b|en discordia|dirimente/i.test(pregunta);
+
+/**
+ * Lo que queda entre las fuentes es lo que resolvió la Sala: fuera los votos
+ * y, si se pregunta por un factor, las resoluciones cuyo análisis no lo trata.
+ *
+ * Al modelo ya se le avisaba y no bastó: el 28/12/2026 contó otra vez que la
+ * N° 7259-2025-TCP-S3 rechazaba el certificado de aceptabilidad, con un
+ * fragmento del voto en discordia, que además lo daba por válido. La Sala
+ * resolvió por otro motivo.
+ */
+export async function soloLoDeLaSala<T>(
+  db: SupabaseClient,
+  lista: T[],
+  de: (f: T) => { document_id?: string | null; chunk_id?: string | null; tipo: string },
+  factor: string | null,
+  /** El mismo documento con otro fragmento: el que concluye, por el que solo alega. */
+  con?: (f: T, fila: FilaDeResolucion) => T,
+): Promise<T[]> {
+  const sin = await sinVotos(db, lista, de);
+  if (!factor) return sin;
+  const docs = [...new Set(sin.map(de).flatMap((x) => (x.tipo === 'resolucion_tce' && x.document_id ? [x.document_id] : [])))].slice(0, 12);
+  const no = new Set<string>();
+  const concluye = new Map<string, FilaDeResolucion>();
+  await Promise.all(
+    docs.map(async (id) => {
+      const { data, error } = await db.from('normative_chunks').select('id, document_id, chunk_index, content').eq('document_id', id).order('chunk_index').limit(200);
+      // Sin poder leerla entera no se afirma que no lo trata.
+      if (error || !data?.length) return;
+      const r = loQueResolvio(data as FilaDeResolucion[], [factor], true);
+      if (!r.trata) no.add(id);
+      const mejor = delQueConcluye(r, data as FilaDeResolucion[]);
+      if (mejor && !sin.some((f) => r.ids.includes(de(f).chunk_id ?? ''))) concluye.set(id, mejor);
+    }),
+  );
+  return sin.flatMap((f) => {
+    const id = de(f).document_id ?? '';
+    if (no.has(id)) return [];
+    const mejor = con && concluye.get(id);
+    if (!mejor) return [f];
+    concluye.delete(id);
+    return [con(f, mejor)];
+  });
+}
+
+export const avisoDelVoto = (lista: Array<{ n: number; voto: string }>): string =>
+  lista.length
+    ? `\n\nESTAS FUENTES NO SON LO QUE RESOLVIÓ LA SALA: ${lista.map((x) => `[${x.n}] es de un ${x.voto}`).join('; ')}. Es la opinión de un vocal; la de un voto en discordia perdió la votación. No la cites como criterio del Tribunal. Si aporta, di expresamente que es el voto de un vocal y qué decidió la mayoría, según la parte resolutiva.`
+    : '';

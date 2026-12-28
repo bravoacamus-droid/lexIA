@@ -11,7 +11,8 @@
  * cita normativa correspondiente.
  */
 import type { NormativeDocType } from '@/lib/supabase/types';
-import { citarLoResuelto, resolutivasDe } from '@/lib/ai/lo-que-resolvio';
+import { requisitoDeLaPregunta, requisitoEnLasBases } from '@/lib/ai/factores-y-requisitos';
+import { citarLoResuelto, NO_LEIDA, resolutivasDe, soloLoDeLaSala } from '@/lib/ai/lo-que-resolvio';
 import { buscarFuentesDelTema, casosParaElModelo, completarTema, figuraDeLaPregunta, temaDeLaPregunta, tipoDeCasosPedido } from '@/lib/ai/fuentes-del-tema';
 import { idsOcultos } from '@/lib/normativa/ocultos';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -136,6 +137,10 @@ export async function searchNormativa(
   // punto. Solo si lo pide así, porque suma unos segundos.
   const tipoPedido = tipoDeCasosPedido(opts.query) ?? (filterType === 'resolucion_tce' && figuraDeLaPregunta(opts.query) ? 'resolucion_tce' : null);
   const casosPromesa = tipoPedido ? casosDeLaVoz(opts.query, tipoPedido, leyDeLaLlamada) : Promise.resolve([] as NormativaSearchResult[]);
+
+  // Un factor de evaluación por su nombre: el texto de las bases, por código.
+  const requisito = !filterType || (filterType as string) === 'bases_estandar' ? requisitoDeLaPregunta(opts.query) : null;
+  const requisitoPromesa = requisito ? requisitoEnLasBases(createAdminClient(), requisito, opts.query).catch(() => null) : Promise.resolve(null);
 
   // Query expansion — feedback César 08/07/2026: cuando el usuario
   // preguntó por "gestión de riesgos en contrato menor", el embedding
@@ -463,9 +468,24 @@ export async function searchNormativa(
     );
   }
 
+  const enLasBases = await requisitoPromesa;
+  if (enLasBases) {
+    comoResultado.push(
+      ...enLasBases.textos.slice(0, 2).map((t): NormativaSearchResult => ({
+        type: 'bases_estandar' as NormativaSearchResult['type'],
+        documentId: t.document_id,
+        citation: t.titulo,
+        title: t.titulo,
+        snippet: `Las bases estándar regulan «${enLasBases.requisito}» en: ${enLasBases.bases.join('; ')}. Lo que va entre corchetes lo completa cada entidad. Texto en ${t.bases.join('; ')}:\n${t.seccion.slice(0, 1800)}`,
+        similarity: 1,
+      })),
+    );
+  }
+
   const deLosCasos = await casosPromesa;
   const yaEnCasos = new Set(deLosCasos.map((r) => r.snippet));
-  return conLoResuelto([...comoResultado, ...deLaConsecuencia, ...deLosCasos, ...rows.filter((r) => !yaEnCasos.has(r.content)).map((r) => {
+  const deLaSala = await soloLoDeLaSala(createAdminClient(), rows, (r) => ({ document_id: (r as { document_id?: string }).document_id, chunk_id: (r as { chunk_id?: string }).chunk_id, tipo: r.doc_type }), requisito && !requisito.comun ? requisito.termino : null, (r, x) => ({ ...r, chunk_id: x.id, content: x.content }));
+  return conLoResuelto([...comoResultado, ...deLaConsecuencia, ...deLosCasos, ...deLaSala.filter((r) => !yaEnCasos.has(r.content)).map((r) => {
     const numberPart = r.doc_number ? ` ${r.doc_number}` : '';
     const typeLabel = formatTypeLabel(r.doc_type);
     return {
@@ -493,11 +513,17 @@ export async function searchNormativa(
   })]);
 }
 
+/** El factor que nombra la pregunta, si no es de los de uso común. */
+const factorPropio = (query: string) => {
+  const r = requisitoDeLaPregunta(query);
+  return r && !r.comun ? r.termino : null;
+};
+
 /** Hasta cuatro casos del tipo pedido, con lo que decidió cada uno. */
 async function casosDeLaVoz(query: string, tipo: NormativeDocType, ley: string | null): Promise<NormativaSearchResult[]> {
   const trabajo = (async () => {
     // La figura conocida no necesita al modelo rápido.
-    const tema = figuraDeLaPregunta(query) ? completarTema(null, query) : await temaDeLaPregunta(query, 2500);
+    const tema = figuraDeLaPregunta(query) || factorPropio(query) ? completarTema(null, query) : await temaDeLaPregunta(query, 2500);
     if (!tema) return [];
     const admin = createAdminClient();
     const f = await buscarFuentesDelTema(admin, { ...tema, tipo }, { ley });
@@ -542,7 +568,7 @@ async function conLoResuelto(lista: NormativaSearchResult[]): Promise<NormativaS
     const suya = r.documentId ? resolutivas.get(r.documentId) : undefined;
     if (!suya) return r;
     resolutivas.delete(r.documentId!);
-    return { ...r, loResuelto: `Parte resolutiva: «${suya}»` };
+    return { ...r, loResuelto: suya === NO_LEIDA ? suya : `Parte resolutiva: «${suya}»` };
   });
 }
 
@@ -641,7 +667,7 @@ export function formatResultsForLLM(
 
   const items = results
     .map((r, i) => {
-      return `[Fuente ${i + 1}] ${r.citation} — ${r.title}\n${r.loResuelto ? `LO QUE RESOLVIÓ EL TRIBUNAL (dilo así; el fragmento puede traer lo que alegó una parte): ${r.loResuelto}\n` : ''}${r.snippet}`;
+      return `[Fuente ${i + 1}] ${r.citation} — ${r.title}\n${r.loResuelto ? `LO QUE RESOLVIÓ EL TRIBUNAL (dilo así, con el motivo en esas mismas palabras y sin cambiar el nombre del documento ni de quien incumplió; el fragmento puede traer lo que alegó una parte): ${r.loResuelto}\n` : ''}${r.snippet}`;
     })
     .join('\n\n---\n\n');
 

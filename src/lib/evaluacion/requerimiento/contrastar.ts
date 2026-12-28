@@ -24,6 +24,7 @@
  * comprueba contra el texto. Cada tema que falla se salta: el auditor
  * general sigue cubriendo el documento.
  */
+import { sinVotos } from '@/lib/ai/lo-que-resolvio';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { generatorModel } from '@/lib/ai/gemini';
@@ -276,7 +277,7 @@ export async function precedentesParaTexto(
   }
 
   // Ocultos fuera (duplicados, derogados).
-  const todos = [...literales, ...semanticos];
+  const todos = await sinVotos(db, [...literales, ...semanticos], (f) => ({ document_id: f.document_id, chunk_id: f.id, tipo: f.tipo }));
   const ocultos = new Set<string>();
   if (todos.length) {
     const { data } = await db.from('normative_documents').select('id').in('id', Array.from(new Set(todos.map((f) => f.document_id)))).eq('oculto', true);

@@ -30,6 +30,7 @@
  * El modelo confirma o corrige la ficha y deja dichas las posiciones
  * cuando el Tribunal está dividido.
  */
+import { antesDelVoto, sinVotos } from '@/lib/ai/lo-que-resolvio';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { chatModel } from '@/lib/ai/gemini';
@@ -151,7 +152,7 @@ export async function fuentesDeLaBiblioteca(
       // Un fragmento por documento: siete fragmentos de la misma
       // resolución no son siete criterios.
       const vistos = new Set<string>();
-      const filas = ((data ?? []) as Fragmento[])
+      const filas = (await sinVotos(cliente, (data ?? []) as Fragmento[], (f) => ({ ...f, tipo: f.doc_type })))
         .filter((f) => !vistos.has(f.document_id) && (vistos.add(f.document_id), true))
         .slice(0, capa.cupo);
       return { capa: capa.nombre, fragmentos: filas };
@@ -195,10 +196,11 @@ export async function resolucionesCitadas(
     if (!doc) continue;
     const { data: trozos } = await cliente
       .from('normative_chunks')
-      .select('id, content')
+      .select('id, chunk_index, content')
       .eq('document_id', doc.id)
+      .order('chunk_index')
       .limit(80);
-    const puntuados = ((trozos ?? []) as Array<{ id: string; content: string }>)
+    const puntuados = antesDelVoto((trozos ?? []) as Array<{ id: string; chunk_index: number; content: string }>)
       .map((t) => {
         const ws = new Set(
           t.content.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').match(/[a-z]{6,}/g) ?? [],
