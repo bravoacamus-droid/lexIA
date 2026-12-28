@@ -40,9 +40,11 @@
  * respuesta (ver la nota de las facetas en la ruta del chat). Se le dan
  * unos pocos documentos más, y la lista completa la ve el usuario.
  */
+import { pedidoPorContenido } from '@/lib/ai/pronunciamientos-por-contenido';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
+import { citarLoResuelto, loQueResolvio, posicionSobreLaOmision, type FilaDeResolucion, type LoQueResolvio } from '@/lib/ai/lo-que-resolvio';
 import { DECISION } from '@/lib/ai/consulta-de-criterio';
 import { bajadaDeResolucion, variantesDeTermino } from '@/lib/busqueda/todas-las-palabras';
 import type { ChatSource, NormativeDocType } from '@/lib/supabase/types';
@@ -52,6 +54,87 @@ export interface TemaDeLaPregunta {
   terminos: string[];
   /** El objeto concreto («estructuras metálicas»): no filtra, ordena. */
   objeto: string[];
+  /** Pidió casos de un órgano («¿en qué resoluciones…?»): se buscan esos documentos. */
+  tipo?: NormativeDocType | null;
+  /** Pregunta por un documento que no se presentó o quedó incompleto. */
+  porOmision?: boolean;
+  /** Otros nombres con que los documentos llaman a la primera expresión. */
+  otros?: string[];
+}
+
+/**
+ * «¿En qué resoluciones se analizó…?», «quiero una resolución que…».
+ *
+ * De nueve preguntas así entre setiembre y diciembre de 2026, seis acabaron en
+ * «no aparece»: los pronunciamientos ocupaban las plazas, o las expresiones
+ * eran generales y la búsqueda se rendía. Aquí el usuario ya dijo qué quiere:
+ * documentos de ese órgano.
+ */
+const SUSTANTIVO: Array<[NormativeDocType, string]> = [
+  ['resolucion_tce', 'resoluci(?:on|ones)(?! (?:directoral|jefatural|ministerial|suprema|de(?:l)? contrato|de casos|de controversias|contractual))'],
+  ['pronunciamiento', 'pronunciamientos?'],
+  ['opinion', 'opini(?:on|ones)'],
+];
+const llano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+export function tipoDeCasosPedido(pregunta: string): NormativeDocType | null {
+  // «El pronunciamiento con más observaciones de cada objeto» se cuenta y va
+  // por su propia vía (`pronunciamientos-por-contenido.ts`): aquí serían otros.
+  if (pedidoPorContenido(pregunta)) return null;
+  const t = llano(pregunta);
+  // Con un número pide ese documento, no una búsqueda.
+  if (/\b(?:resolucion|pronunciamiento|opinion)\s+(?:n[.°ºo]*\s*)?[a-z]?\d/.test(t)) return null;
+  for (const [tipo, s] of SUSTANTIVO) {
+    const pide = new RegExp(
+      `\\b(?:en )?(?:que|cuales?|cual)(?: son| es)?(?: las?| los?)? ${s}\\b|\\b(?:quiero|necesito|dame|dime|busca\\w*|muestra\\w*|muestrame|indi(?:ca|que)\\w*|señal\\w*|senal\\w*|menciona\\w*|extrai\\w*|existen?|hay|cita\\w*)\\b(?: \\S+){0,5}? ${s}\\b`,
+    );
+    if (pide.test(t)) return tipo;
+  }
+  if (/\b(?:en que|que|algun|un) (?:proceso|procedimiento|caso|recurso)s?\b.{0,90}\btribunal\b/.test(t) && /\b(?:quiero|dime|digas|indi(?:ca|que)\w*|dame|busca\w*|senal\w*)\b/.test(t)) return 'resolucion_tce';
+  return null;
+}
+
+/**
+ * Figuras que se preguntan por su artículo o su anexo y que los documentos
+ * llaman de otra manera: **agrega ahí cada una nueva**.
+ *
+ * La declaración jurada del numeral 72.3 es la que acompaña a la experiencia
+ * que viene de una reorganización societaria, y su número de anexo cambia en
+ * cada base estándar (11, 12, 13, 14 o 15): buscar «anexo n° 14» trae otra
+ * cosa. El 27/12/2026 el chat dijo que no había ninguna resolución, con la
+ * N° 9097-2026-TCP-S3 en la biblioteca.
+ */
+const FIGURAS: Array<{ si: RegExp; termino: string; otros?: string[]; nota: string }> = [
+  {
+    si: /declaracion jurada.{0,120}\b72\.3\b|\b72\.3\b.{0,120}declaracion jurada/,
+    termino: 'reorganización societaria',
+    nota: 'La declaración jurada del numeral 72.3 es la que se presenta cuando la experiencia del postor viene de una reorganización societaria (fusión, escisión) y declara que no procede de una persona jurídica inhabilitada. Su número de anexo cambia según las bases estándar (11, 12, 13, 14 o 15): reconócela por eso y no por el número.',
+  },
+  {
+    si: /(?:declaracion jurada|anexo|formato).{0,80}experiencia y (?:calificaciones|formacion academica) del personal clave/,
+    termino: 'experiencia y calificaciones del personal clave',
+    otros: ['experiencia y formación académica del personal clave'],
+    nota: 'La declaración jurada de experiencia y calificaciones del personal clave es el anexo donde el postor presenta a su personal clave. Su número cambia según las bases estándar (15, 16 o 19) y en algunas se titula «Experiencia y formación académica del personal clave». No es lo mismo que los certificados o constancias que acreditan esa experiencia.',
+  },
+];
+/** Cómo dicen los documentos que algo faltó. */
+const OMISION = /omisi[oó]n|omiti[oó]|omitid|no (?:se )?(?:present|adjunt|inclu|acompañ)|falta de (?:presentaci[oó]n|llenado|firma)|ausencia de/gi;
+export const figuraDeLaPregunta = (pregunta: string) => FIGURAS.find((f) => f.si.test(llano(pregunta))) ?? null;
+
+/** Lo que el código sabe de la pregunta, sobre lo que propuso el modelo (o sin él, si no respondió). */
+export function completarTema(tema: TemaDeLaPregunta | null, pregunta: string): TemaDeLaPregunta | null {
+  const tipo = tipoDeCasosPedido(pregunta);
+  const figura = figuraDeLaPregunta(pregunta);
+  const porOmision = /\bomisi|\bomiti|no (?:se )?(?:present|adjunt)|falta de presentacion/.test(llano(pregunta));
+  if (!figura) return tema && { ...tema, tipo, porOmision };
+  // El número de anexo no: cambia en cada base. Y si el modelo no dio nada, lo que pregunta el texto.
+  const suyos = (tema?.terminos ?? []).filter((x) => !/^anexo|72\.3|numeral/.test(x) && x !== figura.termino);
+  const t = llano(pregunta);
+  // «Declaración jurada» solo si hace falta un segundo término: el nombre de la
+  // figura ya la distingue, y la N° 9047-2026-TCP-S1 —la falta del anexo del
+  // personal clave— no usa esas palabras.
+  const segundo = /subsan|omisi|omiti|no present|falta/.test(t) ? 'subsanación' : (suyos.find((x) => !/declaraci[oó]n jurada/.test(x)) ?? 'declaración jurada');
+  const terminos = [figura.termino, segundo];
+  return { terminos, objeto: tema?.objeto ?? [], tipo, porOmision, otros: figura.otros };
 }
 
 const SISTEMA = `Preparas una búsqueda por palabras exactas en una biblioteca de contrataciones públicas peruanas (Ley N° 32069, su Reglamento, bases estándar, resoluciones del Tribunal, acuerdos de Sala Plena, opiniones y pronunciamientos del OECE).
@@ -74,6 +157,10 @@ const limpiar = (lista: unknown, tope: number): string[] =>
 
 /** null si la pregunta no plantea un tema, o si el modelo no respondió a tiempo. */
 export async function temaDeLaPregunta(texto: string, tiempoMs = 4000): Promise<TemaDeLaPregunta | null> {
+  return completarTema(await temaSegunElModelo(texto, tiempoMs), texto);
+}
+
+async function temaSegunElModelo(texto: string, tiempoMs: number): Promise<TemaDeLaPregunta | null> {
   const plano = texto.replace(/\s+/g, ' ').trim();
   if (plano.length < 30 || plano.length > 2000) return null;
   try {
@@ -145,9 +232,17 @@ export interface FuentesDelTema {
   terminos: string[];
   /** El objeto concreto, si lo hay: ordena y ayuda a elegir fragmentos. */
   objeto: string[];
-  /** Cuántos documentos de la biblioteca contienen todas las expresiones. */
+  /** Cuántos documentos de la biblioteca contienen todas las expresiones (del tipo pedido, si pidió uno). */
   total: number;
   documentos: DocumentoDelTema[];
+  /** El usuario pidió documentos de este tipo («¿en qué resoluciones…?»). */
+  tipoPedido?: NormativeDocType;
+  porOmision?: boolean;
+  otros?: string[];
+  /** Los que solo salieron con el otro nombre: se leen aparte para que no los tapen los demás. */
+  conOtroNombre?: string[];
+  /** Por resolución, lo que concluyó sobre el punto y su parte resolutiva. */
+  resuelto?: Map<string, LoQueResolvio>;
   /**
    * Solo en la consulta por la consecuencia de un defecto: los documentos
    * que lee el modelo, ya elegidos y en orden, y las expresiones con que
@@ -204,6 +299,29 @@ export async function buscarFuentesDelTema(
   };
 
   let terminos = tema.terminos;
+  if (tema.tipo) {
+    const [suyas, ...conOtroNombre] = await Promise.all([
+      casosDelTipo(consulta, terminos, tema.tipo),
+      ...(tema.otros ?? []).map((o) => casosDelTipo(consulta, [o, ...terminos.slice(1)], tema.tipo!)),
+    ]);
+    const aparte: string[] = [];
+    if (suyas) {
+      const ya = new Set(suyas.filas.map((x) => x.document_id));
+      for (const o of conOtroNombre) {
+        const nuevas = (o?.filas ?? []).filter((x) => !ya.has(x.document_id));
+        for (const x of nuevas) ya.add(x.document_id);
+        suyas.filas.push(...nuevas);
+        aparte.push(...nuevas.map((x) => x.document_id));
+        suyas.total += nuevas.length;
+      }
+    }
+    if (suyas) {
+      const cabecera = await Promise.all(['ley', 'bases_estandar'].map((t) => consulta(suyas.terminos, 0, t)));
+      const ids = [...new Set([...suyas.filas, ...cabecera.flat()].map((f) => f.document_id))];
+      const f = await armarFuentesDelTema(supabase, ids, suyas.terminos, tema.objeto.filter((o) => !suyas.terminos.includes(o)), suyas.total);
+      return { ...f, tipoPedido: tema.tipo, porOmision: tema.porOmision, otros: tema.otros, conOtroNombre: aparte };
+    }
+  }
   let primera = await consulta(terminos, 0);
   // Tres expresiones a la vez pueden no coincidir en ningún documento:
   // se suelta la última, que es la menos central.
@@ -242,6 +360,25 @@ export async function buscarFuentesDelTema(
   const ids = Array.from(new Set([...primera, ...resto.flat()].map((f) => f.document_id)));
   // Si el objeto pasó a filtrar (arriba), ya va entre los términos.
   return armarFuentesDelTema(supabase, ids, terminos, tema.objeto.filter((o) => !terminos.includes(o)), total);
+}
+
+/**
+ * Los documentos del tipo pedido. A diferencia de la búsqueda general, muchos
+ * no la invalidan: pidió resoluciones, y de las más recientes se eligen luego
+ * las que tratan el punto en un mismo fragmento (`casosParaElModelo`).
+ */
+async function casosDelTipo(
+  consulta: (terminos: string[], desde: number, tipo: string | null) => Promise<Fila[]>,
+  todos: string[],
+  tipo: NormativeDocType,
+): Promise<{ filas: Fila[]; terminos: string[]; total: number } | null> {
+  for (const terminos of todos.length > 2 ? [todos, todos.slice(0, 2)] : [todos]) {
+    const filas = await consulta(terminos, 0, tipo);
+    if (!filas.length) continue;
+    const total = Number(filas[0].total);
+    return { filas: total > POR_PAGINA ? [...filas, ...(await consulta(terminos, POR_PAGINA, tipo))] : filas, terminos, total };
+  }
+  return null;
 }
 
 /**
@@ -376,6 +513,85 @@ export function elegirParaElModelo(documentos: DocumentoDelTema[], tope: number,
   return elegidos;
 }
 
+/** De cuántos candidatos se lee el texto para elegir los casos pedidos. */
+const CASOS_A_LEER = 40;
+
+/**
+ * Los casos del tipo pedido, elegidos por su texto: primero los que juntan más
+ * expresiones de la pregunta en un mismo fragmento con señales de decisión.
+ * Que las palabras estén en algún lugar de una resolución de cien páginas no
+ * dice que la trate.
+ */
+export async function casosParaElModelo(supabase: SupabaseClient, f: FuentesDelTema, tope: number) {
+  const aparte = new Set(f.conOtroNombre ?? []);
+  const ordenados = f.documentos
+    .filter((d) => d.tipo === f.tipoPedido && d.fragmentos.length > 0)
+    .sort((a, b) => Number(b.conObjeto) - Number(a.conObjeto) || b.menciones - a.menciones || String(b.fecha ?? '').localeCompare(String(a.fecha ?? '')));
+  const delTipo = [...ordenados.filter((d) => !aparte.has(d.document_id)).slice(0, CASOS_A_LEER), ...ordenados.filter((d) => aparte.has(d.document_id)).slice(0, 20)];
+  // Si preguntan por una omisión, vale más el párrafo que la dice junto al documento omitido.
+  const nombres = variantesDeTermino(f.terminos[0] ?? '').split('|').map(normalizar).filter(Boolean);
+  const cerca = (contenido: string) => {
+    if (!f.porOmision) return 0;
+    return [...contenido.matchAll(OMISION)].some((m) => {
+      const alrededor = normalizar(contenido.slice(Math.max(0, m.index - 250), m.index + 250));
+      return nombres.some((n) => alrededor.includes(n));
+    })
+      ? 8
+      : 0;
+  };
+  // De veinte en veinte: la base es pequeña.
+  const piezas: Awaited<ReturnType<typeof fragmentosParaElModelo>> = [];
+  const filas = new Map<string, FilaDeResolucion[]>();
+  for (let i = 0; i < delTipo.length; i += 20) piezas.push(...(await fragmentosParaElModelo(supabase, delTipo.slice(i, i + 20), [...f.terminos, ...(f.otros ?? []), ...f.objeto], 2, cerca, filas)));
+  const mejor = new Map<string, number>();
+  for (const p of piezas) mejor.set(p.document_id, Math.max(mejor.get(p.document_id) ?? 0, p.puntos));
+  if (f.tipoPedido !== 'resolucion_tce') {
+    const elegidos = [...mejor.entries()].sort((a, b) => b[1] - a[1]).slice(0, tope).map(([id]) => id);
+    return elegidos.flatMap((id) => piezas.filter((p) => p.document_id === id));
+  }
+  // En las resoluciones mandan las que deciden el punto, y se leen por donde lo
+  // deciden: los antecedentes traen lo que alegó cada parte.
+  const resuelto = new Map([...mejor.keys()].map((id) => [id, loQueResolvio(filas.get(id) ?? [], [f.terminos[0], ...(f.otros ?? [])])]));
+  const porPuntos = [...mejor.entries()]
+    .map(([id, puntos]) => ({ id, puntos: puntos + (resuelto.get(id)!.frases.length ? 15 + 2 * resuelto.get(id)!.puntos : 0) + (f.porOmision && posicionSobreLaOmision(resuelto.get(id)!) ? 12 : 0) }))
+    .sort((a, b) => b.puntos - a.puntos)
+    .map((x) => x.id);
+  const elegidos = porPuntos.slice(0, tope);
+  // Las dos posiciones, si las hay: con ocho que admiten subsanar parecía que
+  // ninguna sala opinaba lo contrario, y la N° 8337-2026-TCP-S4 lo hace.
+  if (f.porOmision && tope >= 4) {
+    for (const posicion of ['no_salva', 'salva'] as const) {
+      const suyas = porPuntos.filter((id) => posicionSobreLaOmision(resuelto.get(id)!) === posicion);
+      for (const id of suyas.slice(0, 2)) {
+        if (elegidos.includes(id)) continue;
+        // Cede el último que no tomó posición o que repite la otra.
+        const cede = [...elegidos].reverse().find((x) => posicionSobreLaOmision(resuelto.get(x)!) !== posicion);
+        if (cede) elegidos.splice(elegidos.indexOf(cede), 1, id);
+      }
+    }
+  }
+  f.resuelto = new Map(elegidos.map((id) => [id, resuelto.get(id)!]));
+  return elegidos.flatMap((id) => {
+    const r = resuelto.get(id)!;
+    const suyas = piezas.filter((p) => p.document_id === id);
+    const ids = new Set([...r.ids, ...(r.frases.length ? [] : suyas.map((p) => p.id))]);
+    return (filas.get(id) ?? []).filter((x) => ids.has(x.id)).map((x) => ({ id: x.id, document_id: id, content: x.content, doc: suyas[0].doc, puntos: mejor.get(id)! }));
+  });
+}
+
+/**
+ * Lo resuelto por las demás resoluciones que ya estaban entre las fuentes: el
+ * modelo también las nombra, y con solo el alegato las contaría al revés.
+ */
+export async function completarLoResuelto(supabase: SupabaseClient, f: FuentesDelTema, leidos: DocumentoDelTema[]): Promise<void> {
+  if (f.tipoPedido !== 'resolucion_tce') return;
+  const faltan = leidos.filter((d) => d.tipo === 'resolucion_tce' && !f.resuelto?.has(d.document_id)).slice(0, 8);
+  if (!faltan.length) return;
+  const filas = new Map<string, FilaDeResolucion[]>();
+  await fragmentosParaElModelo(supabase, faltan, f.terminos, 1, undefined, filas);
+  f.resuelto = new Map([...(f.resuelto ?? []), ...faltan.map((d) => [d.document_id, loQueResolvio(filas.get(d.document_id) ?? [], [f.terminos[0], ...(f.otros ?? [])])] as const)]);
+}
+
 /**
  * El texto entero de los fragmentos que leerá el modelo: hasta dos por
  * documento, los que ANALIZAN el punto.
@@ -397,7 +613,10 @@ export async function fragmentosParaElModelo(
   elegidos: DocumentoDelTema[],
   expresiones: string[],
   porDocumento = 2,
-): Promise<Array<{ id: string; document_id: string; content: string; doc: DocumentoDelTema }>> {
+  extra: (contenido: string) => number = () => 0,
+  /** Deja aquí los documentos enteros que leyó, para no pedirlos dos veces. */
+  leidas?: Map<string, FilaDeResolucion[]>,
+): Promise<Array<{ id: string; document_id: string; content: string; doc: DocumentoDelTema; puntos: number }>> {
   if (elegidos.length === 0) return [];
   const formas = expresiones.map((e) => variantesDeTermino(e).split('|').map(normalizar));
   const porDoc = await Promise.all(
@@ -412,21 +631,22 @@ export async function fragmentosParaElModelo(
       return { d, filas: (data ?? []) as Array<{ id: string; chunk_index: number; content: string }> };
     }),
   );
-  const salida: Array<{ id: string; document_id: string; content: string; doc: DocumentoDelTema }> = [];
+  const salida: Array<{ id: string; document_id: string; content: string; doc: DocumentoDelTema; puntos: number }> = [];
   for (const { d, filas } of porDoc) {
+    leidas?.set(d.document_id, filas);
     const puntuados = filas
       .map((f) => {
         const plano = normalizar(f.content);
         const presentes = formas.filter((vs) => vs.some((v) => v && plano.includes(v))).length;
         const decisiones = (f.content.match(DECISION) ?? []).length;
-        return { f, presentes, puntos: presentes * 3 + Math.min(decisiones, 6) * 2 };
+        return { f, presentes, puntos: presentes * 3 + Math.min(decisiones, 6) * 2 + (presentes ? extra(f.content) : 0) };
       })
       .filter((x) => x.presentes > 0)
       .sort((a, b) => b.puntos - a.puntos || b.f.chunk_index - a.f.chunk_index)
       .slice(0, porDocumento)
       // En el orden del documento: planteamiento antes que decisión.
       .sort((a, b) => a.f.chunk_index - b.f.chunk_index);
-    for (const { f } of puntuados) salida.push({ id: f.id, document_id: d.document_id, content: f.content, doc: d });
+    for (const { f, puntos } of puntuados) salida.push({ id: f.id, document_id: d.document_id, content: f.content, doc: d, puntos });
   }
   return salida;
 }
@@ -481,9 +701,16 @@ export function bloqueDelTema(
   const nombres = leidos
     .map((d) => {
       const n = (posiciones.get(d.document_id) ?? []).slice(0, 3).map((x) => `[${x}]`).join(' ');
-      return `  - ${d.numero && /\d/.test(d.numero) ? d.numero : d.titulo}${d.fecha ? ` (${d.fecha})` : ''}${n ? ` — fuentes ${n}` : ''}`;
+      return `  - ${d.numero && /\d/.test(d.numero) ? d.numero : d.titulo}${d.fecha ? ` (${d.fecha})` : ''}${n ? ` — fuentes ${n}` : ''}${f.resuelto?.has(d.document_id) ? citarLoResuelto(f.resuelto.get(d.document_id)!) : ''}`;
     })
     .join('\n');
+  const deCada = (p: 'salva' | 'no_salva') =>
+    f.porOmision ? leidos.filter((d) => f.resuelto?.has(d.document_id) && posicionSobreLaOmision(f.resuelto.get(d.document_id)!) === p).map((d) => d.numero ?? d.titulo) : [];
+  const [salvan, noSalvan] = [deCada('salva'), deCada('no_salva')];
+  const dosPosiciones =
+    salvan.length && noSalvan.length
+      ? `\n\nEL TRIBUNAL NO ES UNIFORME EN ESTE PUNTO. Según sus propias frases: la omisión NO se salva (no cabe subsanarla o deja sin cumplir el requisito) en ${noSalvan.join(', ')}; la omisión se puede subsanar, no era exigible o no basta para descalificar en ${salvan.join(', ')}. Dilo en la primera línea de la respuesta, agrupa los casos en esas dos posiciones con sus razones y repítelo en la conclusión. No recomiendes una como si fuera la única.`
+      : '';
   const seccion = conSeccion
     ? `
 
@@ -491,6 +718,11 @@ ESTRUCTURA: además de las secciones habituales, antes de la conclusión escribe
 
 ## Qué han resuelto el Tribunal y el OECE
 Lee uno por uno los fragmentos de CADA documento de la lista de arriba y escribe un punto por cada uno que diga algo sobre el problema de la pregunta, aunque no sea idéntico al caso (otro objeto, otra etapa, una regla vecina como la de las partidas o componentes): el usuario pidió ver todo lo que la biblioteca tiene sobre el punto, no el documento que más se parece. Cada punto: **su número completo** (y fecha), qué se discutía en ese caso y qué se decidió y por qué, en una o dos oraciones, con su cita [N]. Agrupa los puntos por el criterio que aplican, cada grupo como ### con una frase que lo diga; si alguno resuelve en sentido contrario, va en su propio grupo. Clasifica por lo que se RESOLVIÓ o se CONCLUYÓ, no por lo que alegó una parte. Solo se omite el que únicamente nombra las expresiones de paso.`
+    : '';
+  const pedido = f.tipoPedido
+    ? `
+
+EL USUARIO PIDE ${NOMBRE_DEL_TIPO[f.tipoPedido] ?? 'DOCUMENTOS'}. Empieza por ellas: lee los fragmentos de cada una de la lista y nombra las que tratan el punto, con su número completo, qué se discutía y qué se decidió. Distingue lo que alegó una parte de lo que resolvió el órgano: si el fragmento solo trae el alegato, dilo así. Si ninguna trata el caso exacto, di cuáles son las más cercanas y en qué se diferencian. No digas que «no aparece ninguna» si alguna de la lista lo trata, ni mandes al usuario a buscarlas a otro portal.${f.resuelto?.size ? ' Debajo de cada resolución tienes, copiado de su texto, lo que concluyó el Tribunal y su parte resolutiva: cuenta cada caso SEGÚN ESAS FRASES y no según los antecedentes. Si revoca una descalificación, no digas que la ratificó; la parte resolutiva resuelve todo el recurso, así que lo que decidió sobre este punto es lo que dice la conclusión.' : ''}`
     : '';
   return `
 
@@ -500,5 +732,17 @@ OTRAS FUENTES DE LA BIBLIOTECA SOBRE ESTE TEMA
 La biblioteca tiene ${f.total} documentos que contienen ${expresiones}. Entre tus fuentes van fragmentos de ${leidos.length} de ellos:
 ${nombres}
 
-Úsalos: cuando varias resoluciones o pronunciamientos sostienen lo mismo, nómbralos juntos, cada uno con su cita —«así lo resolvieron la Resolución N.° … [4], la N.° … [7] y el Pronunciamiento N.° … [9]»—, en lugar de apoyarte en uno solo, y si alguno resuelve distinto, dilo. Cada cita en su propio corchete: [4] [7], no [4, 7]. Solo con los que tengas en los fragmentos: el usuario verá debajo de tu respuesta la lista completa de los ${f.total} documentos, así que no enumeres de memoria los que no tienes delante ni digas que «hay muchos más».${seccion}`;
+Úsalos: cuando varias resoluciones o pronunciamientos sostienen lo mismo, nómbralos juntos, cada uno con su cita —«así lo resolvieron la Resolución N.° … [4], la N.° … [7] y el Pronunciamiento N.° … [9]»—, en lugar de apoyarte en uno solo, y si alguno resuelve distinto, dilo. Cada cita en su propio corchete: [4] [7], no [4, 7]. Solo con los que tengas en los fragmentos: el usuario verá debajo de tu respuesta la lista completa de los ${f.total} documentos, así que no enumeres de memoria los que no tienes delante ni digas que «hay muchos más».${pedido}${dosPosiciones}${seccion}`;
+}
+
+const NOMBRE_DEL_TIPO: Partial<Record<NormativeDocType, string>> = {
+  resolucion_tce: 'RESOLUCIONES DEL TRIBUNAL',
+  pronunciamiento: 'PRONUNCIAMIENTOS DEL OECE',
+  opinion: 'OPINIONES DEL OECE',
+};
+
+/** Qué es la figura que se preguntó por su artículo o su anexo. */
+export function avisoDeFigura(pregunta: string): string {
+  const f = figuraDeLaPregunta(pregunta);
+  return f ? `\n\nDE QUÉ DOCUMENTO SE TRATA: ${f.nota}` : '';
 }

@@ -22,6 +22,8 @@ import { generateText } from 'ai';
 import { chatModel } from '../../src/lib/ai/gemini';
 import { buildChatSystemPrompt } from '../../src/lib/ai/prompts';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido, type DocumentoPorContenido } from '../../src/lib/ai/pronunciamientos-por-contenido';
+import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '../../src/lib/ai/especialidad-de-obras';
+import { avisoDeFigura, bloqueDelTema, buscarFuentesDelTema, casosParaElModelo, completarLoResuelto, elegirParaElModelo, fragmentosParaElModelo, temaDeLaPregunta } from '../../src/lib/ai/fuentes-del-tema';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '../../src/lib/ai/montos-vigentes';
 import { MONTOS } from '../../src/lib/normativa/montos-del-anio';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '../../src/lib/ai/acuerdos-que-unifican';
@@ -100,6 +102,24 @@ export const CASOS: Caso[] = [
     porque: 'el 23/12/2026 el chat respondió que no aparecían, con todos en la biblioteca: hay que contarlos, no buscarlos por parecido',
     debeDecir: [/451-2026|314-2026|533-2026|675-2026/],
     noDebeDecir: [/no (?:aparece|se encuentra)/i],
+    debeCitarNorma: false,
+  },
+  {
+    id: 'resoluciones-sobre-el-72-3',
+    pregunta:
+      'Quiero que me señales en que resoluciones se analizaron sobre la omisión de la Declaración Jurada referida al numeral 72.3 del artículo 72 del Reglamento (Anexo N.° 14 o 15 de las Bases Estándar)',
+    porque: 'el 27/12/2026 el chat respondió que no aparecía ninguna, con la N° 9097-2026-TCP-S3 en la biblioteca',
+    debeDecir: [/9097-2026/],
+    noDebeDecir: [/no aparece ninguna|whitelist/i],
+    debeCitarNorma: false,
+  },
+  {
+    id: 'obras-una-por-una',
+    pregunta:
+      'Las siguientes obras se encuentran en la ESPECIALIDAD de represas, irrigaciones y afines y en la SUB ESPECIALIDAD de infraestructura para riegos?\n1. "CONSTRUCCIÓN DEL RESERVORIO DE RIEGO DEL SECTOR LOS ALISOS"\n2. "CREACIÓN DEL SISTEMA DE RIEGO TECNIFICADO EN EL CASERÍO LOS ALISOS"\n3. "CONSTRUCCIÓN DE CANAL DE CORONACIÓN DE CONCRETO DE LA QUEBRADA LOS ALISOS"\n4. "Creación de la Represa de la Laguna Los Alisos"\n5. "MEJORAMIENTO DEL SERVICIO DE PROVISIÓN DE AGUA PARA RIEGO EN EL CANAL LOS ALISOS"',
+    porque: 'el 24/12/2026 el chat no clasificó ninguna de doce obras y hubo que repetir la pregunta',
+    debeDecir: [/obras rurales/i],
+    noDebeDecir: [/no se detalla/i],
     debeCitarNorma: false,
   },
   {
@@ -782,8 +802,45 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     ELEGIDOS.set(pregunta, { docs: elegidos, primera: corte + 1 });
   }
 
+  // Las obras que hay que clasificar, como en la ruta.
+  const obras = obrasDeLaPregunta(pregunta);
+  if (obras) {
+    const listado = await listadoDeEspecialidades(admin);
+    const suyos = new Set(listado.map((f) => f.id));
+    const corte = delAcuerdo.length;
+    fuentes = [
+      ...fuentes.slice(0, corte),
+      ...listado.map((f) => ({ chunk_id: f.id, doc_id: f.document_id, doc_title: f.title, doc_type: f.type as ChatSource['doc_type'], doc_number: f.number, snippet: f.content })),
+      ...fuentes.slice(corte).filter((s) => !suyos.has(s.chunk_id)),
+    ];
+    AVISOS.set(pregunta, avisoDeObras(obras, listado.map((_, i) => corte + i + 1)));
+  }
+
+  // Las fuentes del tema, como en la ruta. Faltaban aquí: el banco medía sin
+  // las resoluciones que la app sí pone delante.
+  const tema = await temaDeLaPregunta(pregunta);
+  const delTema = tema ? await buscarFuentesDelTema(admin, tema).catch(() => null) : null;
+  if (delTema) {
+    const presentes = new Set(fuentes.map((s) => s.doc_id));
+    const casos = delTema.tipoPedido ? await casosParaElModelo(admin, delTema, 8) : [];
+    const piezas = casos.length ? casos : await fragmentosParaElModelo(admin, elegirParaElModelo(delTema.documentos, 8, presentes), [...delTema.terminos, ...delTema.objeto]);
+    const puestos = new Set(fuentes.map((s) => s.chunk_id));
+    fuentes = [
+      ...fuentes,
+      ...piezas.filter((p) => !puestos.has(p.id)).map((p) => ({ chunk_id: p.id, doc_id: p.document_id, doc_title: p.doc.titulo, doc_type: p.doc.tipo, doc_number: p.doc.numero, snippet: p.content })),
+    ];
+    const posiciones = new Map<string, number[]>();
+    fuentes.forEach((s, i) => posiciones.set(s.doc_id, [...(posiciones.get(s.doc_id) ?? []), i + 1]));
+    const leidos = delTema.documentos.filter((d) => posiciones.has(d.document_id));
+    const deCasos = leidos.filter((d) => !['ley', 'reglamento', 'bases_estandar', 'directiva', 'lineamiento'].includes(d.tipo));
+    await completarLoResuelto(admin, delTema, leidos);
+    if (leidos.length) AVISOS.set(pregunta, (AVISOS.get(pregunta) ?? '') + bloqueDelTema(delTema, leidos, posiciones, deCasos.length >= 2));
+  }
+
   return fuentes;
 }
+
+const AVISOS = new Map<string, string>();
 
 const ELEGIDOS = new Map<string, { docs: DocumentoPorContenido[]; primera: number }>();
 
@@ -804,7 +861,7 @@ export function avisoUnificado(pregunta: string, fuentes: ChatSource[]): string 
 
 export async function responder(pregunta: string): Promise<{ texto: string; fuentes: ChatSource[] }> {
   const fuentes = await recuperar(pregunta);
-  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes) + avisoMontos(pregunta, fuentes) + avisoPorContenido(ELEGIDOS.get(pregunta)?.docs ?? [], ELEGIDOS.get(pregunta)?.primera ?? 1);
+  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes) + avisoMontos(pregunta, fuentes) + avisoPorContenido(ELEGIDOS.get(pregunta)?.docs ?? [], ELEGIDOS.get(pregunta)?.primera ?? 1) + (AVISOS.get(pregunta) ?? '') + avisoDeFigura(pregunta);
   const { text } = await generateText({
     model: chatModel,
     system,

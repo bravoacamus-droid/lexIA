@@ -1,0 +1,116 @@
+/**
+ * «¿En qué resoluciones se analizó…?» trae resoluciones, y «¿estas obras son de
+ * la subespecialidad…?» se responde obra por obra. Sin red, sin base y sin IA.
+ *
+ *   npx tsx scripts/pruebas/casos-pedidos-y-obras.ts
+ */
+import { citarLoResuelto, loQueResolvio, posicionSobreLaOmision } from '../../src/lib/ai/lo-que-resolvio';
+import { avisoDeObras, obrasDeLaPregunta } from '../../src/lib/ai/especialidad-de-obras';
+import { avisoDeFigura, bloqueDelTema, casosParaElModelo, completarTema, tipoDeCasosPedido, type DocumentoDelTema, type FuentesDelTema } from '../../src/lib/ai/fuentes-del-tema';
+
+let fallas = 0;
+const ok = (c: unknown, t: string, extra?: unknown) => {
+  console.log(`${c ? '✅' : '❌'} ${t}${c || extra === undefined ? '' : ` → ${JSON.stringify(extra).slice(0, 500)}`}`);
+  if (!c) fallas++;
+};
+
+async function main() {
+  console.log('── Qué tipo de casos piden ──');
+  for (const [q, t] of [
+    ['Quiero que me señales en que resoluciones se analizaron sobre la omisión de la Declaración Jurada', 'resolucion_tce'],
+    ['qUIERO QUE ME INDIQUES UNA RESOLUCION DEL TRIBUNAL EN LA RECHAZARON UNA OFERTA ECONÓMICA', 'resolucion_tce'],
+    ['quiero una resolucion en donde se indique que es subsanable el desagregado', 'resolucion_tce'],
+    ['que resolucion indica que no debe subsanarse la oferta económica', 'resolucion_tce'],
+    ['QUIERO QUE ME EXTRAIGAS LAS RESOLUCIONES DEL TRIBUNAL RESPECTO A Tecnología y métodos innovadores', 'resolucion_tce'],
+    ['Quiero que digas en que proceso de consultoría de obras el tribunal confirmó que la oferta está conforme', 'resolucion_tce'],
+    ['que opinion indica que en una obra a precio fijo no se evalúan las partidas', 'opinion'],
+    ['¿Qué pronunciamientos tratan la carta del fabricante?', 'pronunciamiento'],
+    ['¿Qué dice la Resolución N° 5889-2025-TCP-S1 sobre el Anexo N° 12?', null],
+    ['¿Se puede subsanar la falta de firma del Anexo N° 3?', null],
+    ['¿En qué plazo se emite una resolución de contrato?', null],
+    ['Quiero que me indiques todos los casos de RESOLUCIÓN DE CASOS PRÁCTICOS POR ESCRITO', null],
+    ['Quiero que me indiques el pronunciamiento con mayor cantidad de observaciones en bienes, servicios y obras', null],
+    ['¿Qué resolución directoral aprueba el listado de subespecialidades?', null],
+    ['¿En qué proceso de contratación no se realiza interacción con el mercado?', null],
+  ] as const)
+    ok(tipoDeCasosPedido(q) === t, `${t ?? 'ninguno'}: «${q.slice(0, 80)}»`, tipoDeCasosPedido(q));
+
+  console.log('\n── La figura que se pregunta por su artículo ──');
+  const q723 = 'En qué resoluciones se analizó la omisión de la Declaración Jurada referida al numeral 72.3 del artículo 72 del Reglamento (Anexo N.° 14 o 15 de las Bases Estándar)';
+  const sin = completarTema(null, q723);
+  ok(sin?.terminos.join('|') === 'reorganización societaria|subsanación' && sin.tipo === 'resolucion_tce', 'aunque el modelo no responda', sin);
+  const con = completarTema({ terminos: ['declaración jurada', 'omisión', 'anexo n° 14'], objeto: [] }, q723);
+  ok(con?.terminos[0] === 'reorganización societaria' && !con.terminos.some((t) => /anexo/.test(t)), 'el número del anexo no se busca: cambia en cada base', con);
+  ok(/reorganización societaria/.test(avisoDeFigura(q723)) && avisoDeFigura('¿Qué dice el numeral 72.3 del Reglamento?') === '', 'se explica qué declaración es, solo si preguntan por ella');
+  ok(completarTema(null, '¿Se puede subsanar la falta de firma del Anexo N° 3?') === null, 'sin figura ni tema, como antes');
+  ok(completarTema({ terminos: ['subsanación', 'firma'], objeto: [] }, '¿Se puede subsanar la falta de firma?')?.terminos.join() === 'subsanación,firma', 'el tema del modelo no cambia en las demás preguntas');
+
+  console.log('\n── Se eligen los que tratan el punto ──');
+  const doc = (id: string, tipo: string, menciones = 6): DocumentoDelTema => ({ document_id: id, tipo: tipo as never, numero: `N° ${id}`, titulo: id, fecha: '2026-01-01', linea: null, chunkIndex: 0, menciones, conObjeto: false, fragmentos: [0] });
+  const textos: Record<string, string[]> = {
+    disperso: ['La reorganización societaria se define así.', 'Otra cosa.', 'La subsanación procede.'],
+    trata: ['Antecedentes.', 'Este Colegiado aprecia que la omisión de la declaración jurada por reorganización societaria admite subsanación, por lo que corresponde revocar.'],
+    pron: ['Este organismo dispone: reorganización societaria, declaración jurada y subsanación.'],
+  };
+  const db = {
+    from: () => {
+      let id = '';
+      const q: Record<string, unknown> = { select: () => q, eq: (_k: string, v: string) => ((id = v), q), order: () => q, limit: () => Promise.resolve({ data: textos[id].map((content, chunk_index) => ({ id: `${id}-${chunk_index}`, chunk_index, content })), error: null }) };
+      return q;
+    },
+  };
+  const f: FuentesDelTema = { terminos: ['reorganización societaria', 'subsanación', 'declaración jurada'], objeto: [], total: 2, documentos: [doc('disperso', 'resolucion_tce'), doc('trata', 'resolucion_tce', 3), doc('pron', 'pronunciamiento')], tipoPedido: 'resolucion_tce' };
+  const casos = await casosParaElModelo(db as never, f, 1);
+  ok(casos.length > 0 && casos.every((c) => c.document_id === 'trata'), 'primero la que lo resuelve en un mismo fragmento, no la que nombra las palabras por separado ni el pronunciamiento', casos.map((c) => c.id));
+  textos.empate = ['Este Colegiado aprecia la reorganización societaria, la declaración jurada y la subsanación; corresponde revocar, corresponde confirmar, este Colegiado concluye.'];
+  const omision = await casosParaElModelo(db as never, { ...f, porOmision: true, documentos: [doc('empate', 'resolucion_tce'), doc('trata', 'resolucion_tce', 3)] }, 1);
+  ok(omision[0]?.document_id === 'trata', 'si preguntan por la omisión, primero la que habla de lo que faltó', omision.map((c) => [c.id, c.puntos]));
+  ok(completarTema(null, 'en que resoluciones se analizaron la omisión de la Declaración Jurada referida a la EXPERIENCIA Y CALIFICACIONES DEL PERSONAL CLAVE')?.terminos[0] === 'experiencia y calificaciones del personal clave', 'el anexo del personal clave, por su nombre');
+  const bloque = bloqueDelTema(f, [f.documentos[1]], new Map([['trata', [3]]]), false);
+  ok(/PIDE RESOLUCIONES DEL TRIBUNAL/.test(bloque) && !/EL USUARIO PIDE/.test(bloqueDelTema({ ...f, tipoPedido: undefined }, [f.documentos[1]], new Map(), false)), 'el aviso, solo si las pidió');
+
+  console.log('\n── Lo que resolvió, y no lo que alegaron ──');
+  const fila = (chunk_index: number, content: string) => ({ id: `r${chunk_index}`, chunk_index, content });
+  const FIGURA = ['experiencia y calificaciones del personal clave', 'experiencia y formación académica del personal clave'];
+  const favorable = [
+    fila(0, 'ANTECEDENTES. El Impugnante sostiene que, por tanto, la omisión del Anexo N° 15 – Experiencia y calificaciones del personal clave no es subsanable y corresponde descalificar la oferta.'),
+    fila(1, 'ANÁLISIS DE LOS PUNTOS CONTROVERTIDOS. El comité concluyó que faltaba el Anexo N° 15. Finalmente, la omisión de dicho anexo no es susceptible de subsanación, conforme al artículo 78 del Reglamento. 20.'),
+    fila(2, 'Ahora bien, este Tribunal verifica que los certificados contienen la información del Anexo N° 15. En consecuencia, la sola omisión del Anexo N° 15 no resulta suficiente para determinar la descalificación de la oferta.'),
+    fila(3, 'LA SALA RESUELVE: 1. Declarar FUNDADO el recurso de apelación interpuesto por la empresa EJEMPLO S.A.C. En consecuencia, corresponde: 1.1 Revocar la descalificación de su oferta. 2. Devolver la garantía presentada. Regístrese.'),
+    fila(4, 'VOTO EN DISCORDIA. Por tanto, la omisión del Anexo N° 15 no es subsanable y corresponde confirmar la descalificación de la oferta.'),
+  ];
+  const r = loQueResolvio(favorable, FIGURA);
+  ok(r.frases.length === 1 && /no resulta suficiente/.test(r.frases[0]), 'solo la conclusión de la Sala: ni el alegato, ni el motivo del comité, ni el voto en discordia', r.frases);
+  ok(/Revocar la descalificación/.test(r.resolutiva ?? '') && !/garantía/.test(r.resolutiva ?? ''), 'la parte resolutiva, sin el trámite', r.resolutiva);
+  ok(r.ids.join() === 'r2,r3', 'el modelo lee la conclusión y la decisión', r.ids);
+  const contraria = loQueResolvio([fila(0, 'ANTECEDENTES.'), fila(1, 'PRIMER PUNTO CONTROVERTIDO: la oferta.'), fila(2, 'Las bases pidieron el Anexo N° 19 – Experiencia y formación académica del personal clave. En consecuencia, la ausencia del Anexo N° 19 determina que no se haya cumplido la forma de acreditación.')], FIGURA);
+  ok(contraria.frases.length === 1 && contraria.resolutiva === null, 'el anexo con otro número y otro título también se reconoce', contraria);
+  ok(/No le atribuyas ninguna/.test(citarLoResuelto(loQueResolvio(favorable.slice(0, 2), FIGURA))), 'sin conclusión, se dice que no la hay');
+  ok(posicionSobreLaOmision(r) === 'salva' && posicionSobreLaOmision(contraria) === 'no_salva', 'qué posición tomó cada una', [posicionSobreLaOmision(r), posicionSobreLaOmision(contraria)]);
+  const dice = (frase: string) => posicionSobreLaOmision({ frases: [frase], resolutiva: null, ids: [], puntos: 9 });
+  ok(dice('Por tanto, los supuestos de subsanación del artículo 78 no contemplan la posibilidad de subsanar la omisión del Anexo N° 14.') === 'no_salva' && dice('Se ha verificado que la omisión del Anexo N° 14 era subsanable en el presente caso.') === 'salva' && dice('La oferta incluye el Anexo N° 14.') === null, 'con las palabras con que lo dicen las salas');
+  const dos = { ...f, porOmision: true, resuelto: new Map([['trata', r], ['disperso', contraria]]) };
+  ok(/NO ES UNIFORME[^]*N° disperso[^]*N° trata/.test(bloqueDelTema(dos, f.documentos.slice(0, 2), new Map(), true)), 'si hay dos posiciones, el aviso las separa');
+  f.resuelto = new Map([['trata', r]]);
+  ok(/no resulta suficiente[^]*Revocar la descalificación[^]*SEGÚN ESAS FRASES/.test(bloqueDelTema(f, [f.documentos[1]], new Map([['trata', [3]]]), false)), 'el aviso las lleva bajo cada resolución');
+
+  console.log('\n── Las obras, una por una ──');
+  const lista = `Las siguientes obras se encuentran en la ESPECIALIDAD de represas, irrigaciones y afines y en la SUB ESPECIALIDAD de infraestructura para riegos?
+1.\t"CONSTRUCCIÓN DEL RESERVORIO DE RIEGO DEL SECTOR EJEMPLO"
+2.\t"CREACION DEL SISTEMA DE RIEGO TECNIFICADO EN EL CASERIO EJEMPLO"
+3.\t"Creación de la Represa de la Laguna Ejemplo en el Centro Poblado Ejemplo"
+4.\t"CONSTRUCCIÓN DE CANAL DE CORONACIÓN DE CONCRETO DE LA QUEBRADA EJEMPLO"
+5.\t"MEJORAMIENTO DE PISTAS Y VEREDAS DE LA AVENIDA EJEMPLO"`;
+  const o = obrasDeLaPregunta(lista)!;
+  ok(o.obras.length === 5 && o.exigida?.subespecialidades.join() === 'Infraestructura para riego', 'las cinco obras y lo que se pide, con «riegos» en plural y «sub especialidad» separado', o);
+  const aviso = avisoDeObras(o, [1, 2]);
+  ok(/1\. .*SÍ corresponde/.test(aviso) && /2\. .*NO: es de otra subespecialidad.*Obras rurales/.test(aviso) && /3\. .*NO: es de otra subespecialidad.*Represas/.test(aviso) && /4\. .*analízala tú/.test(aviso) && /5\. .*NO: es de otra especialidad/.test(aviso) && aviso.includes('[1] [2]'), 'cada una con su resultado; la dudosa queda para el análisis', aviso);
+  ok(obrasDeLaPregunta('¿La obra “Mejoramiento del camino vecinal Ejemplo – Prueba” es de la especialidad viales?')?.obras.length === 1, 'una sola obra, entre comillas');
+  ok(obrasDeLaPregunta('¿Qué subespecialidades tiene la especialidad de represas?') === null && obrasDeLaPregunta('1. Mejoramiento del canal de riego del sector Ejemplo') === null, 'sin obras o sin preguntar por la especialidad, nada');
+
+  ok(obrasDeLaPregunta('Experiencia en la especialidad:\n1. Cuando el promedio de postores en procesos de selección de obras es bajo, ¿qué se revisa?') === null, 'una pregunta numerada no es una obra');
+
+  console.log(fallas ? `\n${fallas} falla(s)` : '\nTodo bien');
+  process.exit(fallas ? 1 : 0);
+}
+void main();
