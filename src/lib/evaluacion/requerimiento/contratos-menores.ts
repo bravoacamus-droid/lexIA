@@ -148,7 +148,7 @@ export const REVISAR_EN_MENORES: Record<string, string[]> = {
     'En locadores, las obligaciones no contradicen su autonomía (horario, subordinación).',
   ],
   '5.2.1': [NECESIDAD, 'No se exige autofinanciar la prestación ni marcas o recursos ajenos a la ejecución.'],
-  '5.3.1': [COMO_CONDICION, NECESIDAD, 'Cada cargo se justifica por sus actividades. Las carreras admiten afines pertinentes, y la colegiatura se pide solo si la norma la exige para esa función.'],
+  '5.3.1': [COMO_CONDICION, NECESIDAD, 'Cada cargo se justifica por sus actividades. Las carreras que se admiten van por su nombre, todas las que cumplen la función: «afines» es un término abierto y se observa. La colegiatura se pide solo si la norma la exige para esa función.'],
   '5.3.2': [NECESIDAD, 'La dotación, los turnos y el perfil son razonables para las actividades de apoyo.'],
   '5.4': [NECESIDAD, 'Exigir propiedad, marca o una antigüedad máxima tiene un motivo vinculado con la prestación.'],
   '6.1.1': [
@@ -156,7 +156,7 @@ export const REVISAR_EN_MENORES: Record<string, string[]> = {
     'Una licencia de funcionamiento se pide solo si el local es necesario para la prestación. No se piden documentos que la entidad puede verificar.',
   ],
   '6.1.2': [COMO_CONDICION, NECESIDAD, 'La experiencia que se pide guarda relación con el objeto y no excluye a proveedores capaces por su monto, cantidad o denominación.', COMO_EL_FORMATO, 'No se trasladan montos ni anexos de licitaciones y concursos.'],
-  '6.2.1': [COMO_CONDICION, NECESIDAD, 'El título, grado o certificación responde a las funciones y admite equivalencias pertinentes.', SIN_BASES],
+  '6.2.1': [COMO_CONDICION, NECESIDAD, 'El título, grado o certificación responde a las funciones y nombra las carreras equivalentes que admite.', SIN_BASES],
   '6.2.2': [COMO_CONDICION, NECESIDAD, 'El tiempo de experiencia responde a las funciones, admite cargos equivalentes y no se limita sin motivo al sector público.', SIN_BASES],
   '6.2.3': [COMO_CONDICION, NECESIDAD, 'La materia y las horas responden a las funciones; no se exige que la dicte un fabricante o una sola institución sin un motivo.', SIN_BASES],
   '6.3.1': [NECESIDAD, 'El equipamiento es preciso y admite propiedad, posesión, alquiler o compromiso.', SIN_BASES],

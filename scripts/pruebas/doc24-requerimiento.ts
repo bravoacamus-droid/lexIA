@@ -17,7 +17,7 @@ import { CamposParcialesZ, CamposZ, DatosDelInformeZ } from '../../src/lib/evalu
 import { aplicarCambio, crearManual } from '../../src/lib/evaluacion/requerimiento/guardar-observaciones';
 import { controlPorId } from '../../src/lib/evaluacion/requerimiento/indice-maestro';
 import { informeADocx, piezasDelInforme } from '../../src/lib/evaluacion/requerimiento/informe-de-la-dec';
-import { normaVulnerada, observacionesADocx, piezasDeObservaciones } from '../../src/lib/evaluacion/requerimiento/informe-observaciones';
+import { observacionesADocx, piezasDeObservaciones, resumenDeFuentes } from '../../src/lib/evaluacion/requerimiento/informe-observaciones';
 import { conMarcasDePagina, wordPorPaginas } from '../../src/lib/evaluacion/requerimiento/paginas-del-word';
 import { parteObservada } from '../../src/lib/evaluacion/requerimiento/parte-observada';
 import { segmentarRequerimiento } from '../../src/lib/evaluacion/requerimiento/segmentar';
@@ -102,10 +102,10 @@ async function main() {
     ],
   });
   ok(
-    normaVulnerada(conTodo).split(';\n').join(' | ') ===
+    [...resumenDeFuentes(conTodo).normas, ...resumenDeFuentes(conTodo).precedentes].join(' | ') ===
       'Ley N° 32069, artículo 5 | numeral 119.1 del artículo 119 del Reglamento | Resolución N° 5325-2026-TCP-S6 | Opinión N° 052-2022/DTN | Pronunciamiento N° 242-2026/OECE-DSAT | Informe IVN N° 010-2026',
     'la columna trae norma y precedentes en el orden de César',
-    normaVulnerada(conTodo),
+    resumenDeFuentes(conTodo),
   );
   const buscadas: string[] = [];
   const vueltas: string[][] = [];
@@ -212,7 +212,7 @@ async function main() {
   ])
     ok(t.includes(frase), `dice «${frase.slice(0, 70)}…»`);
   ok(!/consulta/i.test(t), 'sin consultas, el informe es el del modelo');
-  ok(t.includes('Pronunciamiento N° 242-2026') && !t.includes('Agregar el procedimiento de verificación.') && !/modificaci[óo]n propuesta|propuestas? de modificaci/i.test(t), 'el anexo trae el sustento, y ya no la modificación propuesta (César, 14/12/2026)');
+  ok(t.includes('Pronunciamiento N° 242-2026') && t.includes('Agregar el procedimiento de verificación.'), 'el anexo es el mismo pliego que se descarga, con su «Dice / Debe decir» (César, doc 32, 28/12/2026)');
   const datos = { numero: '045', siglas: 'MDX/GM-DEC', dirigidoA: 'Nombre de Prueba', cargoDelDestinatario: 'Gerente Municipal', remitente: 'Otra Persona de Prueba', cargoDelRemitente: 'Jefe de Abastecimiento', entidad: 'Entidad de Prueba', areaUsuaria: 'Departamento de Servicios', referencia: 'Memorando N.° 120-2026-OS', ciudad: 'Lima', fecha: '2026-12-14' };
   ok(DatosDelInformeZ.safeParse(datos).success && !DatosDelInformeZ.safeParse({ fecha: 'hoy' }).success, 'los datos del informe se validan');
   ok(JSON.stringify(piezasDelInforme({ denominacion: 'x', observaciones: [con], datos })).includes('INFORME N.° 045-2026-MDX/GM-DEC'), 'con los datos, el número sale completo');

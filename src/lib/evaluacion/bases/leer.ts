@@ -27,6 +27,7 @@ import { assertHasExtractableText } from '@/lib/ai/pdf';
 import { transcribirLoLegible } from '@/lib/ai/ocr-pdf';
 import { deAPocos } from '@/lib/evaluacion/de-a-pocos';
 import { paginasPorTranscribir, soloConImagen, type BuscarImagenes } from '@/lib/evaluacion/paginas-escaneadas';
+import { hojaIlegible } from '@/lib/ingestion/legibilidad';
 import { paginasSinCabeceras } from './paginas';
 
 export interface BasesLeidas {
@@ -221,12 +222,12 @@ export async function leerBases(
   const pdf = await getDocumentProxy(new Uint8Array(buffer));
   const crudas = ((await extractText(pdf, { mergePages: false })).text as string[]).map(String);
 
-  const { escaneadas, dudosas } = await paginasPorTranscribir(crudas, buffer, opciones.conImagen);
+  const { escaneadas, dudosas, deCapa, limpio } = await paginasPorTranscribir(crudas, buffer, opciones.conImagen, MAX_ESCANEADAS);
   const transcritas: number[] = [];
   let ilegibles: number[] = [];
   if (escaneadas.length > 0 && escaneadas.length <= MAX_ESCANEADAS) {
     const leidas = transcribir
-      ? await transcribirEscaneadas(ruta, Buffer.from(buffer), escaneadas, cache, opciones)
+      ? await transcribirEscaneadas(ruta, Buffer.from(limpio), escaneadas, cache, opciones)
       : new Map(Object.entries((await cache?.leer().catch(() => null)) ?? {}).map(([k, v]) => [Number(k), v]));
     const sinLeer: number[] = [];
     for (const n of escaneadas) {
@@ -235,9 +236,10 @@ export async function leerBases(
         if (dudosas.has(n) && t.length < crudas[n - 1].trim().length + TEXTO_NUEVO) continue;
         // Se conserva lo que traía la capa de texto —la cabecera— delante:
         // así la cabecera se sigue quitando igual que en las demás hojas.
-        crudas[n - 1] = `${crudas[n - 1]}\n${t}`;
+        // El texto del escáner, en cambio, se reemplaza: repetiría la hoja mal leída.
+        crudas[n - 1] = deCapa.has(n) ? t : `${crudas[n - 1]}\n${t}`;
         transcritas.push(n);
-      } else {
+      } else if (!deCapa.has(n) || hojaIlegible(crudas[n - 1])) {
         sinLeer.push(n);
       }
     }

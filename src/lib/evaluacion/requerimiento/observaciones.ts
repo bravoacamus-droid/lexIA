@@ -143,6 +143,26 @@ export function fundamentoCompleto(h: Pick<HallazgoDeAuditoria, 'descripcion' | 
     .join(' ');
 }
 
+/**
+ * Lo contrario de `fundamentoCompleto`: al editar, la competencia y la
+ * posible nulidad quedan dentro del texto, y el Word los lleva en
+ * apartados distintos (César, documento 32, 28/12/2026). Si el usuario
+ * cambió esa parte y ya no se reconoce, se queda en el texto: no se pierde.
+ */
+export function separarFundamento(h: Pick<HallazgoDeAuditoria, 'descripcion' | 'competencia' | 'posible_nulidad'>): {
+  descripcion: string;
+  competencia?: string;
+  nulidad?: NonNullable<HallazgoDeAuditoria['posible_nulidad']>;
+} {
+  if (h.competencia || h.posible_nulidad) return { descripcion: h.descripcion.trim(), competencia: h.competencia, nulidad: h.posible_nulidad };
+  let descripcion = h.descripcion.trim();
+  const n = /\s*Posible vicio de nulidad,[^.]*?artículo 70 de la Ley N° 32069\.\s*Disposición:\s*([\s\S]+?)\s*Acto afectado:\s*([\s\S]+?)\s*Incidencia:\s*([\s\S]+)$/.exec(descripcion);
+  if (n) descripcion = descripcion.slice(0, n.index).trim();
+  const c = /(?:^|\s)Efecto en la competencia:\s*([\s\S]+)$/.exec(descripcion);
+  if (c) descripcion = descripcion.slice(0, c.index).trim();
+  return { descripcion, competencia: c?.[1].trim(), nulidad: n ? { disposicion: n[1].trim(), acto: n[2].trim(), incidencia: n[3].trim() } : undefined };
+}
+
 /** El hallazgo con la edición del usuario aplicada (lo que se ve y se descarga). */
 export function conEdicion(h: HallazgoDeAuditoria, e?: EdicionDeHallazgo): HallazgoDeAuditoria & { editado?: boolean } {
   if (!e) return h;

@@ -33,6 +33,7 @@
  */
 import { MONTOS, lineaDelAnio } from '@/lib/normativa/montos-del-anio';
 import type { FactorDelCuadro } from './reglas-fijas';
+import { PARA_EL_MODELO } from './personal-y-garantia';
 
 // ───────────── Los siete bloques ─────────────
 
@@ -55,7 +56,8 @@ const BLOQUES: Record<Parte, string> = {
 Bloque «Datos del procedimiento»: cronograma, hitos e integración coherentes con el resto de las bases.
 Bloque «Perfeccionamiento»: documentos y plazos de suscripción, garantías y sus excepciones, y lo que se acredita recién al suscribir. Diplomas, CV o títulos del personal no clave y la posesión de equipos no estratégicos no se piden en la oferta: solo para el perfeccionamiento o la ejecución.`,
   requerimiento: `Bloque «Requerimiento»: finalidad, alcance, cantidades, unidades, lugares, plazo y evento de inicio, entregables, obligaciones, conformidad, pago y riesgos asignados. Detecta marcas sin sustento, exigencias desproporcionadas y prestaciones que no puedan definirse con la información publicada.
-Bloque «Calificación»: requisitos obligatorios y facultativos y qué condición activa cada uno; habilitación, experiencia y similares, topes, moneda, cómputo y medios de prueba; personal, equipamiento y capacidad económica por separado, con su oportunidad de acreditación; reglas MYPE, consorcios y atribución de experiencia cuando correspondan.`,
+Bloque «Calificación»: requisitos obligatorios y facultativos y qué condición activa cada uno; habilitación, experiencia y similares, topes, moneda, cómputo y medios de prueba; personal, equipamiento y capacidad económica por separado, con su oportunidad de acreditación; reglas MYPE, consorcios y atribución de experiencia cuando correspondan.
+Bloque «Personal y garantía comercial» (documento 32 de César): ${PARA_EL_MODELO.afines} ${PARA_EL_MODELO.noClave} ${PARA_EL_MODELO.funciones} ${PARA_EL_MODELO.garantia}`,
   evaluacion: `Bloque «Evaluación y puntaje»: para cada factor, habilitación en el estándar, evaluador, evidencia, oportunidad, fórmula o guía, tramos, topes y efecto de no acreditarlo. Prueba mentalmente los límites, los valores intermedios y la ausencia de evidencia: cada valor posible debe dar un único puntaje. La oferta igual al mínimo exigido recibe 0 puntos; el mismo mérito se puntúa una sola vez; un factor facultativo no acreditado solo pierde su puntaje, no excluye. Distingue factores, bonificaciones y desempates. Detecta subjetividad («a criterio del evaluador», «mejor propuesta») y puntaje por cumplir un mínimo obligatorio.`,
   contrato: `Bloque «Contrato»: cruza la proforma con el plazo, el reajuste, los pagos, los seguros, las penalidades, la conformidad y la liquidación del requerimiento. Los compromisos que dieron puntaje deben quedar exigibles, y las sustituciones de personal deben preservar las condiciones que lo dieron (art. 189 del Reglamento).`,
 };

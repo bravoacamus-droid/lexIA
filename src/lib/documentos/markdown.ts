@@ -8,7 +8,7 @@
  * expresar —una celda que ocupa dos columnas, el cuadro de firmas— no
  * llegaba.
  */
-import type { CeldaCuadro, Pieza } from './piezas';
+import type { BloqueDePliego, CeldaCuadro, Pieza } from './piezas';
 
 const celda = (v: string) => (v.trim() || ' ').replace(/\|/g, '\\|').replace(/\n+/g, ' · ');
 
@@ -89,6 +89,12 @@ export function piezasAMarkdown(piezas: Pieza[]): string {
             [gente.map((x) => x.nombre || 'Nombres y apellidos'), gente.map((x) => x.cargo || 'Cargo')],
           ),
         );
+        break;
+      }
+      case 'pliego': {
+        const plano = (b: BloqueDePliego) => (b.clase === 'comparacion' ? `**Dice:** ${b.dice}\n**Debe decir:** ${b.debeDecir}` : `${b.rotulo ? `**${b.rotulo}:** ` : ''}${b.texto ?? ''}`);
+        partes.push(...p.titulo.map((t) => `# ${t}`), tablaMd(['Dato', 'Valor'], p.datos.map((d) => [d.etiqueta, d.valor])));
+        for (const t of p.tablas) partes.push(...(t.titulo ? [`**${t.titulo}**`] : []), tablaMd(t.columnas.map((c) => c.titulo), t.filas.map((f) => f.map((c) => c.map(plano).join('\n')))));
         break;
       }
       case 'seccion':

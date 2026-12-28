@@ -37,6 +37,12 @@ import { paginaEn, paginasDeLasBases, ubicarEnCapitulo, type PaginasDeLasBases }
 import { fundamentarConLaBiblioteca, normaEnJerarquia, ordenar, type FuenteCitada, type TextoLeido } from './biblioteca';
 import { desarrollarObservaciones } from './desarrollo';
 import { precedentesPorNumero } from './precedentes-fijos';
+import {
+  PRECEDENTES as PRECEDENTES_DEL_PERSONAL,
+  analisisDelPunto,
+  fichaDelPunto,
+  personalYGarantia,
+} from './personal-y-garantia';
 import { objetaLaUIT } from '../criterios-validos';
 import { unirBloques } from './analisis-en-bloques';
 import {
@@ -464,6 +470,63 @@ export async function controlDeOtrasPenalidades(
 }
 
 /**
+ * «Carreras afines», personal no clave para el contrato, funciones del
+ * personal y garantía comercial (`personal-y-garantia.ts`, documento 32 de
+ * César). Lo que falta solo se dice si se leyeron todas las páginas.
+ */
+export async function controlDePersonalYGarantia(
+  b: BasesPreparadas,
+  capitulos: CapituloDeLasBases[],
+  paginas: PaginasDeLasBases | undefined,
+  cliente: SupabaseClient | undefined,
+  ilegibles?: number[],
+): Promise<{ hallazgos: HallazgoBases[]; controles: ControlPropio[] }> {
+  const puntos = personalYGarantia(b.texto, { completo: !ilegibles?.length });
+  if (puntos.length === 0) return { hallazgos: [], controles: [] };
+  const todos = cliente
+    ? await precedentesPorNumero(cliente, puntos.flatMap((x) => PRECEDENTES_DEL_PERSONAL[x.regla])).catch(() => [] as FuenteCitada[])
+    : [];
+  const estandar = capitulos.map((c) => c.estandar).join('\n').replace(/\s+/g, ' ');
+  // Las consultorías y la supervisión piden una columna con las actividades.
+  const deLasActividades = estandar.match(/descripci[óo]n de actividades m[íi]nimas/i)?.[0];
+  return {
+    hallazgos: puntos.map((x) => {
+      const ficha = fichaDelPunto(x, 'Las bases');
+      const precedentes = PRECEDENTES_DEL_PERSONAL[x.regla].flatMap((p) => todos.filter((f) => f.numero === p.numero));
+      const delEstandar =
+        x.regla === 'funciones' && deLasActividades ? 'el cuadro del personal del requerimiento incluye la columna «Descripción de actividades mínimas (de corresponder)»' : '';
+      return {
+        ...lugarDelControl(b, capitulos, paginas, x.inicio, x.frase),
+        id: `control-personal-y-garantia-${x.regla}`,
+        control: ficha.control,
+        tipo: ficha.clase,
+        severidad: ficha.severidad,
+        titulo: ficha.titulo,
+        seccion: 'Específica' as const,
+        enLasBases: x.frase,
+        ...(delEstandar ? { enElEstandar: `Requerimiento: ${delEstandar}.` } : {}),
+        analisis: analisisDelPunto(x, ficha, precedentes, delEstandar),
+        norma: ficha.fundamento.map((f) => `${f.articulo}, ${f.norma}`).join('; '),
+        fuentes: ordenar(precedentes),
+        paraElProveedor: { tipo: ficha.tipo, solicitud: ficha.solicitud },
+        paraLaEntidad: ficha.correccion,
+        origen: 'control' as const,
+        avisos: [],
+      };
+    }),
+    controles: puntos.flatMap((x) => {
+      const ficha = fichaDelPunto(x, 'Las bases');
+      return [x, ...x.repetido].map((r) => ({
+        tramo: [r.inicio, r.fin] as [number, number],
+        tema: ficha.tema,
+        salvo: ficha.salvo,
+        ...(x.regla === 'funciones' ? { omision: /funciones|actividades/i } : {}),
+      }));
+    }),
+  };
+}
+
+/**
  * El equipamiento médico que no se compra «llave en mano con mantenimiento»
  * (`llave-en-mano.ts`; Reglamento, artículo 129, literal b).
  */
@@ -758,8 +821,10 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   const deLlaveEnMano = contrataUnBien(reglas, b.texto)
     ? await controlDeLlaveEnMano(b, capitulos, paginas, p.cliente, denominacionPorRotulo(p.texto) ?? denominacionDeLaCaratula(p.texto), p.ilegibles)
     : { hallazgos: [], controles: [] };
+  const dePersonal = await controlDePersonalYGarantia(b, capitulos, paginas, p.cliente, p.ilegibles);
   const controles: ControlPropio[] = [
     ...fijas.tramos,
+    ...dePersonal.controles,
     ...deLaCarta.map((x) => x.control),
     ...dePenalidades.controles,
     ...deLlaveEnMano.controles,
@@ -795,6 +860,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     ...deLaCarta.map((x) => x.hallazgo),
     ...dePenalidades.hallazgos,
     ...deLlaveEnMano.hallazgos,
+    ...dePersonal.hallazgos,
   ];
 
   const porGravedad = (x: HallazgoBases, y: HallazgoBases) => (ORDEN[x.severidad] ?? 9) - (ORDEN[y.severidad] ?? 9);

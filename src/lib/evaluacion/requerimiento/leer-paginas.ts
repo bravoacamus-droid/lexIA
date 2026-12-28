@@ -16,6 +16,7 @@ import { textoPorPagina } from '@/lib/ai/pdf';
 import { transcribirLoLegible } from '@/lib/ai/ocr-pdf';
 import { enTramos, porPagina, TRAMOS_A_LA_VEZ } from '@/lib/evaluacion/bases/leer';
 import { deAPocos } from '@/lib/evaluacion/de-a-pocos';
+import { hojaIlegible } from '@/lib/ingestion/legibilidad';
 import { paginasPorTranscribir, soloConImagen, type BuscarImagenes } from '@/lib/evaluacion/paginas-escaneadas';
 
 export interface PaginasDelRequerimiento {
@@ -27,7 +28,7 @@ export interface PaginasDelRequerimiento {
 }
 
 /** Un requerimiento no suele pasar de esto; más no cabe en el tiempo. */
-const MAX_ESCANEADAS = 60;
+const MAX_ESCANEADAS = 100;
 
 export async function leerPaginasDelRequerimiento(
   buffer: Buffer,
@@ -51,7 +52,7 @@ export async function completarEscaneadas(
   opciones: Parameters<typeof leerPaginasDelRequerimiento>[1],
 ): Promise<PaginasDelRequerimiento> {
   const paginas = [...originales];
-  const { escaneadas } = await paginasPorTranscribir(paginas, buffer, opciones.conImagen);
+  const { escaneadas, deCapa, limpio } = await paginasPorTranscribir(paginas, buffer, opciones.conImagen, MAX_ESCANEADAS);
   if (escaneadas.length === 0) return { paginas, transcritas: [], ilegibles: [] };
 
   const transcribir =
@@ -64,7 +65,7 @@ export async function completarEscaneadas(
     deAPocos(enTramos([...porLeer]), TRAMOS_A_LA_VEZ, async ([desde, hasta]) => {
         if (seAcabo) return;
         try {
-          const t = await transcribir(Buffer.from(buffer), desde, hasta, opciones.nombre ?? 'requerimiento');
+          const t = await transcribir(Buffer.from(limpio), desde, hasta, opciones.nombre ?? 'requerimiento');
           for (const [n, contenido] of porPagina(t)) {
             if (porLeer.has(n) && contenido.length >= 20) leidas.set(n, contenido);
           }
@@ -83,15 +84,16 @@ export async function completarEscaneadas(
   // Una página corta o en blanco también sale sin texto. Solo es ilegible
   // si tiene una imagen que no se leyó; si no, una hoja en blanco al final
   // impedía reportar cualquier omisión.
-  const sinLeer = escaneadas.filter((n) => !leidas.has(n));
+  // La que tiene el texto del escáner, y se entiende, no queda sin leer.
+  const sinLeer = escaneadas.filter((n) => !leidas.has(n) && !(deCapa.has(n) && !hojaIlegible(paginas[n - 1])));
   const ilegibles = await soloConImagen(sinLeer, buffer, opciones.conImagen);
   const transcritas: number[] = [];
   for (const n of escaneadas) {
     const t = leidas.get(n);
     if (!t) continue;
     // La transcripción ya trae la cabecera: reemplaza al poco texto que
-    // había, salvo que sea más corta.
-    paginas[n - 1] = t.length >= paginas[n - 1].trim().length ? t : `${paginas[n - 1]}\n${t}`;
+    // había, salvo que sea más corta. La del escáner se reemplaza siempre.
+    paginas[n - 1] = deCapa.has(n) || t.length >= paginas[n - 1].trim().length ? t : `${paginas[n - 1]}\n${t}`;
     transcritas.push(n);
   }
   return { paginas, transcritas, ilegibles };

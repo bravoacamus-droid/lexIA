@@ -246,6 +246,45 @@ export interface PiezaFirma {
 export interface PiezaSeccion {
   clase: 'seccion';
   orientacion: 'horizontal' | 'vertical';
+  /**
+   * La hoja del pliego de observaciones: 1,5 cm de margen y «Pág. X de Y»
+   * al pie, contando desde ella (César, documento 32, 28/12/2026).
+   */
+  pliego?: boolean;
+}
+
+/** Un trozo de una celda del pliego: un apartado con su rótulo, o el «Dice / Debe decir». */
+export type BloqueDePliego =
+  | {
+      clase: 'texto';
+      /** «Texto observado», en negrita y con dos puntos. */
+      rotulo?: string;
+      /** Un párrafo por línea. */
+      texto?: string;
+      /** Copiado de un documento: sus asteriscos no son negritas. */
+      literal?: boolean;
+      negrita?: boolean;
+      vineta?: boolean;
+      /** Con la línea fina que lo separa del apartado anterior. */
+      raya?: boolean;
+    }
+  | { clase: 'comparacion'; dice: string; debeDecir: string };
+
+/**
+ * El pliego de observaciones del documento 32 de César: el título sobre
+ * azul, la carátula y sus tablas. Lo compone `pliego.ts`.
+ */
+export interface PiezaPliego {
+  clase: 'pliego';
+  /** Una línea por elemento. */
+  titulo: string[];
+  datos: Array<{ etiqueta: string; valor: string }>;
+  tablas: Array<{
+    titulo?: string;
+    columnas: Array<{ titulo: string; cm: number; alineacion?: 'centro' | 'izquierda' | 'justificado' }>;
+    filas: BloqueDePliego[][][];
+  }>;
+  nota?: string;
 }
 
 /** Un hueco que el área usuaria todavía no ha resuelto. */
@@ -268,6 +307,7 @@ export type Pieza =
   | PiezaFirmas
   | PiezaFirma
   | PiezaSeccion
+  | PiezaPliego
   | PiezaPendiente;
 
 /**

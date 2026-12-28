@@ -51,6 +51,7 @@ export function DialogoWord({
   ids,
   consultas = 0,
   porBloque,
+  sinComprobar = false,
   onCerrar,
 }: {
   abierto: boolean;
@@ -59,6 +60,8 @@ export function DialogoWord({
   /** Cuántas de las elegidas son consultas. */
   consultas?: number;
   porBloque: Record<IdDeBloque, number>;
+  /** Aún no hay versión mejorada: esos apartados no saldrán. */
+  sinComprobar?: boolean;
   onCerrar: () => void;
 }) {
   const hoy = new Date().toISOString().slice(0, 10);
@@ -69,7 +72,7 @@ export function DialogoWord({
   async function descargar() {
     setBajando(true);
     try {
-      await descargarWord(`/api/evaluations/${evaluacionId}/observaciones/word`, { ids, caratula: c }, 'Observaciones_al_requerimiento.docx');
+      await descargarWord(`/api/evaluations/${evaluacionId}/observaciones/word`, { ids, caratula: Object.fromEntries(Object.entries(c).filter(([, v]) => v?.trim())) }, 'Observaciones_al_requerimiento.docx');
       onCerrar();
     } catch (e) {
       toast.error((e as Error).message);
@@ -84,7 +87,7 @@ export function DialogoWord({
         <DialogHeader>
           <DialogTitle>Descargar en Word</DialogTitle>
           <DialogDescription>
-            Elegiste {cuantas(ids.length - consultas, consultas)}. Los datos de la carátula son opcionales.
+            Elegiste {cuantas(ids.length - consultas, consultas)}. Los datos de la carátula son opcionales: lo que dejes vacío sale en blanco, para llenarlo en Word.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -116,6 +119,11 @@ export function DialogoWord({
             ))}
           </ul>
         </div>
+        {sinComprobar && (
+          <p className="text-[12px] leading-relaxed text-muted-foreground">
+            Todavía no generaste la versión mejorada. Si la generas antes, cada observación lleva también «Comprobado contra la norma» y el texto corregido.
+          </p>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={onCerrar}>
             Cancelar

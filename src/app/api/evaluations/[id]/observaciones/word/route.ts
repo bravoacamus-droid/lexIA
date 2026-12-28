@@ -33,8 +33,9 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
   if (!p.success) return NextResponse.json({ error: 'invalid_payload', message: 'Selecciona al menos una observación.' }, { status: 400 });
 
   const { observaciones, denominacion, paginasEstimadas } = await elegidasParaElWord(c.ev, p.data.ids);
-  if (observaciones.length === 0) {
-    return NextResponse.json({ error: 'sin_seleccion', message: 'Ninguna de las observaciones seleccionadas existe.' }, { status: 400 });
+  // Ninguna de las elegidas se queda fuera en silencio (César, doc 32, §10).
+  if (observaciones.length < new Set(p.data.ids).size) {
+    return NextResponse.json({ error: 'sin_seleccion', message: 'Alguna de las observaciones elegidas ya no existe. Actualiza la página y vuelve a elegirlas.' }, { status: 409 });
   }
 
   const buffer = await observacionesADocx({ denominacion, observaciones, caratula: p.data.caratula, paginasEstimadas });

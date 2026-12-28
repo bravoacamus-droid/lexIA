@@ -96,7 +96,10 @@ REGLAS QUE NO SE NEGOCIAN
    «el hallazgo» ni de «la observación del auditor». Explica directamente
    qué dice la norma y por qué el texto del requerimiento debe cambiar o
    puede quedarse como está.
-10. Español del Perú, registro formal. Devuelve ÚNICAMENTE el JSON.
+10. No escribas «carreras afines», «similares» ni «tales como» en un
+   perfil: las carreras se nombran. Si faltan por definir, va el hueco
+   «[precisar las carreras admitidas, según las funciones del cargo]».
+11. Español del Perú, registro formal. Devuelve ÚNICAMENTE el JSON.
 `.trim();
 
 const FORMA = `

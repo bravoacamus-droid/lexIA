@@ -235,7 +235,7 @@ export const PUNTOS: Punto[] = [
     solicitud: 'ampliar',
     norma: 'calificacion',
     claves: ['formación académica', 'carreras afines'],
-    que: 'PROFESIONES DEL PERSONAL CLAVE. Por cada puesto, compara las carreras, grados o títulos admitidos con las funciones que el documento le asigna. ¿Hay otras carreras cuya formación habitual también las cubre y que quedaron fuera? Observa solo si puedes nombrarlas y decir qué función cubrirían; no propongas carreras cuando una norma reserva la función a una profesión, ni si el puesto ya admite «afines». En la recomendación da la lista ampliada, para que el área usuaria la valide.',
+    que: 'PROFESIONES DEL PERSONAL CLAVE. Por cada puesto, compara las carreras, grados o títulos admitidos con las funciones que el documento le asigna. ¿Hay otras carreras cuya formación habitual también las cubre y que quedaron fuera? Observa solo si puedes nombrarlas y decir qué función cubrirían; no propongas carreras cuando una norma reserva la función a una profesión, y no uses «afines» ni «similares»: son términos abiertos (César, doc 32). En la recomendación da la lista ampliada, con el nombre de cada carrera, para que el área usuaria la valide.',
   },
   {
     id: 'cargos',
