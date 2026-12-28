@@ -7,7 +7,10 @@
  * Lo que el modelo dijo de la misma frase se cambia por el control; lo que
  * vio de más (los años de experiencia, un cargo sin funciones) se queda.
  *
- * En un contrato menor solo van las carreras y la garantía: no hay
+ * Desde la fase 2 trae también las obligaciones sin plazo y las listas de
+ * protección personal que no coinciden (`bases/obligaciones-y-listas.ts`).
+ *
+ * En un contrato menor no van el personal no clave ni las funciones: no hay
  * perfeccionamiento del contrato, y los precedentes son de procedimientos
  * de selección.
  */
@@ -144,7 +147,7 @@ export function aplicarPersonalYGarantia(auditoria: AuditoriaDeRequerimiento, te
 }
 
 export async function conPersonalYGarantia(cliente: SupabaseClient, auditoria: AuditoriaDeRequerimiento, texto: string): Promise<AuditoriaDeRequerimiento> {
-  if (!/afin|no\s+clave|personal\s+clave|garant[íi]a/i.test(texto)) return auditoria;
+  if (!/afin|no\s+clave|personal\s+clave|garant[íi]a|confidencial|reserva|custodia|repuesto|soporte|protecci[óo]n|\bEPP/i.test(texto)) return auditoria;
   // Sin la biblioteca, el control sigue: solo queda sin precedentes.
   const precedentes =
     auditoria.regimen === 'menor_8uit' ? [] : await precedentesPorNumero(cliente, Object.values(PRECEDENTES).flat()).catch(() => [] as FuenteCitada[]);

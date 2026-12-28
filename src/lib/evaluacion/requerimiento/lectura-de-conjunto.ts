@@ -16,11 +16,14 @@
  *
  * CÓMO
  *
- *   · Tres lecturas del documento completo, cada una con una lista cerrada de
+ *   · Cuatro lecturas del documento completo, cada una con una lista cerrada de
  *     puntos (`PUNTOS`). El modelo compara y copia las frases. La tercera
  *     («propósito») es del documento 31 de César (22/12/2026): si lo pedido
  *     responde a la finalidad, si la necesidad está justificada, el ciclo de
- *     vida, el software y la pluralidad del personal clave.
+ *     vida, el software y la pluralidad del personal clave. La cuarta
+ *     («consistencia») es del documento 32 (28/12/2026): listas, cantidades,
+ *     plazos, prestaciones accesorias, entregables y soporte que en dos
+ *     partes dicen cosas distintas.
  *   · El código comprueba que cada frase esté en el documento y en qué
  *     página. Sin frases comprobadas no hay observación.
  *   · La norma, la prioridad y el control del índice los pone el código.
@@ -42,7 +45,7 @@ import { rmvDesactualizada, textosDeLaRmv } from './remuneracion-minima';
 import { segmentarRequerimiento, ubicacionDe } from './segmentar';
 import { clausulaDeLaCita } from './ubicar-en-el-documento';
 
-type Parte = 'personal' | 'contrato' | 'proposito';
+type Parte = 'personal' | 'contrato' | 'proposito' | 'consistencia';
 
 interface Punto {
   id: string;
@@ -175,14 +178,62 @@ export const PUNTOS: Punto[] = [
     claves: ['documentos para el pago', 'trámite de pago'],
     que: 'DOCUMENTOS PARA EL PAGO PERIÓDICO. Compara la lista de documentos que se piden cada periodo con su vencimiento legal y con cuándo se generan (altas, ceses, reemplazos, gratificaciones, CTS). ¿Se distingue lo que se presenta siempre de lo que se presenta solo cuando corresponde? Si la presentación incompleta suspende la conformidad o el pago, ¿se dice qué documentos la suspenden y qué pasa cuando la observación es solo documental y el servicio se prestó? Observa lo que no esté resuelto.',
   },
+  // ── César, documento 32 (28/12/2026): la auditoría transversal ──
   {
-    id: 'otras_incoherencias',
-    parte: 'contrato',
+    id: 'listas',
+    parte: 'consistencia',
     control: '2.2.13',
     severidad: 'medio',
     solicitud: 'modificar',
     norma: 'claridad',
-    que: 'OTRAS CONTRADICCIONES ENTRE DOS PARTES DEL DOCUMENTO que no sean de turnos, sedes, número de trabajadores ni remisiones a anexos o numerales: plazos, cantidades, frecuencias, entregables, perfiles o montos que en un numeral dicen una cosa y en otro o en un anexo, otra. Cita las dos partes.',
+    que: 'LISTAS DE LO MISMO QUE NO COINCIDEN. Busca todas las enumeraciones de equipos de protección, herramientas, materiales, componentes, accesorios, certificados y entregables, y compara entre sí las que son de lo mismo (igual objeto, actividad, etapa, riesgo y responsable). Observa si una trae elementos que la otra omite, u otra cantidad o característica; di cuáles. No observes listas complementarias, ni las que dicen «entre otros», ni las de puestos o etapas distintas. No des por buena la más larga: pide uniformarlas según lo que haga falta. Cita las dos.',
+  },
+  {
+    id: 'accesorias',
+    parte: 'consistencia',
+    control: '2.2.8',
+    severidad: 'medio',
+    solicitud: 'modificar',
+    norma: 'costos',
+    si: /capacitaci|entrenamiento|mantenimiento|accesori/i,
+    que: 'PRESTACIONES ACCESORIAS: LO QUE SE MARCA Y LO QUE SE PIDE. (1) ¿Alguna está como «No aplica» y en otra parte se exige, o al revés? (2) Capacitación a la Entidad: reúne lo que cada parte dice de horas, participantes, temas, modalidad, perfil de quien capacita, materiales, certificados y oportunidad. ¿Coinciden? ¿Las horas y los temas alcanzan para lo que el personal de la Entidad tendrá que hacer con lo contratado (por ejemplo, solo se enseña el uso y también le toca el mantenimiento)? (3) Mantenimiento: frecuencia, actividades, repuestos, consumibles y responsable, ¿son los mismos en todas las partes? No observes aquí la capacitación que se exige al personal del postor. Una mejora que da puntaje sobre el mínimo no es una contradicción.',
+  },
+  {
+    id: 'entregables',
+    parte: 'consistencia',
+    control: '3.5.1',
+    severidad: 'medio',
+    solicitud: 'modificar',
+    norma: 'pago',
+    que: 'ACTIVIDADES, ENTREGABLES, CONFORMIDAD Y PAGO. Une cada actividad con su entregable, su plazo, su conformidad y su pago. Observa el entregable que ninguna actividad produce, la actividad obligatoria que no se puede comprobar con nada, el entregable que cambia de nombre, número o plazo entre dos partes, los pagos que no suman 100 % o no corresponden a los entregables, y la conformidad que exige algo que no se pidió.',
+  },
+  {
+    id: 'soporte',
+    parte: 'consistencia',
+    control: '2.2.7',
+    severidad: 'medio',
+    solicitud: 'modificar',
+    norma: 'costos',
+    si: /garant[íi]a\s+(?:comercial|t[ée]cnica|del?\s+(?:bien|equipo|fabricante|producto))|mantenimiento|soporte\s+t[ée]cnico|repuestos/i,
+    que: 'GARANTÍA COMERCIAL, MANTENIMIENTO Y SOPORTE, UNO CON OTRO. Reúne todo lo que el documento dice de cobertura, exclusiones, duración, inicio, frecuencia, tiempos de respuesta y de solución, repuestos y quién paga. Observa los plazos o tiempos distintos para lo mismo, y los costos que una parte carga al contratista y otra a la Entidad, o que nadie asume. La garantía de fiel cumplimiento no es de este punto. Que la garantía siga después del plazo de ejecución es normal.',
+  },
+  {
+    id: 'restos',
+    parte: 'consistencia',
+    control: '2.2.13',
+    severidad: 'bajo',
+    solicitud: 'modificar',
+    norma: 'claridad',
+    que: 'TEXTO QUE NO ES DE ESTA CONTRATACIÓN. Nombres de otra entidad, sede, bien o servicio que no corresponden al objeto; instrucciones del formato que se quedaron («consignar…», «indicar…», «[…]») y espacios por llenar que hacen falta para ofertar. Observa en UN solo hallazgo todos los que encuentres, con la frase de cada uno. No observes los espacios que se llenan al firmar el contrato o al presentar la oferta, ni los de los anexos que llena el postor.',
+  },
+  {
+    id: 'otras_incoherencias',
+    parte: 'consistencia',
+    control: '2.2.13',
+    severidad: 'medio',
+    solicitud: 'modificar',
+    norma: 'claridad',
+    que: 'CANTIDADES, MEDIDAS Y PLAZOS QUE NO COINCIDEN, y cualquier otra contradicción entre dos partes que no sea de turnos, sedes, número de trabajadores, remisiones ni de los puntos anteriores. Compara cada cantidad, dimensión, capacidad, rango, porcentaje, frecuencia, plazo (con su inicio y si son días hábiles o calendario), perfil o monto con las otras veces que el documento habla de lo mismo; rehaz las sumas y conversiones. Observa también lo que no se puede cumplir a la vez, el rango imposible y la actividad que cae fuera del plazo. Antes, comprueba que las dos partes hablan de lo mismo y que una no es la excepción de la otra. Cita las dos partes.',
   },
   // ── César, documento 31 (22/12/2026) ──
   {
@@ -255,7 +306,7 @@ export const PUNTOS: Punto[] = [
     solicitud: 'modificar',
     norma: 'calificacion',
     claves: ['requisitos de calificación', 'proporcional'],
-    que: 'REQUISITOS MÍNIMOS Y NO MÁXIMOS. Mira juntos los requisitos de calificación (experiencia del postor, personal clave, capacitación, equipamiento, infraestructura) frente al tamaño, plazo y dificultad de lo que se contrata. ¿Alguno pide más de lo que hace falta para ejecutar bien: años, montos, grados, número de personas o equipos sin función en el alcance? Cita el requisito y la parte del alcance que muestra que excede. No repitas aquí profesiones ni cargos.',
+    que: 'REQUISITOS MÍNIMOS Y NO MÁXIMOS. Mira juntos los requisitos de calificación (experiencia del postor, personal clave, capacitación, equipamiento, infraestructura) frente al tamaño, plazo y dificultad de lo que se contrata. ¿Alguno pide más de lo que hace falta para ejecutar bien: años, montos, grados, número de personas o equipos sin función en el alcance? Cita el requisito y la parte del alcance que muestra que excede. No repitas aquí profesiones ni cargos, ni observes pagos, plazos o contradicciones entre numerales: eso se lee aparte.',
   },
 ];
 
@@ -289,6 +340,7 @@ function normasDe(tipo: Punto['norma'], regimen: Regimen | null | undefined): Ar
 const QUIEN: Record<Parte, string> = {
   personal: 'Eres especialista en costos y ejecución de contratos del Estado peruano. Lees un requerimiento COMPLETO como lo haría el proveedor que debe cotizarlo hoy y cumplirlo durante todo el plazo, para que la entidad lo corrija antes de convocar.',
   contrato: 'Eres especialista en costos y ejecución de contratos del Estado peruano. Lees un requerimiento COMPLETO como lo haría el proveedor que debe cotizarlo hoy y cumplirlo durante todo el plazo, para que la entidad lo corrija antes de convocar.',
+  consistencia: 'Eres auditor de requerimientos del Estado peruano. Lees el documento COMPLETO y comparas lo que dice de un mismo asunto en numerales, cuadros y anexos distintos, porque una exigencia puede estar bien por sí sola y contradecir a otra. Solo afirmas lo que se comprueba poniendo las dos frases una al lado de la otra.',
   proposito: 'Eres a la vez área técnica estratégica, con conocimiento técnico de lo que aquí se contrata, y especialista en contrataciones del Estado peruano. Lees un requerimiento COMPLETO para decir si lo que se pide es lo que hace falta, si está justificado y si se puede pedir con más pluralidad de postores, y propones cómo mejorarlo antes de convocar.',
 };
 
@@ -407,7 +459,7 @@ export function leerPuntos(
         .filter((c): c is { t: string; pagina: string } => c.pagina !== null);
       if (!titulo || descripcion.length < 40 || !recomendacion || citas.length === 0) continue;
       // Una contradicción se comprueba con sus dos partes.
-      if ((punto.id === 'turnos' || punto.id === 'otras_incoherencias') && citas.length < 2) continue;
+      if (['turnos', 'listas', 'otras_incoherencias'].includes(punto.id) && citas.length < 2) continue;
       const [primera, ...otras] = citas;
       const c = clausulaDeLaCita(clausulas, primera.t);
       const control = controlPorId(punto.control)!;
@@ -600,13 +652,13 @@ export async function leerEnConjunto(texto: string, ctx: ContextoDeConjunto, opc
       return {};
     }
   };
-  const [personal, contrato, proposito] = await Promise.all([leer('personal'), leer('contrato'), leer('proposito')]);
+  const [personal, contrato, proposito, consistencia] = await Promise.all([leer('personal'), leer('contrato'), leer('proposito'), leer('consistencia')]);
   const equivocadas = (Array.isArray(contrato.remisiones_equivocadas) ? (contrato.remisiones_equivocadas as Array<Record<string, unknown>>) : []).flatMap((r) => {
     const pareja = parejas[Number(r?.n) - 1];
     return pareja ? [{ pareja, dondeEsta: limpio(r.donde_esta, 120) }] : [];
   });
   return {
-    hallazgos: [...comprobarConjunto(texto, ctx, equivocadas), ...leerPuntos(personal, 'personal', texto, ctx), ...leerPuntos(contrato, 'contrato', texto, ctx), ...leerPuntos(proposito, 'proposito', texto, ctx)],
+    hallazgos: [...comprobarConjunto(texto, ctx, equivocadas), ...leerPuntos(personal, 'personal', texto, ctx), ...leerPuntos(contrato, 'contrato', texto, ctx), ...leerPuntos(proposito, 'proposito', texto, ctx), ...leerPuntos(consistencia, 'consistencia', texto, ctx)],
     fallidas,
     nombres: nombresDelObjeto(proposito.que_se_contrata, texto),
   };

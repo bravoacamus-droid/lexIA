@@ -780,6 +780,7 @@ export const CONTROLES: ControlDelIndice[] = [
     revisar: [
       'Cada recurso u obligación es necesario, proporcional, neutral y dice quién asume su costo y cuándo se acredita.',
       'No se exige autofinanciar la prestación ni marcas o recursos ajenos a la ejecución.',
+      PARA_EL_MODELO.duracion,
     ],
   },
   {
