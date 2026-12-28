@@ -21,6 +21,7 @@ import { createClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { chatModel } from '../../src/lib/ai/gemini';
 import { buildChatSystemPrompt } from '../../src/lib/ai/prompts';
+import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido, type DocumentoPorContenido } from '../../src/lib/ai/pronunciamientos-por-contenido';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '../../src/lib/ai/montos-vigentes';
 import { MONTOS } from '../../src/lib/normativa/montos-del-anio';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '../../src/lib/ai/acuerdos-que-unifican';
@@ -92,6 +93,15 @@ export interface Caso {
 }
 
 export const CASOS: Caso[] = [
+  {
+    id: 'pronunciamiento-por-objeto',
+    pregunta:
+      'Quiero un pronunciamiento distinto de cada objeto de contratación (bienes, servicios en general, consultoría de obras y ejecución de obras), el que tenga mayor cantidad de observaciones.',
+    porque: 'el 23/12/2026 el chat respondió que no aparecían, con todos en la biblioteca: hay que contarlos, no buscarlos por parecido',
+    debeDecir: [/451-2026|314-2026|533-2026|675-2026/],
+    noDebeDecir: [/no (?:aparece|se encuentra)/i],
+    debeCitarNorma: false,
+  },
   {
     id: 'tope-licitacion-2027',
     pregunta: '¿Desde qué monto una compra de bienes va por licitación pública en 2027?',
@@ -758,8 +768,24 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     ];
   }
 
+  // Los elegidos por cuántas observaciones tienen, como en la ruta.
+  const pedido = temaMontos ? null : pedidoPorContenido(pregunta);
+  const elegidos = pedido ? await pronunciamientosPorContenido(admin, pedido) : [];
+  if (elegidos.length > 0) {
+    const suyos = new Set(elegidos.map((d) => d.id));
+    const corte = delAcuerdo.length;
+    fuentes = [
+      ...fuentes.slice(0, corte),
+      ...elegidos.map((d) => ({ chunk_id: d.id, doc_id: d.document_id, doc_title: d.title, doc_type: d.type as ChatSource['doc_type'], doc_number: d.number, snippet: d.content })),
+      ...fuentes.slice(corte).filter((s) => !suyos.has(s.chunk_id)),
+    ];
+    ELEGIDOS.set(pregunta, { docs: elegidos, primera: corte + 1 });
+  }
+
   return fuentes;
 }
+
+const ELEGIDOS = new Map<string, { docs: DocumentoPorContenido[]; primera: number }>();
 
 /** Lo que la ruta añade al prompt en las preguntas de topes y de UIT. */
 export function avisoMontos(pregunta: string, fuentes: ChatSource[]): string {
@@ -778,7 +804,7 @@ export function avisoUnificado(pregunta: string, fuentes: ChatSource[]): string 
 
 export async function responder(pregunta: string): Promise<{ texto: string; fuentes: ChatSource[] }> {
   const fuentes = await recuperar(pregunta);
-  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes) + avisoMontos(pregunta, fuentes);
+  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes) + avisoMontos(pregunta, fuentes) + avisoPorContenido(ELEGIDOS.get(pregunta)?.docs ?? [], ELEGIDOS.get(pregunta)?.primera ?? 1);
   const { text } = await generateText({
     model: chatModel,
     system,
