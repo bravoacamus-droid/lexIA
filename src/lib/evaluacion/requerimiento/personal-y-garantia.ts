@@ -195,7 +195,7 @@ export function aplicarPersonalYGarantia(auditoria: AuditoriaDeRequerimiento, te
 }
 
 export async function conPersonalYGarantia(cliente: SupabaseClient, auditoria: AuditoriaDeRequerimiento, texto: string): Promise<AuditoriaDeRequerimiento> {
-  if (!/afin|no\s+clave|personal\s+clave|garant[íi]a|confidencial|reserva|custodia|repuesto|soporte|protecci[óo]n|\bEPP|capacidad\s+legal|experiencia|capacitaci|equipamiento|infraestructura|consorci/i.test(texto)) return auditoria;
+  if (!/afin|no\s+clave|personal\s+clave|garant[íi]a|confidencial|reserva|custodia|repuesto|soporte|protecci[óo]n|\bEPP|capacidad\s+legal|experiencia|capacitaci|equipamiento|infraestructura|consorci|costo\s+directo|unitario|polin[óo]mica|\/\s*100/i.test(texto)) return auditoria;
   // Sin la biblioteca, el control sigue: solo queda sin precedentes.
   const precedentes =
     auditoria.regimen === 'menor_8uit' ? [] : await precedentesPorNumero(cliente, Object.values(PRECEDENTES).flat()).catch(() => [] as FuenteCitada[]);

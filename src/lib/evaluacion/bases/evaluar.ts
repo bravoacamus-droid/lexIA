@@ -32,6 +32,7 @@ import {
 } from './cotejo';
 import { partirEnCapitulos, type CapituloDeLasBases, type CapituloEstandar } from './capitulos';
 import { revisarCapitulo } from './revision';
+import type { OpcionesDeCuentas } from './cuentas';
 import { nombrarPaginas } from '@/lib/evaluacion/requerimiento/nombrar-paginas';
 import { paginaEn, paginasDeLasBases, ubicarEnCapitulo, type PaginasDeLasBases } from './ubicacion';
 import { fundamentarConLaBiblioteca, normaEnJerarquia, ordenar, type FuenteCitada, type TextoLeido } from './biblioteca';
@@ -471,6 +472,29 @@ export async function controlDeOtrasPenalidades(
 }
 
 /**
+ * El rango de la oferta limitada de estas bases (César, documento 32, fase
+ * 4: «no generalices los porcentajes»). Lo dice el propio capítulo de
+ * evaluación: el 95 %–110 % solo si las bases lo recogen, y el 90 % de la
+ * consultoría de obra si el formato es ese. El cuadro con los límites se
+ * exige únicamente donde el formato lo manda («se debe incluir») y las bases
+ * ya eligieron la oferta limitada; en consultoría de obra es facultativo.
+ */
+export function limitesQueCorresponden(capitulos: Array<Pick<CapituloDeLasBases, 'titulo' | 'bases' | 'estandar'>>): OpcionesDeCuentas {
+  const deEvaluacion = capitulos.filter((c) => /EVALUACI/i.test(c.titulo));
+  const enLasBases = deEvaluacion.map((c) => c.bases).join(' ').replace(/\s+/g, ' ');
+  const enElFormato = deEvaluacion.map((c) => c.estandar).join(' ').replace(/\s+/g, ' ');
+  const DE_95_A_110 = /95\s?%\s+y\s+(?:el\s+)?110\s?%/i;
+  if (DE_95_A_110.test(enElFormato) && DE_95_A_110.test(enLasBases)) {
+    const otroMetodo = /fija\s+al\s+100|no\s+se\s+asigna\s+puntaje|componente\s+de\s+dise[ñn]o/i.test(enLasBases);
+    return { rango: { inferior: '0.95', superior: '1.10' }, exigeLimites: !otroMetodo };
+  }
+  // En consultoría de obra el 90 % solo lo dice el cuadro de Generalidades.
+  const todoElFormato = capitulos.map((c) => c.estandar).join(' ').replace(/\s+/g, ' ');
+  if (!DE_95_A_110.test(enElFormato) && /l[íi]mite\s+correspondiente\s+al\s*90\s?%\s+de\s+la\s+cuant[íi]a/i.test(todoElFormato)) return { rango: { inferior: '0.90' } };
+  return {};
+}
+
+/**
  * «Carreras afines», personal no clave para el contrato, funciones del
  * personal y garantía comercial (`personal-y-garantia.ts`, documento 32 de
  * César). Lo que falta solo se dice si se leyeron todas las páginas.
@@ -487,6 +511,7 @@ export async function controlDePersonalYGarantia(
   const conRequisitos = /REQUISITOS\s+DE\s+CALIFICACI[ÓO]N/i.test(delFormato);
   const puntos = personalYGarantia(b.texto, {
     completo: !ilegibles?.length,
+    ...limitesQueCorresponden(capitulos),
     noPrevistos: conRequisitos
       ? [
           ...(/EQUIPAMIENTO\s+ESTRAT[ÉE]GICO/i.test(delFormato) ? [] : ['equipamiento' as const]),

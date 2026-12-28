@@ -85,3 +85,21 @@ No los encontramos y por eso A-LexIA no los cita: Pronunciamientos N° 319-2021,
 2621-2024 y 4188-2024; Opinión N° 186-2016/DTN.
 
 > ¿Nos los puede enviar, si los tiene?
+
+## 9 · Un céntimo en la suma del subtotal y el IGV
+
+En el Pronunciamiento N° 403-2025 se corrigió un céntimo en el desagregado sin
+tocar la cuantía. **Mientras tanto:** si la estructura de costos no suma por
+céntimos sale como observación de gravedad **media**; si el error está en un
+límite de la oferta, aunque sea de un céntimo, sale **crítica**.
+
+> ¿Está de acuerdo con esa gravedad?
+
+## 10 · Consultoría de obra sin el cuadro del límite inferior
+
+En obras y en mantenimiento vial, si la oferta es limitada y falta el cuadro con
+los límites en soles, se observa. En consultoría de obra las bases estándar
+dicen que la Entidad «puede» incluirlo. **Mientras tanto:** en consultoría de
+obra no se observa que falte.
+
+> ¿Lo dejamos así, o prefiere que se pida también?

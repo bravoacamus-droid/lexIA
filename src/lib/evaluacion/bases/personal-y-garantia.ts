@@ -55,10 +55,11 @@ import {
   type OpcionesDeCalificacion,
   type ReglaDeCalificacion,
 } from './requisitos-de-calificacion';
+import { PRECEDENTES_DE_CUENTAS, cuentasDelDocumento, esDeCuentas, fichaDeCuentas, type NotaDeCuentas, type OpcionesDeCuentas, type ReglaDeCuentas } from './cuentas';
 import { literal, renglon } from './renglon';
 
-/** «duracion» y «proteccion» son de la fase 2 del documento 32 (`obligaciones-y-listas.ts`); las de calificación, de la fase 3. */
-export type ReglaDelPersonal = 'afines' | 'no_clave' | 'funciones' | 'garantia' | 'duracion' | 'proteccion' | ReglaDeCalificacion;
+/** «duracion» y «proteccion» son de la fase 2 del documento 32 (`obligaciones-y-listas.ts`); las de calificación, de la fase 3; las cuentas, de la 4 (`cuentas.ts`). */
+export type ReglaDelPersonal = 'afines' | 'no_clave' | 'funciones' | 'garantia' | 'duracion' | 'proteccion' | ReglaDeCalificacion | ReglaDeCuentas;
 
 export interface PuntoHallado {
   regla: ReglaDelPersonal;
@@ -74,6 +75,8 @@ export interface PuntoHallado {
   nota?: { deLey?: boolean; reserva?: boolean; enOtraParte?: string; soloEnLaPrimera?: string[]; soloEnLaOtra?: string[] };
   /** Lo que se halló en un requisito de calificación. */
   requisito?: NotaDelRequisito;
+  /** Las operaciones que no cuadran, con su desarrollo. */
+  cuentas?: NotaDeCuentas;
 }
 
 export interface FaltaEnLaGarantia {
@@ -276,7 +279,7 @@ export function garantiaComercial(texto: string, completo = true): PuntoHallado 
 }
 
 /** Todo lo que se halla en el documento. */
-export function personalYGarantia(texto: string, o: OpcionesDeCalificacion = {}): PuntoHallado[] {
+export function personalYGarantia(texto: string, o: OpcionesDeCalificacion & OpcionesDeCuentas = {}): PuntoHallado[] {
   const completo = o.completo !== false;
   return [
     // En un contrato menor no hay perfeccionamiento, y sus condiciones se
@@ -287,6 +290,7 @@ export function personalYGarantia(texto: string, o: OpcionesDeCalificacion = {})
     obligacionSinPlazo(texto),
     listasDeProteccion(texto),
     ...requisitosDeCalificacion(texto, o),
+    ...cuentasDelDocumento(texto, o),
   ].filter((p): p is PuntoHallado => !!p);
 }
 
@@ -326,6 +330,7 @@ export const PRECEDENTES: Record<ReglaDelPersonal, PrecedenteFijo[]> = {
   // Que dos listas del mismo documento no coincidan se comprueba en él.
   proteccion: [],
   ...PRECEDENTES_DE_CALIFICACION,
+  ...PRECEDENTES_DE_CUENTAS,
 };
 
 const corto = (n: string) => n.replace(/^Pronunciamiento\s+N\.?[°º]\s*/, 'N° ');
@@ -406,6 +411,7 @@ export function fichaDelPunto(x: PuntoHallado, documento: 'El requerimiento' | '
   const v = (s: string, pl: string) => (plural ? pl : s);
   const condiciones = menor ? [] : [CONDICIONES];
   if (esDeCalificacion(x.regla)) return fichaDeCalificacion(x, documento);
+  if (esDeCuentas(x.regla)) return fichaDeCuentas(x, documento);
   switch (x.regla) {
     case 'duracion':
       return fichaDeLaDuracion(x, documento, menor);

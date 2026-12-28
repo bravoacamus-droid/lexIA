@@ -13,6 +13,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
+import { exacto } from '@/lib/evaluacion/cuentas-exactas';
+import { numeroEnLaFrase } from './operaciones';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import type { HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import { unirDiscrepancias, type Discrepancia } from './discrepancias';
@@ -135,8 +137,35 @@ export async function juntarRepetidos(
   hallazgos: HallazgoDeAuditoria[],
   opciones: { limiteMs?: number; alUsar?: (u: { entrada: number; salida: number }) => void } = {},
 ): Promise<HallazgoDeAuditoria[]> {
-  const iguales = await parejasIguales(hallazgos, opciones);
-  return iguales.length ? juntar(hallazgos, iguales) : hallazgos;
+  // Las cuentas, por código y antes: si el modelo no responde, quedan juntas.
+  const exactas = mismasCuentas(hallazgos);
+  const lista = exactas.length ? juntar(hallazgos, exactas) : hallazgos;
+  const iguales = await parejasIguales(lista, opciones).catch((e) => {
+    if (!exactas.length) throw e;
+    console.error('[requerimiento] las repetidas quedaron sin comparar:', (e as Error).message);
+    return [] as Array<[number, number]>;
+  });
+  return iguales.length ? juntar(lista, iguales) : lista;
+}
+
+/**
+ * La cuenta que rehízo el código («dice 60 y resulta 72») y la misma dicha
+ * por un juez o por otra lectura: salía hasta cinco veces (prueba con IA del
+ * 28/12/2026). Son la misma si la otra nombra los dos números; si además
+ * habla de otra cosa que falta (la dirección de las sedes), se queda.
+ */
+export function mismasCuentas(hallazgos: HallazgoDeAuditoria[]): Array<[number, number]> {
+  const ADEMAS = /falta|omisi|omite|sin\s+(?:precisar|señalar|indicar)|direcci|ubicaci|caracter[íi]sticas|indefin/i;
+  return hallazgos.flatMap((h, i) => {
+    const m = h.id.startsWith('conjunto_cuentas_') ? /dice ([\d,.]+) y resulta ([\d,.]+)/.exec(h.titulo) : null;
+    if (!m) return [];
+    const [dice, resulta] = [m[1], m[2]].map((x) => exacto(x.replace(/,/g, '')));
+    return hallazgos.flatMap((o, j): Array<[number, number]> => {
+      if (j === i || o.id.startsWith('conjunto_cuentas_') || o.tipo === 'consulta' || ADEMAS.test(o.titulo)) return [];
+      const t = `${o.titulo}. ${o.descripcion}`;
+      return numeroEnLaFrase(dice, t) && numeroEnLaFrase(resulta, t) && /contradic|incoheren|incongru|inconsisten|discrepan|no\s+(?:cuadra|coincide|suma)/i.test(t) ? [[i, j]] : [];
+    });
+  });
 }
 
 /**
