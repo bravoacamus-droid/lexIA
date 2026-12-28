@@ -10,6 +10,9 @@
  * Desde la fase 2 trae también las obligaciones sin plazo y las listas de
  * protección personal que no coinciden (`bases/obligaciones-y-listas.ts`).
  *
+ * Desde la fase 3, los requisitos de calificación
+ * (`bases/requisitos-de-calificacion.ts`).
+ *
  * En un contrato menor no van el personal no clave ni las funciones: no hay
  * perfeccionamiento del contrato, y los precedentes son de procedimientos
  * de selección.
@@ -18,12 +21,15 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AuditoriaDeRequerimiento, HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import {
   PRECEDENTES,
+  claveDelPunto,
   fichaDelPunto,
   loResuelto,
   personalYGarantia,
+  quienResolvio,
   type FichaDelPunto,
   type PuntoHallado,
 } from '@/lib/evaluacion/bases/personal-y-garantia';
+import { esDeCalificacion } from '@/lib/evaluacion/bases/requisitos-de-calificacion';
 import { aplanarBases } from '@/lib/evaluacion/bases/cotejo';
 import { NOMBRE_DE_FUENTE, type FuenteCitada } from '@/lib/evaluacion/bases/fuentes';
 import { precedentesPorNumero } from '@/lib/evaluacion/bases/precedentes-fijos';
@@ -54,7 +60,7 @@ function hallazgoDe(x: PuntoHallado, ficha: FichaDelPunto, clausulas: Clausula[]
   const u = clausula ? ubicacionDe(clausula, control.nombre) : { pagina: NO, capitulo: control.nombre, numeral: NO, literal: NO };
   const resuelto = loResuelto(x.regla, precedentes);
   const comun = {
-    id: `personal_y_garantia_${x.regla}`,
+    id: `personal_y_garantia_${claveDelPunto(x)}`,
     control: ficha.control,
     categoria: control.categoria,
     ubicacion: `Pág. ${u.pagina} · Cap. ${u.capitulo} · Numeral ${u.numeral} · Literal ${u.literal}`,
@@ -64,7 +70,7 @@ function hallazgoDe(x: PuntoHallado, ficha: FichaDelPunto, clausulas: Clausula[]
     sin_precedentes: true,
     titulo: ficha.titulo,
   };
-  const partes = [ficha.problema, ficha.porQueImporta, ...(resuelto ? [`Qué ha resuelto el OECE:\n${resuelto}`] : [])];
+  const partes = [ficha.problema, ficha.porQueImporta, ...(resuelto ? [`${quienResolvio(precedentes)}:\n${resuelto}`] : [])];
   if (ficha.tipo === 'consulta') {
     return {
       ...comun,
@@ -75,7 +81,7 @@ function hallazgoDe(x: PuntoHallado, ficha: FichaDelPunto, clausulas: Clausula[]
         ficha.porQueImporta,
         ficha.solicitud.replace('a la Entidad', 'al área usuaria'),
         `Base legal: ${ficha.fundamento.map((f) => `${f.articulo}, ${f.norma}`).join('; ')}.`,
-        ...(resuelto ? [`Qué ha resuelto el OECE:\n${resuelto}`] : []),
+        ...(resuelto ? [`${quienResolvio(precedentes)}:\n${resuelto}`] : []),
         `Recomendación: ${ficha.correccion}`,
       ].join('\n\n'),
       recomendacion: '',
@@ -95,12 +101,51 @@ function hallazgoDe(x: PuntoHallado, ficha: FichaDelPunto, clausulas: Clausula[]
   };
 }
 
+/**
+ * Lo que las bases estándar de cada objeto no traen (medido en los formatos
+ * vigentes el 28/12/2026). En servicios hay formatos con los dos.
+ */
+const NO_PREVISTOS: Partial<Record<NonNullable<AuditoriaDeRequerimiento['objeto_contratacion']>, Array<'equipamiento' | 'infraestructura'>>> = {
+  bienes: ['equipamiento', 'infraestructura'],
+  obras: ['infraestructura'],
+};
+
+/** «Tiempo solicitado», «plazo razonable» y «años excesivos» son el mismo defecto. */
+const defecto = (t: string) =>
+  /cargo|denominaci/.test(t) ? 'cargo' : /^(?:tiempo|plazo|periodo|anos)/.test(t) ? 'tiempo' : t.slice(0, 5);
+
+/**
+ * La misma frase puede tener otro defecto que el código no ve: los años, el
+ * nombre exacto del cargo, la habilitación que faltaba. Se queda quien más
+ * dice; los que repiten lo mismo con menos, no (prueba con IA del
+ * 28/12/2026: tres jueces dijeron lo de los quince años).
+ */
+function sobran(hallazgos: HallazgoDeAuditoria[], propios: Array<{ x: PuntoHallado; ficha: FichaDelPunto }>): HallazgoDeAuditoria[] {
+  const fuera: HallazgoDeAuditoria[] = [];
+  for (const { x, ficha } of propios.filter((p) => esDeCalificacion(p.x.regla))) {
+    const dice = (h: HallazgoDeAuditoria) =>
+      new Set([...`${h.titulo} ${h.descripcion} ${h.recomendacion}`.matchAll(new RegExp(ficha.salvo.source, 'gi'))].map((m) => defecto(plano(m[0]))));
+    const conMas = hallazgos
+      .filter((h) => h.origen !== 'control' && !esLoMismo(h, x, ficha) && esLoMismo(h, x, { ...ficha, salvo: /$^/ }))
+      .map((h) => ({ h, dice: dice(h) }))
+      .sort((a, b) => b.dice.size - a.dice.size || Number(b.h.control === ficha.control) - Number(a.h.control === ficha.control));
+    const ya = new Set<string>();
+    for (const { h, dice: suyo } of conMas) {
+      if ([...suyo].every((d) => ya.has(d))) fuera.push(h);
+      suyo.forEach((d) => ya.add(d));
+    }
+  }
+  return fuera;
+}
+
 /** Puro: cambia lo que el modelo dijo de esas frases por los controles. */
 export function aplicarPersonalYGarantia(auditoria: AuditoriaDeRequerimiento, texto: string, precedentes: FuenteCitada[]): AuditoriaDeRequerimiento {
   const menor = auditoria.regimen === 'menor_8uit';
   const puntos = personalYGarantia(aplanarBases(texto.replace(/\[\[PÁGINA \d+\]\]/g, ' ')), {
     completo: !auditoria.paginas_ilegibles?.length,
     menor,
+    // Sin saber que va por un procedimiento de selección no se afirma.
+    noPrevistos: auditoria.regimen === 'seleccion' && auditoria.objeto_contratacion ? NO_PREVISTOS[auditoria.objeto_contratacion] : [],
   });
   if (puntos.length === 0) return auditoria;
   const clausulas = segmentarRequerimiento(texto, { conPaginas: texto.includes('[[PÁGINA ') });
@@ -110,7 +155,8 @@ export function aplicarPersonalYGarantia(auditoria: AuditoriaDeRequerimiento, te
     return { x, ficha, h: hallazgoDe(x, ficha, clausulas, suyos) };
   });
   const repetido = (h: HallazgoDeAuditoria) => h.origen !== 'control' && propios.some(({ x, ficha }) => esLoMismo(h, x, ficha));
-  const quitados = auditoria.hallazgos.filter(repetido);
+  const deMenos = sobran(auditoria.hallazgos.filter((h) => !repetido(h)), propios);
+  const quitados = auditoria.hallazgos.filter((h) => repetido(h) || deMenos.includes(h));
   // La lectura de conjunto nombra las carreras que faltan («incluir
   // Ingeniería Mecatrónica»): eso no lo sabe el código y no se pierde.
   const carreras = quitados.filter((h) => h.control === '6.2.1' && /\b(?:inclu|ampl|a[ñn]ad|incorpor|consign|admit)\w*/i.test(h.recomendacion) && !/afines\s*[(:]/i.test(h.recomendacion));
@@ -125,7 +171,9 @@ export function aplicarPersonalYGarantia(auditoria: AuditoriaDeRequerimiento, te
   const consultas = [...(auditoria.consultas ?? []).filter((h) => !repetido(h)), ...propios.map((p) => p.h).filter((h) => h.tipo === 'consulta')];
   const observado = (id: string) => hallazgos.some((h) => h.control === id || h.tambien?.includes(id));
   const controles = auditoria.controles?.map((c) => {
-    const suyo = propios.find((p) => p.ficha.control === c.id);
+    // Si un control tiene una observación y una consulta, manda la primera.
+    const suyos = propios.filter((p) => p.ficha.control === c.id);
+    const suyo = suyos.find((p) => p.ficha.tipo === 'observacion') ?? suyos[0];
     if (suyo && observado(c.id)) {
       // «Omitido» lo dice quien comprobó la omisión, no este control.
       if (c.estado === 'omitido') return c;
@@ -147,7 +195,7 @@ export function aplicarPersonalYGarantia(auditoria: AuditoriaDeRequerimiento, te
 }
 
 export async function conPersonalYGarantia(cliente: SupabaseClient, auditoria: AuditoriaDeRequerimiento, texto: string): Promise<AuditoriaDeRequerimiento> {
-  if (!/afin|no\s+clave|personal\s+clave|garant[íi]a|confidencial|reserva|custodia|repuesto|soporte|protecci[óo]n|\bEPP/i.test(texto)) return auditoria;
+  if (!/afin|no\s+clave|personal\s+clave|garant[íi]a|confidencial|reserva|custodia|repuesto|soporte|protecci[óo]n|\bEPP|capacidad\s+legal|experiencia|capacitaci|equipamiento|infraestructura|consorci/i.test(texto)) return auditoria;
   // Sin la biblioteca, el control sigue: solo queda sin precedentes.
   const precedentes =
     auditoria.regimen === 'menor_8uit' ? [] : await precedentesPorNumero(cliente, Object.values(PRECEDENTES).flat()).catch(() => [] as FuenteCitada[]);

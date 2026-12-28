@@ -40,6 +40,7 @@ import { precedentesPorNumero } from './precedentes-fijos';
 import {
   PRECEDENTES as PRECEDENTES_DEL_PERSONAL,
   analisisDelPunto,
+  claveDelPunto,
   fichaDelPunto,
   personalYGarantia,
 } from './personal-y-garantia';
@@ -481,12 +482,23 @@ export async function controlDePersonalYGarantia(
   cliente: SupabaseClient | undefined,
   ilegibles?: number[],
 ): Promise<{ hallazgos: HallazgoBases[]; controles: ControlPropio[] }> {
-  const puntos = personalYGarantia(b.texto, { completo: !ilegibles?.length });
+  const delFormato = capitulos.map((c) => c.estandar).join('\n');
+  // Si no se halló el Capítulo III, no se sabe qué requisitos prevé.
+  const conRequisitos = /REQUISITOS\s+DE\s+CALIFICACI[ÓO]N/i.test(delFormato);
+  const puntos = personalYGarantia(b.texto, {
+    completo: !ilegibles?.length,
+    noPrevistos: conRequisitos
+      ? [
+          ...(/EQUIPAMIENTO\s+ESTRAT[ÉE]GICO/i.test(delFormato) ? [] : ['equipamiento' as const]),
+          ...(/INFRAESTRUCTURA\s+ESTRAT[ÉE]GICA/i.test(delFormato) ? [] : ['infraestructura' as const]),
+        ]
+      : [],
+  });
   if (puntos.length === 0) return { hallazgos: [], controles: [] };
   const todos = cliente
     ? await precedentesPorNumero(cliente, puntos.flatMap((x) => PRECEDENTES_DEL_PERSONAL[x.regla])).catch(() => [] as FuenteCitada[])
     : [];
-  const estandar = capitulos.map((c) => c.estandar).join('\n').replace(/\s+/g, ' ');
+  const estandar = delFormato.replace(/\s+/g, ' ');
   // Las consultorías y la supervisión piden una columna con las actividades.
   const deLasActividades = estandar.match(/descripci[óo]n de actividades m[íi]nimas/i)?.[0];
   return {
@@ -497,7 +509,7 @@ export async function controlDePersonalYGarantia(
         x.regla === 'funciones' && deLasActividades ? 'el cuadro del personal del requerimiento incluye la columna «Descripción de actividades mínimas (de corresponder)»' : '';
       return {
         ...lugarDelControl(b, capitulos, paginas, x.inicio, x.frase),
-        id: `control-personal-y-garantia-${x.regla}`,
+        id: `control-personal-y-garantia-${claveDelPunto(x)}`,
         control: ficha.control,
         tipo: ficha.clase,
         severidad: ficha.severidad,
