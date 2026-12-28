@@ -35,6 +35,7 @@
  * selección, salvo los controles que `contratos-menores.ts` no cambia.
  */
 import { PARA_EL_MODELO } from '@/lib/evaluacion/bases/personal-y-garantia';
+import { REQUISITOS_PARA_EL_MODELO } from '@/lib/evaluacion/bases/requisitos-de-calificacion';
 import type { ObjetoDeContratacion } from './comprobaciones';
 import type { Discrepancia } from './discrepancias';
 
@@ -836,6 +837,7 @@ export const CONTROLES: ControlDelIndice[] = [
       'Solo se pide la habilitación que una norma exige al postor para la actividad económica objeto de la contratación.',
       'No son habilitación: licencia de funcionamiento genérica, RNP, ficha RUC, documentos del personal o del equipamiento, buenas prácticas ni características del producto, salvo que la norma sectorial lo imponga.',
       'Se pide a quien corresponde y con los documentos que la norma admite.',
+      REQUISITOS_PARA_EL_MODELO.capacidad,
     ],
     evidencia: ['la norma sectorial que exige la habilitación'],
   },
@@ -852,6 +854,7 @@ export const CONTROLES: ControlDelIndice[] = [
       'En bienes y servicios en general con procedimiento abreviado, a una micro o pequeña empresa no se le exige más del 25 % de la cuantía (art. 131).',
       'La definición de similares comparte naturaleza, uso y función: no exige componentes cerrados ni denominaciones literales, ni admite prestaciones de otra naturaleza (p. ej., obras como servicios similares). En obras y consultoría de obras se usa la especialidad y subespecialidad.',
       'La forma de acreditación es la de la base estándar, sin cambios.',
+      REQUISITOS_PARA_EL_MODELO.postor,
     ],
     evidencia: ['la cuantía de la contratación', 'la base estándar aplicable'],
   },
@@ -880,6 +883,7 @@ export const CONTROLES: ControlDelIndice[] = [
     revisar: [
       'El tiempo es proporcional y el mínimo necesario; admite cargos equivalentes por sus funciones y no solo por el nombre del cargo, ni solo experiencia en el sector público. Si otros cargos también servirían, se propone agregarlos.',
       'El inicio del cómputo y los traslapes siguen la base estándar; no se computa desde la colegiatura si la norma no lo exige.',
+      REQUISITOS_PARA_EL_MODELO.personal,
       'La forma de acreditación es la de la base estándar, sin cambios.',
     ],
     evidencia: ['la base estándar aplicable'],
@@ -895,6 +899,7 @@ export const CONTROLES: ControlDelIndice[] = [
       // Doc 18 pone las 120 horas para todos: solo están en las bases de servicios en general.
       'En servicios en general, la base estándar admite hasta 120 horas. En otros objetos, primero verifica si la base estándar permite pedirla; si no se tiene, es «no verificable».',
       'La materia se vincula con las funciones y admite temas equivalentes; no restringe el tipo de horas ni exige que la dicte un fabricante o una sola institución.',
+      REQUISITOS_PARA_EL_MODELO.capacitacion,
       'La forma de acreditación es la de la base estándar, sin cambios.',
     ],
     evidencia: ['la base estándar aplicable'],
@@ -910,6 +915,7 @@ export const CONTROLES: ControlDelIndice[] = [
       'Es necesario y preciso en cantidad y capacidad, y coincide con la estructura de costos o el expediente técnico; no incluye oficinas, locales ni software no previsto.',
       'Admite propiedad, posesión, alquiler o compromiso. Una antigüedad o año de fabricación no es requisito de calificación.',
       'La etapa y la forma de acreditación son las de la base estándar, sin agregar tarjetas de propiedad, SOAT, revisión técnica, seguros u otros documentos.',
+      REQUISITOS_PARA_EL_MODELO.equipamiento,
     ],
     evidencia: ['la estructura de costos o el expediente técnico', 'la base estándar aplicable'],
   },
@@ -923,6 +929,7 @@ export const CONTROLES: ControlDelIndice[] = [
     revisar: [
       'Se justifica en la estrategia de contratación y es para ejecutar el objeto, no para trámites administrativos.',
       'La ubicación no se limita a un distrito o zona reducida sin sustento, y se admiten títulos distintos de la propiedad.',
+      REQUISITOS_PARA_EL_MODELO.infraestructura,
       'La etapa y la forma de acreditación son las de la base estándar.',
     ],
     evidencia: ['la estrategia de contratación', 'la base estándar aplicable'],
@@ -938,6 +945,7 @@ export const CONTROLES: ControlDelIndice[] = [
       'El número máximo de integrantes y los porcentajes mínimos tienen sustento en la estrategia de contratación.',
       'El máximo de integrantes por el porcentaje mínimo de cada uno no supera 100 %, y el mínimo de quien acredita más experiencia no es menor que el de los demás.',
       'La regla es la misma en todo el documento.',
+      REQUISITOS_PARA_EL_MODELO.consorcio,
     ],
     evidencia: ['la estrategia de contratación'],
   },

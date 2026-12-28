@@ -92,46 +92,9 @@ export function calcularDelRequerimiento(
   const menor = ctx.regimen === 'menor_8uit';
   const deBienesOServicios = ctx.objeto === 'bienes' || ctx.objeto === 'servicios';
 
-  // ── 6.3.3 Consorcio: máximo de integrantes × mínimo de cada uno ≤ 100 %.
-  // Caso: máximo tres y 40 % cada uno suman 120 % (Pronunciamiento N° 638-2026/OECE-DSAT).
-  if (!menor) {
-    const maximo = primero(clausulas, new RegExp(`n[úu]mero m[áa]ximo de (?:consorciados|integrantes)[^.%]{0,60}?${CIFRA}`, 'i'));
-    const minimo = primero(
-      clausulas,
-      new RegExp(`porcentaje m[íi]nimo de participaci[óo]n (?:de|por|para) cada (?:consorciado|integrante)[^%]{0,60}?${CIFRA}\\s*%?`, 'i'),
-      (o) => o.includes('%') || /por ciento/i.test(o),
-    );
-    const mayor = primero(
-      clausulas,
-      new RegExp(`porcentaje m[íi]nimo[^%]{0,160}mayor experiencia[^%]{0,60}?${CIFRA}\\s*%?`, 'i'),
-      (o) => o.includes('%') || /por ciento/i.test(o),
-    );
-    if (maximo && minimo && maximo.valor > 0 && maximo.valor * minimo.valor > 100) {
-      const total = Math.round(maximo.valor * minimo.valor * 100) / 100;
-      salida.push(
-        hallazgo('6.3.3', 'consorcio_suma', minimo, {
-          severidad: 'alto',
-          titulo: `Los porcentajes mínimos del consorcio suman ${total} %`,
-          descripcion: `Se permiten hasta ${maximo.valor} consorciados y se exige a cada uno una participación mínima de ${minimo.valor} %. Con el número máximo de integrantes, la suma sería ${maximo.valor} × ${minimo.valor} % = ${total} %, lo que es imposible. Los proveedores no podrían formar un consorcio con todos los integrantes permitidos.`,
-          recomendacion: `Reducir el porcentaje mínimo de cada consorciado a no más de ${Math.floor(100 / maximo.valor)} % o ajustar el número máximo de integrantes, con sustento en la estrategia de contratación.`,
-          solicitud: 'modificar',
-          norma: 'artículos 46 de la Ley y 44 del Reglamento (requerimiento claro y sin exigencias que limiten la concurrencia)',
-        }),
-      );
-    }
-    if (minimo && mayor && mayor.valor < minimo.valor) {
-      salida.push(
-        hallazgo('6.3.3', 'consorcio_mayor_experiencia', mayor, {
-          severidad: 'medio',
-          titulo: 'El mínimo de quien acredita más experiencia es menor que el de los demás',
-          descripcion: `Se exige ${mayor.valor} % al consorciado que acredita la mayor experiencia, pero ${minimo.valor} % a cada consorciado. La primera regla no tiene efecto, porque todos deben cumplir la segunda.`,
-          recomendacion: 'Uniformar ambos porcentajes: el de quien acredita la mayor experiencia no puede ser menor que el mínimo de cada consorciado.',
-          solicitud: 'modificar',
-          norma: 'artículos 46 de la Ley y 44 del Reglamento (requerimiento claro y objetivo)',
-        }),
-      );
-    }
-  }
+  // Las cuentas del consorcio (6.3.3) están en
+  // `bases/requisitos-de-calificacion.ts`, que sirve también a las bases
+  // (César, documento 32, 28/12/2026).
 
   // ── 3.11.1 Vicios ocultos: mínimo de la Ley según el objeto (69.2).
   // La consultoría de obras queda al juez: depende de si es expediente o supervisión.

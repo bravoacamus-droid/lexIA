@@ -32,6 +32,10 @@
  *   · El artículo 40 de la Ley N° 32069 trata de las emergencias. La
  *     responsabilidad por la calidad y los vicios ocultos está en el 69.2.
  *
+ * La fase 3 (capacidad legal, experiencia, capacitación, equipamiento,
+ * infraestructura y consorcios) entra por aquí y está en
+ * `requisitos-de-calificacion.ts`.
+ *
  * Aquí solo se lee y se redacta. Lo pone en las bases `evaluar.ts` y en el
  * requerimiento, `requerimiento/personal-y-garantia.ts`.
  */
@@ -42,10 +46,19 @@ import { momentoEn } from './carta-del-fabricante';
 import { plegarConLongitud } from './similares-obras';
 import { unirBloques, type BloqueDeAnalisis } from './analisis-en-bloques';
 import { PRECEDENTES_DE_LA_DURACION, fichaDeLaDuracion, fichaDeLaProteccion, listasDeProteccion, obligacionSinPlazo } from './obligaciones-y-listas';
+import {
+  PRECEDENTES_DE_CALIFICACION,
+  esDeCalificacion,
+  fichaDeCalificacion,
+  requisitosDeCalificacion,
+  type NotaDelRequisito,
+  type OpcionesDeCalificacion,
+  type ReglaDeCalificacion,
+} from './requisitos-de-calificacion';
 import { literal, renglon } from './renglon';
 
-/** Las dos últimas son de la fase 2 del documento 32 (`obligaciones-y-listas.ts`). */
-export type ReglaDelPersonal = 'afines' | 'no_clave' | 'funciones' | 'garantia' | 'duracion' | 'proteccion';
+/** «duracion» y «proteccion» son de la fase 2 del documento 32 (`obligaciones-y-listas.ts`); las de calificación, de la fase 3. */
+export type ReglaDelPersonal = 'afines' | 'no_clave' | 'funciones' | 'garantia' | 'duracion' | 'proteccion' | ReglaDeCalificacion;
 
 export interface PuntoHallado {
   regla: ReglaDelPersonal;
@@ -59,6 +72,8 @@ export interface PuntoHallado {
   falta?: FaltaEnLaGarantia[];
   /** Lo que se halló al comparar, en las obligaciones sin plazo y en las listas. */
   nota?: { deLey?: boolean; reserva?: boolean; enOtraParte?: string; soloEnLaPrimera?: string[]; soloEnLaOtra?: string[] };
+  /** Lo que se halló en un requisito de calificación. */
+  requisito?: NotaDelRequisito;
 }
 
 export interface FaltaEnLaGarantia {
@@ -261,7 +276,7 @@ export function garantiaComercial(texto: string, completo = true): PuntoHallado 
 }
 
 /** Todo lo que se halla en el documento. */
-export function personalYGarantia(texto: string, o: { completo?: boolean; menor?: boolean } = {}): PuntoHallado[] {
+export function personalYGarantia(texto: string, o: OpcionesDeCalificacion = {}): PuntoHallado[] {
   const completo = o.completo !== false;
   return [
     // En un contrato menor no hay perfeccionamiento, y sus condiciones se
@@ -271,6 +286,7 @@ export function personalYGarantia(texto: string, o: { completo?: boolean; menor?
     garantiaComercial(texto, completo),
     obligacionSinPlazo(texto),
     listasDeProteccion(texto),
+    ...requisitosDeCalificacion(texto, o),
   ].filter((p): p is PuntoHallado => !!p);
 }
 
@@ -309,11 +325,19 @@ export const PRECEDENTES: Record<ReglaDelPersonal, PrecedenteFijo[]> = {
   duracion: PRECEDENTES_DE_LA_DURACION,
   // Que dos listas del mismo documento no coincidan se comprueba en él.
   proteccion: [],
+  ...PRECEDENTES_DE_CALIFICACION,
 };
 
 const corto = (n: string) => n.replace(/^Pronunciamiento\s+N\.?[°º]\s*/, 'N° ');
 const citar = (fuentes: FuenteCitada[]) =>
-  fuentes.map((f) => `• Pronunciamiento ${corto(f.numero)}: ${f.criterio}`).join('\n');
+  fuentes.map((f) => `• ${/^Resoluci/.test(f.numero) ? f.numero : `Pronunciamiento ${corto(f.numero)}`}: ${f.criterio}`).join('\n');
+
+/** El Tribunal no es el OECE: el subtítulo dice quién resolvió. */
+export const quienResolvio = (fuentes: FuenteCitada[]) => {
+  const tribunal = fuentes.some((f) => f.tipo === 'resolucion_tce');
+  if (!tribunal) return 'Qué ha resuelto el OECE';
+  return fuentes.every((f) => f.tipo === 'resolucion_tce') ? 'Qué ha resuelto el Tribunal' : 'Qué han resuelto el Tribunal y el OECE';
+};
 
 /** Los que dicen cosas distintas van aparte (César, 14/12/2026, respuesta 4). */
 export function loResuelto(regla: ReglaDelPersonal, precedentes: FuenteCitada[]): string {
@@ -333,7 +357,7 @@ export function loResuelto(regla: ReglaDelPersonal, precedentes: FuenteCitada[])
 
 export interface FichaDelPunto {
   tipo: 'consulta' | 'observacion';
-  severidad: 'alto' | 'medio' | 'bajo';
+  severidad: 'critico' | 'alto' | 'medio' | 'bajo';
   /** El de las bases. */
   clase: TipoHallazgoBases;
   /** El control del índice maestro al que pertenece. */
@@ -381,6 +405,7 @@ export function fichaDelPunto(x: PuntoHallado, documento: 'El requerimiento' | '
   const plural = documento === 'Las bases';
   const v = (s: string, pl: string) => (plural ? pl : s);
   const condiciones = menor ? [] : [CONDICIONES];
+  if (esDeCalificacion(x.regla)) return fichaDeCalificacion(x, documento);
   switch (x.regla) {
     case 'duracion':
       return fichaDeLaDuracion(x, documento, menor);
@@ -465,6 +490,9 @@ export function fichaDelPunto(x: PuntoHallado, documento: 'El requerimiento' | '
   }
 }
 
+/** Una regla puede salir dos veces: la propiedad del equipo y la del local. */
+export const claveDelPunto = (x: PuntoHallado) => (x.requisito?.apartado ? `${x.regla}-${x.requisito.apartado}` : x.regla);
+
 /** El análisis por partes, para las bases (`analisis-en-bloques.ts`). */
 export function analisisDelPunto(x: PuntoHallado, ficha: FichaDelPunto, precedentes: FuenteCitada[], delEstandar = ''): string {
   const resuelto = loResuelto(x.regla, precedentes);
@@ -472,7 +500,7 @@ export function analisisDelPunto(x: PuntoHallado, ficha: FichaDelPunto, preceden
     { subtitulo: x.regla === 'no_clave' ? 'Respuesta en breve' : 'Qué dicen las bases', texto: ficha.problema },
     { subtitulo: 'Por qué importa', texto: ficha.porQueImporta },
     { subtitulo: 'Qué dice la norma', texto: [...ficha.fundamento.map((f) => `• ${f.articulo}, ${f.norma.replace(/, Ley General.*/, '')}.`), ...(delEstandar ? [`• Bases estándar: ${delEstandar}`] : [])].join('\n') },
-    ...(resuelto ? [{ subtitulo: 'Qué ha resuelto el OECE', texto: resuelto }] : []),
+    ...(resuelto ? [{ subtitulo: quienResolvio(precedentes), texto: resuelto }] : []),
   ];
   return unirBloques(bloques);
 }

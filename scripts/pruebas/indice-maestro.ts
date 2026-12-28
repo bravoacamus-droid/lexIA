@@ -160,9 +160,7 @@ ok(!/228|229|144/.test(siNoLoTrata('4.2.1', null).motivo), 'sin régimen no se a
 
 // ── Los cálculos ──
 console.log('\nLos cálculos: lo que deben observar');
-ok(calcular('D. PARTICIPACIÓN EN CONSORCIO\n6.1 Requisitos\nEl número máximo de consorciados es de tres (3) integrantes. El porcentaje mínimo de participación de cada consorciado es de 40%.', 'servicios').includes('calculo_consorcio_suma'), 'consorcio: 3 × 40 % = 120 %');
-const conMayor = '7. CONSORCIO\nEl porcentaje mínimo de participación de cada consorciado es de 40%. El porcentaje mínimo de participación en la ejecución del contrato, para el integrante del consorcio que acredite mayor experiencia, es de 30%.';
-ok(calcular(conMayor, 'obras').includes('calculo_consorcio_mayor_experiencia'), 'consorcio: 30 % de quien acredita más y 40 % de cada uno');
+// Las cuentas del consorcio pasaron a `doc32-requisitos.ts` (28/12/2026).
 ok(calcular('8. VICIOS OCULTOS\nEl contratista es responsable por los vicios ocultos por un plazo de seis (6) meses contado desde la conformidad.', 'bienes').includes('calculo_vicios_ocultos'), 'vicios ocultos: 6 meses en bienes');
 ok(calcular('8. VICIOS OCULTOS\nEl plazo de responsabilidad por vicios ocultos es de cinco (5) años desde la recepción.', 'obras').includes('calculo_vicios_ocultos'), 'vicios ocultos: 5 años en obras');
 ok(calcular('9. FORMA DE PAGO\nEl pago se realizará dentro de los quince (15) días hábiles siguientes a la conformidad.', 'servicios').includes('calculo_plazo_de_pago'), 'pago a 15 días hábiles');

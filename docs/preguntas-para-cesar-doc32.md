@@ -57,3 +57,31 @@ OECE ha pedido un plazo cierto en casos parecidos (pronunciamientos 286-2026,
 
 > ¿La dejamos así, o prefiere que también se observe y que los modelos lleven
 > un plazo en años?
+
+## 6 · Horas lectivas en la capacitación
+
+La Resolución N° 3168-2026-TCP-S4 vio un vicio en limitar la capacitación a un
+tipo de horas y anuló. En el Pronunciamiento N° 240-2026, en cambio, la Entidad
+precisó «horas lectivas» y las bases quedaron así, aunque nadie cuestionó ese
+punto. **Mientras tanto:** se observa, se citan los dos y se dice que el segundo
+va en sentido distinto.
+
+> ¿Está bien observarlo, o prefiere que sea una consulta?
+
+## 7 · Consorcio de 50 % y 50 %, y área mínima de un local
+
+El documento 32 los trata como restricciones. En la biblioteca, el
+Pronunciamiento N° 688-2026 mantuvo el 50 % y 50 %, y el 209-2024 mantuvo los
+400 m² de un taller, porque en los dos casos la Entidad los sustentó.
+**Mientras tanto:** salen como **consulta** (que la Entidad muestre el
+sustento), no como observación.
+
+> ¿Es correcto?
+
+## 8 · Documentos citados que no están en la biblioteca
+
+No los encontramos y por eso A-LexIA no los cita: Pronunciamientos N° 319-2021,
+357-2019 y 196-2021/OSCE-DGR; Resoluciones N° 2854-2023, 1907-2024, 2530-2024,
+2621-2024 y 4188-2024; Opinión N° 186-2016/DTN.
+
+> ¿Nos los puede enviar, si los tiene?
