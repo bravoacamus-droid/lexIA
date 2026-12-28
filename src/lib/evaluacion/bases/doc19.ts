@@ -191,7 +191,7 @@ const FACTORES: Array<{ nombre: RegExp; regla: string }> = [
   },
   {
     nombre: /PLAZO\s+DE\s+(?:ENTREGA|PRESTACI)/i,
-    regla: 'Plazo: ofertar el plazo máximo del requerimiento da 0 puntos; solo se puntúan mejoras. Sin tramos superpuestos, días sin puntaje ni expresiones abiertas («de inmediato»). Se acredita con declaración jurada; no con cronogramas, cartas del fabricante ni constancias de stock si el estándar no las prevé. En servicios, debe sustentarse en la estrategia de contratación.',
+    regla: 'Plazo: ofertar el plazo máximo del requerimiento da 0 puntos; solo se puntúan mejoras. Sin tramos superpuestos, días sin puntaje ni expresiones abiertas («de inmediato»). Se acredita con declaración jurada; no con cronogramas, cartas del fabricante ni constancias de stock si el estándar no las prevé. Tampoco un desglose del plazo por entregable (Pronunciamiento N° 199-2026/OECE-DSAT). En servicios, debe sustentarse en la estrategia de contratación.',
   },
   {
     nombre: /SOSTENIBILIDAD\s+SOCIAL/i,
@@ -203,7 +203,7 @@ const FACTORES: Array<{ nombre: RegExp; regla: string }> = [
   },
   {
     nombre: /INTEGRIDAD/i,
-    regla: 'Integridad: copia simple del certificado ISO 37001 o NTP equivalente, con certificador acreditado (INACAL u otro con reconocimiento internacional). Por el Acuerdo de Sala Plena N° 005-2026/TCP, durante la transición (hasta el 28/02/2027) se puntúan la versión 2016 y la 2025 si están vigentes. Las actividades del certificado no tienen que coincidir con el objeto. No pedir legalización, informes de auditoría ni certificadora exclusiva. Tope de 5 puntos si el estándar lo fija; 0 puntos al que no acredita; nunca condición de admisión ni calificación.',
+    regla: 'Integridad: copia simple del certificado ISO 37001 o NTP equivalente, con certificador acreditado (INACAL u otro con reconocimiento internacional). Por el Acuerdo de Sala Plena N° 005-2026/TCP, durante la transición (hasta el 28/02/2027) se puntúan la versión 2016 y la 2025 si están vigentes. Las actividades del certificado no tienen que coincidir con el objeto. No pedir legalización, informes de auditoría ni certificadora exclusiva. Tope de 5 puntos si el estándar lo fija; 0 puntos al que no acredita; nunca condición de admisión ni calificación. Es un factor transversal: no exige relación con el objeto (Pronunciamiento N° 245-2026/OECE-DSAT).',
   },
   {
     nombre: /GARANT[ÍI]A\s+COMERCIAL/i,
@@ -215,11 +215,11 @@ const FACTORES: Array<{ nombre: RegExp; regla: string }> = [
   },
   {
     nombre: /CAPACITACI[ÓO]N\s+AL\s+PERSONAL\s+DE\s+LA\s+ENTIDAD|^CAPACITACI[ÓO]N$/i,
-    regla: 'Capacitación al personal de la entidad: el perfil del capacitador no puede exigir más que bachiller o título y, de corresponder, hasta dos años de experiencia; sin maestrías ni certificaciones de marca. Se acredita con declaración jurada del postor, no con CV ni diplomas. Los tramos empiezan por encima de lo que ya exige el requerimiento. En consultoría en general, una sola opción: personas fijas y horas puntuadas, u horas fijas y personas puntuadas.',
+    regla: 'Capacitación al personal de la entidad: el perfil del capacitador no puede exigir más que bachiller o título y, de corresponder, hasta dos años de experiencia; sin maestrías ni certificaciones de marca. Se acredita con declaración jurada del postor, no con CV ni diplomas. Los tramos empiezan por encima de lo que ya exige el requerimiento. En consultoría en general, una sola opción: personas fijas y horas puntuadas, u horas fijas y personas puntuadas. Compara la materia, el público, las horas y el perfil del capacitador con los del requerimiento: deben coincidir (Pronunciamiento N° 729-2026/OECE-DSAT).',
   },
   {
     nombre: /MEJORAS?\s+(?:AL|A\s+LOS|A\s+LAS)\b/i,
-    regla: 'Mejoras: cada mejora debe ser un valor adicional definido, sin costo para la entidad, que preserve el objeto; hasta 10 puntos por mejora si el estándar lo fija. Observar fórmulas abiertas («cualquier mejora tecnológica»). Si la opción exige guía, el evaluador es el jurado.',
+    regla: 'Mejoras: cada mejora debe ser un valor adicional definido, sin costo para la entidad, que preserve el objeto; hasta 10 puntos por mejora si el estándar lo fija. Observar fórmulas abiertas («cualquier mejora tecnológica»). Cada mejora dice qué se ofrece, cuánto y con qué documento se acredita; lo que el requerimiento ya exige no es mejora. Si la opción exige guía, el evaluador es el jurado.',
   },
   {
     nombre: /VALORES?\s+NUTRICIONAL/i,
@@ -243,7 +243,7 @@ const FACTORES: Array<{ nombre: RegExp; regla: string }> = [
   },
   {
     nombre: /EXPERIENCIA\s+(?:ESPEC[ÍI]FICA\s+)?ADICIONAL\s+DEL\s+PERSONAL|EXPERIENCIA\s+DEL\s+PERSONAL\s+CLAVE/i,
-    regla: 'Experiencia adicional del personal clave: si el estándar pide un año adicional, con 3 años de mínimo cuenta desde 4. En la metodología porcentual, la unidad son personas, no especialidades; respeta «50 % o más» frente a «más del 50 %». Traslapes una sola vez; sin cómputo desde la colegiatura si el estándar no lo dice. La sustitución preserva lo que dio puntaje (art. 189).',
+    regla: 'Experiencia adicional del personal clave: si el estándar pide un año adicional, con 3 años de mínimo cuenta desde 4. En la metodología porcentual, la unidad son personas, no especialidades; respeta «50 % o más» frente a «más del 50 %». Traslapes una sola vez; sin cómputo desde la colegiatura si el estándar no lo dice. La sustitución preserva lo que dio puntaje (art. 189). Los cargos y los trabajos que cuentan se describen igual que en el requerimiento; solo se puntúa lo que supera el mínimo de calificación (Pronunciamiento N° 248-2026/OECE-DSAT).',
   },
   {
     nombre: /GESTI[ÓO]N\s+DE\s+RIESGOS/i,

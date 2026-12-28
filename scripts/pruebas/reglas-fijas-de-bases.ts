@@ -119,13 +119,15 @@ function casos() {
 
 const RAIZ = '2. DOCUMENTOS PARA PROCEDIMIENTOS DE SELECCIÓN/2. BASES LLENADAS';
 const REALES: Array<{ nombre: string; ruta: string; esperado: string; esperadas: string[] }> = [
-  { nombre: 'bienes (LP, ANIN)', ruta: `${RAIZ}/MODELO DE BIENES/BASES++INTEGRADASRRR_20260427_234320_130.pdf`, esperado: 'be-1', esperadas: ['regla-notas-para-la-entidad'] },
-  { nombre: 'servicios (CPA 008-2026)', ruta: `${RAIZ}/MODELO DE SERVICIOS/2.- BASES INTEGRADAS CPA 008-2026[R][R][R].pdf`, esperado: 'be-9', esperadas: ['regla-notas-para-la-entidad'] },
+  // La fase 6 (28/12/2026) halla dos cosas más, vistas en el PDF: los
+  // anexos sin los datos de la entidad y 20 puntos por la garantía mínima.
+  { nombre: 'bienes (LP, ANIN)', ruta: `${RAIZ}/MODELO DE BIENES/BASES++INTEGRADASRRR_20260427_234320_130.pdf`, esperado: 'be-1', esperadas: ['regla-anexos-por-llenar', 'regla-notas-para-la-entidad', 'regla-tramos-garantia'] },
+  { nombre: 'servicios (CPA 008-2026)', ruta: `${RAIZ}/MODELO DE SERVICIOS/2.- BASES INTEGRADAS CPA 008-2026[R][R][R].pdf`, esperado: 'be-9', esperadas: ['regla-anexos-por-llenar', 'regla-notas-para-la-entidad'] },
   {
     nombre: 'obras (LP abreviada)',
     ruta: `${RAIZ}/MODELO DE EJECUCIÓN DE OBRAS/9.+basesintegradaslicitacionpublicaabreviadadeobras+SEGUNDA+CONVOCATORIA_20260420_183112_651.pdf`,
     esperado: 'be-6',
-    esperadas: ['regla-factores-no-corresponde', 'regla-notas-para-la-entidad'],
+    esperadas: ['regla-anexos-por-llenar', 'regla-factores-no-corresponde', 'regla-notas-para-la-entidad'],
   },
 ];
 

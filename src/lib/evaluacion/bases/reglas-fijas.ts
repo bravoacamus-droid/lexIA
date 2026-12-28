@@ -23,6 +23,9 @@ import { horasDeCapacitacion } from './capacitacion';
 import type { CapituloDeLasBases } from './capitulos';
 import { ubicarEnCapitulo, paginaEn, type PaginasDeLasBases } from './ubicacion';
 import type { HallazgoBases, Severidad, TipoHallazgoBases } from './tipos';
+import type { PrecedenteFijo } from './precedentes-fijos';
+import { matrizDelFormato, factorPorSuNombre, PRECEDENTES_DE_FACTORES, reglasDeLaMatriz, TEMAS_DE_LA_MATRIZ } from './factores-de-evaluacion';
+import { reglasAdministrativas, TEMAS_ADMINISTRATIVOS } from './reglas-administrativas';
 
 // ---------------------------------------------------------------------------
 // El cuadro resumen de los factores de evaluación
@@ -108,7 +111,7 @@ const ENCABEZADOS =
  * con un «9001» (`(?!\d)`).
  */
 const FILA =
-  /([A-ZÁÉÍÓÚÑÈÜ][A-ZÁÉÍÓÚÑÈÜa-záéíóúñèü0-9 .,;:/()“”"'\-–]*?)\s+(?:M[ÍI]NIMO\s+)?(NO\s+CORRESPONDE|\[?(\d{1,3}(?:[.,]\d{1,2})?)\]?(?!\d))(?:\s*PUNTOS?\d{0,2})?(?:\s*(COMIT[ÉE]\s*\/\s*JURADO|JURADO|COMIT[ÉE](?:\s+DE\s+SELECCI[ÓO]N)?|OFICIAL\s+DE\s+COMPRA(?:S)?))?\d{0,2}(?=\s|$)/gi;
+  /([A-ZÁÉÍÓÚÑÈÜ][A-ZÁÉÍÓÚÑÈÜa-záéíóúñèü0-9 .,;:/()“”"'\-–]*?)\s+(?:\[?\s*(?:COMO\s+)?M[ÍIÁA][NX]IMO\s+)?(NO\s+CORRESPONDE|\[?(\d{1,3}(?:[.,]\d{1,2})?)\]?(?!\d))(?:\s*PUNTOS?\d{0,2})?(?:\s*(COMIT[ÉE]\s*\/\s*JURADO|JURADO|COMIT[ÉE](?:\s+DE\s+SELECCI[ÓO]N)?|OFICIAL\s+DE\s+COMPRA(?:S)?))?\d{0,2}(?=\s|$)/gi;
 
 /**
  * El puntaje separado por ítem: «Ítem 1: 20 puntos / Ítem 2: 10 puntos».
@@ -200,7 +203,7 @@ export function leerCuadroResumen(texto: string, desde = 0, hasta = texto.length
 // ---------------------------------------------------------------------------
 
 /** Una regla que no se cumple, antes de ubicarla en las bases. */
-interface Incumplimiento {
+export interface Incumplimiento {
   id: string;
   tipo: TipoHallazgoBases;
   severidad: Severidad;
@@ -216,6 +219,8 @@ interface Incumplimiento {
   tipoDeSolicitud?: 'consulta' | 'observacion';
   /** Otros lugares donde está lo mismo (las demás notas sin eliminar). */
   otras?: number[];
+  /** Los pronunciamientos que resuelven el punto, si están en la biblioteca. */
+  precedentes?: PrecedenteFijo[];
 }
 
 const BIENES_SIMULTANEA = new Set(['be-1', 'be-3', 'be-4']);
@@ -225,7 +230,7 @@ const DOC19 = 'documento 19 de César, «Para evaluar las bases» (07/12/2026)';
 
 const puntos = (n: number) => `${n} ${n === 1 ? 'punto' : 'puntos'}`;
 
-function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): Incumplimiento[] {
+function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string, formato = ''): Incumplimiento[] {
   const fuera: Incumplimiento[] = [];
   const con = (clave: ClaveDeFactor) => c.factores.find((f) => f.clave === clave);
   const elegidos = c.factores.filter((f) => f.puntos !== null);
@@ -326,12 +331,18 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
   // 4. Los factores que el formato reserva al jurado (columna «Tipo de
   //    evaluador»): si los evalúa el comité o el oficial de compra, el
   //    documento 19 y sus Instrucciones lo tratan como vicio de nulidad.
+  //    Lo reservado se lee del propio formato: en consultoría en general la
+  //    planificación la evalúa también un comité, y en mantenimiento vial
+  //    las mejoras son del jurado (documento 32 de César, 28/12/2026).
+  const matriz = matrizDelFormato(formato);
   const DEL_JURADO: ClaveDeFactor[] = ['gestion_riesgos', 'gestion_procura', 'planificacion', 'tecnologia', 'monitoreo_control', 'propuesta_arquitectonica'];
   const reservados = c.factores.filter(
     (f) =>
       f.puntos !== null &&
       (f.evaluador === 'comite' || f.evaluador === 'oficial') &&
-      (DEL_JURADO.includes(f.clave) || (f.clave === 'mejora' && ['be-5', 'be-6', 'be-12', 'be-13'].includes(estandarId))),
+      (matriz.length
+        ? matriz.some((x) => x.evaluador === 'jurado' && x.clave === factorPorSuNombre(f.nombre))
+        : DEL_JURADO.includes(f.clave) || (f.clave === 'mejora' && ['be-5', 'be-6', 'be-12', 'be-13'].includes(estandarId))),
   );
   for (const f of reservados) {
     fuera.push({
@@ -347,6 +358,7 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
       norma: `Bases estándar — cuadro resumen de factores de evaluación, columna «Tipo de evaluador»; ${DOC19}`,
       solicitud: `Se solicita precisar que el factor «${f.nombre}» será evaluado por un jurado, conforme a las bases estándar.`,
       paraLaEntidad: `Asignar la evaluación de «${f.nombre}» a un jurado o retirar el factor.`,
+      precedentes: PRECEDENTES_DE_FACTORES.evaluador,
     });
   }
 
@@ -382,6 +394,7 @@ function reglasDelCuadro(c: CuadroResumen, estandarId: string, texto: string): I
         norma: `Ley N° 27470, art. 4.1 (modificado por la Ley N° 31554); bases estándar del Programa del Vaso de Leche — cuadro resumen; ${DOC19}`,
         solicitud: `Se solicita incorporar como factores de evaluación obligatorios, con su puntaje, ${faltan.map(([, n]) => `«${n}»`).join(', ')}, conforme a la Ley N° 27470.`,
         paraLaEntidad: `Incluir ${faltan.map(([, n]) => `«${n}»`).join(', ')} como factores obligatorios, con su metodología y puntaje.`,
+        precedentes: PRECEDENTES_DE_FACTORES.vasoDeLeche,
       });
     }
   }
@@ -594,10 +607,14 @@ export interface ReglasFijas {
   /** Tramos del texto que cubre cada regla, para no repetir lo que diga la revisión del modelo. */
   tramos: Array<{ tramo: [number, number]; tema: RegExp }>;
   cuadro: CuadroResumen | null;
+  /** Por el id del hallazgo: se buscan en la biblioteca al evaluar. */
+  precedentes: Map<string, PrecedenteFijo[]>;
 }
 
 /** Qué temas de la revisión del modelo cubre cada regla, por su id. */
 const TEMA_DE_LA_REGLA: Array<[RegExp, RegExp]> = [
+  ...TEMAS_DE_LA_MATRIZ,
+  ...TEMAS_ADMINISTRATIVOS,
   [/^regla-suma/, /suma|100\s*puntos|cien/i],
   [/^regla-tope-oferta/, /oferta\s+econ[óo]mica/i],
   [/^regla-factores-no-corresponde/, /no\s+corresponde/i],
@@ -617,14 +634,18 @@ export function aplicarReglasFijas(args: {
   capitulos: CapituloDeLasBases[];
   estandarId: string;
   paginas?: PaginasDeLasBases;
+  /** Se leyeron todas las páginas. Si no, no se dice que algo falta. */
+  completo?: boolean;
 }): ReglasFijas {
-  const { texto, capitulos, estandarId, paginas } = args;
+  const { texto, capitulos, estandarId, paginas, completo = true } = args;
   const deEvaluacion = capitulos.find((c) => /EVALUACI/i.test(c.titulo));
   const cuadro = deEvaluacion
     ? leerCuadroResumen(texto, deEvaluacion.desde, deEvaluacion.desde + deEvaluacion.bases.length)
     : leerCuadroResumen(texto);
   const incumplimientos = [
-    ...(cuadro ? reglasDelCuadro(cuadro, estandarId, texto) : []),
+    ...(cuadro ? reglasDelCuadro(cuadro, estandarId, texto, deEvaluacion?.estandar) : []),
+    ...reglasDeLaMatriz({ texto, capitulos, cuadro, completo }),
+    ...reglasAdministrativas({ texto, capitulos, completo }),
     ...corchetesPorLlenar(capitulos),
     ...notasSinEliminar(texto, paginas),
     ...horasDeCapacitacion(capitulos, estandarId).map(
@@ -649,8 +670,9 @@ export function aplicarReglasFijas(args: {
       tipo: i.tipo,
       severidad: i.severidad,
       titulo: i.titulo,
-      seccion: cap ? 'Específica' : 'General',
-      capitulo: cap ? `${cap.rotulo} — ${cap.titulo}` : 'Bases',
+      // Los anexos van detrás del último capítulo de la sección específica.
+      seccion: cap || i.id === 'regla-anexos-por-llenar' ? 'Específica' : 'General',
+      capitulo: cap ? `${cap.rotulo} — ${cap.titulo}` : i.id === 'regla-anexos-por-llenar' ? 'ANEXOS' : 'Bases',
       numeral: u.numeral,
       ...(u.literal ? { literal: u.literal } : {}),
       ...(u.pagina ? { pagina: u.pagina } : {}),
@@ -675,5 +697,5 @@ export function aplicarReglasFijas(args: {
       ...(i.otras ?? []).map((p) => ({ tramo: [p, p + 400] as [number, number], tema })),
     ];
   });
-  return { hallazgos, tramos, cuadro };
+  return { hallazgos, tramos, cuadro, precedentes: new Map(incumplimientos.flatMap((i) => (i.precedentes?.length ? [[i.id, i.precedentes] as [string, PrecedenteFijo[]]] : []))) };
 }

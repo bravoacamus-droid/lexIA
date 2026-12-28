@@ -13,6 +13,10 @@
  * hace la lectura de conjunto (`requerimiento/lectura-de-conjunto.ts`,
  * parte «consistencia»).
  *
+ * Y si la confidencialidad tiene dos plazos distintos (diez años en el
+ * requerimiento y otro en la proforma), también se avisa: es su «BAS-06»
+ * (Pronunciamiento N° 729-2026/OECE-DSAT, que dejó un solo plazo).
+ *
  * SUS REGLAS PARA NO EQUIVOCARSE
  *   · Una obligación sin plazo no es ilegal por sí sola si una ley la
  *     sostiene: si la cláusula nombra datos personales, historias clínicas
@@ -84,7 +88,7 @@ export function obligacionSinPlazo(texto: string): PuntoHallado | null {
   if (!DETERMINABLE.test(plano)) probar(DESPUES, true, true);
   halladas.sort((a, b) => a.inicio - b.inicio);
   const [primera, ...resto] = halladas;
-  if (!primera) return null;
+  if (!primera) return plazosDistintos(texto, plano);
   // El otro numeral que sí le pone plazo.
   const conPlazo = [...plano.matchAll(/confidencial\w*[^;]{0,320}?\d+\s*\)?\s*(?:anos?|meses)\b/g)]
     .map((m) => renglon(texto, (m.index ?? 0) + m[0].length - 4, (m.index ?? 0) + m[0].length))
@@ -101,6 +105,26 @@ export function obligacionSinPlazo(texto: string): PuntoHallado | null {
       ...(conPlazo ? { enOtraParte: literal(texto, ...conPlazo).replace(/^\[[^\]]*\]\s*/, '') } : {}),
     },
   };
+}
+
+/** Entre «confidencial» y el plazo se habla de otra cosa: ese plazo no es el suyo. */
+const DE_OTRA_COSA = /garantia|experiencia|penalidad|mantenimiento|plazo\s+de\s+(?:entrega|ejecucion|prestacion|pago)|entregable|capacitacion|vicios\s+ocultos|responsabilidad\s+(?:del\s+contratista|por)|soporte|suscripcion\s+del\s+contrato/;
+const EN_LETRAS: Record<string, number> = { un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, diez: 10 };
+
+/** La confidencialidad con un plazo en un numeral y otro distinto en otro. */
+function plazosDistintos(texto: string, plano: string): PuntoHallado | null {
+  const plazos: Array<Tramo & { meses: number; dicho: string }> = [];
+  for (const m of plano.matchAll(/(?:confidencial\w*|\breserva\s+(?:de|sobre)\s+(?:la\s+)?informacion)([^;]{0,420}?)\b(?:(\d{1,2})\s*\)?|(un|dos|tres|cuatro|cinco|seis|diez))\s*(anos?|meses|mes)\b/g)) {
+    if (DE_OTRA_COSA.test(m[1])) continue;
+    const n = m[2] ? Number(m[2]) : EN_LETRAS[m[3]];
+    const pos = (m.index ?? 0) + m[0].length;
+    const [inicio, fin] = renglon(texto, pos - 4, pos);
+    plazos.push({ inicio, fin, frase: literal(texto, inicio, fin), meses: /^a/.test(m[4]) ? n * 12 : n, dicho: `${n} ${m[4].replace('ano', 'año')}` });
+  }
+  const [a] = plazos;
+  const b = plazos.find((x) => x.meses !== a.meses && (x.inicio >= a.fin || x.fin <= a.inicio));
+  if (!a || !b) return null;
+  return { regla: 'duracion', inicio: a.inicio, fin: a.fin, frase: a.frase, repetido: [{ inicio: b.inicio, fin: b.fin, frase: b.frase }], nota: { reserva: true, distintos: [a.dicho, b.dicho] } };
 }
 
 // ───────────── Listas de equipos de protección personal ─────────────
@@ -177,6 +201,10 @@ export const PRECEDENTES_DE_LA_DURACION: PrecedenteFijo[] = [
   p('Pronunciamiento N° 073-2026/OECE-DSAT', 'La Entidad propuso cinco años y quedó en dos: el plazo debe ser proporcional al de la prestación.'),
 ];
 
+export const PRECEDENTE_DE_LOS_DOS_PLAZOS: PrecedenteFijo[] = [
+  p('Pronunciamiento N° 729-2026/OECE-DSAT', 'La confidencialidad tenía condiciones distintas en el requerimiento y en otras partes de las bases: se dejó un solo plazo en todas.'),
+];
+
 const enumerar = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : xs[0]);
 const LEY = 'Ley N° 32069, Ley General de Contrataciones Públicas';
 const REGLAMENTO = 'Reglamento de la Ley N° 32069';
@@ -184,7 +212,24 @@ const CLARO = { norma: LEY, articulo: 'Numeral 46.4 del artículo 46 (el requeri
 const DESPROPORCION = { norma: REGLAMENTO, articulo: 'Numeral 44.6 del artículo 44 (sin exigencias desproporcionadas e innecesarias)' };
 
 export function fichaDeLaDuracion(x: PuntoHallado, documento: 'El requerimiento' | 'Las bases', menor: boolean): FichaDelPunto {
-  const { deLey, reserva, enOtraParte } = x.nota ?? {};
+  const { deLey, reserva, enOtraParte, distintos } = x.nota ?? {};
+  if (distintos) {
+    return {
+      control: '5.2.1',
+      solicitudEs: 'modificar',
+      tipo: 'observacion',
+      severidad: 'medio',
+      clase: 'inconsistencia',
+      titulo: 'La confidencialidad tiene dos plazos distintos',
+      problema: `${documento} ${documento === 'Las bases' ? 'fijan' : 'fija'} la confidencialidad en ${distintos[0]} en una parte («${x.frase.replace(/[.;]$/, '')}») y en ${distintos[1]} en otra («${x.repetido[0]?.frase.replace(/[.;]$/, '')}»).`,
+      porQueImporta: 'El contratista no sabe hasta cuándo queda obligado, y la Entidad puede reclamarle con el plazo que le convenga. Si las dos cláusulas protegen información distinta, hay que decirlo en cada una.',
+      solicitud: 'Se solicita dejar un solo plazo de confidencialidad, proporcional a la duración de la prestación y a lo sensible de la información, contado desde la misma fecha en todas las partes del documento.',
+      correccion: 'El área usuaria define un plazo y desde cuándo se cuenta, y lo repite igual en el requerimiento, en la proforma del contrato y en los anexos. No se adopta el más largo solo por serlo.',
+      fundamento: menor ? [CLARO] : [CLARO, DESPROPORCION],
+      tema: /confidencial|reserva/i,
+      salvo: /otras\s+penalidades|garant[íi]a\s+comercial/i,
+    };
+  }
   const pone = documento === 'Las bases' ? 'ponen' : 'pone';
   const que = reserva ? 'la obligación de confidencialidad' : 'esta obligación';
   const otra = enOtraParte ? ` En otra parte sí le fija un plazo: «${enOtraParte.replace(/[.;]$/, '')}». Las dos no pueden cumplirse a la vez.` : '';

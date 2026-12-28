@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { BasesResultView } from '@/components/app/evaluator/bases-result-view';
 import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
+import type { FilaDeFactor } from '@/lib/evaluacion/bases/factores-de-evaluacion';
 import { PRECEDENTES_DE_LA_CARTA, analisisDeLaCarta, correccionDeLaCarta, normaDeLaCarta, solicitudDeLaCarta, tituloDeLaCarta } from '@/lib/evaluacion/bases/carta-del-fabricante';
 import { NORMA_DE_PENALIDADES, PRECEDENTES_DE_PENALIDADES, analisisDePenalidades, correccionDePenalidades, solicitudDePenalidades, tituloDePenalidades } from '@/lib/evaluacion/bases/otras-penalidades';
 import { planificarRevision } from '@/lib/evaluacion/requerimiento/evaluar-indice';
@@ -120,6 +121,39 @@ const HALLAZGOS: HallazgoBases[] = [
     paraElProveedor: { tipo: 'observacion', solicitud: 'Se solicita exigir la homologación para el perfeccionamiento del contrato.' },
     paraLaEntidad: 'Trasladar la exigencia al perfeccionamiento.',
   }),
+  base({
+    id: 'regla-tramos-experiencia_personal',
+    titulo: 'Se da puntaje por la experiencia del personal clave sin mejorar lo que ya exige el requerimiento',
+    severidad: 'alto',
+    tipo: 'modificacion_indebida',
+    capitulo: 'CAPÍTULO IV — FACTORES DE EVALUACIÓN',
+    pagina: '61',
+    enLasBases: 'Más de 1 hasta 3 años: 10 puntos; Más de 3 años: 35 puntos',
+    analisis: 'Un factor premia lo que supera el requerimiento, y cada valor posible debe tener un solo puntaje. Aquí:\n• El requerimiento ya exige 2 años, y «Más de 1 hasta 3 años: 10 puntos» da puntaje por cumplir lo mínimo.',
+    paraElProveedor: { tipo: 'observacion', solicitud: 'Se solicita corregir los tramos para que empiecen justo por encima de lo que exige el requerimiento.' },
+    paraLaEntidad: 'Rehacer los tramos desde el mínimo del requerimiento (2 años).',
+    origen: 'control',
+  }),
+  base({
+    id: 'regla-factor-no-permitido-riesgos',
+    titulo: 'El factor «GESTIÓN DE RIESGOS» no está entre los que permiten las bases estándar',
+    severidad: 'critico',
+    capitulo: 'CAPÍTULO IV — FACTORES DE EVALUACIÓN',
+    pagina: '64',
+    enLasBases: 'GESTIÓN DE RIESGOS 10 puntos',
+    analisis: 'El cuadro resumen de las bases estándar de este procedimiento no contempla la gestión de riesgos.',
+    paraElProveedor: { tipo: 'observacion', solicitud: 'Se solicita suprimir el factor y redistribuir su puntaje entre los factores permitidos.' },
+    paraLaEntidad: 'Suprimir el factor y repartir sus 10 puntos.',
+    origen: 'control',
+  }),
+];
+
+/** La tabla de los factores del Capítulo IV (documento 32 de César). */
+const FACTORES: FilaDeFactor[] = [
+  { nombre: 'EXPERIENCIA ADICIONAL DEL POSTOR EN LA ESPECIALIDAD', puntos: 50, caracter: 'Facultativo', resultado: 'Conforme', hallazgos: [] },
+  { nombre: 'EXPERIENCIA ADICIONAL DEL PERSONAL CLAVE', puntos: 35, caracter: 'Facultativo', resultado: 'Incumplimiento normativo', hallazgos: ['regla-tramos-experiencia_personal'] },
+  { nombre: 'INTEGRIDAD EN LA CONTRATACIÓN PÚBLICA', puntos: 5, caracter: 'Facultativo', maximo: 5, resultado: 'Conforme', hallazgos: [] },
+  { nombre: 'GESTIÓN DE RIESGOS', puntos: 10, caracter: 'No previsto', resultado: 'Factor no permitido', hallazgos: ['regla-factor-no-permitido-riesgos'] },
 ];
 
 /** Estados de ejemplo de los 60 controles del Capítulo III (documento 18). */
@@ -154,6 +188,7 @@ export default function VistaPreviaBases() {
           capitulosRevisados: ['CAPÍTULO III — REQUERIMIENTO', 'CAPÍTULO IV — FACTORES DE EVALUACIÓN'],
           hallazgos: HALLAZGOS,
           controlesDelRequerimiento: controlesDeEjemplo(),
+          factoresDeEvaluacion: FACTORES,
           resumen:
             'Se cotejaron 120 textos de la Sección General con las bases estándar: 1 tramo difiere del estándar. En la sección específica se revisaron 2 capítulos, con 4 hallazgos en total (1 crítico).',
         }}

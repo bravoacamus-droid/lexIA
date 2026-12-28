@@ -45,7 +45,7 @@ import type { PrecedenteFijo } from './precedentes-fijos';
 import { momentoEn } from './carta-del-fabricante';
 import { plegarConLongitud } from './similares-obras';
 import { unirBloques, type BloqueDeAnalisis } from './analisis-en-bloques';
-import { PRECEDENTES_DE_LA_DURACION, fichaDeLaDuracion, fichaDeLaProteccion, listasDeProteccion, obligacionSinPlazo } from './obligaciones-y-listas';
+import { PRECEDENTES_DE_LA_DURACION, PRECEDENTE_DE_LOS_DOS_PLAZOS, fichaDeLaDuracion, fichaDeLaProteccion, listasDeProteccion, obligacionSinPlazo } from './obligaciones-y-listas';
 import {
   PRECEDENTES_DE_CALIFICACION,
   esDeCalificacion,
@@ -72,7 +72,7 @@ export interface PuntoHallado {
   /** Lo que falta o está mal, solo en la garantía. */
   falta?: FaltaEnLaGarantia[];
   /** Lo que se halló al comparar, en las obligaciones sin plazo y en las listas. */
-  nota?: { deLey?: boolean; reserva?: boolean; enOtraParte?: string; soloEnLaPrimera?: string[]; soloEnLaOtra?: string[] };
+  nota?: { deLey?: boolean; reserva?: boolean; enOtraParte?: string; distintos?: [string, string]; soloEnLaPrimera?: string[]; soloEnLaOtra?: string[] };
   /** Lo que se halló en un requisito de calificación. */
   requisito?: NotaDelRequisito;
   /** Las operaciones que no cuadran, con su desarrollo. */
@@ -332,6 +332,10 @@ export const PRECEDENTES: Record<ReglaDelPersonal, PrecedenteFijo[]> = {
   ...PRECEDENTES_DE_CALIFICACION,
   ...PRECEDENTES_DE_CUENTAS,
 };
+
+/** Los del punto. La confidencialidad con dos plazos y la que no tiene ninguno se resolvieron en casos distintos. */
+export const precedentesDelPunto = (x: PuntoHallado): PrecedenteFijo[] =>
+  x.nota?.distintos ? PRECEDENTE_DE_LOS_DOS_PLAZOS : PRECEDENTES[x.regla];
 
 const corto = (n: string) => n.replace(/^Pronunciamiento\s+N\.?[°º]\s*/, 'N° ');
 const citar = (fuentes: FuenteCitada[]) =>
