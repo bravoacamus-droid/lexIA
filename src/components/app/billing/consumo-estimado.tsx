@@ -3,7 +3,7 @@
 /**
  * Consumo estimado antes de ejecutar una tarea cara (regla de César en
  * «PLANES DE A-LEXIA»: «antes de ejecutar, el sistema debe mostrar el
- * consumo estimado»). Una evaluación de cinco ofertas son 150 créditos:
+ * consumo estimado»). Una evaluación de diez ofertas son 300 créditos:
  * el usuario tiene que saberlo antes de pulsar, no al ver el saldo
  * después.
  *

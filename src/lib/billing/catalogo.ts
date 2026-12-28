@@ -81,7 +81,7 @@ export const PLANES: PlanDeCatalogo[] = [
       'Todo Profesional',
       'Consulta por voz',
       'Documentos contractuales y absoluciones',
-      'Varias ofertas por análisis, de hasta 120 MB cada una',
+      'Hasta 10 ofertas por análisis, de hasta 120 MB cada una',
     ],
   },
   {

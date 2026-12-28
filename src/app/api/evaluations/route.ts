@@ -5,6 +5,7 @@ import { respuestaDeRechazo, usarHerramienta, type Herramienta } from '@/lib/bil
 import { BUCKET_DE_SUBIDAS } from '@/lib/archivos/borrar-subidas';
 import { EsquemaExpediente, type DatosDelExpediente } from '@/lib/evaluacion/expediente';
 import { basesDeLaPrecalificacion } from '@/lib/evaluacion/ofertas-definitivas';
+import { MAX_OFERTAS_POR_ANALISIS } from '@/lib/billing/limites';
 import { MAX_NOMBRE } from '@/lib/evaluacion/limite-del-nombre';
 import { rutaDe } from '@/lib/evaluacion/rutas-de-evaluacion';
 
@@ -56,7 +57,7 @@ const createSchema = z
           size: z.number().int().nonnegative().optional(),
         }),
       )
-      .max(5)
+      .max(MAX_OFERTAS_POR_ANALISIS)
       .optional()
       .default([]),
     mode: z

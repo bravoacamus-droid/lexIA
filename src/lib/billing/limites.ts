@@ -24,8 +24,12 @@ export const LIMITES = {
   profesional: { herramientas: ['evaluacion_ofertas'] as Herramienta[], porMes: 3, ofertasPorAnalisis: 3 },
 };
 
-/** Ofertas por análisis cuando el plan no fija otro tope (lo que admite el asistente). */
-export const MAX_OFERTAS_POR_ANALISIS = 5;
+/**
+ * Ofertas por análisis cuando el plan no fija otro tope (lo que admite el
+ * asistente y acepta la ruta). César, 28/12/2026: «quiero evaluar unas ofertas,
+ * pero me permite un máximo de 5 […] ampliar hasta 10».
+ */
+export const MAX_OFERTAS_POR_ANALISIS = 10;
 
 export function ofertasPorAnalisis(plan: IdDePlan): number {
   return plan === 'profesional' ? LIMITES.profesional.ofertasPorAnalisis : MAX_OFERTAS_POR_ANALISIS;
