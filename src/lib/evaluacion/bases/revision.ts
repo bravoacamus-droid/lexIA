@@ -147,6 +147,8 @@ REGLAS QUE NO SE NEGOCIAN
    CONTROLES DEL DOCUMENTO DE REVISIÓN, con
    su forma completa («numeral 44.6 del Reglamento aprobado por Decreto
    Supremo N° 009-2025-EF»). El régimen de la Ley N° 30225 está derogado.
+   Los CONTROLES son para ti: no los nombres ni los copies, y nunca van en
+   "enElEstandar", que es solo texto del ESTÁNDAR.
 4. Menos y ciertos: si no hay problemas, "hallazgos": []. No rellenes.
 5. "paraElProveedor": "observacion" si se vulnera la norma o el estándar;
    "consulta" si es algo ambiguo que conviene aclarar. "solicitud" dice
@@ -281,6 +283,27 @@ const PESO: Record<Severidad, number> = { critico: 0, alto: 1, medio: 2, bajo: 3
  * precisión la cuida la cita literal: lo que no esté en las bases se cae
  * en cualquiera de las dos.
  */
+const ternas = (t: string) => {
+  const w = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9ñ]+/g) ?? [];
+  return w.slice(3).map((_, i) => w.slice(i, i + 4).join(' '));
+};
+
+/**
+ * Lo que el modelo copió de nuestras comprobaciones y no del estándar. El
+ * 28/12/2026 puso una de ellas en «lo que dicen las bases estándar»: el
+ * informe le habría atribuido al OECE un texto que no es suyo.
+ */
+export function esDeLasComprobaciones(cita: string, comprobaciones: string, estandar: string): boolean {
+  const suyas = ternas(cita);
+  if (suyas.length === 0) return false;
+  const parte = (t: string) => {
+    const hay = new Set(ternas(t));
+    return suyas.filter((x) => hay.has(x)).length / suyas.length;
+  };
+  const deAqui = parte(comprobaciones);
+  return deAqui >= 0.4 && deAqui > parte(estandar);
+}
+
 export async function revisarCapitulo(p: PeticionDeRevision): Promise<HallazgoBases[]> {
   const c = p.capitulo;
   const fin = p.limiteMs === undefined ? undefined : Date.now() + p.limiteMs;
@@ -288,12 +311,13 @@ export async function revisarCapitulo(p: PeticionDeRevision): Promise<HallazgoBa
     `${c.titulo} bases ${p.procedimiento} ${c.bases.slice(0, 600)}`.slice(0, 900),
   );
 
+  const comprobaciones = comprobacionesDelDoc19(c.titulo, p.estandarId, p.factores);
   const pasadas = await Promise.all(
     [0.1, 0.5].map(async (temperatura) => {
       try {
         const { text, usage } = await generateText({
           model: generatorModel,
-          prompt: prompt(c, p.procedimiento, sustento, p.desdePdf ?? true, p.sinLeer, comprobacionesDelDoc19(c.titulo, p.estandarId, p.factores)),
+          prompt: prompt(c, p.procedimiento, sustento, p.desdePdf ?? true, p.sinLeer, comprobaciones),
           temperature: temperatura,
           ...(fin === undefined ? {} : { abortSignal: AbortSignal.timeout(Math.max(1, fin - Date.now())) }),
         });
@@ -340,7 +364,7 @@ export async function revisarCapitulo(p: PeticionDeRevision): Promise<HallazgoBa
       capitulo: `${c.rotulo} — ${c.titulo}`,
       numeral: texto(h, 'numeral'),
       enLasBases,
-      ...(texto(h, 'enElEstandar') ? { enElEstandar: texto(h, 'enElEstandar') } : {}),
+      ...(texto(h, 'enElEstandar') && !esDeLasComprobaciones(texto(h, 'enElEstandar'), comprobaciones, c.estandar) ? { enElEstandar: texto(h, 'enElEstandar') } : {}),
       analisis,
       norma,
       paraElProveedor: {

@@ -41,8 +41,11 @@ import type { PrecedenteFijo } from './precedentes-fijos';
 import { momentoEn } from './carta-del-fabricante';
 import { plegarConLongitud } from './similares-obras';
 import { unirBloques, type BloqueDeAnalisis } from './analisis-en-bloques';
+import { PRECEDENTES_DE_LA_DURACION, fichaDeLaDuracion, fichaDeLaProteccion, listasDeProteccion, obligacionSinPlazo } from './obligaciones-y-listas';
+import { literal, renglon } from './renglon';
 
-export type ReglaDelPersonal = 'afines' | 'no_clave' | 'funciones' | 'garantia';
+/** Las dos últimas son de la fase 2 del documento 32 (`obligaciones-y-listas.ts`). */
+export type ReglaDelPersonal = 'afines' | 'no_clave' | 'funciones' | 'garantia' | 'duracion' | 'proteccion';
 
 export interface PuntoHallado {
   regla: ReglaDelPersonal;
@@ -54,6 +57,8 @@ export interface PuntoHallado {
   repetido: Array<{ inicio: number; fin: number; frase: string }>;
   /** Lo que falta o está mal, solo en la garantía. */
   falta?: FaltaEnLaGarantia[];
+  /** Lo que se halló al comparar, en las obligaciones sin plazo y en las listas. */
+  nota?: { deLey?: boolean; reserva?: boolean; enOtraParte?: string; soloEnLaPrimera?: string[]; soloEnLaOtra?: string[] };
 }
 
 export interface FaltaEnLaGarantia {
@@ -63,18 +68,6 @@ export interface FaltaEnLaGarantia {
   /** Todo el aspecto, o solo una parte del alcance. */
   parcial?: boolean;
 }
-
-/** Del último punto, viñeta o salto a la siguiente. */
-function renglon(texto: string, a: number, b: number): [number, number] {
-  const antes = texto.slice(Math.max(0, a - 260), a);
-  const corte = [...antes.matchAll(/[.;✓•|\n]\s+/g)].pop();
-  const inicio = a - antes.length + (corte ? (corte.index ?? 0) + corte[0].length : 0);
-  const despues = texto.slice(b, b + 260);
-  const fin = despues.search(/[.;✓•|\n](?:\s|$)/);
-  return [inicio, fin < 0 ? Math.min(texto.length, b + 160) : b + fin + (despues[fin] === '.' ? 1 : 0)];
-}
-
-const literal = (texto: string, a: number, b: number) => texto.slice(a, b).replace(/\s+/g, ' ').trim();
 
 function reunir(regla: ReglaDelPersonal, halladas: Array<{ inicio: number; fin: number; frase: string }>): PuntoHallado | null {
   const [primera, ...resto] = halladas;
@@ -276,6 +269,8 @@ export function personalYGarantia(texto: string, o: { completo?: boolean; menor?
     ...(o.menor ? [] : [noClaveParaElContrato(texto), completo ? personalSinFunciones(texto) : null]),
     carrerasAfines(texto),
     garantiaComercial(texto, completo),
+    obligacionSinPlazo(texto),
+    listasDeProteccion(texto),
   ].filter((p): p is PuntoHallado => !!p);
 }
 
@@ -311,6 +306,9 @@ export const PRECEDENTES: Record<ReglaDelPersonal, PrecedenteFijo[]> = {
     p('Pronunciamiento N° 428-2025/OECE-DSAT', 'La garantía se cuenta desde la conformidad de la recepción y cubre los defectos de fabricación y los componentes principales, de forma compatible con el factor de evaluación.'),
     p('Pronunciamiento N° 710-2024/OSCE-DGR', 'Se uniformó el período de la garantía, que las bases describían de dos maneras (régimen anterior).'),
   ],
+  duracion: PRECEDENTES_DE_LA_DURACION,
+  // Que dos listas del mismo documento no coincidan se comprueba en él.
+  proteccion: [],
 };
 
 const corto = (n: string) => n.replace(/^Pronunciamiento\s+N\.?[°º]\s*/, 'N° ');
@@ -384,6 +382,10 @@ export function fichaDelPunto(x: PuntoHallado, documento: 'El requerimiento' | '
   const v = (s: string, pl: string) => (plural ? pl : s);
   const condiciones = menor ? [] : [CONDICIONES];
   switch (x.regla) {
+    case 'duracion':
+      return fichaDeLaDuracion(x, documento, menor);
+    case 'proteccion':
+      return fichaDeLaProteccion(x, documento);
     case 'afines':
       return {
         tipo: 'observacion',
@@ -484,4 +486,5 @@ export const PARA_EL_MODELO = {
   noClave: 'El personal no clave no se acredita en la oferta. Para perfeccionar el contrato solo si está previsto de forma expresa y con sustento técnico (se consulta); si no, antes de que empiece a participar.',
   funciones: 'Dice las funciones o actividades de cada cargo, clave y no clave. Si falta la de alguno, se observa y se nombra el cargo. Las que hay guardan relación con la formación y la experiencia pedidas.',
   garantia: 'La garantía comercial dice su período, desde cuándo se cuenta (la conformidad, la recepción o la entrega técnica; nunca la firma del contrato ni la orden de compra), qué cubre y quién asume el costo, y en cuánto tiempo se atiende. Su plazo es el mismo en las especificaciones y en los factores de evaluación.',
+  duracion: 'La confidencialidad, la custodia y las demás obligaciones que siguen después del contrato dicen hasta cuándo rigen, con un plazo proporcional a la prestación y el mismo en todo el documento. «Indefinida» o «permanente» se observa, salvo que una ley la sostenga.',
 } as const;

@@ -43,3 +43,17 @@ documento 32 pide que sea igual al Word que se exporta, que sí la lleva.
 **Mientras tanto:** manda el documento 32.
 
 > ¿Es correcto?
+
+## 5 · Confidencialidad «mientras la información conserve su carácter confidencial»
+
+El documento 32 pide observar la confidencialidad sin plazo, y así se hace
+cuando dice «indefinida», «a perpetuidad» o «aun después del contrato» sin
+decir hasta cuándo. Pero los modelos de contratos menores que usted nos dio
+usan esta fórmula: «subsistirá aun después de culminada la relación
+contractual, mientras la información conserve su carácter confidencial». El
+OECE ha pedido un plazo cierto en casos parecidos (pronunciamientos 286-2026,
+195-2026 y 645-2026: la conformidad, tres años y dos años).
+**Mientras tanto:** esa fórmula no se observa, porque dice cuándo termina.
+
+> ¿La dejamos así, o prefiere que también se observe y que los modelos lleven
+> un plazo en años?
