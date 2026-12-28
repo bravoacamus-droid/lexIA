@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/pruebas/casos-pedidos-y-obras.ts
  */
-import { citarLoResuelto, loQueResolvio, posicionSobreLaOmision } from '../../src/lib/ai/lo-que-resolvio';
+import { avisoDeResolutivas, citarLoResuelto, loQueResolvio, posicionSobreLaOmision, resolutivasDe, resumirResolutiva } from '../../src/lib/ai/lo-que-resolvio';
 import { avisoDeObras, obrasDeLaPregunta } from '../../src/lib/ai/especialidad-de-obras';
 import { avisoDeFigura, bloqueDelTema, casosParaElModelo, completarTema, tipoDeCasosPedido, type DocumentoDelTema, type FuentesDelTema } from '../../src/lib/ai/fuentes-del-tema';
 
@@ -91,6 +91,19 @@ async function main() {
   ok(dice('Por tanto, los supuestos de subsanación del artículo 78 no contemplan la posibilidad de subsanar la omisión del Anexo N° 14.') === 'no_salva' && dice('Se ha verificado que la omisión del Anexo N° 14 era subsanable en el presente caso.') === 'salva' && dice('La oferta incluye el Anexo N° 14.') === null, 'con las palabras con que lo dicen las salas');
   const dos = { ...f, porOmision: true, resuelto: new Map([['trata', r], ['disperso', contraria]]) };
   ok(/NO ES UNIFORME[^]*N° disperso[^]*N° trata/.test(bloqueDelTema(dos, f.documentos.slice(0, 2), new Map(), true)), 'si hay dos posiciones, el aviso las separa');
+  const larga = '1. Declarar fundado en parte el recurso de apelación interpuesto por el postor EJEMPLO S.A.C., en el marco del Concurso Público N° 1-2026-EJ: fundado en los extremos referidos a que se deje sin efecto la descalificación de su oferta; e infundado en los demás. 1.1. Revocar la decisión del comité de declarar descalificada la oferta. 1.2. Revocar la buena pro.';
+  const corta = resumirResolutiva(larga);
+  ok(/^Declarar fundado en parte/.test(corta) && /deje sin efecto la descalificación/.test(corta) && /1\.1\. Revocar la decisión/.test(corta) && /1\.2\. Revocar la buena pro/.test(corta) && !/Concurso Público/.test(corta), 'la parte resolutiva, resumida sin perder qué se revocó', corta);
+  ok(/fundado el recurso[^|]*UNO.*infundado el recurso[^|]*DOS/i.test(resumirResolutiva('1. Declarar FUNDADO el recurso de apelación interpuesto por UNO S.A.C., en el marco del concurso. 2. Declarar INFUNDADO el recurso de apelación interpuesto por DOS S.A.C., por los fundamentos expuestos.')), 'si resuelve dos recursos, el resultado de los dos');
+  const partida = [
+    { ...fila(5, 'LA SALA RESUELVE: 1. Declarar IMPROCEDENTE el recurso de apelación interpuesto por la empresa OTRA S.A.C., por los fundamentos expuestos. 2. Ejecutar la garantía presentada por la empresa OTRA S.A.C.'), document_id: 'c' },
+    { ...fila(6, '3. Declarar de oficio la NULIDAD del Concurso Público N° 2-2026-EJ, debiendo retrotraerse a la convocatoria. 4. Devolver la garantía. Regístrese.'), document_id: 'c' },
+  ];
+  const base = { from: () => ({ select: () => ({ or: () => Promise.resolve({ data: [partida[1]], error: null }), in: () => ({ like: () => ({ order: () => Promise.resolve({ data: [{ ...favorable[3], document_id: 'a' }, { ...fila(9, 'LA SALA RESUELVE:'), document_id: 'b' }, partida[0]], error: null }) }) }) }) }) };
+  const varias = await resolutivasDe(base as never, ['a', 'b', 'a', 'c']);
+  ok(/IMPROCEDENTE.*NULIDAD.*retrotraerse/.test(varias.get('c') ?? '') && !/garantía/.test(varias.get('c') ?? ''), 'la nulidad de oficio que va después de la garantía, en el fragmento siguiente', varias.get('c'));
+  ok(varias.size === 2 && /Revocar la descalificación/.test(varias.get('a') ?? ''), 'para cada resolución citada; la que quedó cortada no se inventa', [...varias]);
+  ok(avisoDeResolutivas([]) === '' && /N° 1-2026 \[2\]/.test(avisoDeResolutivas([{ numero: 'N° 1-2026', fuentes: [2], resolutiva: 'x' }])), 'el aviso, solo si hay resoluciones');
   f.resuelto = new Map([['trata', r]]);
   ok(/no resulta suficiente[^]*Revocar la descalificación[^]*SEGÚN ESAS FRASES/.test(bloqueDelTema(f, [f.documentos[1]], new Map([['trata', [3]]]), false)), 'el aviso las lleva bajo cada resolución');
 

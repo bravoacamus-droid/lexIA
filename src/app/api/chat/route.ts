@@ -10,6 +10,7 @@ import {
 import { embedOne } from '@/lib/ai/embeddings';
 import { chatModel, fastModel, CHAT_MODEL_ID, FAST_MODEL_ID } from '@/lib/ai/gemini';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido } from '@/lib/ai/pronunciamientos-por-contenido';
+import { avisoDeResolutivas, resolutivasDe } from '@/lib/ai/lo-que-resolvio';
 import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '@/lib/ai/especialidad-de-obras';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '@/lib/ai/montos-vigentes';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '@/lib/ai/acuerdos-que-unifican';
@@ -603,6 +604,7 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
   // Por documento, las frases en que el Tribunal dice qué consecuencia
   // aplicó; se llenan al leer sus fragmentos, más abajo.
   let decisionesDeConsecuencia = new Map<string, string[]>();
+  const yaResueltas = new Set<string>();
   let avisoConsecuencia = '';
 
   let sources: ChatSource[] = [];
@@ -1538,11 +1540,29 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
         );
       } else if (leidos.length > 0) {
         await completarLoResuelto(supabase, fuentesDelTema, leidos).catch(() => {});
+        for (const d of leidos) if (fuentesDelTema.resuelto?.has(d.document_id)) yaResueltas.add(d.document_id);
         avisoTema = bloqueDelTema(fuentesDelTema, leidos, posiciones, !criterio && !consecuencia && casos.length >= 2);
       }
     }
   }
   if (consecuencia && !avisoConsecuencia) avisoConsecuencia = bloqueDeConsecuencia(consecuencia);
+
+  // Qué resolvió cada resolución que quedó entre las fuentes, salvo las que ya
+  // llevan sus frases de decisión (`lo-que-resolvio.ts`, 27/12/2026).
+  const porResolver = sources.filter(
+    (s) => s.doc_type === 'resolucion_tce' && !yaResueltas.has(s.doc_id) && !(decisionesDeConsecuencia.get(s.doc_id)?.length),
+  );
+  const resolutivas = await resolutivasDe(supabase, porResolver.map((s) => s.doc_id)).catch((e: Error) => {
+    console.error('[chat] parte resolutiva no leída:', e.message);
+    return new Map<string, string>();
+  });
+  const avisoResolutivas = avisoDeResolutivas(
+    [...resolutivas].map(([id, resolutiva]) => ({
+      numero: sources.find((s) => s.doc_id === id)?.doc_number ?? 'Resolución',
+      fuentes: sources.flatMap((s, i) => (s.doc_id === id ? [i + 1] : [])),
+      resolutiva,
+    })),
+  );
 
   // 3. Persistir el mensaje de usuario (idempotent: only if último mensaje no es el mismo)
   const { data: existingUserMsg } = await supabase
@@ -1589,6 +1609,7 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     avisoCriterio +
     avisoConsecuencia +
     avisoTema +
+    avisoResolutivas +
     avisoUnificado +
     avisoMontos +
     avisoContenido +
