@@ -37,6 +37,7 @@ export function PasoRevision({
   expediente: ex,
   indice,
   resumen,
+  huecos,
   avisos,
   status,
   vistaPrevia,
@@ -51,6 +52,8 @@ export function PasoRevision({
   expediente: Expediente;
   indice: GrupoIndice[];
   resumen: { total: number; completas: number; pendientes: number };
+  /** Todo lo que falta, también lo que la redacción dejó por precisar: la misma lista que el borrador. */
+  huecos: Array<{ grupo: string; etiqueta: string; ancla: string }>;
   avisos: Aviso[];
   status: string;
   /** El documento como saldrá, en Markdown. Vacío mientras se pide. */
@@ -66,7 +69,9 @@ export function PasoRevision({
 }) {
   const [viendo, setViendo] = useState(false);
   const [todos, setTodos] = useState(false);
-  const faltan = indice.filter((g) => g.pendientes > 0);
+  const porGrupo = new Map<string, typeof huecos>();
+  for (const h of huecos) porGrupo.set(h.grupo, [...(porGrupo.get(h.grupo) ?? []), h]);
+  const faltan = indice.filter((g) => porGrupo.has(g.id));
   const visibles = todos ? faltan : faltan.slice(0, 6);
   const errores = avisos.filter((a) => a.nivel === 'error');
   const advertencias = avisos.filter((a) => a.nivel === 'advertencia');
@@ -86,8 +91,8 @@ export function PasoRevision({
                 ? 'Listo para la DEC'
                 : graves > 0
                   ? 'Hay puntos por corregir antes de enviarlo'
-                  : resumen.pendientes > 0
-                    ? `Faltan ${resumen.pendientes} ${resumen.pendientes === 1 ? 'dato' : 'datos'} por completar`
+                  : huecos.length > 0
+                    ? huecos.length === 1 ? 'Falta 1 dato por completar' : `Faltan ${huecos.length} datos por completar`
                     : 'El documento está completo'}
             </h2>
             <p className="mt-1 text-[14.5px] text-muted-foreground">
@@ -135,7 +140,7 @@ export function PasoRevision({
           ) : (
             <>
               <p className="max-w-xl text-pretty text-[13.5px] text-muted-foreground">
-                {resumen.pendientes + graves > 0
+                {huecos.length + graves > 0
                   ? 'Puedes marcarlo aunque falten datos: la DEC verá lo pendiente en el documento.'
                   : 'Márcalo cuando el área usuaria termine. A-LexIA no lo envía: descarga el Word y compártelo.'}
               </p>
@@ -188,16 +193,13 @@ export function PasoRevision({
               <li key={`${g.id}-${g.numero}`}>
                 <button
                   type="button"
-                  onClick={() => onIr(g.raiz, g.entradas.find((e) => e.estado === 'pendiente')?.ancla || g.ancla)}
+                  onClick={() => onIr(g.raiz, porGrupo.get(g.id)?.[0].ancla || g.ancla)}
                   className="group flex w-full items-center gap-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14.5px] font-medium">{g.numero ? `${g.numero} ${g.titulo}` : g.titulo}</span>
                     <span className="block truncate text-[13px] text-muted-foreground">
-                      {g.entradas
-                        .filter((e) => e.estado === 'pendiente')
-                        .map((e) => e.etiqueta)
-                        .join(', ')}
+                      {porGrupo.get(g.id)?.map((h) => h.etiqueta).join(', ')}
                     </span>
                   </span>
                   <span className="shrink-0 text-[13px] font-semibold text-brand-600 group-hover:underline dark:text-brand-400">Completar</span>

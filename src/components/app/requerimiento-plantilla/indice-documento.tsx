@@ -11,7 +11,7 @@
  * un apartado estaba hecho o simplemente no era obligatorio.
  */
 import { useState } from 'react';
-import { Check, X, Minus, ListChecks } from 'lucide-react';
+import { Check, X, Minus, ListChecks, PencilLine } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -48,19 +48,23 @@ export function irA(ancla: string) {
 export function IndiceDocumento({
   grupos,
   resumen,
-  onDesplegar,
+  porPrecisar,
+  onIr,
 }: {
   grupos: GrupoIndice[];
   resumen: { total: number; completas: number; pendientes: number };
-  /** Despliega el apartado antes de saltar, por si estaba plegado. */
-  onDesplegar: (idApartado: string) => void;
+  /** Datos que la redacción dejó por precisar dentro del texto, por apartado: no está en blanco, pero tampoco terminado. */
+  porPrecisar: Map<string, number>;
+  /** Lleva al dato: despliega el apartado o lo abre en el documento. */
+  onIr: (raiz: string, ancla: string) => void;
 }) {
   const [soloPendientes, setSoloPendientes] = useState(false);
 
+  const precisar = [...porPrecisar.values()].reduce((a, b) => a + b, 0);
   const visibles = soloPendientes
     ? grupos
         .map((g) => ({ ...g, entradas: g.entradas.filter((e) => e.estado !== 'completo') }))
-        .filter((g) => g.entradas.length > 0)
+        .filter((g) => g.entradas.length > 0 || porPrecisar.has(g.id))
     : grupos;
 
   return (
@@ -75,6 +79,7 @@ export function IndiceDocumento({
           <Badge variant={resumen.pendientes ? 'danger' : 'secondary'}>
             {resumen.pendientes} sin completar
           </Badge>
+          {precisar > 0 && <Badge variant="warning">{precisar} por precisar</Badge>}
         </div>
         <button
           type="button"
@@ -98,8 +103,7 @@ export function IndiceDocumento({
               <button
                 type="button"
                 onClick={() => {
-                  onDesplegar(g.raiz);
-                  irA(g.ancla);
+                  onIr(g.raiz, g.ancla);
                 }}
                 className={cn(
                   'flex w-full items-start gap-1.5 text-left text-xs hover:text-primary',
@@ -113,6 +117,8 @@ export function IndiceDocumento({
                     className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/60"
                     aria-label="Sin datos que completar"
                   />
+                ) : g.pendientes === 0 && porPrecisar.has(g.id) ? (
+                  <PencilLine className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-label="Redactado, con datos por precisar" />
                 ) : g.pendientes === 0 ? (
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 ) : (
@@ -120,6 +126,7 @@ export function IndiceDocumento({
                 )}
                 <span>
                   {g.numero ? `${g.numero} ${g.titulo}` : g.titulo}
+                  {porPrecisar.has(g.id) && <span className="font-medium text-amber-700 dark:text-amber-400"> · {porPrecisar.get(g.id)} por precisar</span>}
                 </span>
               </button>
 
@@ -132,8 +139,7 @@ export function IndiceDocumento({
                         <button
                           type="button"
                           onClick={() => {
-                            onDesplegar(g.raiz);
-                            irA(e.ancla);
+                            onIr(g.raiz, e.ancla);
                           }}
                           className="flex w-full items-start gap-1.5 text-left text-xs leading-relaxed text-muted-foreground hover:text-foreground"
                         >

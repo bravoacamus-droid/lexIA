@@ -68,6 +68,8 @@ export function EntrevistaAdaptativa({
   const [escrito, setEscrito] = useState<Record<string, string>>({});
   const [ultimo, setUltimo] = useState('');
   const [enteras, setEnteras] = useState<Set<string>>(new Set());
+  /** Plegada: lo que falta ya se ve en el documento; esto es para quien prefiere que le pregunten. */
+  const [abierta, setAbierta] = useState(false);
 
   useEffect(() => {
     setEstado(leer(id));
@@ -118,6 +120,25 @@ export function EntrevistaAdaptativa({
     listo(`Anotado en «${p.apartado}»: ${v}.`);
   };
 
+  if (!abierta) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAbierta(true)}
+        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-3.5 text-left hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="flex min-w-0 items-center gap-2 text-[13.5px]">
+          <MessageCircleQuestion className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400" />
+          <span>
+            <strong>Que A-LexIA me pregunte lo que falta</strong>
+            <span className="text-muted-foreground">, de a tres preguntas</span>
+          </span>
+        </span>
+        <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </button>
+    );
+  }
+
   return (
     <section className="rounded-2xl border border-brand-200 bg-brand-50/40 p-5 dark:border-brand-900 dark:bg-brand-950/20" aria-labelledby="lo-que-falta">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -128,6 +149,9 @@ export function EntrevistaAdaptativa({
         <span className="text-[13px] text-muted-foreground">
           {todas.length === 0 ? 'Nada por preguntar' : `${todas.length} ${todas.length === 1 ? 'pregunta' : 'preguntas'}`}
           {ahora[0] && ` · ${NOMBRE_DE_TEMA[ahora[0].tema]}`}
+          <button type="button" className="ml-3 font-medium text-brand-600 hover:underline dark:text-brand-400" onClick={() => setAbierta(false)}>
+            Plegar
+          </button>
         </span>
       </div>
 

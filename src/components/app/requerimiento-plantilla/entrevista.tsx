@@ -99,6 +99,7 @@ export function Entrevista({
   objeto = 'servicios',
   heredados = [],
   onGenerado,
+  onGenerando,
   onCondicion,
 }: {
   id: string;
@@ -124,6 +125,8 @@ export function Entrevista({
     extras: Array<{ titulo: string; texto: string }>,
     opciones: Record<string, string>,
   ) => void;
+  /** Mientras escribe, el documento lo dice en su sitio. */
+  onGenerando?: (si: boolean) => void;
   /** Enciende o apaga un apartado desde el resumen. */
   onCondicion: (id: string, valor: boolean) => void;
 }) {
@@ -132,6 +135,11 @@ export function Entrevista({
   const [generando, setGenerando] = useState(false);
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [extrasAnadidos, setExtrasAnadidos] = useState(0);
+  /**
+   * Con el documento ya escrito, esto es una línea: lo que se viene a ver es
+   * el documento, no la caja con la que se hizo (28/12/2026).
+   */
+  const [plegado, setPlegado] = useState(() => !empezar && Object.values(respuestas.redacciones).some((t) => t.trim()));
   /** Lo que el usuario ya resolvió desde el resumen, para quitarlo de la lista. */
   const [resueltos, setResueltos] = useState<Record<string, boolean>>({});
 
@@ -144,6 +152,7 @@ export function Entrevista({
       return;
     }
     setGenerando(true);
+    onGenerando?.(true);
     // Al volver a generar con lo confirmado, lo que el usuario ya resolvió
     // se conserva: no tiene que contestarlo otra vez.
     if (!confirmados) {
@@ -188,15 +197,19 @@ export function Entrevista({
           ? { ...j.resumen, porDecidir: previo.porDecidir, apagados: previo.apagados }
           : j.resumen,
       );
-      if (!confirmados) setExtrasAnadidos((j.extras ?? []).length);
+      if (!confirmados) {
+        setExtrasAnadidos((j.extras ?? []).length);
+        setPlegado(true);
+      }
       toast.success('Requerimiento generado', {
         id: aviso,
-        description: 'Revisa el resumen: lo que queda por completar está marcado en el índice.',
+        description: 'Léelo aquí mismo: lo que falta está resaltado en el documento.',
       });
     } catch (e) {
       toast.error('No se pudo generar', { id: aviso, description: (e as Error).message });
     } finally {
       setGenerando(false);
+      onGenerando?.(false);
     }
   }
 
@@ -226,6 +239,32 @@ export function Entrevista({
     .map(([k]) => k)
     .filter((k) => !(resumen?.encendidos ?? []).some((e) => e.id === k));
   const apagados = resumen?.apagados ?? [];
+
+  if (plegado) {
+    const porConfirmar = resumen?.propuestos?.length ?? 0;
+    return (
+      <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3.5">
+        <p className="flex min-w-0 flex-1 basis-72 items-start gap-2 text-[13.5px]">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <span>
+            {resumen ? (
+              <>
+                {resumen.datos > 0 ? <>Coloqué <strong>{resumen.datos}</strong> {resumen.datos === 1 ? 'dato' : 'datos'} y redacté</> : 'Redacté'} <strong>{resumen.redactados}</strong>{' '}
+                {resumen.redactados === 1 ? 'apartado' : 'apartados'}.
+                {porConfirmar > 0 && <> Propuse {porConfirmar === 1 ? 'una respuesta' : `${porConfirmar} respuestas`} que debes confirmar.</>}
+                {resumen.fallidos > 0 && <> {resumen.fallidos} no salieron: siguen en blanco.</>}
+              </>
+            ) : (
+              'A-LexIA puede redactar lo que siga en blanco sin tocar lo que ya está escrito.'
+            )}
+          </span>
+        </p>
+        <Button type="button" size="sm" variant={porConfirmar > 0 ? 'default' : 'outline'} onClick={() => setPlegado(false)}>
+          {resumen ? 'Ver qué hice' : 'Completar con A-LexIA'}
+        </Button>
+      </Card>
+    );
+  }
 
   return (
     <Card className="space-y-3 p-5">
@@ -270,8 +309,14 @@ export function Entrevista({
           )}
           {generando ? 'Generando…' : 'Generar requerimiento'}
         </Button>
-        {generando && (
+        {generando ? (
           <span className="text-xs text-muted-foreground">Tarda uno o dos minutos.</span>
+        ) : (
+          (resumen || Object.values(respuestas.redacciones).some((t) => t.trim())) && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setPlegado(true)}>
+              Plegar
+            </Button>
+          )
         )}
       </div>
 
@@ -292,7 +337,7 @@ export function Entrevista({
               {resumen.fallidos > 0 && (
                 <> {resumen.fallidos} no salieron: siguen en blanco.</>
               )}{' '}
-              Son borradores: léelos en su sitio. Lo que falta está en rojo en el índice.
+              Son borradores: léelos en su sitio. Lo que falta está resaltado en el documento.
             </span>
           </p>
 

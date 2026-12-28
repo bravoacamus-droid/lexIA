@@ -24,6 +24,8 @@ import {
   AlertTriangle,
   CircleAlert,
   EyeOff,
+  FileText,
+  LayoutList,
   Check,
   Loader2,
   ChevronUp,
@@ -65,6 +67,9 @@ import {
   // bloque, y esta decide si el bloque existe.
   bloqueVisible as bloqueAplica,
   campoOpcionPropia,
+  ensamblarRequerimiento,
+  seccionVisible,
+  montoDe,
   nuevoIdExtra,
   numeralDeHija,
   rotuloDeNumeral,
@@ -73,9 +78,11 @@ import {
 import {
   anclaApartado,
   anclaBloque,
+  condicionesPorApartado,
   construirIndice,
   resumenIndice,
 } from '@/lib/generadores/indice';
+import { huecosEnElTexto, rellenarHueco } from '@/lib/generadores/huecos-en-el-texto';
 import type { RevisionTabla } from '@/lib/generadores/revisor-tabla';
 import {
   ControlCampo,
@@ -90,6 +97,7 @@ import { RevisionGlobal } from './revision-global';
 import { CargarProyecto } from './cargar-proyecto';
 import { Entrevista } from './entrevista';
 import { ApartadoPropio } from './apartado-propio';
+import { BarraDePendientes, DocumentoVivo } from './documento-vivo';
 import { IndiceDocumento, irA } from './indice-documento';
 import { MigaDePan } from '@/components/app/seccion/piezas';
 import { expedienteVacio } from '@/lib/generadores/fichas/expediente';
@@ -142,6 +150,17 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
    * requerimiento ya creado abre en el borrador, que es lo que se venía a ver.
    */
   const [paso, setPaso] = useState(BORRADOR);
+  /**
+   * El borrador se lee como documento y se edita por apartados (César,
+   * 28/12/2026). El formulario entero sigue estando para quien quiera ordenar
+   * apartados o ver todas las casillas juntas.
+   */
+  const [vista, setVista] = useState<'documento' | 'formulario'>('documento');
+  const [editando, setEditando] = useState<string | null>(null);
+  const [masOpciones, setMasOpciones] = useState(false);
+  const [escribiendo, setEscribiendo] = useState(false);
+  /** El último hueco al que se saltó, para seguir desde ahí. */
+  const ultimoHueco = useRef<{ id: string; puesto: number } | null>(null);
   const [status, setStatus] = useState(inicial.status);
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
   const [vistaPrevia, setVistaPrevia] = useState('');
@@ -771,6 +790,73 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
     }
   };
 
+  const conInterruptor = (b: Bloque | undefined) =>
+    b && 'visibleSi' in b && b.visibleSi?.condicion ? b.visibleSi.condicion : null;
+  const bloquesUtiles = (s: Seccion) =>
+    s.bloques.filter((b) => b.clase !== 'titulo' && (conInterruptor(b) !== null || bloqueAplica(b, r)));
+
+  /** Las casillas de un apartado, sin las de sus hijas. Las usan el formulario y el documento. */
+  const pintarBloques = (s: Seccion, utiles: Bloque[]) =>
+    utiles.length === 0 ? null : (
+      <div className="mt-3 space-y-4">
+        {utiles.map((b, i) => {
+          // El ancla la lleva la envoltura, no el control: un
+          // párrafo con huecos no tiene id propio y una tabla
+          // tampoco expone uno en el DOM.
+          const idBloque =
+            b.clase === 'parrafo'
+              ? b.campos[0]?.id
+              : 'id' in b && typeof b.id === 'string'
+                ? b.id
+                : undefined;
+          const condicion = conInterruptor(b);
+          const bloqueApagado = !!condicion && !r.condiciones[condicion];
+          // Un interruptor por condición, no por bloque. Cuando dos
+          // bloques seguidos dependen de lo mismo —la frase que
+          // anuncia la lista y la lista— salían dos interruptores
+          // con el mismo rótulo y había que encender los dos.
+          const repiteInterruptor = condicion !== null && conInterruptor(utiles[i - 1]) === condicion;
+          // El rótulo del interruptor. Si el bloque no trae etiqueta
+          // —un texto fijo no la tiene— se busca en el siguiente
+          // que dependa de la misma condición: el interruptor manda
+          // sobre el grupo, y quien lo describe es el bloque con
+          // nombre, no el título del apartado entero.
+          const conEtiqueta = [b, ...(condicion ? utiles.slice(i + 1) : [])].find(
+            (x, k) =>
+              (k === 0 || conInterruptor(x) === condicion) &&
+              'etiqueta' in x &&
+              typeof x.etiqueta === 'string',
+          ) as { etiqueta?: string } | undefined;
+          const etiqueta = conEtiqueta?.etiqueta ?? s.titulo;
+
+          return (
+            <div
+              key={`${s.id}-${i}`}
+              id={idBloque ? anclaBloque(idBloque) : undefined}
+              className="scroll-mt-24 transition"
+            >
+              {condicion && !repiteInterruptor && (
+                <label className="mb-2 flex items-center justify-between gap-3 rounded-md border border-dashed px-3 py-2 text-sm">
+                  <span className={cn(bloqueApagado && 'text-muted-foreground')}>
+                    {etiqueta}
+                  </span>
+                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                    {bloqueApagado ? 'No corresponde' : 'Corresponde'}
+                    <Switch
+                      checked={!bloqueApagado}
+                      onCheckedChange={(v) => setCondicion(condicion, v)}
+                      aria-label={`${etiqueta}: incluir en el documento`}
+                    />
+                  </span>
+                </label>
+              )}
+              {!bloqueApagado && bloqueVisible(b, `${s.id}-${i}`)}
+            </div>
+          );
+        })}
+      </div>
+    );
+
   const pintarSeccion = (
     s: Seccion,
     numero: string,
@@ -803,13 +889,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
     // conformidad de las accesorias— se muestra igual, con el suyo al
     // lado. Lo que sí se sigue ocultando es lo que depende de una OPCIÓN
     // que el usuario aún no ha elegido: ahí no hay nada que encender.
-    const conInterruptor = (b: Bloque) =>
-      'visibleSi' in b && b.visibleSi?.condicion ? b.visibleSi.condicion : null;
-    const utiles = apagado
-      ? []
-      : s.bloques.filter(
-          (b) => b.clase !== 'titulo' && (conInterruptor(b) !== null || bloqueAplica(b, r)),
-        );
+    const utiles = apagado ? [] : bloquesUtiles(s);
     return (
       <div
         key={s.id}
@@ -867,65 +947,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
           </div>
         </div>
 
-        {utiles.length > 0 && (
-          <div className="mt-3 space-y-4">
-            {utiles.map((b, i) => {
-              // El ancla la lleva la envoltura, no el control: un
-              // párrafo con huecos no tiene id propio y una tabla
-              // tampoco expone uno en el DOM.
-              const idBloque =
-                b.clase === 'parrafo'
-                  ? b.campos[0]?.id
-                  : 'id' in b && typeof b.id === 'string'
-                    ? b.id
-                    : undefined;
-              const condicion = conInterruptor(b);
-              const bloqueApagado = !!condicion && !r.condiciones[condicion];
-              // Un interruptor por condición, no por bloque. Cuando dos
-              // bloques seguidos dependen de lo mismo —la frase que
-              // anuncia la lista y la lista— salían dos interruptores
-              // con el mismo rótulo y había que encender los dos.
-              const repiteInterruptor = condicion !== null && conInterruptor(utiles[i - 1]) === condicion;
-              // El rótulo del interruptor. Si el bloque no trae etiqueta
-              // —un texto fijo no la tiene— se busca en el siguiente
-              // que dependa de la misma condición: el interruptor manda
-              // sobre el grupo, y quien lo describe es el bloque con
-              // nombre, no el título del apartado entero.
-              const conEtiqueta = [b, ...(condicion ? utiles.slice(i + 1) : [])].find(
-                (x, k) =>
-                  (k === 0 || conInterruptor(x) === condicion) &&
-                  'etiqueta' in x &&
-                  typeof x.etiqueta === 'string',
-              ) as { etiqueta?: string } | undefined;
-              const etiqueta = conEtiqueta?.etiqueta ?? s.titulo;
-
-              return (
-                <div
-                  key={`${s.id}-${i}`}
-                  id={idBloque ? anclaBloque(idBloque) : undefined}
-                  className="scroll-mt-24 transition"
-                >
-                  {condicion && !repiteInterruptor && (
-                    <label className="mb-2 flex items-center justify-between gap-3 rounded-md border border-dashed px-3 py-2 text-sm">
-                      <span className={cn(bloqueApagado && 'text-muted-foreground')}>
-                        {etiqueta}
-                      </span>
-                      <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {bloqueApagado ? 'No corresponde' : 'Corresponde'}
-                        <Switch
-                          checked={!bloqueApagado}
-                          onCheckedChange={(v) => setCondicion(condicion, v)}
-                          aria-label={`${etiqueta}: incluir en el documento`}
-                        />
-                      </span>
-                    </label>
-                  )}
-                  {!bloqueApagado && bloqueVisible(b, `${s.id}-${i}`)}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {pintarBloques(s, utiles)}
         {(() => {
           // Tampoco se esconden las hijas apagadas: cada una lleva su
           // interruptor. Lo que sí hacen es no consumir numeración.
@@ -948,7 +970,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
                 // subsección apagada no gasta número, igual que arriba.
                 return hijas.map((h, iHija) => {
                   if (h.visibleSi && !bloqueAplica(h, r)) return null;
-                  const entra = !h.condicion || r.condiciones[h.condicion];
+                  const entra = seccionVisible(h, r);
                   const suNumero = entra
                     ? numeralDeHija(numero, () => ++sub, h, siguienteLetra)
                     : '—';
@@ -1042,8 +1064,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
     return apartadosOrdenados(plantilla, r).map((a) => {
       const entra =
         a.tipo === 'extra' ||
-        ((!a.seccion.condicion || r.condiciones[a.seccion.condicion]) &&
-          (!a.seccion.visibleSi || bloqueAplica(a.seccion, r)));
+        seccionVisible(a.seccion, r);
       // El cuadro de datos no gasta número: en el formato no lo tiene.
       if (a.tipo === 'seccion' && a.seccion.sinNumero) return { apartado: a, numero: '' };
       return { apartado: a, numero: entra ? String(++n) : '—' };
@@ -1084,6 +1105,153 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
 
   const indice = useMemo(() => construirIndice(plantilla, r), [plantilla, r]);
   const resumen = useMemo(() => resumenIndice(indice), [indice]);
+
+  // ── El borrador como documento ──────────────────────────────────────
+  const doc = useMemo(
+    () => (vista === 'documento' ? ensamblarRequerimiento(plantilla, r, { cuantia: montoDe(cuantia) ?? undefined }) : null),
+    [cuantia, plantilla, r, vista],
+  );
+  const secciones = useMemo(() => {
+    const m = new Map<string, { s: Seccion; madre: Seccion | null }>();
+    const recorrer = (ss: Seccion[], madre: Seccion | null) => {
+      for (const s of ss) {
+        m.set(s.id, { s, madre });
+        recorrer(s.subsecciones ?? [], s);
+      }
+    };
+    recorrer(plantilla.secciones, null);
+    return m;
+  }, [plantilla]);
+  const porPrecisar = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const h of huecosEnElTexto(indice, r)) m.set(h.grupo, (m.get(h.grupo) ?? 0) + 1);
+    return m;
+  }, [indice, r]);
+  const pendientesPor = useMemo(() => new Map(indice.map((g) => [g.id, g.pendientes + (porPrecisar.get(g.id) ?? 0)])), [indice, porPrecisar]);
+  /** Todo lo que falta, en el orden del documento: los datos y lo que la redacción dejó por precisar. */
+  const huecos = useMemo(() => {
+    const delTexto = huecosEnElTexto(indice, r);
+    return indice.flatMap((g) => [
+      ...g.entradas.filter((e) => e.estado === 'pendiente').map((e) => ({ id: e.id, etiqueta: e.etiqueta, ancla: e.ancla, grupo: g.id, raiz: g.raiz, marca: e.etiqueta })),
+      ...delTexto.filter((h) => h.grupo === g.id).map((h, i) => ({ id: `${g.id}:${i}:${h.marcador}`, etiqueta: h.que, ancla: g.ancla, grupo: g.id, raiz: g.raiz, marca: h.marcador })),
+    ]);
+  }, [indice, r]);
+  const huecosActuales = useRef(huecos);
+  huecosActuales.current = huecos;
+  /** Lo «de corresponder» que quedó fuera, para incluirlo desde el documento. */
+  const fuera = useMemo(
+    () => condicionesPorApartado(plantilla.secciones).flatMap((g) => g.condiciones.filter((c) => !r.condiciones[c.id])),
+    [plantilla, r.condiciones],
+  );
+
+  /** Lleva a un dato esté como esté el borrador: despliega o abre su apartado. */
+  const irAlDato = (raiz: string, ancla: string) => {
+    if (vista === 'formulario') desplegar(raiz);
+    else {
+      const g = indice.find((x) => x.entradas.some((e) => e.ancla === ancla)) ?? indice.find((x) => x.ancla === ancla);
+      const esDato = !!g?.entradas.some((e) => e.ancla === ancla);
+      if (g && esDato) setEditando(g.id);
+    }
+    // Un respiro para que el apartado se pinte antes de saltar.
+    setTimeout(() => irA(ancla), 60);
+  };
+
+  /** Tras saltar uno, el siguiente; tras llenarlo, el que quedó en su puesto. */
+  const elSiguiente = (lista: typeof huecos) => {
+    if (lista.length === 0) return null;
+    const u = ultimoHueco.current;
+    const k = u ? lista.findIndex((h) => h.id === u.id) : -1;
+    return lista[(k >= 0 ? k + 1 : (u?.puesto ?? 0)) % lista.length];
+  };
+  const siguienteHueco = elSiguiente(huecos);
+
+  const irAlSiguiente = () => {
+    const h = elSiguiente(huecosActuales.current);
+    if (!h) return;
+    ultimoHueco.current = { id: h.id, puesto: huecosActuales.current.indexOf(h) };
+    setEditando(null);
+    // Se pulsa el propio hueco: él sabe si se escribe ahí o abre su apartado.
+    setTimeout(() => {
+      const boton = [...document.querySelectorAll<HTMLElement>(`#${CSS.escape(anclaApartado(h.grupo))} [data-hueco]`)].find((x) => x.dataset.hueco === h.marca);
+      if (!boton) return irAlDato(h.raiz, h.ancla);
+      boton.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      boton.click();
+    }, 60);
+  };
+
+  const campoDe = (idTramo: string, etiqueta: string) => {
+    const s = secciones.get(idTramo)?.s;
+    const campos = s?.bloques.flatMap((b) => (b.clase === 'campo' ? [b] : b.clase === 'parrafo' ? b.campos : [])) ?? [];
+    return campos.find((c) => c.etiqueta === etiqueta && !(r.campos[c.id] ?? '').trim());
+  };
+  const esCorto = (idTramo: string, etiqueta: string) => {
+    const c = campoDe(idTramo, etiqueta);
+    return !!c && c.tipo !== 'texto_largo' && c.tipo !== 'opciones';
+  };
+
+  const incluir = (condicion: string) => {
+    setCondicion(condicion, true);
+    for (const { s } of secciones.values()) {
+      if (s.condicion === condicion || s.bloques.some((b) => conInterruptor(b) === condicion)) {
+        setEditando(s.id);
+        setTimeout(() => irA(anclaApartado(s.id)), 80);
+        return;
+      }
+    }
+  };
+
+  /** Las casillas de un apartado del documento, abierto en su sitio. */
+  const controlesDe = (idTramo: string): ReactNode => {
+    const extra = r.extras.find((e) => e.id === idTramo);
+    if (extra) {
+      return (
+        <ApartadoPropio
+          extra={extra}
+          numero=""
+          onChange={(cambio) => cambiarExtra(extra.id, cambio)}
+          onBorrar={() => {
+            borrarExtra(extra.id);
+            setEditando(null);
+          }}
+        />
+      );
+    }
+    const s = secciones.get(idTramo)?.s;
+    if (!s) return null;
+    return (
+      <>
+        {s.renombrable && (
+          <div>
+            <Label htmlFor={`titulo-${s.id}`} className="text-[13px]">
+              Título del apartado
+            </Label>
+            <Input id={`titulo-${s.id}`} value={r.titulos[s.id] ?? s.titulo} onChange={(e) => setTitulo(s.id, e.target.value)} className="mt-1" />
+          </div>
+        )}
+        {pintarBloques(s, bloquesUtiles(s))}
+        {s.condicion && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="mt-3 text-muted-foreground"
+            onClick={() => {
+              setCondicion(s.condicion!, false);
+              setEditando(null);
+            }}
+          >
+            <EyeOff className="h-3.5 w-3.5" />
+            No corresponde: quitar este apartado
+          </Button>
+        )}
+      </>
+    );
+  };
+  const seEdita = (idTramo: string) => {
+    if (r.extras.some((e) => e.id === idTramo)) return true;
+    const s = secciones.get(idTramo)?.s;
+    return !!s && (!!s.condicion || !!s.renombrable || bloquesUtiles(s).some((b) => conInterruptor(b) !== null || (b.clase !== 'fijo' && b.clase !== 'nota')));
+  };
 
   const errores = estado.avisos.filter((a) => a.nivel === 'error');
   const advertencias = estado.avisos.filter((a) => a.nivel === 'advertencia');
@@ -1145,7 +1313,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
                 : i === 2
                   ? expediente.items.some((x) => x.consultadoCon)
                   : i === BORRADOR
-                    ? resumen.pendientes === 0
+                    ? huecos.length === 0
                     : status === 'review' || status === 'final'
           }
           onIr={irAlPaso}
@@ -1168,6 +1336,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
           expediente={expediente}
           indice={indice}
           resumen={resumen}
+          huecos={huecos}
           avisos={estado.avisos}
           status={status}
           vistaPrevia={guardando ? '' : vistaPrevia}
@@ -1175,9 +1344,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
           descargando={descargando}
           onIr={(raiz, ancla) => {
             setPaso(BORRADOR);
-            desplegar(raiz);
-            // Un respiro para que el borrador vuelva a tener medidas.
-            setTimeout(() => irA(ancla), 60);
+            irAlDato(raiz, ancla);
           }}
           onPaso={irAlPaso}
           onVer={() => {
@@ -1220,6 +1387,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
             empezar={!!recado}
             documento={recado?.documento ? { nombre: recado.documento.nombre, texto: recado.documento.texto } : null}
             onGenerado={aplicarGeneracion}
+            onGenerando={setEscribiendo}
             onCondicion={setCondicion}
           />
 
@@ -1231,13 +1399,40 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
             onCampo={setCampo}
             onOpcion={setOpcion}
             onCondicion={setCondicion}
-            onIr={(raiz, ancla) => {
-              desplegar(raiz);
-              // Un respiro para que el apartado se despliegue antes de saltar.
-              setTimeout(() => irA(ancla), 60);
-            }}
+            onIr={irAlDato}
           />
 
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5" role="group" aria-label="Cómo ver el borrador">
+              {(
+                [
+                  ['documento', 'Documento', FileText],
+                  ['formulario', 'Todas las casillas', LayoutList],
+                ] as const
+              ).map(([v, nombre, Icono]) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={vista === v}
+                  onClick={() => setVista(v)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13.5px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    vista === v ? 'bg-card text-foreground shadow-soft' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <Icono className="h-4 w-4" />
+                  {nombre}
+                </button>
+              ))}
+            </div>
+            <Button type="button" variant="ghost" size="sm" aria-expanded={masOpciones} onClick={() => setMasOpciones((v) => !v)}>
+              Cargar un proyecto o cambiar la cuantía
+              <ChevronDown className={cn('h-4 w-4 transition-transform', masOpciones && 'rotate-180')} />
+            </Button>
+          </div>
+
+          {/* Sin desmontar: un proyecto a medio repartir no se pierde al plegar. */}
+          <div className={cn('space-y-4', !masOpciones && 'hidden')}>
           <CargarProyecto id={id} onAplicar={aplicarLote} />
 
           <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5">
@@ -1263,8 +1458,88 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
               className="w-full sm:w-56"
             />
           </Card>
+          </div>
+
+          {doc && (
+            <>
+              {escribiendo ? (
+                <p role="status" className="flex items-center gap-2.5 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-[14px] dark:border-brand-900 dark:bg-brand-950/30">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-600 dark:text-brand-400" />
+                  A-LexIA está escribiendo este documento. En uno o dos minutos aparecerá aquí con tus datos.
+                </p>
+              ) : (
+              <BarraDePendientes total={huecos.length} siguiente={siguienteHueco?.etiqueta ?? null} onSiguiente={irAlSiguiente} />
+              )}
+              <DocumentoVivo
+                piezas={doc.piezas}
+                tramos={doc.tramos}
+                editando={editando}
+                editable={seEdita}
+                pendientes={pendientesPor}
+                controles={(t) => controlesDe(t.id)}
+                onEditar={setEditando}
+                corto={esCorto}
+                onRellenar={(idTramo, que, valor, seguido) => {
+                  if ('marcador' in que) {
+                    setR((p) => rellenarHueco(p, indice, idTramo, que.marcador, valor));
+                    marcarSucio();
+                  } else {
+                    const c = campoDe(idTramo, que.etiqueta);
+                    if (c) setCampo(c.id, valor);
+                  }
+                  if (seguido) setTimeout(irAlSiguiente, 120);
+                }}
+                onPendiente={(idTramo, etiqueta) => {
+                  const suyos = indice.find((g) => g.id === idTramo)?.entradas ?? [];
+                  const e = suyos.find((x) => x.etiqueta === etiqueta) ?? suyos.find((x) => x.estado === 'pendiente');
+                  if (e) ultimoHueco.current = { id: e.id, puesto: Math.max(0, huecos.findIndex((h) => h.id === e.id)) };
+                  setEditando(idTramo);
+                  setTimeout(() => irA(e?.ancla ?? anclaApartado(idTramo)), 60);
+                }}
+                pie={
+                  <div className="space-y-4">
+                    {fuera.length > 0 && (
+                      <details className="group">
+                        <summary className="flex cursor-pointer list-none items-center gap-2 text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+                          <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" />
+                          Fuera del documento ({fuera.length})
+                        </summary>
+                        <p className="mt-1.5 text-[13px] text-muted-foreground">Apartados que el formato pide solo cuando corresponden. Incluye los que tu contratación necesite.</p>
+                        <ul className="mt-2 divide-y divide-border">
+                          {fuera.map((c) => (
+                            <li key={c.id} className="flex items-center justify-between gap-3 py-2 text-[13.5px]">
+                              <span className="min-w-0">{c.titulo}</span>
+                              <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" aria-label={`Incluir ${c.titulo}`} onClick={() => incluir(c.id)}>
+                                <Plus className="h-3.5 w-3.5" />
+                                Incluir
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const nuevo = nuevoIdExtra(r.extras);
+                        anadirExtra();
+                        setEditando(nuevo);
+                        setTimeout(() => irA(anclaApartado(nuevo)), 80);
+                      }}
+                    >
+                      <Plus className="h-4 w-4" />
+                      Añadir un apartado propio
+                    </Button>
+                  </div>
+                }
+              />
+            </>
+          )}
 
           {/* Qué apartados aplican */}
+          {vista === 'formulario' && (
           <Card className="space-y-8 p-5">
             {apartados.map(({ apartado, numero }, i) => {
               const plegado = plegados.has(apartado.id);
@@ -1427,6 +1702,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
               </span>
             </div>
           </Card>
+          )}
         </div>
 
         {/* Estado del documento
@@ -1473,7 +1749,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
             </Card>
           )}
 
-          <IndiceDocumento grupos={indice} resumen={resumen} onDesplegar={desplegar} />
+          <IndiceDocumento grupos={indice} resumen={resumen} porPrecisar={porPrecisar} onIr={irAlDato} />
 
           {estado.omitidas.length > 0 && (
             <Card className="p-4">
@@ -1502,12 +1778,12 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
           >
             <ListChecks className="mr-1.5 h-4 w-4" />
             Índice
-            {resumen.pendientes > 0 && (
+            {huecos.length > 0 && (
               <span
                 className="ml-2 rounded-full bg-primary-foreground/20 px-1.5 py-0.5 text-xs"
-                title={`${resumen.pendientes} apartados sin completar`}
+                title={`${huecos.length} datos por completar`}
               >
-                {resumen.pendientes}
+                {huecos.length}
               </span>
             )}
           </Button>
@@ -1554,9 +1830,10 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
                 resumen={resumen}
                 // Al saltar a un apartado se cierra: si no, el propio panel
                 // tapa el sitio al que acaba de llevarte.
-                onDesplegar={(id) => {
-                  desplegar(id);
+                porPrecisar={porPrecisar}
+                onIr={(raiz, ancla) => {
                   setPanelAbierto(false);
+                  irAlDato(raiz, ancla);
                 }}
               />
 

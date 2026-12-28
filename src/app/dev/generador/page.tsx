@@ -19,6 +19,7 @@ export const metadata = { title: 'Vista previa · Generador', robots: { index: f
 const DONDE = 'En el distrito de Villa Ejemplo, provincia de San Ejemplo, departamento de Prueba.';
 const EJEMPLOS: Record<string, { plantilla: string; denominacion: string; relato: string }> = {
   obra: { plantilla: 'ps-consultoria-obras', denominacion: 'Supervisión de la ejecución de la obra: Mejoramiento de pistas y veredas de Villa Ejemplo', relato: `CUI 2123456. ${DONDE} Dura 180 días calendario.` },
+  camioneta: { plantilla: 'ps-bienes-general', denominacion: 'Adquisición de una camioneta pick up 4x4 para la sede central', relato: 'Una camioneta pick up 4x4 doble cabina. Se entrega en la sede central en 30 días calendario.' },
   vial: { plantilla: 'ps-mantenimiento-vial', denominacion: 'Servicio de mantenimiento rutinario del camino vecinal Villa Ejemplo – Alto Ejemplo, L=12.5 km', relato: `${DONDE} Por 12 meses.` },
   concurso: { plantilla: 'ps-concurso-arquitectonico', denominacion: 'Concurso de proyectos arquitectónicos para la elaboración del expediente técnico: Creación del centro cultural y biblioteca de Villa Ejemplo', relato: `CUI 2123456. ${DONDE} Dura 150 días calendario.` },
   'concurso-obra': { plantilla: 'ps-concurso-arquitectonico-obra', denominacion: 'Concurso arquitectónico de diseño y construcción: Creación del centro cultural y biblioteca de Villa Ejemplo', relato: DONDE },
@@ -35,7 +36,7 @@ export default function Page({ searchParams }: { searchParams: { ver?: string; e
   }
 
   // Una supervisión de obra o un mantenimiento vial con lo que se deduce de su
-  // nombre, sin IA: `?ver=editor&de=obra`, `de=vial`, `de=plan-vial`, `de=concurso`,
+  // nombre, sin IA: `?ver=editor&de=obra`, `de=camioneta`, `de=vial`, `de=plan-vial`, `de=concurso`,
   // `de=concurso-obra`, `de=obra-operacion`, `de=instalaciones`.
   const ejemplo = searchParams.ver === 'editor' && searchParams.de ? EJEMPLOS[searchParams.de] : undefined;
   if (ejemplo) {

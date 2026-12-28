@@ -31,6 +31,7 @@ import type {
   Seccion,
   Bloque,
   BloqueCampo,
+  BloqueTabla,
 } from './plantilla-tipos';
 import {
   elementosDeLista,
@@ -164,10 +165,20 @@ export interface ApartadoExtra {
  * que se exporta acabarían discrepando.
  */
 export function seccionVisible(
-  s: { condicion?: string; visibleSi?: Seccion['visibleSi'] },
+  s: { id?: string; condicion?: string; visibleSi?: Seccion['visibleSi']; bloques?: Bloque[]; subsecciones?: Seccion[] },
   respuestas: RespuestasRequerimiento,
 ): boolean {
   if (s.condicion && !respuestas.condiciones[s.condicion]) return false;
+  // Un título que solo agrupa y al que no le quedó nada dentro no sale: la
+  // limpieza generada el 28/12/2026 traía «6.11 Confidencialidad, seguridad de
+  // la información y propiedad intelectual» y debajo, nada.
+  if (
+    s.bloques?.length === 0 &&
+    s.subsecciones?.length &&
+    s.subsecciones.every((h) => !seccionVisible(h, respuestas)) &&
+    !respuestas.extras.some((e) => e.dentroDe === s.id)
+  )
+    return false;
   return bloqueVisible(s, respuestas);
 }
 
@@ -272,6 +283,42 @@ export interface Aviso {
   bloque?: string;
 }
 
+/**
+ * Qué piezas son de cada apartado, sin las de sus hijas. Lo usa el borrador,
+ * que muestra el documento y deja editar cada apartado en su sitio.
+ */
+export interface TramoDelDocumento {
+  id: string;
+  titulo: string;
+  nivel: number;
+  /** Índices en `piezas`: desde, incluido; hasta, sin incluir. */
+  desde: number;
+  hasta: number;
+  /** La primera pieza es su título. El cuadro de datos no lo lleva. */
+  conTitulo: boolean;
+  /** Lo añadió la entidad: no es del formato. */
+  propio?: boolean;
+}
+
+/**
+ * Cuántas filas de un cuadro están llenas, para decir si falta. Una fila que el
+ * formato trae con su nombre y el resto en blanco («Longitud | ») no lo está
+ * mientras siga igual: el índice la daba por pendiente y el Word por hecha
+ * (28/12/2026).
+ */
+export function filasLlenas(b: BloqueTabla, respuestas: RespuestasRequerimiento): { llenas: number; sinTocar: number } {
+  const porLlenar = (b.filasIniciales ?? []).filter((f) => f.some((c) => c.trim()) && f.some((c) => !c.trim()));
+  const igual = (f: string[]) => porLlenar.some((i) => i.every((c, k) => c.trim() === (f[k] ?? '').trim()));
+  const conAlgo = (respuestas.tablas[b.id] ?? b.filasIniciales ?? []).filter((f) => f.some((c) => c.trim()));
+  const sinTocar = conAlgo.filter(igual).length;
+  return { llenas: conAlgo.length - sinTocar, sinTocar };
+}
+/** Un cuadro exigido falta si no llega al mínimo o le queda una fila del formato sin llenar. */
+export const cuadroIncompleto = (b: BloqueTabla, respuestas: RespuestasRequerimiento): boolean => {
+  const { llenas, sinTocar } = filasLlenas(b, respuestas);
+  return (b.minimo ?? 0) > 0 && (llenas < (b.minimo ?? 0) || sinTocar > 0);
+};
+
 export interface DocumentoEnsamblado {
   /** Para la vista previa y la descarga en `.md`. */
   markdown: string;
@@ -280,6 +327,7 @@ export interface DocumentoEnsamblado {
    * `piezas.ts` para por qué no sale del Markdown.
    */
   piezas: Pieza[];
+  tramos: TramoDelDocumento[];
   faltantes: Falta[];
   avisos: Aviso[];
   /** Secciones omitidas por no cumplirse su condición. */
@@ -639,6 +687,7 @@ export function ensamblarRequerimiento(
 ): DocumentoEnsamblado {
   const partes: string[] = [];
   const piezas: Pieza[] = [];
+  const tramos: TramoDelDocumento[] = [];
   const faltantes: Falta[] = [];
   const omitidas: string[] = [];
   /** Los cuadros que quedaron en el documento, para sus controles. */
@@ -737,8 +786,12 @@ export function ensamblarRequerimiento(
             const v = valorCampo(campo, seccion);
             // Lo mismo dentro de un párrafo: el hueco opcional que
             // nadie rellenó desaparece y la frase se cierra sola.
-            const relleno = v ?? (campo.obligatorio ? pendiente(campo.etiqueta) : '');
             const hueco = `{{${campo.id}}}`;
+            // Dos huecos seguidos («{{forma}}{{detalle}}»): el detalle de la
+            // lista ya trae su coma; el escrito a mano o por la IA, no, y salía
+            // «pagos a cuentapago mensual» (28/12/2026).
+            const pegado = v !== null && b.texto.includes(`}}${hueco}`) && /^[\p{L}\d]/u.test(v);
+            const relleno = v !== null ? (pegado ? `, ${v}` : v) : campo.obligatorio ? pendiente(campo.etiqueta) : '';
             if (v !== null && campo.tipo === 'dias') {
               // «30» sale con sus letras y su unidad, sin repetir la que el
               // formato ya trae detrás del hueco.
@@ -834,7 +887,7 @@ export function ensamblarRequerimiento(
           // y dejarla en blanco no completa nada, y el índice lateral
           // tiene que decir lo mismo que esto.
           const conContenido = filas.filter((f) => f.some((c) => c.trim())).length;
-          if (conContenido < minimo) {
+          if (cuadroIncompleto(b, respuestas)) {
             faltantes.push({
               seccion,
               bloque: b.id,
@@ -900,8 +953,10 @@ export function ensamblarRequerimiento(
     const suTitulo = (s.renombrable && respuestas.titulos[s.id]?.trim()) || s.titulo;
     const rotulo = rotuloDeNumeral(plantilla, numero, nivel);
     partes.push(`${'#'.repeat(Math.min(nivel + 2, 6))} ${rotulo} ${suTitulo}`, '');
+    const desde = piezas.length;
     piezas.push({ clase: 'titulo', nivel, numero: rotulo, texto: suTitulo });
     escribirBloques(s.bloques, s.titulo);
+    tramos.push({ id: s.id, titulo: suTitulo, nivel, desde, hasta: piezas.length, conTitulo: true });
     let sub = 0;
     for (const hija of hijasOrdenadas(s, respuestas)) {
       if (!seccionVisible(hija, respuestas)) {
@@ -925,6 +980,7 @@ export function ensamblarRequerimiento(
       const texto = extra.texto.trim();
       const rotulo = rotuloDeNumeral(plantilla, `${numero}.${sub}`, nivel + 1);
       partes.push(`${'#'.repeat(Math.min(nivel + 3, 6))} ${rotulo} ${titulo}`, '');
+      const desde = piezas.length;
       piezas.push({ clase: 'titulo', nivel: nivel + 1, numero: rotulo, texto: titulo });
       if (texto) {
         partes.push(texto, '');
@@ -939,6 +995,7 @@ export function ensamblarRequerimiento(
           ayuda: 'Apartado añadido por la entidad; está sin escribir.',
         });
       }
+      tramos.push({ id: extra.id, titulo, nivel: nivel + 1, desde, hasta: piezas.length, conTitulo: true, propio: true });
     }
   };
 
@@ -961,6 +1018,7 @@ export function ensamblarRequerimiento(
     // Lo que no sea un campo —no lo hay hoy en ninguna plantilla— sale
     // detrás del cuadro en vez de perderse.
     piezas.push(...propias.filter((p) => p.clase !== 'campo'));
+    tramos.push({ id: s.id, titulo: s.titulo, nivel: 1, desde, hasta: piezas.length, conTitulo: false });
   };
 
   let n = 0;
@@ -972,6 +1030,7 @@ export function ensamblarRequerimiento(
       n++;
       const rotulo = rotuloDeNumeral(plantilla, String(n), 1);
       partes.push(`### ${rotulo} ${titulo}`, '');
+      const desde = piezas.length;
       piezas.push({ clase: 'titulo', nivel: 1, numero: rotulo, texto: titulo });
       if (texto) {
         partes.push(texto, '');
@@ -989,6 +1048,7 @@ export function ensamblarRequerimiento(
           ayuda: 'Apartado añadido por la entidad; está sin escribir.',
         });
       }
+      tramos.push({ id: extra.id, titulo, nivel: 1, desde, hasta: piezas.length, conTitulo: true, propio: true });
       continue;
     }
 
@@ -1010,6 +1070,7 @@ export function ensamblarRequerimiento(
   return {
     markdown,
     piezas,
+    tramos,
     faltantes,
     avisos: [...verificarTopes(plantilla, respuestas, contexto), ...controlesDelDocumento(plantilla, respuestas, markdown, (id) => cuadros.has(id))],
     omitidas,
