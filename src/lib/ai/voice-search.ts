@@ -609,7 +609,7 @@ Clasifica cada una por LO QUE DECIDIÓ según esas frases («revocar los puntos�
   return `${avisoConsecuencia}Encontré ${results.length} fragmento(s) relevante(s) en la base normativa de A-LexIA.
 
 ═══════════════════════════════════════════════════════
-DOCUMENTOS DISPONIBLES PARA CITAR (whitelist estricta):
+DOCUMENTOS DISPONIBLES PARA CITAR (lista cerrada):
 ═══════════════════════════════════════════════════════
 ${whitelistLines}
 

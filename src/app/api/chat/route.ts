@@ -10,6 +10,7 @@ import {
 import { embedOne } from '@/lib/ai/embeddings';
 import { chatModel, fastModel, CHAT_MODEL_ID, FAST_MODEL_ID } from '@/lib/ai/gemini';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido } from '@/lib/ai/pronunciamientos-por-contenido';
+import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '@/lib/ai/especialidad-de-obras';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '@/lib/ai/montos-vigentes';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '@/lib/ai/acuerdos-que-unifican';
 import { buildChatSystemPrompt, TITLE_SYSTEM_PROMPT } from '@/lib/ai/prompts';
@@ -34,6 +35,11 @@ import { rewriteToLegalQueries } from '@/lib/ai/query-rewrite';
 import {
   temaDeLaPregunta,
   buscarFuentesDelTema,
+  casosParaElModelo,
+  completarLoResuelto,
+  avisoDeFigura,
+  figuraDeLaPregunta,
+  tipoDeCasosPedido,
   elegirParaElModelo,
   fragmentosParaElModelo,
   comoFuentesRelacionadas,
@@ -341,7 +347,8 @@ export async function POST(req: Request) {
   // igual, en paralelo, por si el modelo dice que no lo es.
   const leyDelTema = lawFilter?.length === 1 ? lawFilter[0] : null;
   const consecuenciaPromesa =
-    referencias.length === 0 && pareceConsultaDeConsecuencia(lastUser.content)
+    // Si pidió resoluciones sobre un documento que se reconoce por su nombre, se buscan esas.
+    referencias.length === 0 && !(tipoDeCasosPedido(lastUser.content) && figuraDeLaPregunta(lastUser.content)) && pareceConsultaDeConsecuencia(lastUser.content)
       ? analizarConsultaDeConsecuencia(lastUser.content)
       : Promise.resolve(null);
   const temaPromesa = referencias.length === 0 ? temaDeLaPregunta(lastUser.content) : Promise.resolve(null);
@@ -1080,17 +1087,22 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
           // algún fragmento suyo: hace falta el análisis y la parte
           // resolutiva, no el fragmento que más se parece a la pregunta.
           const lectura = fuentesDelTema.lectura;
+          const casosPedidos = !lectura && fuentesDelTema.tipoPedido ? await casosParaElModelo(supabase, fuentesDelTema, 8).catch(() => []) : [];
           const elegidos = lectura
             ? lectura.ids
                 .map((id) => fuentesDelTema.documentos.find((d) => d.document_id === id))
                 .filter((d): d is NonNullable<typeof d> => !!d)
-            : elegirParaElModelo(fuentesDelTema.documentos, criterio ? 4 : 8, presentes);
+            : casosPedidos.length > 0
+              ? [...new Set(casosPedidos.map((p) => p.doc))]
+              : elegirParaElModelo(fuentesDelTema.documentos, criterio ? 4 : 8, presentes);
           try {
             let piezas: Array<{ id: string; document_id: string; content: string; doc: (typeof elegidos)[number] }>;
             if (lectura) {
               const leido = await fragmentosDeLaConsecuencia(supabase, elegidos, lectura);
               piezas = leido.piezas;
               decisionesDeConsecuencia = leido.decisiones;
+            } else if (casosPedidos.length > 0) {
+              piezas = casosPedidos;
             } else {
               piezas = await fragmentosParaElModelo(supabase, elegidos, [...fuentesDelTema.terminos, ...fuentesDelTema.objeto]);
             }
@@ -1471,6 +1483,23 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     }
   }
 
+  // «¿Estas obras son de la subespecialidad…?»: clasificadas por código con el
+  // listado de la RD N° 0016-2025-EF/54.01 (`especialidad-de-obras.ts`, 27/12/2026).
+  let avisoObras = '';
+  const obras = obrasDeLaPregunta(lastUser.content);
+  if (obras) {
+    const listado = await listadoDeEspecialidades(supabase);
+    const suyos = new Set(listado.map((f) => f.id));
+    const delante = avisoUnificado ? sources.findIndex((s) => (s.doc_type as string) !== 'acuerdo_sala_plena') : 0;
+    const corte = delante < 0 ? sources.length : delante;
+    sources = [
+      ...sources.slice(0, corte),
+      ...listado.map((f) => ({ chunk_id: f.id, doc_id: f.document_id, doc_title: f.title, doc_type: f.type as ChatSource['doc_type'], doc_number: f.number, snippet: f.content })),
+      ...sources.slice(corte).filter((s) => !suyos.has(s.chunk_id)),
+    ];
+    avisoObras = avisoDeObras(obras, listado.map((_, i) => corte + i + 1));
+  }
+
   // La lista «Otras fuentes de la biblioteca sobre este tema»: los
   // documentos del tema que no están ya entre las fuentes. No van al
   // prompt —el modelo solo recibe el aviso de que existen— y se guardan
@@ -1508,6 +1537,7 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
           }),
         );
       } else if (leidos.length > 0) {
+        await completarLoResuelto(supabase, fuentesDelTema, leidos).catch(() => {});
         avisoTema = bloqueDelTema(fuentesDelTema, leidos, posiciones, !criterio && !consecuencia && casos.length >= 2);
       }
     }
@@ -1561,7 +1591,9 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     avisoTema +
     avisoUnificado +
     avisoMontos +
-    avisoContenido;
+    avisoContenido +
+    avisoObras +
+    avisoDeFigura(lastUser.content);
   const trimmedHistory = messages.slice(-MAX_HISTORY);
 
   // 5. Stream

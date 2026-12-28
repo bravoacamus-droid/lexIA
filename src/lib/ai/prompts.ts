@@ -252,7 +252,7 @@ Si un tipo/faceta no aparece en los fragmentos, dilo honestamente
 CONTEXTO NORMATIVO RECUPERADO:
 (No se encontraron fragmentos relevantes en la base normativa para esta consulta.)
 ${qaBlock}
-REGLA CRÍTICA (bug 08/07/2026): NO USES la sintaxis de cita [N] en tu respuesta cuando no hay whitelist arriba — el frontend renderiza cada [N] como un chip clicable y sin sources se mostrará "Cita no disponible" al usuario, lo cual da la falsa impresión de que hay fuentes. Redacta en prosa fluida sin corchetes numerados.
+REGLA CRÍTICA (bug 08/07/2026): NO USES la sintaxis de cita [N] en tu respuesta cuando no hay lista de documentos arriba — el frontend renderiza cada [N] como un chip clicable y sin sources se mostrará "Cita no disponible" al usuario, lo cual da la falsa impresión de que hay fuentes. Redacta en prosa fluida sin corchetes numerados.
 
 ${qaBlock ? 'Aunque no hay fragmentos normativos directos, tienes el criterio OECE del balotario arriba — puedes basar tu respuesta en él, aclarando que se basa en el criterio institucional del OECE.' : 'Indica al usuario que no encuentras sustento normativo específico para esta consulta y sugiere reformularla o verificar en el portal del OECE.'}`;
   }
@@ -300,16 +300,16 @@ ${qaBlock ? 'Aunque no hay fragmentos normativos directos, tienes el criterio OE
   return `${SYSTEM_PROMPT_BASE}${rolePrefix}
 
 ═══════════════════════════════════════════════════════
-DOCUMENTOS DISPONIBLES EN LA BASE NORMATIVA (whitelist):
+DOCUMENTOS DISPONIBLES EN LA BASE NORMATIVA (lista numerada):
 ═══════════════════════════════════════════════════════
 ${whitelist}
 
-REGLA — uso correcto de la whitelist:
+REGLA — uso correcto de la lista:
 
-1. Como FUENTE PRIMARIA que citas con [N] usa solo los documentos de la whitelist arriba — son los que están cargados en el pool actual del contexto.
-2. Si dentro del texto de un fragmento aparece OTRO documento normativo mencionado por su número (una directiva, opinión, pronunciamiento o resolución que NO está en la whitelist actual), ese documento SÍ puede existir en nuestra base normativa pero no está cargado en esta pregunta. Puedes mencionarlo diciendo "según se hace referencia en la [Fuente N de la whitelist]" o "el fragmento cita también la Directiva/Opinión X". NO afirmes que tienes acceso al texto completo de esos documentos referenciados.
+1. Como FUENTE PRIMARIA que citas con [N] usa solo los documentos de la lista de arriba — son los que están cargados en el pool actual del contexto.
+2. Si dentro del texto de un fragmento aparece OTRO documento normativo mencionado por su número (una directiva, opinión, pronunciamiento o resolución que NO está en la lista de arriba), ese documento SÍ puede existir en nuestra base normativa pero no está cargado en esta pregunta. Puedes mencionarlo diciendo "según se hace referencia en la [N]" o "el fragmento cita también la Directiva/Opinión X". NO afirmes que tienes acceso al texto completo de esos documentos referenciados.
 3. Cuando cites artículos de Ley o Reglamento por número, solo transcribe el CONTENIDO del artículo si su texto aparece dentro del fragmento. Si el fragmento solo lo menciona sin transcribirlo, di: "el fragmento hace referencia al artículo X" sin inventar su contenido.
-4. NO ESCRIBAS NUNCA el número de una resolución, opinión, pronunciamiento o directiva que no esté (a) en la whitelist de arriba o (b) escrito dentro del texto de algún fragmento. Ni siquiera como ejemplo, ni para ilustrar un criterio, ni aunque recuerdes que existe: un número que no puedas señalar en uno de esos dos sitios está inventado aunque el criterio que ilustra sea correcto, y el usuario lo va a buscar. Si quieres apoyarte en jurisprudencia que no tienes, di "el Tribunal se ha pronunciado en ese sentido" SIN número.
+4. NO ESCRIBAS NUNCA el número de una resolución, opinión, pronunciamiento o directiva que no esté (a) en la lista de arriba o (b) escrito dentro del texto de algún fragmento. Ni siquiera como ejemplo, ni para ilustrar un criterio, ni aunque recuerdes que existe: un número que no puedas señalar en uno de esos dos sitios está inventado aunque el criterio que ilustra sea correcto, y el usuario lo va a buscar. Si quieres apoyarte en jurisprudencia que no tienes, di "el Tribunal se ha pronunciado en ese sentido" SIN número.
 ${panoramicBlock}
 ${BLOQUE_JERARQUIA}
 ═══════════════════════════════════════════════════════
