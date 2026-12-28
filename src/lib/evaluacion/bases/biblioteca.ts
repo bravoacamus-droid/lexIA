@@ -28,6 +28,7 @@
  *   3. Para la Ley y el Reglamento, el artículo que el modelo diga tiene
  *      que aparecer en el texto del fragmento; si no, no se cita.
  */
+import { sinVotos } from '@/lib/ai/lo-que-resolvio';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { citaEnElFragmento, conCitaTextual } from '@/lib/evaluacion/requerimiento/cita-textual';
 import { leerDiscrepancia, reglaDeDiscrepancias, type Discrepancia } from '@/lib/evaluacion/requerimiento/discrepancias';
@@ -150,7 +151,7 @@ async function fragmentosDe(
       }
       if (data === null) return [] as Fragmento[];
       const vistos = new Set<string>(otraVez?.vistos);
-      return ((data ?? []) as Fragmento[])
+      return (await sinVotos(cliente, (data ?? []) as Fragmento[], (f) => ({ ...f, tipo: f.doc_type })))
         .filter((f) => !vistos.has(f.document_id) && (vistos.add(f.document_id), true))
         .slice(0, capa.cupo);
     }),
