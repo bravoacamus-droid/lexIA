@@ -88,6 +88,16 @@ const PARALELO = 8;
 const INTENTOS = 3;
 /** Vueltas antes de rendirse: una evaluación que no termina no puede girar sin fin. */
 const MAX_VUELTAS = 25;
+/**
+ * Con hasta diez ofertas (César, 28/12/2026) el avance pesa el doble que con
+ * cinco, y guardarlo entero tras cada unidad ocupa la base y frena la
+ * evaluación. Pasado este peso se guarda como mucho cada `ESPERA_AL_GUARDAR_MS`:
+ * si la función se corta, se repite a lo más ese rato de trabajo.
+ */
+const AVANCE_PESADO = 4_000_000;
+const ESPERA_AL_GUARDAR_MS = 20_000;
+export const convieneGuardar = (caracteres: number, desdeElUltimoMs: number): boolean =>
+  caracteres < AVANCE_PESADO || desdeElUltimoMs >= ESPERA_AL_GUARDAR_MS;
 /** Gemini borra los archivos a las 48 h; pasado esto, se vuelve a subir. */
 const VIDA_ARCHIVO_MS = 40 * 3600_000;
 /** Lo que dura el turno sin renovarse. */
@@ -1393,11 +1403,16 @@ export async function avanzarEvaluacion(
 
   const enCurso = new Map<string, Promise<void>>();
   let cola = Promise.resolve();
+  let peso = 0;
+  let guardadoEn = 0;
   const guardar = (extra: Record<string, unknown> = {}) => {
     p.resumen = resumir(p, new Set(enCurso.keys()));
     // Copia en el momento: lo que se guarda es este estado, aunque una
     // unidad lo cambie mientras la escritura viaja.
-    const foto = JSON.parse(JSON.stringify(p));
+    const escrito = JSON.stringify(p);
+    peso = escrito.length;
+    guardadoEn = Date.now();
+    const foto = JSON.parse(escrito);
     cola = cola.then(async () => {
       // Con cinco ofertas transcritas el progreso pesa varios megabytes, y
       // Supabase a veces responde un 520 de Cloudflare a la primera (medido
@@ -1501,7 +1516,7 @@ export async function avanzarEvaluacion(
     const espera = dormir(Math.min(restante, 60_000));
     await Promise.race([...enCurso.values(), espera.promesa]);
     espera.cancelar();
-    await guardar();
+    if (convieneGuardar(peso, Date.now() - guardadoEn)) await guardar();
   }
 
   if (!terminado(p)) {
