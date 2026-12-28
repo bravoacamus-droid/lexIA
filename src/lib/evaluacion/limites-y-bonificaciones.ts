@@ -35,6 +35,7 @@
  */
 import { MONTOS, anioEnLima, topeDeContratoMenor } from '@/lib/normativa/montos-del-anio';
 import { claveDeProvincia, colindan } from './colindancia';
+import { aNumero, cortarAlCentimo, exacto, por, subirAlCentimo } from './cuentas-exactas';
 import type { ResultadoPostor, SolicitudesDeBonificacion } from './etapas';
 import type { ClaseDeProcedimiento, PerfilProcedimiento } from './procedimiento';
 
@@ -45,8 +46,10 @@ const centimos = (n: number) => Math.round(n * 100);
 
 /** Los extremos del rango en soles: el inferior sube al céntimo, el superior se trunca. */
 export function limitesDeLaOferta(cuantia: number, rango: { minimo: number; maximo?: number }): { minimo: number; maximo?: number } {
-  const inferior = Math.ceil(cuantia * rango.minimo * 100 - 1e-6) / 100;
-  const superior = rango.maximo !== undefined ? Math.floor(cuantia * rango.maximo * 100 + 1e-6) / 100 : undefined;
+  // Exacto: con montos de cientos de millones, el margen de 1e-6 que se
+  // usaba era menor que el error de la coma flotante.
+  const inferior = aNumero(subirAlCentimo(por(exacto(cuantia), exacto(rango.minimo))));
+  const superior = rango.maximo !== undefined ? aNumero(cortarAlCentimo(por(exacto(cuantia), exacto(rango.maximo)))) : undefined;
   return { minimo: inferior, ...(superior !== undefined ? { maximo: superior } : {}) };
 }
 

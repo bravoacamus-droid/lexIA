@@ -57,7 +57,7 @@ async function main() {
   const r = await leerEnConjunto(DOC, ctx, { generar });
   const de = (id: string) => r.hallazgos.find((x) => x.id.startsWith(`conjunto_${id}`));
   const suyo = pedidos.find((x) => /"finalidad_y_condiciones":/.test(x.p))!;
-  ok(pedidos.length === 4 && /área técnica estratégica/.test(suyo.s) && pedidos.filter((x) => /área técnica estratégica/.test(x.s)).length === 1, 'son cuatro lecturas, y esta la hace un área técnica estratégica');
+  ok(pedidos.length === 5 && /área técnica estratégica/.test(suyo.s) && pedidos.filter((x) => /área técnica estratégica/.test(x.s)).length === 1, 'son cinco lecturas, y esta la hace un área técnica estratégica');
   ok(de('finalidad')?.control === '1.2.2' && /44\.1/.test(JSON.stringify(de('finalidad')!.fundamento_normativo)), 'la finalidad mal definida se observa, con el 46.1 y el 44.1');
   ok(de('necesidad')?.control === '1.3.1' && de('necesidad')!.solicitud === 'incorporar', 'la necesidad sin justificar, también');
   ok(!de('ciclo'), 'una frase que no está en el documento no sostiene una observación');

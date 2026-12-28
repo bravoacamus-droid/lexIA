@@ -40,6 +40,7 @@ import { cerrarEstados, controlPorId } from './indice-maestro';
 import { sinDeclararNulidad } from './normas';
 import { ADEMAS_DE_DESCARGOS, penalidadesSinProcedimiento, REDACCION_DEL_PROCEDIMIENTO, TEMA_DESCARGOS, tituloDePenalidades } from '@/lib/evaluacion/bases/otras-penalidades';
 import { nombresDelObjeto } from './fichas-del-objeto';
+import { SISTEMA_DE_OPERACIONES, comprobarOperaciones } from './operaciones';
 import { revisarReferencias, type Remision } from './referencias';
 import { rmvDesactualizada, textosDeLaRmv } from './remuneracion-minima';
 import { segmentarRequerimiento, ubicacionDe } from './segmentar';
@@ -604,12 +605,45 @@ export function comprobarConjunto(
   return salida;
 }
 
+/** Las cuentas que el código rehízo y no dan lo que el documento consigna. */
+export function cuentasQueNoCuadran(operaciones: unknown, texto: string, ctx: ContextoDeConjunto): HallazgoDeAuditoria[] {
+  const hojas = hojasDe(texto, ctx.conPaginas);
+  const clausulas = segmentarRequerimiento(texto, { conPaginas: ctx.conPaginas });
+  const control = controlPorId('2.2.13')!;
+  // Una cifra transcrita de una imagen puede ser un error de lectura.
+  const deImagen = new Set((ctx.transcritas ?? []).map(String));
+  return comprobarOperaciones(operaciones, (c) => hojas.buscar(c)).map((o, i): HallazgoDeAuditoria => {
+    const [primera, ...otras] = o.citas;
+    const c = clausulaDeLaCita(clausulas, primera.t);
+    const u = enSuAnexo({ ...(c ? ubicacionDe(c, control.nombre) : { capitulo: control.nombre, numeral: 'No corresponde', literal: 'No corresponde' }), pagina: primera.pagina }, texto);
+    const dudosa = o.citas.some((x) => deImagen.has(x.pagina));
+    const contraste = otras.length ? ` Se compara con: ${otras.slice(0, 6).map((x) => `«${x.t}»${/^\d+$/.test(x.pagina) ? ` (pág. ${x.pagina})` : ''}`).join('; ')}.` : '';
+    return {
+      id: `conjunto_cuentas_${i + 1}`,
+      control: control.id,
+      categoria: control.categoria,
+      severidad: dudosa ? 'medio' : 'alto',
+      titulo: o.titulo,
+      ubicacion: ubicacionEnUnaLinea(u),
+      ubicacion_detalle: u,
+      extracto_literal: primera.t,
+      descripcion: `${o.descripcion}${contraste}${dudosa ? ' Alguna de estas cifras se leyó de una imagen: compruébala en el documento original.' : ''}`,
+      recomendacion: o.recomendacion,
+      solicitud: 'precisar',
+      sin_precedentes: true,
+      fundamento_normativo: normasDe('claridad', ctx.regimen),
+      // La comprobó el código: al juntarse con otra, queda esta.
+      origen: 'control',
+    };
+  });
+}
+
 const TOPE_DEL_DOCUMENTO = 600_000;
 
 export interface LecturaDeConjunto {
   hallazgos: HallazgoDeAuditoria[];
   /** Las partes que no se pudieron leer, para el registro del servidor. */
-  fallidas: Parte[];
+  fallidas: Array<Parte | 'operaciones'>;
   /** Lo que se contrata, con las palabras del documento: se busca en las fichas (`fichas-del-objeto.ts`). */
   nombres: string[];
 }
@@ -636,7 +670,7 @@ export async function leerEnConjunto(texto: string, ctx: ContextoDeConjunto, opc
     ctx.enBases ? 'Es el Capítulo III de unas bases. Los demás capítulos y la proforma del contrato no están aquí: no digas que falta lo que suele ir en ellos, ni pidas la estrategia de contratación o la indagación de mercado.' : '',
     ctx.transcritas?.length ? `Las páginas ${ctx.transcritas.join(', ')} se transcribieron de una imagen: no observes celdas vacías ni erratas de ellas.` : '',
   ].filter(Boolean);
-  const fallidas: Parte[] = [];
+  const fallidas: LecturaDeConjunto['fallidas'] = [];
   const leer = async (parte: Parte) => {
     const lista = PUNTOS.filter((p) => p.parte === parte && (!p.soloPara || !ctx.objeto || p.soloPara.includes(ctx.objeto)) && (!p.si || p.si.test(texto))).map((p) => `- "${p.id}": ${p.que}`).join('\n');
     const remisiones =
@@ -652,13 +686,24 @@ export async function leerEnConjunto(texto: string, ctx: ContextoDeConjunto, opc
       return {};
     }
   };
-  const [personal, contrato, proposito, consistencia] = await Promise.all([leer('personal'), leer('contrato'), leer('proposito'), leer('consistencia')]);
+  // Las cuentas escritas en frases: el modelo las señala y el código las
+  // hace (César, documento 32, fase 4, 28/12/2026).
+  const leerOperaciones = async (): Promise<unknown> => {
+    try {
+      return parseJsonLoose<{ operaciones?: unknown }>(await generar(SISTEMA_DE_OPERACIONES, `DOCUMENTO:\n${texto.slice(0, TOPE_DEL_DOCUMENTO)}`)).operaciones;
+    } catch (e) {
+      console.error('[requerimiento] lectura de conjunto (operaciones):', (e as Error).message.slice(0, 200));
+      fallidas.push('operaciones');
+      return [];
+    }
+  };
+  const [personal, contrato, proposito, consistencia, operaciones] = await Promise.all([leer('personal'), leer('contrato'), leer('proposito'), leer('consistencia'), leerOperaciones()]);
   const equivocadas = (Array.isArray(contrato.remisiones_equivocadas) ? (contrato.remisiones_equivocadas as Array<Record<string, unknown>>) : []).flatMap((r) => {
     const pareja = parejas[Number(r?.n) - 1];
     return pareja ? [{ pareja, dondeEsta: limpio(r.donde_esta, 120) }] : [];
   });
   return {
-    hallazgos: [...comprobarConjunto(texto, ctx, equivocadas), ...leerPuntos(personal, 'personal', texto, ctx), ...leerPuntos(contrato, 'contrato', texto, ctx), ...leerPuntos(proposito, 'proposito', texto, ctx), ...leerPuntos(consistencia, 'consistencia', texto, ctx)],
+    hallazgos: [...comprobarConjunto(texto, ctx, equivocadas), ...leerPuntos(personal, 'personal', texto, ctx), ...leerPuntos(contrato, 'contrato', texto, ctx), ...leerPuntos(proposito, 'proposito', texto, ctx), ...leerPuntos(consistencia, 'consistencia', texto, ctx), ...cuentasQueNoCuadran(operaciones, texto, ctx)],
     fallidas,
     nombres: nombresDelObjeto(proposito.que_se_contrata, texto),
   };
