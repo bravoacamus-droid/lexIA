@@ -10,6 +10,7 @@
 import { useRef } from 'react';
 import { GRUPOS_DE_CALIFICACION, MOTIVO_EN_OBRAS, apartarPorObjeto, grupoDeCalificacion, type GrupoDeCalificacion } from '@/lib/evaluacion/calificacion-por-requisito';
 import type { FichaRequisito, ResultadoPostor } from '@/lib/evaluacion/etapas';
+import { objetoDelSustento } from '@/lib/evaluacion/sustento-del-documento';
 import { cn } from '@/lib/utils';
 import { Ficha } from './etapa';
 import { ResultadoDeEtapa } from './piezas';
@@ -158,7 +159,7 @@ export function CalificacionPorRequisito({ resultado, postor, alElegir }: { resu
                 <div key={p.postor}>
                   <ol className="divide-y divide-border">
                     {fichas.map((f) => (
-                      <Ficha key={`${p.postor}-${f.id}-${f.requisito}`} numero={++numero} ficha={f} etapa="calificacion" postor={p} />
+                      <Ficha key={`${p.postor}-${f.id}-${f.requisito}`} numero={++numero} ficha={f} etapa="calificacion" postor={p} objeto={objetoDelSustento(clase)} />
                     ))}
                   </ol>
                 </div>

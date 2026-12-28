@@ -1,3 +1,4 @@
+import { requisitosDeEjemplo } from '@/lib/evaluacion/ejemplo-de-requisitos';
 import { notFound } from 'next/navigation';
 import { Expediente } from '@/components/app/evaluator/expediente';
 import { AsistenteDeOfertas } from '@/components/app/evaluator/asistente-de-ofertas';
@@ -81,6 +82,12 @@ export default function Page({ searchParams }: { searchParams: { t?: string; cas
           ] },
       ],
     });
+  }
+  // Los ocho requisitos, documento por documento (César, 28/12/2026).
+  if (searchParams.caso === 'requisitos' || searchParams.caso === 'requisitos-obra') {
+    const obra = searchParams.caso === 'requisitos-obra';
+    r.postores[0].etapas.find((e) => e.etapa === 'calificacion')!.fichas = requisitosDeEjemplo(obra ? 'obra' : 'servicio');
+    if (r.finales?.perfil) r.finales.perfil = { ...r.finales.perfil, clase: obra ? 'obra' : 'servicios' };
   }
   if (searchParams.caso === 'decidida') hacer(decidir);
   if (searchParams.caso === 'baja') hacer({ accion: 'datos', datos: { ...r.expediente, cuantia: 500_000 } });

@@ -23,11 +23,11 @@
 import { generateText } from 'ai';
 import { chatModel, fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
-import type { CertificadoEvaluado, FichaRequisito, ItemDeFicha, Resultado } from './etapas';
+import type { CertificadoEvaluado, DocumentoEvaluado, EstadoDeLaPieza, FichaRequisito, ItemDeFicha, Resultado } from './etapas';
 import { TOPE_OFERTA } from './motor';
 import { conItems } from './items-de-ficha';
 import { contarUnidades, plano, revisarLocales, revisarUnidades, tablaDeEquipos, tipoDeEquipo } from './equipos';
-import { anexoDelPersonalSinLlenar, cargosDeBases, comprobarPersonal, observacionDeCargo, personalVerificado } from './personal';
+import { anexoDelPersonalSinLlenar, cargosDeBases, comprobarPersonal, observacionDeCargo, personalVerificado, type CargoDeBases } from './personal';
 import { definicionDeSimilares, especialidadExigida, objetoDeLasBases, verificarExperiencia } from './experiencia';
 
 /** La especialidad que piden las Bases de obras, para los certificados del personal clave (RD N° 0016-2025-EF/54.01). */
@@ -68,13 +68,14 @@ export function claseDeVerificacion(requisito: string, regla: string): Clase | n
 }
 
 const COMUN = `Devuelve SOLO este JSON, sin markdown:
-{"items": [{"item": "el cargo, el equipo o el local, tal como lo nombran las Bases", "persona": "nombres y apellidos del profesional propuesto, si el ítem es un cargo", "exigido": "lo que piden las Bases para este ítem, con cifras", "documentos": [{"documento": "", "folio": "", "cita": "texto literal breve"}], "acreditado": "lo que efectivamente acreditan los documentos", "observaciones": ["cada problema concreto, con folio"], "resultado": "cumple"|"no_cumple"|"revision_humana"}], "resultado": "cumple"|"no_cumple"|"revision_humana", "hallazgo": "conclusión de la ficha en 3 a 6 oraciones, nombrando cada ítem que no cumple o que queda para el comité y por qué"}
+{"items": [{"item": "el cargo, el equipo o el local, tal como lo nombran las Bases", "persona": "nombres y apellidos del profesional propuesto, si el ítem es un cargo", "exigido": "lo que piden las Bases para este ítem, con cifras", "documentos": [{"documento": "qué documento es, con su número si lo tiene", "folio": "", "cita": "texto literal breve", "emisor": "quién lo otorga", "aFavorDe": "a favor de quién", "fecha": "su fecha, dd/mm/aaaa", "resultado": "acepta"|"observa"|"no_acepta", "observacion": "por qué ESTE documento se acepta o qué problema tiene"}], "acreditado": "lo que efectivamente acreditan los documentos", "observaciones": ["cada problema concreto, con folio"], "resultado": "cumple"|"no_cumple"|"revision_humana"}], "resultado": "cumple"|"no_cumple"|"revision_humana", "hallazgo": "conclusión de la ficha en 3 a 6 oraciones, nombrando cada ítem que no cumple o que queda para el comité y por qué"}
 
 Reglas comunes:
 · Un ítem por cada elemento que exigen las Bases. Ninguno se omite. Cada documento va en el ítem de la persona, el equipo o el local que acredita: no los mezcles.
 · Cada afirmación, con el documento y el folio o página («=== Página N ===») donde consta. Lo que no encuentres, dilo: no lo des por acreditado.
 · "no_cumple" cuando lo exigido no está acreditado; "revision_humana" cuando hay una incongruencia cuya consecuencia no es clara (el comité decide); "cumple" solo si todo lo exigido consta.
 · En "observaciones" van TODOS los problemas de cada ítem, no solo el primero que encuentres: un compromiso puede ser condicionado Y no acreditar un accesorio, y el comité necesita saber las dos cosas.
+· Cada documento tiene su propia evaluación: "acepta" si sirve para acreditar lo exigido, "no_acepta" si no, "observa" si lo debe ver el comité. Lo que no conste (emisor, a favor de quién, fecha) va vacío: no lo supongas.
 · El resultado de la ficha es el peor de sus ítems.
 · Lo que no se pueda comprobar con la oferta (el estado del RUC del emisor ante la SUNAT, por ejemplo) se anota como verificación para el comité, sin darlo por cierto.`;
 
@@ -89,7 +90,9 @@ Para cada equipo:
 3. Cada componente exigido debe constar para la UNIDAD ofertada. Una ficha de catálogo que lista el accesorio como «opcional» o como equipo disponible para la serie NO acredita que esta máquina lo tenga: si nada más lo acredita, el ítem no cumple.
 4. Las características del mismo equipo deben coincidir entre sus documentos. Si el compromiso dice 171-195 HP, la factura otro rango y la ficha del modelo 170-190 HP, anótalo con folios y di si impide saber si cumple el rango exigido.
 5. El compromiso: quién lo emite —razón social, representante, membrete y firma deben ser de la misma empresa; si el texto nombra a una empresa y el membrete y la firma son de otra, anótalo—, a favor de quién (el postor o sus integrantes), su fecha, y si es FIRME. Uno sujeto a «disponibilidad de stock», «disponibilidades vigentes», «aprobación de crédito» u otra condición futura e incierta no garantiza la disponibilidad del equipo (Resolución N° 3362-2021-TCE-S3): ese ítem no cumple.`,
-  personal: `Verificas la EXPERIENCIA DEL PERSONAL CLAVE de una oferta, PROFESIONAL POR PROFESIONAL: un ítem por cada cargo exigido.
+  personal: `Además de lo común, cada ítem lleva "computaDesde" (desde cuándo se computa la experiencia: «desde la colegiatura»…), "cargosValidos" (los cargos que las Bases admiten) y "actividadesValidas" (las materias, actividades u obras que admiten), COPIADOS del texto de las Bases; vacío si no lo dicen.
+
+Verificas la EXPERIENCIA DEL PERSONAL CLAVE de una oferta, PROFESIONAL POR PROFESIONAL: un ítem por cada cargo exigido.
 
 Para cada profesional:
 1. Lo exigido: cargo, tiempo (meses o años) y TIPO de experiencia (en qué obras o servicios, en qué cargos).
@@ -354,8 +357,8 @@ const ACREDITACION = /Acreditaci[óo]n\s*:/i;
  * 15 de César). En minúsculas y sin literal es una frase del cuerpo («La
  * experiencia del postor en la especialidad se acredita…»).
  */
-function encabezadoComoTitulo(clase: Clase): RegExp {
-  return new RegExp(`(?<=(?:^|\\n)[ \\t]*[A-D](?:\\.\\d+)*\\.?[ \\t]+)(?:${ENCABEZADO[clase].source})`, 'gi');
+function encabezadoComoTitulo(titulo: RegExp): RegExp {
+  return new RegExp(`(?<=(?:^|\\n)[ \\t]*[A-D](?:\\.\\d+)*\\.?[ \\t]+)(?:${titulo.source})`, 'gi');
 }
 
 /**
@@ -365,11 +368,13 @@ function encabezadoComoTitulo(clase: Clase): RegExp {
  */
 export const sinMarcas = (t: string) => t.replace(/\*\*|__|<\/?(?:u|b|i|strong|em)>/gi, '');
 
-export function extractoDeBases(conMarcas: string, clase: Clase): string {
+/** `clase` puede ser el título de otro requisito («FORMACIÓN ACADÉMICA»), en mayúsculas y con la marca `g`. */
+export function extractoDeBases(conMarcas: string, clase: Clase | RegExp): string {
+  const titulo = clase instanceof RegExp ? clase : ENCABEZADO[clase];
   const textoBases = sinMarcas(conMarcas);
   // El último encabezado con su «Acreditación» cerca: el índice está al
   // principio, y la tabla de los requisitos de calificación, después.
-  const encontrados = [...textoBases.matchAll(ENCABEZADO[clase]), ...textoBases.matchAll(encabezadoComoTitulo(clase))].sort(
+  const encontrados = [...textoBases.matchAll(titulo), ...textoBases.matchAll(encabezadoComoTitulo(titulo))].sort(
     (a, b) => a.index! - b.index!,
   );
   const candidatos = encontrados
@@ -468,6 +473,41 @@ export function cargosDeLaFicha<T extends { cargo: string }>(cargos: T[], ficha:
   return suyos.length === 1 ? suyos : cargos;
 }
 
+/** «QUISPE ROJAS, Ana» y «Ana Quispe Rojas» son la misma; dos hermanos, no. */
+export function mismaPersona(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((n) => plano(n).split(/[^\p{L}]+/u).filter((w) => w.length >= 2)).sort((p, q) => p.length - q.length);
+  return x.length >= 2 && x.every((w) => y.includes(w));
+}
+
+/**
+ * El profesional leído al buscar un cargo es el propuesto para OTRO. Las
+ * páginas de «Jefe de supervisión» nombran también al especialista: sus
+ * certificados reemplazaban a los del jefe, que salía con cero días (prueba
+ * del 28/12/2026).
+ */
+export function esDeOtroCargo(profesional: string, propuesto: string | undefined, items: Array<{ persona?: string }>): boolean {
+  if (!profesional || !propuesto || mismaPersona(profesional, propuesto)) return false;
+  return items.some((x) => x.persona && !mismaPersona(x.persona, propuesto) && mismaPersona(profesional, x.persona));
+}
+
+/** «=== Página 18 ===» es la marca del texto que lee el modelo, no un folio. */
+const soloElFolio = (f: unknown) => String(f ?? '').replace(/=+\s*P[áa]gina\s+(\d+)\s*=+/gi, '$1').trim();
+
+/**
+ * Los cargos y su tiempo tal como los leyó la verificación, cuando las Bases
+ * los escriben de una forma que `cargosDeBases` no conoce («Jefe de
+ * supervisión: 24 meses como…»). Sin cargos no se separaba ningún certificado,
+ * y uno emitido antes de terminar su período se daba por bueno (28/12/2026).
+ * El tiempo tiene que estar escrito en las Bases.
+ */
+export function cargosDeLosItems(items: Array<{ item: string; exigido?: string }>, bases: string): CargoDeBases[] {
+  return items.flatMap((x) => {
+    const m = x.exigido?.match(/(\d{1,3})\s*\)?\s*(meses|mes|años|año)/i);
+    if (!m || !x.item || !new RegExp(`(?<!\\d)0*${m[1]}\\s*\\)?\\s*(?:meses|mes|años|año)`, 'i').test(bases)) return [];
+    return [{ cargo: x.item, meses: /^a/i.test(m[2]) ? Number(m[1]) * 12 : Number(m[1]), exigencia: x.exigido!.slice(0, 1200) }];
+  });
+}
+
 /**
  * En las bases de obras, la experiencia del personal clave solo se acredita
  * en la oferta si además hay un factor que la puntúa; «caso contrario… se
@@ -519,6 +559,54 @@ CUÁNDO SE ACREDITA: según estas Bases, la experiencia del personal clave solo 
 /** Si entre los factores de las Bases está la experiencia adicional del personal clave. */
 export const tieneFactorDePersonal = (factores: Array<{ requisito: string }>) =>
   factores.some((f) => /experiencia/i.test(f.requisito) && /personal\s+clave/i.test(f.requisito));
+
+const entero = (t: string) => plano(t).replace(/[^a-z0-9ñ]+/g, ' ').trim();
+
+/**
+ * Desde cuándo se computa, qué cargos y qué actividades valen (César,
+ * 28/12/2026). Solo lo que está en las Bases: el modelo lo resume y, si la
+ * mayoría de sus palabras no están en el texto, no se muestra.
+ */
+export function exigenciaDelCargo(x: Record<string, unknown>, bases: string): ItemDeFicha['exigencia'] {
+  const enBases = new Set(entero(bases).split(' '));
+  const leer = (campo: string) => {
+    const t = String(x[campo] ?? '').replace(/\s+/g, ' ').trim();
+    const ws = entero(t).split(' ').filter((w) => w.length >= 4);
+    return ws.length && ws.filter((w) => enBases.has(w)).length / ws.length >= 0.8 ? t.slice(0, 600) : '';
+  };
+  const e = { computaDesde: leer('computaDesde'), cargosValidos: leer('cargosValidos'), actividadesValidas: leer('actividadesValidas') };
+  const conDatos = Object.fromEntries(Object.entries(e).filter(([, v]) => v));
+  return Object.keys(conDatos).length ? conDatos : undefined;
+}
+
+const ESTADO_LEIDO: Record<string, EstadoDeLaPieza> = { acepta: 'computa', observa: 'por_verificar', no_acepta: 'no_computa' };
+
+/**
+ * Cada compromiso, factura o título de un equipo o de un local con su propia
+ * evaluación (César, 28/12/2026). Un documento no puede quedar «aceptado» si
+ * es el único de un ítem que no cumple: manda lo que comprobó el código.
+ */
+export function documentosDeLosItems(items: Array<{ item: string; resultado: Resultado; observaciones: string[]; documentos: Array<Record<string, unknown>> }>): DocumentoEvaluado[] {
+  let n = 0;
+  return items.flatMap((i) =>
+    i.documentos.map((d): DocumentoEvaluado => {
+      const v = (k: string) => String(d[k] ?? '').trim();
+      const leido = ESTADO_LEIDO[v('resultado')];
+      const solo = i.documentos.length === 1;
+      const estado: EstadoDeLaPieza | undefined = solo && i.resultado !== 'cumple' && leido !== 'no_computa' ? (i.resultado === 'no_cumple' ? 'no_computa' : 'por_verificar') : solo && i.resultado === 'cumple' ? 'computa' : leido;
+      return {
+        n: String(++n),
+        documento: v('documento').slice(0, 200) || 'Documento de la oferta',
+        folio: soloElFolio(v('folio')),
+        de: i.item,
+        datos: ([['Quién lo otorga', v('emisor')], ['A favor de', v('aFavorDe')], ['Fecha', v('fecha')], ['Lo que dice', v('cita') ? `«${v('cita').slice(0, 300)}»` : '']] as Array<[string, string]>).filter(([, x]) => x),
+        ...(estado ? { estado } : {}),
+        // Lo que comprobó el código está en las observaciones del ítem.
+        observacion: solo && i.observaciones.length ? i.observaciones.join(' ') : v('observacion'),
+      };
+    }),
+  );
+}
 
 export async function verificarFicha(args: {
   clase: Clase;
@@ -656,7 +744,8 @@ Verifica ítem por ítem y devuelve el JSON.`,
     observaciones: string[];
     documentos: Array<Record<string, unknown>>;
     certificados?: CertificadoEvaluado[];
-    meses?: { exigidos: number; acreditados: number };
+    meses?: { exigidos: number; acreditados: number; dias?: number };
+    exigencia?: ItemDeFicha['exigencia'];
   };
   const items: Item[] = (o.items ?? []).map((x) => ({
     item: String(x.item ?? '').trim(),
@@ -668,13 +757,22 @@ Verifica ítem por ítem y devuelve el JSON.`,
       : 'revision_humana') as Resultado,
     observaciones: Array.isArray(x.observaciones) ? x.observaciones.map(String).filter(Boolean) : [],
     documentos: Array.isArray(x.documentos) ? (x.documentos as Array<Record<string, unknown>>) : [],
+    ...(clase === 'personal' ? { exigencia: exigenciaDelCargo(x, `${extracto} ${ficha.reglaBases}`) } : {}),
   }));
   // Lo que el código cambió respecto de lo que el modelo escribió: si algo
   // cambió, el texto se arma solo con lo verificado (la narración del
   // modelo seguía diciendo «siete volquetes» después de corregirse).
   let corregido = false;
   if (clase === 'personal') {
-    for (const r of await delPersonal) {
+    const porLosItems = cargos.length ? [] : cargosDeLosItems(items, `${extracto} ${ficha.reglaBases}`);
+    const revisados = porLosItems.length
+      ? await comprobarPersonal(args.textoOferta, porLosItems, args.lector, especialidadDelPersonal(args.textoBases ?? '')).catch((e) => {
+          console.warn('[evaluacion] los certificados del personal clave no se separaron:', (e as Error).message.slice(0, 160));
+          return [];
+        })
+      : await delPersonal;
+    const yaPuestos = new Map<Item, CertificadoEvaluado[]>();
+    for (const r of revisados) {
       const obs = observacionDeCargo(r);
       // «INGENIERO ESPECIALISTA EN ESTRUCTURAS» se busca por «estructuras»: con
       // «ingeniero», su observación acababa en el ítem del residente.
@@ -684,10 +782,19 @@ Verifica ítem por ítem y devuelve el JSON.`,
         items.find((x) => clave && plano(x.item).includes(clave)) ??
         items.find((x) => /suelo|paviment/.test(clave) && /suelo|paviment/.test(plano(x.item))) ??
         items.find((x) => /ambient|ssoma/.test(clave) && /ambient|ssoma/.test(plano(x.item)));
+      if (it && esDeOtroCargo(r.profesional, it.persona, items)) continue;
+      // Con los cargos tomados de la lectura y no del texto de las Bases, lo
+      // que falte lo confirma el comité.
+      if (obs && porLosItems.length && obs.noCumple) {
+        obs.noCumple = false;
+        obs.alComite = true;
+      }
       // Cada certificado en su tarjeta, también cuando no hay nada que observar.
       const deLaPersona = (x: Item) => {
-        if (r.certificados?.length) x.certificados = r.certificados;
-        x.meses = { exigidos: r.exigidos, acreditados: Math.round(r.delTipo * 10) / 10 };
+        // Dos personas para el mismo cargo: las tarjetas de ambas.
+        if (r.certificados?.length) x.certificados = [...(yaPuestos.get(x) ?? []), ...r.certificados];
+        yaPuestos.set(x, x.certificados ?? []);
+        x.meses = { exigidos: r.exigidos, acreditados: Math.round(r.delTipo * 10) / 10, ...(r.dias !== undefined ? { dias: r.dias } : {}) };
       };
       if (!obs) {
         if (it) deLaPersona(it);
@@ -856,12 +963,14 @@ Verifica ítem por ítem y devuelve el JSON.`,
     observaciones: i.observaciones,
     ...(i.certificados ? { certificados: i.certificados } : {}),
     ...(i.meses ? { meses: i.meses } : {}),
-    documentos: i.documentos.map((d) => ({ documento: String(d.documento ?? '').slice(0, 200), ubicacion: d.folio ? String(d.folio) : undefined, cita: String(d.cita ?? '').slice(0, 300) })),
+    ...(i.exigencia ? { exigencia: i.exigencia } : {}),
+    documentos: i.documentos.map((d) => ({ documento: String(d.documento ?? '').slice(0, 200), ubicacion: soloElFolio(d.folio) || undefined, cita: String(d.cita ?? '').slice(0, 300) })),
   }));
   return {
     ...ficha,
     // Los documentos de la lectura general van con el suyo, no en un montón.
     items: conItems({ ...ficha, items: porItem }),
+    ...(clase !== 'personal' ? { documentosEvaluados: documentosDeLosItems(items) } : {}),
     ...(cargos.length ? { personalVerificado: personalVerificado(cargos, await delPersonal) } : {}),
     resultado: peor,
     subsanable: peor === 'no_cumple' ? false : ficha.subsanable,
@@ -872,7 +981,7 @@ Verifica ítem por ítem y devuelve el JSON.`,
       ...items.flatMap((i) =>
         i.documentos.slice(0, 2).map((d) => ({
           documento: `${i.item} — ${String(d.documento ?? '')}`.slice(0, 200),
-          ubicacion: d.folio ? String(d.folio) : undefined,
+          ubicacion: soloElFolio(d.folio) || undefined,
           cita: String(d.cita ?? '').slice(0, 300),
         })),
       ),

@@ -46,7 +46,8 @@ import { aniosDeLaExperiencia, fechaDeReferencia, juzgarAntiguedad, type Antigue
 import { plano } from './equipos';
 import { hayPromesaDeConsorcio } from './identificacion';
 import { preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
-import { exigidaPorLasBases, fraseDelJuicio, juzgarEspecialidad, tramoDeLaEspecialidad, type Exigida } from './especialidades-de-obra';
+import { clasificarObra, NOMBRE_ESPECIALIDAD, exigidaPorLasBases, fraseDelJuicio, juzgarEspecialidad, tramoDeLaEspecialidad, type Exigida } from './especialidades-de-obra';
+import { dia } from './dias';
 import { numeroEnLetras } from './precio';
 
 type Objeto = 'servicio' | 'obra' | 'bien';
@@ -100,6 +101,11 @@ export interface Contratacion {
   montoDelContrato?: number;
   /** La subespecialidad de la obra según la RD N° 0016-2025-EF/54.01, para el detalle. */
   especialidad?: string;
+  /** De qué especialidad es la obra, sea o no la pedida; y lo que César pide ver de cada contrato (28/12/2026). */
+  clasificacion?: { especialidad: string; subespecialidad: string };
+  fechaInicio?: string;
+  fechaTermino?: string;
+  participacionDe?: string;
   /** Lo que no cuadra entre los documentos del contrato (César, doc 26). */
   incongruencias: string[];
   /** Un monto que en números y en letras no coincide: el monto que consta no es seguro. */
@@ -163,6 +169,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "paginasCierre": las páginas de los documentos de cierre (conformidad, constancia, acta) de los que tomaste "montoQueConsta".
 · "fechaCierre": la fecha de EMISIÓN de ese documento de cierre (la conformidad, la constancia o el acta), dd/mm/aaaa; si hay varios, la del que acredita la ejecución total o, si son parciales, la del último. Vacío si no tiene fecha.
 · "contrato": el tipo y el número del contrato u orden, copiado literal («Contrato N° 012-2024-ENTIDAD», «Orden de Servicio N° 451»); vacío si no consta.
+· "fechaInicio" y "fechaTermino": la fecha en que INICIÓ y la fecha en que TERMINÓ la prestación o la obra, dd/mm/aaaa, tal como constan en sus documentos (orden de inicio, entrega de terreno, contrato con fecha cierta; acta de culminación o de recepción, conformidad, constancia). No las calcules con el plazo ni uses la fecha de emisión de la conformidad si el documento no dice que ese día terminó; vacío si no constan.
 · "contratista": el nombre o la razón social del CONTRATISTA que figura en el contrato, la orden o la conformidad (quien ejecutó la prestación), copiado literal; vacío si no consta.
 · "enConsorcio": true si el contrato lo ejecutó un CONSORCIO del que el postor (o el integrante que aporta la experiencia) formó parte ANTES —el consorcio que postula ahora, con su promesa del Anexo N° 4, no cuenta—: el contrato, la orden o la conformidad nombran a un «CONSORCIO …» como contratista; false si lo ejecutó solo.
 · "participaciones": si se ejecutó EN CONSORCIO, el porcentaje de CADA consorciado de aquel consorcio, según su PROMESA FORMAL o su CONTRATO DE CONSORCIO: [{"integrante": "nombre o razón social", "porcentaje": número, "cita": "frase LITERAL donde consta"}]. Lista vacía si esos documentos no están o no lo dicen.
@@ -178,7 +185,7 @@ const REVISAR = `Revisas UNA contratación que un postor presenta como experienc
 · "montosEnLetras": cada monto que el contrato, el acta, la conformidad, la constancia o la liquidación escriben en números Y en letras: [{"pagina": número, "enNumeros": "S/ 1,234,567.89" tal cual, "enLetras": "un millón doscientos… con 89/100 soles" tal cual}].
 · "incongruencias": lo que NO cuadra entre los documentos de esta contratación: el monto o la fecha que el contrato, el acta de recepción, la liquidación, las adendas, los adicionales, los deductivos o la constancia dicen distinto entre sí; un monto en números distinto del de letras; una fecha de recepción anterior al inicio o a la culminación; el contratista, la obra o el número de contrato distintos entre documentos. [{"que": "lo que no cuadra, con las dos cifras o fechas", "paginas": [números]}]. Lista vacía si todo cuadra. Las modificaciones sustentadas (un adicional aprobado que explica el monto final) no son incongruencias.
 Copia cifras sin separador de miles. No completes lo que no consta.
-Devuelve SOLO JSON: {"nombreDeLaObra": "", "contrato": "", "contratista": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "montoContratado": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "fechaCierre": "", "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
+Devuelve SOLO JSON: {"nombreDeLaObra": "", "contrato": "", "fechaInicio": "", "fechaTermino": "", "contratista": "", "montosEnLetras": [], "incongruencias": [], "tipo": "obra"|"servicio"|"bien"|"otro", "montoQueConsta": null, "montoContratado": null, "pagosTotal": 0, "pagos": [], "documentoDeCierre": "", "paginasCierre": [], "fechaCierre": "", "enConsorcio": false, "participaciones": [], "participacion": 100, "citaParticipacion": "", "tieneModificaciones": false, "sustentoModificaciones": "", "montoFinalCierto": null, "modalidad": "suministro"|"periodica"|"unica", "citaModalidad": "", "conformidadTotal": false, "organoConformidad": "", "firmantesConformidad": "", "organoCompleto": null, "esSimilar": null, "motivoSimilar": ""}`;
 
 /**
  * Cuándo vale una conformidad PARCIAL, quién debe emitirla y si la
@@ -846,6 +853,25 @@ export function contratistaAjeno(lecturas: Array<Record<string, unknown>>, propi
   return nombres[0];
 }
 
+/** Una fecha del contrato si las lecturas que la traen dicen la misma; si no coinciden, no se muestra ninguna. */
+export function fechaQueCoincide(lecturas: Array<Record<string, unknown>>, campo: string): string {
+  const leidas = lecturas.map((l) => String(l[campo] ?? '').trim()).filter(Boolean);
+  const dias = new Set(leidas.map((f) => dia(f)?.getTime()));
+  return leidas.length && dias.size === 1 && !dias.has(undefined) ? leidas[0] : '';
+}
+
+/**
+ * De quién es la experiencia (César, 28/12/2026: «indicar el nombre de la
+ * empresa o persona natural a quién pertenece»): el integrante que nombran los
+ * documentos o, si el postor va solo, el postor.
+ */
+export function quienAporta(lecturas: Array<Record<string, unknown>>, propios: string[], ajeno: string | null): string {
+  if (ajeno) return ajeno;
+  const nombres = lecturas.map((l) => String(l.contratista ?? '').trim()).filter(Boolean);
+  const suyos = propios.filter((p) => nombres.some((n) => mismoNombre(p, n)));
+  return suyos.length === 1 ? suyos[0] : propios.length === 1 ? propios[0] : '';
+}
+
 /**
  * El porcentaje del integrante del postor actual en un consorcio anterior:
  * de las participaciones que las lecturas copiaron con su cita, la del
@@ -1142,6 +1168,10 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           const antiguedad = juzgarAntiguedad({ lecturas, anios, referencia, pagoValido: (x) => medioValido(x.medio, aceptaSiaf) });
           const finales = lecturas.map((l) => l.montoFinalCierto);
           const montoFinalCierto = finales.some((x) => x === true) ? true : finales.every((x) => x === false) ? false : null;
+          const clases = juicio?.estado === 'corresponde' ? [juicio.clase] : obra ? clasificarObra(obra) : [];
+          const inicio = fechaQueCoincide(lecturas, 'fechaInicio');
+          const termino = fechaQueCoincide(lecturas, 'fechaTermino');
+          const aporta = delPostor?.integrante ?? quienAporta(lecturas, propios, ajeno);
           return {
             n: String(c.n ?? ''),
             cliente: String(c.cliente ?? ''),
@@ -1166,6 +1196,10 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             ...(contratoEnSusPaginas(String(r.contrato ?? ''), nums.map((x) => porNumero.get(x) ?? '')) ? { contrato: String(r.contrato).trim() } : {}),
             ...(Number(r.montoContratado) > 0 ? { montoDelContrato: Number(r.montoContratado) } : {}),
             ...(juicio?.estado === 'corresponde' ? { especialidad: juicio.clase.subespecialidad } : {}),
+            ...(clases.length ? { clasificacion: { especialidad: [...new Set(clases.map((x) => NOMBRE_ESPECIALIDAD[x.especialidad]))].join(' / '), subespecialidad: [...new Set(clases.map((x) => x.subespecialidad))].join(' / ') } } : {}),
+            ...(inicio ? { fechaInicio: inicio } : {}),
+            ...(termino ? { fechaTermino: termino } : {}),
+            ...(aporta ? { participacionDe: aporta } : {}),
             incongruencias,
             montoIncongruente: consta > 0 && letras.some((x) => [x.enNumeros, x.enLetras].some((m) => Math.abs(m - consta) <= 1)),
             ...(antiguedad ? { antiguedad } : {}),
@@ -1275,7 +1309,10 @@ export function cuentaDeLaExperiencia(args: {
       continue;
     }
     if (c.montoQueConsta === null && c.tipo !== 'obra') {
-      anota(
+      // La que se descarta por no ser similar sí puede traer su monto: decir
+      // que no consta era falso (28/12/2026).
+      if (c.notas.length === 1 && /^no corresponde a /.test(c.notas[0])) anota(`${c.notas[0].replace(/[\s.]+\)$/, ')')}; no se computa.`);
+      else anota(
         `no consta el monto con la conformidad, la constancia de prestación o el comprobante de pago cancelado que pide la «Acreditación» de las Bases (${c.documentoDeCierre || 'sin documento de cierre'})${c.notas.length ? `: ${c.notas.join('; ')}` : ''}; no se computa.`,
       );
       // Si se descartó por algo comprobado —un cierre ilegible, pagos solo
@@ -1351,11 +1388,14 @@ export function cuentaDeLaExperiencia(args: {
     const dentro = c.antiguedad?.estado === 'parte' ? c.antiguedad.parte ?? 0 : null;
     const base = c.parteSimilar ? c.parteSimilar.monto : c.montoQueConsta;
     const suyo = propioDe(dentro !== null ? Math.min(dentro, base) : base);
+    // El 60 % de un contrato de S/ 400,000.00 son los S/ 240,000.00 que se
+    // declaran: no hay diferencia que explicar (28/12/2026).
+    const declaraSuParte = c.participacion < 100 && Math.abs(c.montoDeclarado - (c.montoQueConsta * c.participacion) / 100) <= Math.max(1, c.montoQueConsta * 0.005);
     // El anexo y los documentos, campo por campo (César, doc 27): un monto
     // declarado que no es el de los documentos se dice. En una supervisión
     // de obra (21/12/2026) el anexo decía S/ 10,769.00 y el contrato y su
     // liquidación S/ 107,690.00: se computaba lo declarado sin explicarlo.
-    if (c.montoDeclarado > 0 && Math.abs(c.montoDeclarado - c.montoQueConsta) > Math.max(1, c.montoQueConsta * 0.005) && !c.tieneModificaciones) {
+    if (c.montoDeclarado > 0 && Math.abs(c.montoDeclarado - c.montoQueConsta) > Math.max(1, c.montoQueConsta * 0.005) && !c.tieneModificaciones && !declaraSuParte) {
       anota(
         `el anexo de experiencia declara ${fmt(c.montoDeclarado)} y sus documentos acreditan ${fmt(c.montoQueConsta)}${c.montoDeclarado < c.montoQueConsta ? '; se computa como máximo lo declarado' : ''}.`,
       );
@@ -1477,6 +1517,10 @@ export function cuentaDeLaExperiencia(args: {
       ...(c.contrato ? { contrato: c.contrato } : {}),
       ...(c.montoDelContrato ? { montoDelContrato: c.montoDelContrato } : {}),
       ...(c.especialidad ? { especialidad: c.especialidad } : {}),
+      ...(c.clasificacion ? { clasificacion: c.clasificacion } : {}),
+      ...(c.fechaInicio ? { fechaInicio: c.fechaInicio } : {}),
+      ...(c.fechaTermino ? { fechaTermino: c.fechaTermino } : {}),
+      ...(c.participacionDe ? { participacionDe: c.participacionDe } : {}),
       montoDeclarado: c.montoDeclarado,
       montoQueConsta: c.montoQueConsta,
       participacion: c.participacion,

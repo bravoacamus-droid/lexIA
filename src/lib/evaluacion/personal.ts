@@ -29,8 +29,9 @@ import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { cargoCoincide, defectoDeFirma, pideTipoDeObra, soloFaltanFunciones, type FirmaLeida } from './cargo-y-firma';
 import { plano } from './equipos';
 import { paginasDonde, preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
-import { fraseDelJuicio, juzgarEspecialidad, type Exigida } from './especialidades-de-obra';
+import { NOMBRE_ESPECIALIDAD, clasificarObra, fraseDelJuicio, juzgarEspecialidad, type Exigida } from './especialidades-de-obra';
 import type { CertificadoEvaluado } from './etapas';
+import { dia, diasSinTraslape } from './dias';
 
 /**
  * Un certificado de obras de otra especialidad o subespecialidad que la que
@@ -121,19 +122,6 @@ function cargosDeObra(extracto: string): CargoDeBases[] {
   });
 }
 
-/** «01/02/2020» o «2020-02-01» → día; null si la fecha no está completa. */
-function dia(f: unknown): Date | null {
-  const t = String(f ?? '').replace(/^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$/, '$3/$2/$1');
-  const m = t.match(/^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\s*$/);
-  if (!m) return null;
-  // «31/12/19»: el año de dos dígitos es de este siglo si no pasa de hoy.
-  // Sin fecha, el período se contaba con los meses que dijo el modelo.
-  let anio = Number(m[3]);
-  if (m[3].length === 2) anio += 2000 + anio <= new Date().getUTCFullYear() ? 2000 : 1900;
-  const d = new Date(Date.UTC(anio, Number(m[2]) - 1, Number(m[1])));
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
 /**
  * Los meses de varios períodos contando una sola vez lo que se traslapa,
  * como mandan las Bases («sólo se considera una vez el periodo
@@ -167,6 +155,8 @@ export interface ResultadoCargo {
   delTipo: number;
   /** Todos los meses que suman los certificados leídos. */
   total: number;
+  /** Los días de `delTipo`, sin traslapes ni paralizaciones; falta si alguna fecha no se leyó. */
+  dias?: number;
   /** Meses contados dos veces porque los períodos se traslapan. */
   traslape?: number;
   /** Meses de paralización o suspensión que constan en la oferta: no son prestación efectiva. */
@@ -210,6 +200,8 @@ export function cruzarLecturas(a: Certificado[], b: Certificado[] | null): Certi
       obraOServicio,
       funciones: alguna('funciones'),
       emisor: alguna('emisor'),
+      documento: alguna('documento'),
+      actividad: alguna('actividad'),
       // La fecha de emisión deja fuera un certificado: si las dos lecturas
       // dicen otra cosa, no se usa.
       emitido: otro && String(x.emitido ?? '').trim() && String(otro.emitido ?? '').trim() && plano(String(x.emitido)) !== plano(String(otro.emitido)) ? '' : alguna('emitido'),
@@ -368,9 +360,11 @@ const SISTEMA = `Revisas la experiencia del PERSONAL CLAVE de un cargo en una of
    · "paralizaciones": los períodos de paralización o suspensión de esa obra o servicio que consten en la oferta, con "desde" y "hasta"; [] si no constan.
    · "firma": "si" si el documento está firmado (a mano, digital o escaneada), "no" si solo lleva el espacio o los datos sin firma, "no_se_sabe" si la transcripción no permite saberlo.
    · "emisor": el nombre de quien lo suscribe, en el texto, el sello o el membrete; vacío si no consta en ninguna parte. No lo supongas.
+   · "documento": qué documento es y su número si lo tiene («Certificado de trabajo», «Constancia de prestación N° 012-2024», «Contrato y conformidad»).
+   · "actividad": la actividad o el trabajo que desempeñó, COPIADO LITERAL del documento y breve («supervisión de la ejecución de la obra»); vacío si solo dice el cargo.
    · "emitido": la fecha en que se emitió o suscribió el documento (dd/mm/aaaa), tal como consta («Lima, 25 de junio de 2026» → "25/06/2026"); vacío si no la trae. No la deduzcas de las fechas del período.
 3. La experiencia se cuenta por certificados, NO por los años transcurridos desde el título: el título solo marca desde cuándo se cuenta.
-Devuelve SOLO JSON: {"profesionales": [{"nombre": "", "certificados": [{"empleador": "", "folio": "", "cargo": "", "desde": "", "hasta": "", "meses": número, "obraOServicio": "", "cumpleTipo": true|false|null, "motivoTipo": "", "cargoCoincide": true|false, "funciones": "", "folioFunciones": "", "funcionesCorresponden": true|false|null, "paralizaciones": [{"desde": "", "hasta": ""}], "firma": "si"|"no"|"no_se_sabe", "emisor": "", "emitido": ""}]}]}`;
+Devuelve SOLO JSON: {"profesionales": [{"nombre": "", "certificados": [{"empleador": "", "folio": "", "cargo": "", "desde": "", "hasta": "", "meses": número, "obraOServicio": "", "cumpleTipo": true|false|null, "motivoTipo": "", "cargoCoincide": true|false, "funciones": "", "folioFunciones": "", "funcionesCorresponden": true|false|null, "paralizaciones": [{"desde": "", "hasta": ""}], "firma": "si"|"no"|"no_se_sabe", "emisor": "", "emitido": "", "documento": "", "actividad": ""}]}]}`;
 
 /**
  * Las hojas del tramo de un cargo cuando la oferta lo separa: «PERSONAL
@@ -519,6 +513,7 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
         const bruto = todos.reduce((s, x) => s + uno(x), 0);
         const corridos = mesesSinTraslape(certificados) ?? suma(certificados);
         const enDuda = conObra.filter((x) => x.enDuda);
+        const dias = diasSinTraslape(conObra.filter((x) => x.cumpleTipo !== false).flatMap(periodos));
         return [
           {
             cargo: c.cargo,
@@ -527,6 +522,7 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
             conObra: suma(conObra),
             delTipo: suma(conObra.filter((x) => x.cumpleTipo !== false)),
             total: bruto,
+            ...(dias !== null ? { dias } : {}),
             ...(enDuda.length
               ? {
                   seguros: suma(conObra.filter((x) => x.cumpleTipo !== false && !x.enDuda)),
@@ -554,7 +550,16 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
                           ? String(x.enDuda ?? x.porRevisar)
                           : '';
               const noComputaEste = !!(x.otroCargo || x.sinEmisor || x.incongruente || sinLaObra || x.cumpleTipo === false);
+              const suyos = diasSinTraslape(periodos(x));
+              const obra = String(x.obraOServicio ?? '').trim();
+              const clases = exigida && obra ? clasificarObra(obra) : [];
+              const actividad = String(x.actividad ?? '').trim() || String(x.funciones ?? '').trim();
               return {
+                ...(String(x.documento ?? '').trim() ? { documento: String(x.documento).trim().slice(0, 160) } : {}),
+                // Solo la que está de verdad en la oferta.
+                ...(actividad && consta(actividad) ? { actividad: actividad.slice(0, 300) } : {}),
+                ...(noComputaEste ? { dias: 0 } : suyos !== null ? { dias: suyos } : {}),
+                ...(clases.length ? { especialidad: [...new Set(clases.map((k) => NOMBRE_ESPECIALIDAD[k.especialidad]))].join(' / '), subespecialidad: [...new Set(clases.map((k) => k.subespecialidad))].join(' / ') } : {}),
                 empleador: String(x.empleador ?? '').trim(),
                 folio: String(x.folio ?? '').trim(),
                 cargo: String(x.cargo ?? '').trim(),

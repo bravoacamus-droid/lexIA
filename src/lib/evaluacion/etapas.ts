@@ -119,7 +119,26 @@ export interface ItemDeFicha {
    */
   certificados?: CertificadoEvaluado[];
   /** Meses exigidos y acreditados por el código, cuando se contaron. */
-  meses?: { exigidos: number; acreditados: number };
+  meses?: { exigidos: number; acreditados: number; dias?: number };
+  /** Lo que las Bases piden para el cargo, para la cabecera (César, 28/12/2026). */
+  exigencia?: { computaDesde?: string; cargosValidos?: string; actividadesValidas?: string };
+}
+
+/**
+ * El respaldo de la evaluación de UN documento (César, 28/12/2026: «cada una
+ * de estas evaluaciones debe tener un sustento normativo […] como un campo
+ * denominado “Sustento en la biblioteca”»). Lo arma `sustento-del-documento.ts`
+ * con reglas cotejadas, y el contraste agrega el caso comparable.
+ */
+export interface SustentoDelDocumento {
+  /** «Resolución N° 8305-2026-TCP-S2», «Reglamento, artículo 72, numeral 72.3». */
+  fuente: string;
+  /** Lo que dice esa fuente. */
+  criterio: string;
+  /** Cómo se aplica a este documento. */
+  aplicacion: string;
+  /** El documento en la biblioteca, cuando se sabe, para abrirlo. */
+  documentId?: string;
 }
 
 /** Estado de un contrato o un certificado en su tarjeta. */
@@ -137,6 +156,42 @@ export interface CertificadoEvaluado {
   estado: EstadoDeLaPieza;
   /** Por qué no computa o qué hay que verificar; vacío si computa sin observación. */
   motivo: string;
+  /** «Certificado de trabajo», «Constancia», «Contrato y conformidad» (César, 28/12/2026, y lo que sigue). */
+  documento?: string;
+  /** Los días que computa, sin las paralizaciones que consten; 0 si no computa. */
+  dias?: number;
+  /** La actividad que desempeñó, con las palabras del documento. */
+  actividad?: string;
+  /** En obras y consultoría de obras, según la RD N° 0016-2025-EF/54.01. */
+  especialidad?: string;
+  subespecialidad?: string;
+  sustento?: SustentoDelDocumento[];
+}
+
+/**
+ * Cada documento de los demás requisitos de calificación —título, constancia
+ * de capacitación, compromiso de alquiler, promesa de consorcio, registro
+ * habilitante— con su propia evaluación (César, 28/12/2026: «cada uno de los
+ * documentos debe tener su propia evaluación con sustento»).
+ */
+export interface DocumentoEvaluado {
+  n: string;
+  /** «Título profesional de Ingeniero Civil», «Compromiso de alquiler». */
+  documento: string;
+  folio: string;
+  /** De quién o de qué es: la persona propuesta, el equipo, el local o el integrante. */
+  de?: string;
+  /** El cargo, si es de una persona. */
+  cargo?: string;
+  /** Los datos del documento, con su rótulo y en el orden de la tarjeta. */
+  datos: Array<[string, string]>;
+  /** Horas que acredita una capacitación. */
+  horas?: number;
+  /** Falta en las evaluaciones anteriores: ahí solo se sabe el resultado del requisito. */
+  estado?: EstadoDeLaPieza;
+  /** Por qué se acepta o se observa. */
+  observacion: string;
+  sustento?: SustentoDelDocumento[];
 }
 
 /**
@@ -156,6 +211,14 @@ export interface ContratacionEvaluada {
   montoDelContrato?: number;
   /** Subespecialidad según la RD N° 0016-2025-EF/54.01, en obras. */
   especialidad?: string;
+  /** Inicio y término de la prestación, como constan en sus documentos (César, 28/12/2026). */
+  fechaInicio?: string;
+  fechaTermino?: string;
+  /** De qué especialidad y subespecialidad es la obra, sea o no la que piden las Bases. */
+  clasificacion?: { especialidad: string; subespecialidad: string };
+  /** De quién es el porcentaje de participación: la empresa o persona que aporta la experiencia. */
+  participacionDe?: string;
+  sustento?: SustentoDelDocumento[];
   montoDeclarado: number;
   montoQueConsta: number | null;
   /** Porcentaje del integrante en un consorcio anterior; 100 si la ejecutó solo. */
@@ -207,6 +270,10 @@ export interface FichaRequisito {
   /** Solo en la etapa de evaluación. */
   puntaje?: number;
   puntajeMaximo?: number;
+  /** Cada documento con su evaluación, en los requisitos que no son de experiencia (César, 28/12/2026). */
+  documentosEvaluados?: DocumentoEvaluado[];
+  /** El contraste ya buscó la fuente de cada documento: los criterios generales no se reparten entre ellos. */
+  sustentoPorDocumento?: boolean;
   /** Ya pasó por el contraste jurisprudencial (`jurisprudencia.ts`). */
   contrastada?: boolean;
   /**

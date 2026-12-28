@@ -17,11 +17,14 @@
 import type { Pieza } from '../documentos/piezas';
 import { FORMATO_ACTA, piezasADocx } from '../documentos/word';
 import { pieDelActa, type DatosActa } from './acta';
-import { NOMBRE_ETAPA, type Etapa, type FichaRequisito, type Resultado } from './etapas';
+import { NOMBRE_ETAPA, type Etapa, type FichaRequisito, type Resultado, type ResultadoPostor, type SustentoDelDocumento } from './etapas';
 import { enSoles, fichasPorDecidir } from './expediente';
 import { montoSinHallar } from './experiencia-legible';
 import { sustentoDeLaFicha } from './items-de-ficha';
+import { GRUPOS_DE_CALIFICACION, grupoDeCalificacion } from './calificacion-por-requisito';
 import { recortar } from './recortar';
+import { objetoDelSustento, type ObjetoDelSustento } from './sustento-del-documento';
+import { diasDelPeriodo, participacionDe, tarjetasDelRequisito } from './tarjetas-del-requisito';
 
 export type DocumentoDeLaEvaluacion = 'acta' | 'anexos' | 'reporte';
 
@@ -47,61 +50,113 @@ const procedimiento = ({ bases, expediente }: DatosActa): Pieza => ({
 const resultadoDe = (f: FichaRequisito, etapa: Etapa) =>
   etapa === 'evaluacion' ? `${f.puntaje ?? 0} / ${f.puntajeMaximo ?? '[●]'} pts` : RESULTADO[f.resultado];
 
+const filasDeDatos = (datos: Array<[string, string | undefined | null]>): string[][] => datos.filter((x): x is [string, string] => !!x[1]?.trim()).map(([a, b]) => [a, b]);
+const sustentoEnTexto = (lista?: SustentoDelDocumento[]) => (lista ?? []).map((s) => `${s.fuente}: ${s.criterio}${s.aplicacion ? ` ${s.aplicacion}` : ''}`).join('\n');
+
+/**
+ * La calificación documento por documento, igual que en la pantalla (César,
+ * 28/12/2026): los datos de cada uno, su análisis y su sustento.
+ */
+function calificacionDetallada(f: FichaRequisito, titulo: Pieza, postor: ResultadoPostor, objeto: ObjetoDelSustento): Pieza[] {
+  const t = tarjetasDelRequisito(f, { nombre: postor.postor, esConsorcio: !!postor.consorcio?.length }, objeto);
+  const piezas: Pieza[] = [titulo];
+  const cuadro = (nombre: string, filas: string[][]) => piezas.push({ clase: 'tabla', titulo: nombre, columnas: ['Dato', 'Detalle'], conContenido: 1, filas });
+  const deContratos = t.contratos.length > 0;
+  if (f.reglaBases && !deContratos) piezas.push({ clase: 'campo', etiqueta: 'Lo que exigen las Bases', valor: f.reglaBases });
+  for (const d of t.sustento.despues) piezas.push({ clase: 'campo', etiqueta: d.rotulo, valor: d.texto });
+  piezas.push({ clase: 'campo', etiqueta: 'Sustento de la evaluación', valor: t.sustento.analisis || 'Sin observaciones.' });
+  if (f.norma) piezas.push({ clase: 'campo', etiqueta: 'Norma', valor: f.norma });
+  const m = t.sustento.montos ?? f.montosDeLaExperiencia;
+  if (m) piezas.push({ clase: 'campo', etiqueta: 'Montos', valor: `exigido ${m.exigido ? enSoles(m.exigido) : '[●]'}; declarado ${enSoles(m.declarado)}; computable ${enSoles(m.computable)}` });
+  for (const c of t.contratos) {
+    cuadro(
+      `Contratación N.° ${c.n}: ${c.contrato || c.cliente || 'sin identificar'}`,
+      filasDeDatos([
+        ['Contratante', c.cliente || '—'],
+        ['Objeto', c.objeto || '—'],
+        ['Folios', c.folios || '—'],
+        ['Fecha de inicio', c.fechaInicio],
+        ['Fecha de término', c.fechaTermino],
+        ['Especialidad (RD N° 0016-2025-EF/54.01)', c.clasificacion?.especialidad],
+        ['Subespecialidad', c.clasificacion?.subespecialidad],
+        ['Documento de cierre', c.documentoDeCierre || '—'],
+        ['Importe declarado', enSoles(c.montoDeclarado)],
+        ['Monto que consta', c.montoQueConsta === null ? 'Sin monto' : enSoles(c.montoQueConsta)],
+        ['Participación', participacionDe(c)],
+        ['Monto computable', c.estado === 'no_computa' ? enSoles(0) : c.importe === null ? '—' : enSoles(c.importe)],
+        ['Resultado', ESTADO[c.estado]],
+        ['Análisis', c.observaciones.join(' ') || 'Sin observación.'],
+        ['Sustento en la biblioteca', sustentoEnTexto(c.sustento)],
+      ]),
+    );
+  }
+  for (const g of t.grupos) {
+    if (g.titulo) {
+      piezas.push({
+        clase: 'campo',
+        etiqueta: g.persona ? `${g.titulo} — ${g.persona}` : g.titulo,
+        valor: [g.resultado ? RESULTADO[g.resultado] : '', ...g.cabecera.map(([a, b]) => `${a}: ${b}`), g.exigido ? `Lo que exigen las Bases: ${g.exigido}` : '', ...g.observaciones].filter(Boolean).map((x) => x.replace(/\.?$/, '.')).join(' ') || 'Documentos citados.',
+      });
+    }
+    g.certificados.forEach((x, k) => {
+      const dias = diasDelPeriodo(x);
+      cuadro(
+        `${String(k + 1).padStart(2, '0')}. ${x.documento || 'Certificado o constancia'}${x.folio ? ` (folio ${x.folio})` : ''}`,
+        filasDeDatos([
+          ['Quién lo otorgó', x.empleador || '—'],
+          ['A favor de', g.persona],
+          ['Cargo', x.cargo || '—'],
+          ['Actividad', x.actividad],
+          ['Obra o servicio', x.obra],
+          ['Especialidad (RD N° 0016-2025-EF/54.01)', x.especialidad],
+          ['Subespecialidad', x.subespecialidad],
+          ['Período', x.desde || x.hasta ? `del ${x.desde || '¿?'} al ${x.hasta || '¿?'}${dias === null ? '' : ` (${dias.toLocaleString('es-PE')} días)`}` : '—'],
+          ['Fecha de emisión', x.emitido],
+          ['Días computables', String((x.dias ?? (x.estado === 'no_computa' ? 0 : dias)) ?? '—')],
+          ['Resultado', ESTADO[x.estado]],
+          ['Análisis', x.motivo || 'Sin observación.'],
+          ['Sustento en la biblioteca', sustentoEnTexto(x.sustento)],
+        ]),
+      );
+    });
+    for (const d of g.documentos) {
+      cuadro(
+        `${d.n.padStart(2, '0')}. ${d.documento}`,
+        filasDeDatos([['Folio', d.folio || '—'], ...d.datos, ['Resultado', d.estado ? (d.estado === 'computa' ? 'Se acepta' : d.estado === 'por_verificar' ? 'Observado' : 'No se acepta') : ''], ['Análisis', d.observacion], ['Sustento en la biblioteca', sustentoEnTexto(d.sustento)]]),
+      );
+    }
+    if (g.otras.length) piezas.push({ clase: 'campo', etiqueta: 'Otras hojas citadas', valor: g.otras.slice(0, 30).map((e) => [e.ubicacion, e.documento].filter(Boolean).join(' · ')).join('; ') });
+  }
+  if (t.sustento.sueltas?.length) piezas.push({ clase: 'campo', etiqueta: 'Otras hojas citadas', valor: t.sustento.sueltas.slice(0, 30).map((e) => [e.ubicacion, e.documento].filter(Boolean).join(' · ')).join('; ') });
+  // Lo que el análisis citó y no es de un solo documento queda aquí.
+  const puestas = new Set([...t.contratos.map((c) => c.sustento), ...t.grupos.flatMap((g) => [...g.certificados.map((c) => c.sustento), ...g.documentos.map((d) => d.sustento)])].flatMap((s) => (s ?? []).map((x) => x.fuente)));
+  const resto = f.jurisprudencia.filter((j) => !puestas.has(j.resolucion));
+  if (resto.length) piezas.push(cuadroDeJurisprudencia(resto));
+  return piezas;
+}
+
+/** La jurisprudencia separando el criterio de su aplicación al caso (César, doc 27). */
+const cuadroDeJurisprudencia = (lista: FichaRequisito['jurisprudencia']): Pieza => ({
+  clase: 'tabla',
+  titulo: 'Jurisprudencia',
+  columnas: ['Resolución', 'Criterio', 'Aplicación al caso'],
+  conContenido: lista.length,
+  filas: lista.map((j) => [j.resolucion, j.criterio, j.aplicable || '—']),
+});
+
 /** El sustento individualizado de una ficha, con sus cuadros. */
-function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string): Pieza[] {
-  const piezas: Pieza[] = [{ clase: 'titulo', nivel: 3, numero, texto: `${recortar(f.requisito, 200)} — ${resultadoDe(f, etapa)}` }];
+function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string, postor: ResultadoPostor, objeto: ObjetoDelSustento): Pieza[] {
+  const titulo: Pieza = { clase: 'titulo', nivel: 3, numero, texto: `${recortar(f.requisito, 200)} — ${resultadoDe(f, etapa)}` };
+  if (etapa === 'calificacion') return calificacionDetallada(f, titulo, postor, objeto);
+  const piezas: Pieza[] = [titulo];
   if (f.reglaBases) piezas.push({ clase: 'campo', etiqueta: 'Lo que exigen las Bases', valor: f.reglaBases });
   if (f.documentoPresentado) piezas.push({ clase: 'campo', etiqueta: 'Lo que presentó', valor: f.documentoPresentado });
   const sustento = sustentoDeLaFicha(f);
   for (const d of sustento.despues) piezas.push({ clase: 'campo', etiqueta: d.rotulo, valor: d.texto });
   piezas.push({ clase: 'campo', etiqueta: 'Análisis', valor: sustento.analisis || 'Sin observaciones.' });
   if (f.norma) piezas.push({ clase: 'campo', etiqueta: 'Norma', valor: f.norma });
-  const m = sustento.montos ?? f.montosDeLaExperiencia;
-  if (m) {
-    piezas.push({ clase: 'campo', etiqueta: 'Montos', valor: `exigido ${m.exigido ? enSoles(m.exigido) : '[●]'}; declarado ${enSoles(m.declarado)}; computable ${enSoles(m.computable)}` });
-  }
-  if (sustento.contrataciones?.length) {
-    for (const c of sustento.contrataciones) {
-      piezas.push({
-        clase: 'tabla',
-        titulo: `Contratación N.° ${c.n}: ${c.cliente || 'cliente no identificado'}`,
-        columnas: ['Dato', 'Detalle'],
-        conContenido: 1,
-        filas: [
-          ['Objeto', c.objeto || '—'],
-          ...(c.contrato ? [['Contrato', c.contrato]] : []),
-          ['Folios', c.folios || '—'],
-          ...(c.especialidad ? [['Subespecialidad (RD N° 0016-2025-EF/54.01)', c.especialidad]] : []),
-          ['Documento de cierre', c.documentoDeCierre || '—'],
-          ['Monto declarado', enSoles(c.montoDeclarado)],
-          ['Monto que consta', c.montoQueConsta === null ? 'Sin monto' : enSoles(c.montoQueConsta)],
-          ['Participación', `${c.participacion} %`],
-          ['Importe acreditado', c.importe === null ? '—' : enSoles(c.importe)],
-          ['Resultado', ESTADO[c.estado]],
-          ['Fundamento', c.observaciones.join(' ') || 'Sin observación.'],
-        ],
-      });
-    }
-  }
   for (const it of f.items ?? []) {
     piezas.push({ clase: 'campo', etiqueta: it.persona ? `${it.item} — ${it.persona}` : it.item, valor: `${RESULTADO[it.resultado]}${it.observaciones.length ? `. ${it.observaciones.join(' ')}` : ''}` });
-    if (it.certificados?.length) {
-      piezas.push({
-        clase: 'tabla',
-        titulo: `Certificados y constancias${it.meses ? ` (acredita ${it.meses.acreditados} de ${it.meses.exigidos} meses)` : ''}`,
-        columnas: ['N.°', 'Emisor / folio', 'Cargo', 'Período', 'Emitido', 'Meses', 'Resultado y fundamento'],
-        conContenido: it.certificados.length,
-        filas: it.certificados.map((x, k) => [
-          String(k + 1).padStart(2, '0'),
-          [x.empleador || '—', x.folio ? `folio ${x.folio}` : ''].filter(Boolean).join(' · '),
-          x.cargo || '—',
-          x.desde || x.hasta ? `${x.desde || '¿?'} – ${x.hasta || '¿?'}` : '—',
-          x.emitido || '—',
-          x.estado === 'no_computa' ? '0' : String(x.meses),
-          `${ESTADO[x.estado]}${x.motivo ? `: ${x.motivo}` : ''}`,
-        ]),
-      });
-    }
   }
   const folios = [...f.evidencia, ...(f.items ?? []).flatMap((x) => x.documentos)].filter((e) => e.documento || e.ubicacion);
   if (folios.length && !folios.some((e) => e.cita?.trim())) {
@@ -115,18 +170,14 @@ function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string): Pieza[
       filas: folios.slice(0, 30).map((e) => [e.documento || '—', e.ubicacion || '—', e.cita ? `«${recortar(e.cita, 300)}»` : '—']),
     });
   }
-  // La jurisprudencia separando el criterio de su aplicación al caso (César, doc 27).
-  if (f.jurisprudencia.length) {
-    piezas.push({
-      clase: 'tabla',
-      titulo: 'Jurisprudencia',
-      columnas: ['Resolución', 'Criterio', 'Aplicación al caso'],
-      conContenido: f.jurisprudencia.length,
-      filas: f.jurisprudencia.map((j) => [j.resolucion, j.criterio, j.aplicable || '—']),
-    });
-  }
+  if (f.jurisprudencia.length) piezas.push(cuadroDeJurisprudencia(f.jurisprudencia));
   return piezas;
 }
+
+/** Los requisitos de calificación, en el orden de César (28/12/2026): capacidad legal, experiencia del postor, formación… */
+const LUGAR = new Map(GRUPOS_DE_CALIFICACION.map((g, i) => [g.id, i]));
+const enSuOrden = (fichas: FichaRequisito[], etapa: Etapa) =>
+  etapa !== 'calificacion' ? fichas : fichas.map((f, i) => ({ f, i, g: LUGAR.get(grupoDeCalificacion(f.requisito)) ?? 99 })).sort((a, b) => a.g - b.g || a.i - b.i).map((x) => x.f);
 
 /** Anexos de evaluación detallada: postor por postor, etapa por etapa. */
 export function piezasDeLosAnexos(datos: DatosActa): Pieza[] {
@@ -150,7 +201,8 @@ export function piezasDeLosAnexos(datos: DatosActa): Pieza[] {
         continue;
       }
       if (!et.fichas.length) piezas.push({ clase: 'parrafo', texto: '*Sin requisitos en esta etapa.*' });
-      et.fichas.forEach((f, k) => piezas.push(...fichaDetallada(f, etapa, `${n}.${m}.${k + 1}.`)));
+      const objeto = objetoDelSustento(datos.finales?.perfil?.clase);
+      enSuOrden(et.fichas, etapa).forEach((f, k) => piezas.push(...fichaDetallada(f, etapa, `${n}.${m}.${k + 1}.`, p, objeto)));
       const decisiones = Object.entries(p.decisiones ?? {});
       for (const [id, d] of decisiones) {
         const f = et.fichas.find((x) => x.id === id);

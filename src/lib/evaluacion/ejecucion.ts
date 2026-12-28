@@ -37,6 +37,7 @@ import {
 import { revisarRepresentacion, type Sujeto } from './representacion';
 import { cerrarEtapa, cerrarPostor, evaluarEtapa, leerBases, type LecturaBases } from './motor';
 import { bloqueDeIdentificacion, FIRMA_YA_OBSERVADA, firmaObservadaEnAdmision, identificarPostor, sinReglasDeConsorcio, type IdentificacionPostor } from './identificacion';
+import { leerDocumentosDelRequisito } from './documentos-del-requisito';
 import { contrastarFicha, fichasAContrastar } from './jurisprudencia';
 import { claseDeVerificacion, tieneFactorDePersonal, verificarFicha } from './verificacion';
 import { revisarCertificaciones } from './certificaciones';
@@ -1007,7 +1008,9 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
               ? await Promise.all(
                   provisional.fichas.map(async (f) => {
                     const clase = claseDeVerificacion(f.requisito, f.reglaBases);
-                    if (!clase) return f;
+                    // Formación, capacitación, capacidad legal y consorcio,
+                    // documento por documento (César, 28/12/2026).
+                    if (!clase) return leerDocumentosDelRequisito({ ficha: f, textoOferta: d.texto!, textoBases: bases.texto!, nombrePostor: d.postor!, identificacion: d.identificacion });
                     try {
                       return await verificarFicha({
                         clase,
