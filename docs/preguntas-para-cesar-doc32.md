@@ -103,3 +103,38 @@ dicen que la Entidad «puede» incluirlo. **Mientras tanto:** en consultoría de
 obra no se observa que falte.
 
 > ¿Lo dejamos así, o prefiere que se pida también?
+
+## 11 · «Capacitación» en la consultoría en general
+
+En su matriz de 35 factores, la consultoría en general marca «Capacitación»
+como facultativo y «Capacitación al personal de la Entidad» como no aplicable.
+El formato oficial usa el segundo nombre. **Mientras tanto:** A-LexIA lee los
+factores permitidos de cada formato oficial, así que ahí se admite
+«Capacitación al personal de la entidad contratante».
+
+> ¿Es solo una diferencia de nombre?
+
+## 12 · Pronunciamiento N° 193-2026
+
+Lo cita para los factores de evaluación y no está en la biblioteca. Por eso
+A-LexIA no lo cita. Los otros doce sí están y los leímos.
+
+> ¿Nos lo puede enviar?
+
+## 13 · Datos del procedimiento en los anexos
+
+En las cuatro bases reales que revisamos, los anexos conservan entre corchetes
+la nomenclatura, el nombre de la Entidad o la moneda. **Mientras tanto:** si
+queda una instrucción de la Entidad («La Entidad debe consignar…»), sale como
+observación de gravedad media; si solo faltan esos datos, como consulta de
+gravedad baja.
+
+> ¿Está bien, o prefiere que lo segundo no salga?
+
+## 14 · Documentos de seguridad y salud «antes del inicio del servicio»
+
+En el Pronunciamiento N° 729-2026 se llevaron a los requisitos para perfeccionar
+el contrato. **Mientras tanto:** solo se observa cuando las bases no dicen en qué
+momento se presentan. «Antes del inicio» se da por válido.
+
+> ¿Está de acuerdo, o deben ir siempre en el perfeccionamiento?

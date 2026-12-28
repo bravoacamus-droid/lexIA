@@ -111,12 +111,12 @@ const pct = (fraccion: string | Exacto, dec = 6) => `${decimal(por(typeof fracci
 /** Un importe con dos decimales. «con 00/100» y los porcentajes no lo son. */
 const IMPORTE = /(?:s\/\s*\.?\s*)?(?<![\d.,/'’´])(\d{1,3}(?:[,'’´]\d{3})+\.\d{2}|\d+\.\d{2}|\d{1,3}(?:[. ]\d{3})+,\d{2})(?![\d/]|[.,]\d|\s*%)/g;
 
-interface Leido {
+export interface Leido {
   valor: Exacto;
   inicio: number;
   fin: number;
 }
-function importes(plano: string, a: number, b: number): Leido[] {
+export function importes(plano: string, a: number, b: number): Leido[] {
   return [...plano.slice(a, b).matchAll(IMPORTE)].flatMap((m) => {
     const valor = leerImporte(m[1]);
     return valor ? [{ valor, inicio: a + (m.index ?? 0), fin: a + (m.index ?? 0) + m[0].length }] : [];
@@ -135,7 +135,7 @@ const punto = (regla: ReglaDeCuentas, texto: string, inicio: number, fin: number
 // ───────────── La cuantía ─────────────
 
 /** «La cuantía de la contratación asciende a (la suma de) S/ …». Null si hay varias distintas: hay ítems. */
-function cuantiaDeclarada(plano: string): Leido | null {
+export function cuantiaDeclarada(plano: string): Leido | null {
   const todas = [...plano.matchAll(/cuantia\s+de\s+(?:la\s+)?contratacion\b[^.;\d]{0,160}?asciende\s+a\b[^\d]{0,60}/g)].flatMap((m) => {
     const desde = (m.index ?? 0) + m[0].length;
     const [x] = importes(plano, desde - 4, desde + 30);

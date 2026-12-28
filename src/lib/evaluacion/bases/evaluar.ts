@@ -39,7 +39,7 @@ import { fundamentarConLaBiblioteca, normaEnJerarquia, ordenar, type FuenteCitad
 import { desarrollarObservaciones } from './desarrollo';
 import { precedentesPorNumero } from './precedentes-fijos';
 import {
-  PRECEDENTES as PRECEDENTES_DEL_PERSONAL,
+  precedentesDelPunto,
   analisisDelPunto,
   claveDelPunto,
   fichaDelPunto,
@@ -106,6 +106,7 @@ import type { HallazgoBases, ResultadoBases } from './tipos';
 import type { ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 import { capituloDelRequerimiento, contrastarLasBases, objetoDelEstandar, sumarAlaRevision } from './contraste-de-las-bases';
 import { aplicarReglasFijas } from './reglas-fijas';
+import { tablaDeFactores } from './factores-de-evaluacion';
 import { juntarRepetidosDeLasBases } from './repetidos';
 import {
   FORMATOS_DEL_PROYECTO,
@@ -521,7 +522,7 @@ export async function controlDePersonalYGarantia(
   });
   if (puntos.length === 0) return { hallazgos: [], controles: [] };
   const todos = cliente
-    ? await precedentesPorNumero(cliente, puntos.flatMap((x) => PRECEDENTES_DEL_PERSONAL[x.regla])).catch(() => [] as FuenteCitada[])
+    ? await precedentesPorNumero(cliente, puntos.flatMap((x) => precedentesDelPunto(x))).catch(() => [] as FuenteCitada[])
     : [];
   const estandar = delFormato.replace(/\s+/g, ' ');
   // Las consultorías y la supervisión piden una columna con las actividades.
@@ -529,7 +530,7 @@ export async function controlDePersonalYGarantia(
   return {
     hallazgos: puntos.map((x) => {
       const ficha = fichaDelPunto(x, 'Las bases');
-      const precedentes = PRECEDENTES_DEL_PERSONAL[x.regla].flatMap((p) => todos.filter((f) => f.numero === p.numero));
+      const precedentes = precedentesDelPunto(x).flatMap((p) => todos.filter((f) => f.numero === p.numero && f.criterio === p.criterio));
       const delEstandar =
         x.regla === 'funciones' && deLasActividades ? 'el cuadro del personal del requerimiento incluye la columna «Descripción de actividades mínimas (de corresponder)»' : '';
       return {
@@ -793,7 +794,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
   // mínimos del cuadro resumen, evaluador, notas y corchetes sin eliminar.
   // Van antes de la revisión: su lectura del cuadro le dice al Capítulo IV
   // qué factores eligieron las bases (`doc19.ts`).
-  const fijas = aplicarReglasFijas({ texto: b.texto, capitulos, estandarId: reglas, paginas });
+  const fijas = aplicarReglasFijas({ texto: b.texto, capitulos, estandarId: reglas, paginas, completo: !p.ilegibles?.length });
   // En paralelo con la revisión: el Capítulo III (el requerimiento) contra
   // la biblioteca, tema por tema (Fase 1, reunión con César del 27/11/2026).
   const capReq = capituloDelRequerimiento(capitulos);
@@ -890,8 +891,14 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     console.error('[bases] no se juntaron los repetidos:', (e as Error).message);
     return sumados;
   });
+  // Los pronunciamientos que cotejamos para cada regla (documento 32).
+  const citados = [...fijas.precedentes.values()].flat();
+  const hallados = p.cliente && citados.length ? await precedentesPorNumero(p.cliente, citados).catch(() => [] as FuenteCitada[]) : [];
   const deControl: HallazgoBases[] = [
-    ...fijas.hallazgos,
+    ...fijas.hallazgos.map((h) => {
+      const fuentes = (fijas.precedentes.get(h.id) ?? []).flatMap((x) => hallados.filter((f) => f.numero === x.numero && f.criterio === x.criterio));
+      return fuentes.length ? { ...h, fuentes } : h;
+    }),
     ...deObras,
     ...deDisponibilidad.map(({ tramo: _tramo, ...h }) => h),
     ...deLaCarta.map((x) => x.hallazgo),
@@ -919,6 +926,17 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     })
   ).sort(porGravedad);
   const criticos = hallazgos.filter((h) => h.severidad === 'critico').length;
+  // La tabla de los factores (documento 32, fase 6): «Conforme» solo si el
+  // capítulo se leyó entero y su revisión con el modelo terminó.
+  const capEvaluacion = capitulos.find((c) => /EVALUACI/i.test(c.titulo));
+  const factoresDeEvaluacion = capEvaluacion
+    ? tablaDeFactores({
+        cuadro: fijas.cuadro,
+        estandar: capEvaluacion.estandar,
+        hallazgos,
+        revisado: aRevisar.includes(capEvaluacion) && !sinRevisar.includes(capEvaluacion.rotulo) && !sinLeerEnElCapitulo(capEvaluacion, p.ilegibles, paginas),
+      })
+    : [];
   const resumen =
     `Se cotejaron ${general.length} textos de la Sección General con las bases estándar de ${estandar.titulo}: ` +
     (deLaGeneral.length
@@ -962,6 +980,7 @@ export async function evaluarBases(p: PeticionDeEvaluacion): Promise<ResultadoBa
     paginacion: !paginas ? 'sin_paginas' : paginas.folios.some((f) => f !== null) ? 'impresa' : 'archivo',
     ...(p.transcritas?.length ? { transcritas: p.transcritas } : {}),
     ...(p.ilegibles?.length ? { ilegibles: p.ilegibles } : {}),
+    ...(factoresDeEvaluacion.length ? { factoresDeEvaluacion } : {}),
     ...(delContraste.controles.length ? { controlesDelRequerimiento: delContraste.controles } : {}),
     proyecto2027: esDelProyecto(estandar.id)
       ? { formatoDelProyecto: true, aviso: PROYECTO_2027.aviso }

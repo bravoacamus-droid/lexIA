@@ -52,6 +52,7 @@ import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
 import { CAP_III_CALIFICACION, CAP_III_REQUERIMIENTO, ordenarSecciones, seccionDelHallazgo, seccionesDelCapitulo } from '@/lib/evaluacion/bases/secciones';
 import { SEVERIDAD, SEVERIDADES, plegar, type Severidad } from './revision/bloques';
 import { PanelDeControles } from './revision/panel-de-controles';
+import { TablaDeFactores } from './revision/tabla-de-factores';
 import { EditorDeBases } from './revision/editor-de-bases';
 import { aplicarBorrado, aplicarEdicion, aplicarPropiaNueva, conLoDelUsuario } from '@/lib/evaluacion/bases/del-usuario';
 
@@ -84,6 +85,7 @@ function ayudaDe(seccion: string): string {
   if (/REQUERIMIENTO/.test(s)) return 'Qué se contrata y cómo se ejecuta';
   if (/EVALUACI/.test(s)) return 'Factores, puntajes y forma de acreditarlos';
   if (/PROFORMA|CONTRATO/.test(s)) return 'Cláusulas y coherencia con el requerimiento';
+  if (/^ANEXOS/.test(s)) return 'Formatos que usa el postor';
   return 'Sección Específica';
 }
 
@@ -107,6 +109,8 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   const [seccion, setSeccion] = useState<string>('todas');
   /** El control del índice maestro por el que se filtra el Capítulo III. */
   const [control, setControl] = useState<string | null>(null);
+  /** El factor de la tabla por el que se filtra el capítulo de evaluación. */
+  const [factor, setFactor] = useState<string | null>(null);
   const [buscar, setBuscar] = useState('');
   const [cambiarReferencia, setCambiarReferencia] = useState(false);
   const [editor, setEditor] = useState<{ tipo: 'editar'; hallazgo: HallazgoBases } | { tipo: 'anadir'; seccion: string } | null>(null);
@@ -141,7 +145,11 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
   // (César, 07/12/2026): al elegirlo, se ve el estado de cada control.
   const delRequerimiento = (seccion === CAP_III_REQUERIMIENTO || seccion === CAP_III_CALIFICACION) && !!resultado.controlesDelRequerimiento?.length;
   const controlElegido = delRequerimiento ? control : null;
-  const deEseControl = (h: HallazgoBases) => !controlElegido || h.control === controlElegido;
+  // El capítulo de evaluación, factor por factor (documento 32 de César, 28/12/2026).
+  const deLosFactores = /EVALUACI[ÓO]N/i.test(seccion) && !!resultado.factoresDeEvaluacion?.length;
+  const factorElegido = deLosFactores ? factor : null;
+  const delFactor = factorElegido ? resultado.factoresDeEvaluacion!.filter((f) => f.nombre === factorElegido).flatMap((f) => f.hallazgos) : null;
+  const deEseControl = (h: HallazgoBases) => (!controlElegido || h.control === controlElegido) && (!delFactor || delFactor.includes(h.id));
   const visibles = todos
     .filter((h) => (seccion === 'todas' || seccionDe(h) === seccion) && pasaPrioridad(h) && pasaClase(h) && pasaBusqueda(h) && deEseControl(h))
     .sort((a, b) => SEVERIDADES.indexOf(a.severidad) - SEVERIDADES.indexOf(b.severidad) || (numero.get(a.id) ?? 0) - (numero.get(b.id) ?? 0));
@@ -553,6 +561,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
                 onClick={() => {
                   setSeccion(s.id);
                   setControl(null);
+                  setFactor(null);
                 }}
                 className={cn(
                   'flex min-h-[60px] items-start gap-2.5 rounded-lg border p-3 text-left transition-all hover:border-brand-400',
@@ -589,6 +598,13 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
         </div>
       )}
 
+      {deLosFactores && (
+        <div className="space-y-2">
+          <p className="text-[12.5px] text-muted-foreground">Cada factor de las bases se comparó con los que permite su formato: puntaje, quién lo evalúa, tramos y desarrollo.</p>
+          <TablaDeFactores filas={resultado.factoresDeEvaluacion!} elegido={factorElegido} onElegir={setFactor} />
+        </div>
+      )}
+
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -615,6 +631,7 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
               setClase(null);
               setSeccion('todas');
               setControl(null);
+              setFactor(null);
               setBuscar('');
             }}
           >

@@ -17,10 +17,12 @@
  * perfeccionamiento del contrato, y los precedentes son de procedimientos
  * de selección.
  */
+import { PRECEDENTE_DE_LOS_DOS_PLAZOS } from '@/lib/evaluacion/bases/obligaciones-y-listas';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AuditoriaDeRequerimiento, HallazgoDeAuditoria } from '@/lib/evaluacion/auditoria-tdr';
 import {
   PRECEDENTES,
+  precedentesDelPunto,
   claveDelPunto,
   fichaDelPunto,
   loResuelto,
@@ -151,7 +153,7 @@ export function aplicarPersonalYGarantia(auditoria: AuditoriaDeRequerimiento, te
   const clausulas = segmentarRequerimiento(texto, { conPaginas: texto.includes('[[PÁGINA ') });
   const propios = puntos.map((x) => {
     const ficha = fichaDelPunto(x, 'El requerimiento', menor);
-    const suyos = menor ? [] : PRECEDENTES[x.regla].flatMap((p) => precedentes.filter((f) => f.numero === p.numero));
+    const suyos = menor ? [] : precedentesDelPunto(x).flatMap((p) => precedentes.filter((f) => f.numero === p.numero && f.criterio === p.criterio));
     return { x, ficha, h: hallazgoDe(x, ficha, clausulas, suyos) };
   });
   const repetido = (h: HallazgoDeAuditoria) => h.origen !== 'control' && propios.some(({ x, ficha }) => esLoMismo(h, x, ficha));
@@ -198,6 +200,6 @@ export async function conPersonalYGarantia(cliente: SupabaseClient, auditoria: A
   if (!/afin|no\s+clave|personal\s+clave|garant[íi]a|confidencial|reserva|custodia|repuesto|soporte|protecci[óo]n|\bEPP|capacidad\s+legal|experiencia|capacitaci|equipamiento|infraestructura|consorci|costo\s+directo|unitario|polin[óo]mica|\/\s*100/i.test(texto)) return auditoria;
   // Sin la biblioteca, el control sigue: solo queda sin precedentes.
   const precedentes =
-    auditoria.regimen === 'menor_8uit' ? [] : await precedentesPorNumero(cliente, Object.values(PRECEDENTES).flat()).catch(() => [] as FuenteCitada[]);
+    auditoria.regimen === 'menor_8uit' ? [] : await precedentesPorNumero(cliente, [...Object.values(PRECEDENTES).flat(), ...PRECEDENTE_DE_LOS_DOS_PLAZOS]).catch(() => [] as FuenteCitada[]);
   return aplicarPersonalYGarantia(auditoria, texto, precedentes);
 }

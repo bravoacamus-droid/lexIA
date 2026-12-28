@@ -3,6 +3,7 @@
  */
 import type { Aviso } from '@/lib/normativa/citas';
 import type { FuenteCitada } from './fuentes';
+import type { FilaDeFactor } from './factores-de-evaluacion';
 import type { ResultadoDelControl } from '@/lib/evaluacion/requerimiento/indice-maestro';
 
 export type { FuenteCitada };
@@ -131,6 +132,12 @@ export interface ResultadoBases {
    * traen.
    */
   controlesDelRequerimiento?: ResultadoDelControl[];
+  /**
+   * Cada factor de evaluación con lo que permite su formato y el resultado
+   * (`factores-de-evaluacion.ts`, documento 32 de César). Desde el
+   * 28/12/2026; las evaluaciones anteriores no lo traen.
+   */
+  factoresDeEvaluacion?: FilaDeFactor[];
   /**
    * El proyecto de bases estándar 2027 (`proyecto-2027.ts`, desde el
    * 10/12/2026): si se cotejó con un formato del proyecto, el aviso; si
