@@ -11,7 +11,7 @@ import { embedOne } from '@/lib/ai/embeddings';
 import { chatModel, fastModel, CHAT_MODEL_ID, FAST_MODEL_ID } from '@/lib/ai/gemini';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido } from '@/lib/ai/pronunciamientos-por-contenido';
 import { avisoDelRequisito, requisitoDeLaPregunta, requisitoEnLasBases } from '@/lib/ai/factores-y-requisitos';
-import { avisoDelVoto, avisoDeResolutivas, fragmentosDeVoto, pideLosVotos, resolutivasDe, soloLoDeLaSala } from '@/lib/ai/lo-que-resolvio';
+import { avisoDelVoto, avisoDeResolutivas, conMotivosTextuales, fragmentosDeVoto, pideLosVotos, resolutivasDe, soloLoDeLaSala } from '@/lib/ai/lo-que-resolvio';
 import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '@/lib/ai/especialidad-de-obras';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '@/lib/ai/montos-vigentes';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '@/lib/ai/acuerdos-que-unifican';
@@ -39,6 +39,7 @@ import {
   buscarFuentesDelTema,
   casosParaElModelo,
   completarLoResuelto,
+  motivosDelTema,
   avisoDeFigura,
   figuraDeLaPregunta,
   tipoDeCasosPedido,
@@ -1539,6 +1540,8 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
   // con el mensaje DETRÁS de las demás, para no mover la numeración [N].
   let fuentesRelacionadas: ChatSource[] = [];
   let avisoTema = '';
+  /** Por resolución, la frase en que la Sala dice por qué. */
+  let motivos = new Map<string, string>();
   {
     const fuentesDelTema = await fuentesDelTemaPromesa;
     if (fuentesDelTema) {
@@ -1571,6 +1574,7 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
         );
       } else if (leidos.length > 0) {
         await completarLoResuelto(supabase, fuentesDelTema, leidos).catch(() => {});
+        motivos = motivosDelTema(fuentesDelTema);
         for (const d of leidos) if (fuentesDelTema.resuelto?.has(d.document_id)) yaResueltas.add(d.document_id);
         avisoTema = bloqueDelTema(fuentesDelTema, leidos, posiciones, !criterio && !consecuencia && casos.length >= 2);
       }
@@ -1663,6 +1667,27 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     system: systemPrompt,
     messages: trimmedHistory,
     temperature: 0.3,
+    // La frase textual de la Sala la escribe el código; lo que se guarda la lleva igual.
+    ...(motivos.size
+      ? {
+          experimental_transform: () => {
+            const poner = conMotivosTextuales(motivos);
+            return new TransformStream({
+              transform(pieza, salida) {
+                if (pieza.type === 'text-delta') {
+                  salida.enqueue({ ...pieza, textDelta: poner.trozo(pieza.textDelta) });
+                  return;
+                }
+                if (pieza.type === 'step-finish' || pieza.type === 'finish') {
+                  const resto = poner.fin();
+                  if (resto) salida.enqueue({ type: 'text-delta', textDelta: resto });
+                }
+                salida.enqueue(pieza);
+              },
+            });
+          },
+        }
+      : {}),
     onError({ error }) {
       console.error('[chat] streamText runtime error:', error);
       // Sin respuesta no hay consulta: se devuelve el crédito.
