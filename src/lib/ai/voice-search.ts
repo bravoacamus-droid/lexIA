@@ -10,6 +10,9 @@
  * consulta la BD y devuelve fragmentos textuales relevantes con su
  * cita normativa correspondiente.
  */
+import type { NormativeDocType } from '@/lib/supabase/types';
+import { citarLoResuelto, resolutivasDe } from '@/lib/ai/lo-que-resolvio';
+import { buscarFuentesDelTema, casosParaElModelo, completarTema, figuraDeLaPregunta, temaDeLaPregunta, tipoDeCasosPedido } from '@/lib/ai/fuentes-del-tema';
 import { idsOcultos } from '@/lib/normativa/ocultos';
 import { createAdminClient } from '@/lib/supabase/server';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido } from './pronunciamientos-por-contenido';
@@ -47,6 +50,8 @@ export interface NormativaSearchResult {
    * lib/ai/consulta-de-consecuencia.ts).
    */
   decisiones?: string[];
+  /** Lo que resolvió el Tribunal en esa resolución, copiado de su texto. */
+  loResuelto?: string;
 }
 
 export interface SearchOptions {
@@ -126,6 +131,11 @@ export async function searchNormativa(
     !filterType && pareceConsultaDeConsecuencia(opts.query)
       ? resolucionesDeLaConsecuencia(opts.query, leyDeLaLlamada)
       : Promise.resolve([] as NormativaSearchResult[]);
+
+  // «¿En qué resoluciones se analizó…?», como en el chat: las que deciden el
+  // punto. Solo si lo pide así, porque suma unos segundos.
+  const tipoPedido = tipoDeCasosPedido(opts.query) ?? (filterType === 'resolucion_tce' && figuraDeLaPregunta(opts.query) ? 'resolucion_tce' : null);
+  const casosPromesa = tipoPedido ? casosDeLaVoz(opts.query, tipoPedido, leyDeLaLlamada) : Promise.resolve([] as NormativaSearchResult[]);
 
   // Query expansion — feedback César 08/07/2026: cuando el usuario
   // preguntó por "gestión de riesgos en contrato menor", el embedding
@@ -453,7 +463,9 @@ export async function searchNormativa(
     );
   }
 
-  return [...comoResultado, ...deLaConsecuencia, ...rows.map((r) => {
+  const deLosCasos = await casosPromesa;
+  const yaEnCasos = new Set(deLosCasos.map((r) => r.snippet));
+  return conLoResuelto([...comoResultado, ...deLaConsecuencia, ...deLosCasos, ...rows.filter((r) => !yaEnCasos.has(r.content)).map((r) => {
     const numberPart = r.doc_number ? ` ${r.doc_number}` : '';
     const typeLabel = formatTypeLabel(r.doc_type);
     return {
@@ -478,7 +490,60 @@ export async function searchNormativa(
       snippet: r.content,
       similarity: r.similarity,
     };
-  })];
+  })]);
+}
+
+/** Hasta cuatro casos del tipo pedido, con lo que decidió cada uno. */
+async function casosDeLaVoz(query: string, tipo: NormativeDocType, ley: string | null): Promise<NormativaSearchResult[]> {
+  const trabajo = (async () => {
+    // La figura conocida no necesita al modelo rápido.
+    const tema = figuraDeLaPregunta(query) ? completarTema(null, query) : await temaDeLaPregunta(query, 2500);
+    if (!tema) return [];
+    const admin = createAdminClient();
+    const f = await buscarFuentesDelTema(admin, { ...tema, tipo }, { ley });
+    if (!f?.tipoPedido) return [];
+    const piezas = await casosParaElModelo(admin, f, 4);
+    const vistos = new Set<string>();
+    return piezas.map((p): NormativaSearchResult => {
+      const primera = !vistos.has(p.document_id);
+      vistos.add(p.document_id);
+      const r = primera ? f.resuelto?.get(p.document_id) : undefined;
+      return {
+        type: p.doc.tipo,
+        documentId: p.document_id,
+        citation: `${formatTypeLabel(p.doc.tipo)}${p.doc.numero ? ` ${p.doc.numero}` : ''}`.trim(),
+        title: p.doc.titulo,
+        snippet: p.content,
+        similarity: 1,
+        ...(r ? { loResuelto: citarLoResuelto(r).trim() } : {}),
+      };
+    });
+  })().catch((e: Error) => {
+    console.error('[voice-search] casos no buscados:', e.message);
+    return [] as NormativaSearchResult[];
+  });
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const tope = new Promise<NormativaSearchResult[]>((resolver) => {
+    reloj = setTimeout(() => resolver([]), TOPE_CONSECUENCIA_MS);
+  });
+  try {
+    return await Promise.race([trabajo, tope]);
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
+/** A cada resolución que quedó, su parte resolutiva: como en el chat, para no contar el fallo al revés. */
+async function conLoResuelto(lista: NormativaSearchResult[]): Promise<NormativaSearchResult[]> {
+  const listas = new Set(lista.filter((r) => r.loResuelto || r.decisiones?.length).map((r) => r.documentId));
+  const ids = lista.filter((r) => r.type === 'resolucion_tce' && r.documentId && !listas.has(r.documentId)).map((r) => r.documentId!);
+  const resolutivas = await resolutivasDe(createAdminClient(), ids).catch(() => new Map<string, string>());
+  return lista.map((r) => {
+    const suya = r.documentId ? resolutivas.get(r.documentId) : undefined;
+    if (!suya) return r;
+    resolutivas.delete(r.documentId!);
+    return { ...r, loResuelto: `Parte resolutiva: «${suya}»` };
+  });
 }
 
 /**
@@ -576,7 +641,7 @@ export function formatResultsForLLM(
 
   const items = results
     .map((r, i) => {
-      return `[Fuente ${i + 1}] ${r.citation} — ${r.title}\n${r.snippet}`;
+      return `[Fuente ${i + 1}] ${r.citation} — ${r.title}\n${r.loResuelto ? `LO QUE RESOLVIÓ EL TRIBUNAL (dilo así; el fragmento puede traer lo que alegó una parte): ${r.loResuelto}\n` : ''}${r.snippet}`;
     })
     .join('\n\n---\n\n');
 

@@ -12,6 +12,7 @@
  * llegaba el motivo del comité o el alegato, que ocupan la primera mitad, y no
  * la conclusión. Con las frases de la decisión delante no tiene que deducirla.
  */
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { variantesDeTermino } from '@/lib/busqueda/todas-las-palabras';
 
 export interface FilaDeResolucion {
@@ -60,7 +61,7 @@ function anexoDeLaFigura(texto: string, nombres: string[]): string | null {
   return [...veces.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
-function parteResolutiva(filas: FilaDeResolucion[]): { texto: string; id: string } | null {
+function parteResolutiva(filas: FilaDeResolucion[]): { texto: string; entero: string; id: string } | null {
   // Los fragmentos se solapan: el rótulo sale en dos, y en el primero cortado.
   const con = filas.filter((f) => RESUELVE.test(f.content)).map((f) => ({ f, t: limpio(f.content) }));
   if (!con.length) return null;
@@ -68,7 +69,7 @@ function parteResolutiva(filas: FilaDeResolucion[]): { texto: string; id: string
   const mejor = con.sort((a, b) => cola(b).length - cola(a).length)[0];
   let texto = cola(mejor);
   const siguiente = filas.find((f) => f.chunk_index === mejor.f.chunk_index + 1);
-  if (texto.length < 700 && siguiente && !RESUELVE.test(siguiente.content)) {
+  if (siguiente && !RESUELVE.test(siguiente.content)) {
     // El solape: lo que ya estaba al final de uno abre el siguiente.
     const sig = limpio(siguiente.content);
     const corte = sig.indexOf(texto.trim().slice(-40));
@@ -76,9 +77,14 @@ function parteResolutiva(filas: FilaDeResolucion[]): { texto: string; id: string
   }
   // Lo que sigue es trámite: la garantía, las comunicaciones y las firmas.
   const fin = texto.search(/\d+\.\s+(?:Devolver|Ejecutar)\s+la\s+garant|\d+\.\s+(?:Dar por agotada|Comunicar la presente|Disponer que la Entidad cumpla)|Declarar que la presente resoluci|Reg[íi]strese/i);
-  if (fin > 80) texto = texto.slice(0, fin);
+  if (fin > 80) {
+    // Tras la garantía puede venir otra decisión: la N° 5550-2025-TCP-S2
+    // declara improcedente el recurso, ejecuta la garantía y anula de oficio.
+    const nulidad = texto.slice(fin).match(/\d+\.\s+Declarar\s+(?:de oficio\s+)?la\s+nulidad[^]{20,}?(?=\s\d+\.\s+[A-ZÁÉÍÓÚ]|$)/i)?.[0];
+    texto = texto.slice(0, fin) + (nulidad ? ` ${nulidad}` : '');
+  }
   texto = texto.replace(/[“"«][^”"»]{60,}[”"»]/g, '«…»').trim();
-  return { texto: texto.length > 1100 ? `${texto.slice(0, 1100)}…` : texto, id: mejor.f.id };
+  return { texto: texto.length > 1100 ? `${texto.slice(0, 1100)}…` : texto, entero: texto, id: mejor.f.id };
 }
 
 export function loQueResolvio(filas: FilaDeResolucion[], figuras: string[]): LoQueResolvio {
@@ -151,4 +157,60 @@ export function citarLoResuelto(r: LoQueResolvio): string {
     ? `\n      Lo que concluyó el Tribunal sobre el punto: ${r.frases.map((x) => `«${x}»`).join(' ')}`
     : '\n      No se halló una conclusión del Tribunal sobre este punto. No le atribuyas ninguna: di que la resolución lo menciona y quién lo planteó.';
   return `${punto}${r.resolutiva ? `\n      Parte resolutiva: «${r.resolutiva}»` : ''}`;
+}
+
+/**
+ * La parte resolutiva en pocas palabras: qué se declaró y cada decisión, sin
+ * el nombre del procedimiento.
+ */
+export function resumirResolutiva(texto: string): string {
+  const cabeza = texto.match(/Declarar[^,;:]{0,80}recursos?[^,;]{0,160}/i)?.[0] ?? texto.replace(/^\d+\.\s*/, '').slice(0, 260);
+  const resto = texto.slice(texto.indexOf(cabeza) + cabeza.length);
+  const extremos = resto.split(/\s\d\.\d+\.?\s/)[0].match(/\b(?:in)?fundado\s+(?:en|respecto|únicamente)[^]{10,420}/i)?.[0];
+  const puntos = (texto.match(/\s\d\.\d+\.?\s+[A-ZÁÉÍÓÚ][^]*?(?=\s\d\.\d+\.?\s|\s\d+\.\s+[A-ZÁÉÍÓÚ]|$)/g) ?? []).map((p) => p.trim());
+  const corto = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);
+  // Varios recursos en una misma resolución: cada uno con su resultado.
+  const otros = [...resto.matchAll(/Declarar[^,;:]{0,80}recursos?[^,;]{0,160}/gi)].map((m) => m[0]).slice(0, 3);
+  const nulidad = resto.match(/Declarar\s+(?:de oficio\s+)?la\s+nulidad[^]*/i)?.[0];
+  return [corto(cabeza, 260), ...otros.map((o) => corto(o, 220)), ...(extremos ? [corto(extremos, 320)] : []), ...puntos.slice(0, 4).map((p) => corto(p, 190)), ...(puntos.length > 4 ? ['(siguen otras decisiones)'] : []), ...(nulidad ? [corto(nulidad, 220)] : [])].join(' | ').replace(/\s+/g, ' ');
+}
+
+const TOPE_DE_RESOLUTIVAS = 10;
+
+/**
+ * La parte resolutiva de las resoluciones que el modelo tiene entre sus
+ * fuentes, en dos consultas cortas para todas.
+ *
+ * El 17/12/2026 el chat citó la N° 3688-2026-TCP-S6 diciendo que la Sala
+ * confirmó una descalificación; la Sala la revocó. Esa vez pidieron una
+ * resolución, pero cualquier respuesta que cite una puede contarla al revés si
+ * solo le llegó el fragmento con el motivo del comité.
+ */
+export async function resolutivasDe(db: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+  const pedidos = [...new Set(ids)].slice(0, TOPE_DE_RESOLUTIVAS);
+  const salida = new Map<string, string>();
+  if (!pedidos.length) return salida;
+  const { data, error } = await db.from('normative_chunks').select('id, document_id, chunk_index, content').in('document_id', pedidos).like('content', '%RESUELVE%').order('chunk_index');
+  if (error) throw new Error(error.message);
+  const filas = (data ?? []) as Array<FilaDeResolucion & { document_id: string }>;
+  // La decisión suele seguir en el fragmento siguiente.
+  const ultimos = pedidos.flatMap((id) => filas.filter((f) => f.document_id === id).slice(-1));
+  if (ultimos.length) {
+    const mas = await db.from('normative_chunks').select('id, document_id, chunk_index, content').or(ultimos.map((f) => `and(document_id.eq.${f.document_id},chunk_index.eq.${f.chunk_index + 1})`).join(','));
+    if (mas.error) throw new Error(mas.error.message);
+    filas.push(...((mas.data ?? []) as typeof filas));
+  }
+  for (const id of pedidos) {
+    const r = parteResolutiva(filas.filter((f) => f.document_id === id));
+    // Cortada tras el rótulo no dice nada: mejor ninguna.
+    if (r && r.texto.length > 60) salida.set(id, resumirResolutiva(r.entero));
+  }
+  return salida;
+}
+
+export function avisoDeResolutivas(lista: Array<{ numero: string; fuentes: number[]; resolutiva: string }>): string {
+  if (!lista.length) return '';
+  return `\n\nQUÉ SE RESOLVIÓ EN CADA RESOLUCIÓN QUE TIENES ENTRE TUS FUENTES (copiado de su parte resolutiva):\n${lista
+    .map((x) => `  - ${x.numero} ${x.fuentes.slice(0, 3).map((n) => `[${n}]`).join(' ')}: «${x.resolutiva}»`)
+    .join('\n')}\nNo hace falta citarlas todas. Pero si dices que el Tribunal confirmó, revocó, admitió, descalificó o anuló algo, tiene que coincidir con esta lista: los fragmentos suelen traer el motivo del comité o el alegato de una parte, que la Sala pudo rechazar. La lista resuelve el recurso entero; si no dice qué pasó con el punto de la pregunta y el fragmento tampoco muestra a la Sala decidiéndolo, cuéntalo como lo que se discutió y no como lo que se resolvió.`;
 }

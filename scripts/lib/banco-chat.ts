@@ -22,6 +22,7 @@ import { generateText } from 'ai';
 import { chatModel } from '../../src/lib/ai/gemini';
 import { buildChatSystemPrompt } from '../../src/lib/ai/prompts';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido, type DocumentoPorContenido } from '../../src/lib/ai/pronunciamientos-por-contenido';
+import { avisoDeResolutivas, resolutivasDe } from '../../src/lib/ai/lo-que-resolvio';
 import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '../../src/lib/ai/especialidad-de-obras';
 import { avisoDeFigura, bloqueDelTema, buscarFuentesDelTema, casosParaElModelo, completarLoResuelto, elegirParaElModelo, fragmentosParaElModelo, temaDeLaPregunta } from '../../src/lib/ai/fuentes-del-tema';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '../../src/lib/ai/montos-vigentes';
@@ -836,6 +837,14 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     await completarLoResuelto(admin, delTema, leidos);
     if (leidos.length) AVISOS.set(pregunta, (AVISOS.get(pregunta) ?? '') + bloqueDelTema(delTema, leidos, posiciones, deCasos.length >= 2));
   }
+
+  // Qué resolvió cada resolución, como en la ruta.
+  const resolutivas = await resolutivasDe(admin, fuentes.filter((s) => s.doc_type === 'resolucion_tce' && !delTema?.resuelto?.has(s.doc_id)).map((s) => s.doc_id));
+  AVISOS.set(
+    pregunta,
+    (AVISOS.get(pregunta) ?? '') +
+      avisoDeResolutivas([...resolutivas].map(([id, resolutiva]) => ({ numero: fuentes.find((s) => s.doc_id === id)?.doc_number ?? 'Resolución', fuentes: fuentes.flatMap((s, i) => (s.doc_id === id ? [i + 1] : [])), resolutiva }))),
+  );
 
   return fuentes;
 }
