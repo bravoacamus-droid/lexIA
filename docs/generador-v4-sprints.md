@@ -239,3 +239,13 @@ dicen por sí solos de qué se trata. Lo que se corrigió:
 Comprobado también con la fecha en enero de 2027: sin la UIT del año, la app
 avisa que no pudo comprobar el tope de 8 UIT. **Falta cargar la UIT 2027** en
 `rutas.ts` cuando salga el decreto (el 24/12/2026 no se encontró publicado).
+
+## El borrador como documento (28/12/2026)
+
+César: «a este módulo le falta mejorar bastante». Medido: el borrador era una página de
+30 000 píxeles con 86 casillas y 537 botones, y el documento no se veía.
+
+- [x] El borrador se lee como el Word, con lo que falta resaltado y editable en su sitio.
+- [x] «Completar el siguiente»: escribe, Enter, y pasa al otro.
+- [x] Lo que la redacción dejó por precisar se cuenta en el índice y en la revisión.
+- [ ] Que César lo pruebe y diga qué más echa en falta.

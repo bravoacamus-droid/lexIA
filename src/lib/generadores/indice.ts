@@ -29,6 +29,8 @@ import {
   apartadosOrdenados,
   bloqueVisible,
   campoOpcionPropia,
+  cuadroIncompleto,
+  filasLlenas,
   type RespuestasRequerimiento,
   hijasOrdenadas,
   numeralDeHija,
@@ -127,18 +129,12 @@ export function construirIndice(
 
         case 'tabla': {
           const minimo = b.minimo ?? 0;
-          const conContenido = (respuestas.tablas[b.id] ?? []).filter((f) =>
-            f.some((c) => c.trim()),
-          ).length;
+          const { llenas } = filasLlenas(b, respuestas);
           entradas.push({
             id: b.id,
             etiqueta: b.etiqueta,
             estado:
-              conContenido >= Math.max(minimo, 1)
-                ? 'completo'
-                : minimo > 0
-                  ? 'pendiente'
-                  : 'opcional',
+              cuadroIncompleto(b, respuestas) ? 'pendiente' : llenas >= Math.max(minimo, 1) ? 'completo' : 'opcional',
             ancla,
           });
           break;
