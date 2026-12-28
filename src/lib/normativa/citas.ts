@@ -272,7 +272,11 @@ export async function auditarCitas(
       `(?:art[íi]culo|numeral)s?\\s+${c.clave}(?:\\.\\d+)*\\b`,
       'i',
     );
-    if (!comoArticulo.test(sustento)) {
+    // La Ley y el Reglamento numeran sin decir «numeral»: «44.6. El
+    // requerimiento no incluye…». Citar el numeral 44.6 salía avisado como
+    // que no estaba, con el texto delante (28/12/2026).
+    const comoNumeral = new RegExp(`(?:^|\\s)${c.clave}\\.\\d{1,2}\\.\\s+[A-ZÁÉÍÓÚÑ]`);
+    if (!comoArticulo.test(sustento) && !comoNumeral.test(sustento)) {
       avisos.push({
         cita: c.texto,
         motivo: 'ese artículo no aparece en el sustento que se consultó',

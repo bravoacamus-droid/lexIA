@@ -6,9 +6,9 @@
  * proveedor hace con esta evaluación, «identificar aspectos
  * susceptibles de consulta u observación antes de su presentación».
  *
- * El escrito sigue los tramos del formato oficial —Referencia; Sustento
- * Fáctico, Sustento Jurídico y Solicitud en la observación—, y se puede
- * seguir redactando en el editor del pliego.
+ * El escrito lleva los apartados de la evaluación (César, documento 32,
+ * 28/12/2026; `consultas/desde-las-bases.ts`), y se puede seguir redactando
+ * en el editor del pliego.
  */
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -16,11 +16,8 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { cargarEvaluacionDeBases } from '@/lib/evaluacion/bases/cargar';
 import { basesDeLaEvaluacion } from '@/lib/archivos/bases-leidas';
 import { ubicarHallazgosGuardados } from '@/lib/evaluacion/bases/evaluar';
-import { separarHechosYDerecho } from '@/lib/evaluacion/bases/analisis-en-bloques';
-import { NOMBRE_DE_FUENTE } from '@/lib/evaluacion/bases/fuentes';
-import type { HallazgoBases } from '@/lib/evaluacion/bases/tipos';
 import { conLoDelUsuario } from '@/lib/evaluacion/bases/del-usuario';
-import type { Tramo } from '@/lib/consultas/tipos';
+import { tramosDelHallazgo } from '@/lib/consultas/desde-las-bases';
 import { datosDeLasBases, TOPE_BASES } from '@/lib/consultas/datos-de-las-bases';
 import type { BasesLeidas } from '@/lib/evaluacion/bases/leer';
 
@@ -28,53 +25,6 @@ export const runtime = 'nodejs';
 export const maxDuration = 120;
 
 const Pedido = z.object({ hallazgos: z.array(z.string().min(1).max(120)).min(1).max(60) });
-
-function cuerpoDe(h: HallazgoBases): Tramo[] {
-  const referencia: Tramo = {
-    rotulo: 'Referencia',
-    parrafos: [
-      `Sección ${h.seccion} de las bases, ${h.capitulo.replace(/^CAPÍTULO/, 'Capítulo')}` +
-        `${h.numeral ? `, numeral ${h.numeral}` : ''}` +
-        `${h.literal ? `, literal ${h.literal}` : ''}` +
-        `${h.pagina ? `, página ${h.pagina}` : ''}.`,
-    ],
-  };
-  if (h.paraElProveedor.tipo === 'consulta') {
-    return [referencia, { rotulo: 'Consulta', parrafos: h.paraElProveedor.solicitud.split('\n').filter(Boolean) }];
-  }
-  // El análisis viene por partes (César, documento 25, 14/12/2026): las de
-  // la norma van al sustento jurídico y el resto, al fáctico.
-  const { hechos, derecho } = separarHechosYDerecho(h.analisis);
-  const derechoDicho = derecho.map((b) => b.texto).join('\n');
-  const fuentes = (h.fuentes ?? []).filter((f) => !derechoDicho.includes(f.numero));
-  return [
-    referencia,
-    {
-      rotulo: '1. Sustento Fáctico',
-      parrafos: [h.enLasBases ? `Las bases establecen: «${h.enLasBases.replace(/\.$/, '')}».` : '', ...hechos.flatMap((b) => b.texto.split('\n'))].filter(Boolean),
-    },
-    {
-      rotulo: '2. Sustento Jurídico',
-      parrafos: [
-        h.enElEstandar ? `Las bases estándar disponen: «${h.enElEstandar.slice(0, 700)}».` : '',
-        h.norma ? `Se vulnera: ${h.norma}.` : '',
-        ...derechoDicho.split('\n').map((t) => t.replace(/^•\s*/, '')),
-      ].filter(Boolean),
-      // Lo que trae la biblioteca, cada fuente con su criterio y en el
-      // orden de César (Ley, Reglamento, bases estándar, Tribunal, Sala
-      // Plena, OECE): es lo que el comité tiene que rebatir.
-      ...(fuentes.length
-        ? {
-            vinetas: fuentes.map((f) => ({
-              titulo: f.tipo === 'ley' || f.tipo === 'reglamento' ? f.numero : `${f.numero} (${NOMBRE_DE_FUENTE[f.tipo]})`,
-              texto: f.criterio,
-            })),
-          }
-        : {}),
-    },
-    { rotulo: '3. Solicitud', parrafos: h.paraElProveedor.solicitud.split('\n').filter(Boolean) },
-  ];
-}
 
 export async function POST(req: Request, ctx: { params: { id: string } }) {
   const c = await cargarEvaluacionDeBases(ctx.params.id);
@@ -148,7 +98,7 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     numeral: h.numeral,
     literal: h.literal ?? '',
     pagina: h.pagina ?? '',
-    cuerpo: cuerpoDe(h),
+    cuerpo: tramosDelHallazgo(h),
     norma_vulnerada: h.paraElProveedor.tipo === 'observacion' ? h.norma : '',
   }));
   const { error: e2 } = await c.supabase.from('entradas_consulta').insert(filas as never);

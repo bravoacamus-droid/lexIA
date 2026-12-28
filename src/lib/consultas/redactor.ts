@@ -19,6 +19,7 @@ import { bloqueDeCriterios } from '@/lib/normativa/criterios-resueltos';
 import { precedentesParaTexto } from '@/lib/evaluacion/requerimiento/contrastar';
 import { NOMBRE_DE_FUENTE, type TipoDeFuente } from '@/lib/evaluacion/bases/fuentes';
 import { createClient } from '@/lib/supabase/server';
+import { conApartados, sinNormaVacia } from '@/lib/consultas/apartados';
 import {
   cifrasSinRespaldo,
   terminoDeAclaracion,
@@ -54,6 +55,10 @@ REGLAS QUE NO SE NEGOCIAN
    OECE. En el sustento verás resoluciones antiguas que citan el régimen
    viejo porque resuelven casos de entonces: no lo copies. Un escrito de
    hoy no dice «Ley de Contrataciones del Estado».
+3 ter. De una resolución, un pronunciamiento o una opinión cuenta lo que
+   decidió el Tribunal o el OECE, con su sentido. Lo que alegó un
+   participante, un postor o la Entidad no es su criterio: no se lo
+   atribuyas.
 4. Nunca inventes folios, numerales ni denominaciones del procedimiento:
    usa exactamente los que se te dan.
 5. Cada párrafo es un párrafo: frases completas, sin viñetas dentro del
@@ -151,44 +156,65 @@ export async function redactarFormulacion(
   ]
     .filter(Boolean)
     .join(' · ');
-  const sustento = await sustentoNormativo(consulta);
+  const sustento = await sustentoNormativo(consulta, { sinRechazados: p.tipo === 'observacion' });
 
   const instruccion =
     p.tipo === 'consulta'
       ? `Redacta una CONSULTA a las bases. Una consulta PIDE UNA ACLARACIÓN: no
-denuncia una infracción ni pide que se modifique nada. Estructura:
+denuncia una infracción ni pide que se modifique nada. No inventes un
+incumplimiento para justificarla. Estructura, con estos rótulos exactos:
 
-  · «Referencia»: dónde está lo que se consulta —sección, capítulo, folio
-    y numeral—, y qué dice ese extremo de las bases.
-  · «Consulta»: la pregunta concreta, en forma de pregunta, seguida de por
-    qué la precisión es necesaria para formular la oferta.
+  · «Referencia»: solo dónde está lo que se consulta —sección, capítulo,
+    numeral, literal y página—.
+  · «Qué dicen las bases»: la transcripción del texto pertinente, entre
+    comillas, si se te dio el EXTREMO DE LAS BASES; si no, lo que cuenta
+    quien formula, sin comillas.
+  · «Qué dice la norma»: una VIÑETA por norma, con su nombre en "titulo" y
+    lo que dispone en "texto". Solo si el SUSTENTO trae una que regule el
+    punto; si no, omite este apartado.
+  · «Por qué conviene aclararlo»: qué no se entiende o qué falta saber para
+    formular la oferta. No digas que algo se incumple.
+  · «Qué puede pasar si queda así»: qué ocurriría si no se aclara. Omítelo
+    si no hay una consecuencia concreta.
+  · «Solicitud»: la pregunta o las preguntas concretas.
 
 Deja "normaVulnerada" como cadena vacía: una consulta no denuncia nada.`
       : `Redacta una OBSERVACIÓN a las bases. Una observación SÍ denuncia que un
 extremo de las bases contraviene la normativa y pide que se corrija.
 Estructura, con estos rótulos exactos:
 
-  · «Referencia»: dónde está el extremo observado.
-  · «1. Sustento Fáctico»: qué exige hoy la entidad y por qué resulta
-    desproporcionado, restrictivo o ambiguo. Hechos y técnica, no derecho.
-  · «2. Sustento Jurídico»: una VIÑETA por cada norma, con el nombre del
-    principio o de la norma en "titulo" y lo que dispone en "texto".
-  · «3. Solicitud»: qué debe hacer el comité, con el texto de reemplazo
+  · «Referencia»: solo dónde está el extremo observado —sección, capítulo,
+    numeral, literal y página—.
+  · «Qué dicen las bases»: la transcripción del texto observado, entre
+    comillas, si se te dio el EXTREMO DE LAS BASES; si no, lo que cuenta
+    quien formula, sin comillas.
+  · «Qué dice la norma»: una VIÑETA por cada norma, resolución,
+    pronunciamiento u opinión del SUSTENTO que regule el punto, con su
+    nombre en "titulo" y lo que dispone en "texto". Si el SUSTENTO no trae
+    ninguna, omite este apartado: no escribas que falta.
+  · «Por qué no se cumple»: el análisis de la contradicción, la
+    restricción o la omisión, comparando lo que dicen las bases con la norma.
+  · «Qué puede pasar si queda así»: las consecuencias técnicas, económicas o
+    del procedimiento. No digas que hay un vicio de nulidad si solo es un
+    riesgo.
+  · «Solicitud»: qué debe hacer el comité, con el texto de reemplazo
     entre comillas cuando se propone una redacción nueva.
 
-En "normaVulnerada", el artículo y la norma principal que se contraviene.`;
+No uses «Sustento Fáctico» ni «Sustento Jurídico». En "normaVulnerada", el
+artículo y la norma principal que se contraviene.`;
 
   const prompt = `${REGLAS_COMUNES}
 
 ${instruccion}
 
-RÓTULOS QUE DEBES USAR, EN ESTE ORDEN: ${rotulos.join(' → ')}
+RÓTULOS, EN ESTE ORDEN: ${rotulos.join(' → ')}
 
 DATOS DEL CASO
 · Procedimiento: ${p.procedimiento || '(no indicado)'}
 · Sección de las bases: ${p.ubicacion.seccion}
-· Numeral: ${p.ubicacion.numeral}${p.ubicacion.literal ? ` · literal ${p.ubicacion.literal}` : ''}
-· Folio: ${p.ubicacion.pagina}
+· Capítulo: ${p.ubicacion.capitulo?.trim() || '(no indicado: no lo menciones)'}
+· Numeral: ${p.ubicacion.numeral || '(no indicado: no lo menciones)'}${p.ubicacion.literal ? ` · literal ${p.ubicacion.literal}` : ''}
+· Página: ${p.ubicacion.pagina || '(no indicada: no la menciones)'}
 
 LO QUE CUENTA QUIEN FORMULA
 ${p.relato}
@@ -202,7 +228,7 @@ ${FORMA_FORMULACION}`;
   const { text } = await generateText({ model: generatorModel, prompt });
   const salida = parseJsonLoose<{ cuerpo?: unknown; normaVulnerada?: unknown }>(text);
 
-  const cuerpo = limpiarTramos(salida.cuerpo);
+  const cuerpo = sinNormaVacia(conApartados(limpiarTramos(salida.cuerpo), p.tipo));
   const normaVulnerada =
     p.tipo === 'observacion' && typeof salida.normaVulnerada === 'string'
       ? salida.normaVulnerada.trim()
@@ -211,7 +237,13 @@ ${FORMA_FORMULACION}`;
   return {
     cuerpo,
     normaVulnerada,
-    avisos: (await auditarCitas(`${aplanar(cuerpo)}\n${normaVulnerada}`, sustento)).avisos,
+    avisos: (
+      await auditarCitas(
+        `${aplanar(cuerpo)}\n${normaVulnerada}`,
+        // El numeral de las bases que se cuestiona no es un artículo de la norma.
+        sustento.trim() ? `${sustento}\nnumeral ${p.ubicacion.numeral}\n${p.textoDeBases ?? ''}` : sustento,
+      )
+    ).avisos,
   };
 }
 

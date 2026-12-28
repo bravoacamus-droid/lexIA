@@ -80,6 +80,12 @@ interface Caso {
 
 const CASOS: Caso[] = [
   {
+    nombre: 'el numeral que la Ley o el Reglamento escriben sin decir «numeral» está en el sustento',
+    texto: 'Se vulnera el numeral 44.6 del Reglamento y el numeral 45.2 del Reglamento.',
+    sustento: '44.6. El requerimiento no incluye exigencias desproporcionadas e innecesarias.\nEl importe es 45.2 millones.',
+    esperado: ['numeral 45.2'],
+  },
+  {
     nombre: 'la remisión al propio documento no es una cita normativa',
     texto:
       'Existe una contradicción en el numeral 6.2 del requerimiento con lo señalado en el numeral 3.1 de las bases y en el numeral 4.2 de los términos de referencia.',

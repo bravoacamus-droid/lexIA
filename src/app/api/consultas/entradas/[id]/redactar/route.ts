@@ -39,6 +39,7 @@ interface FilaEntrada {
   participante: string;
   tema: string;
   seccion: 'General' | 'Específica';
+  capitulo: string | null;
   numeral: string;
   literal: string;
   pagina: string;
@@ -81,7 +82,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const { data } = await supabase
     .from('entradas_consulta')
     .select(
-      'id, pliego_id, numero, tipo, participante, tema, seccion, numeral, literal, pagina, cuerpo, norma_vulnerada, precisiones, pliegos_consultas!inner(procedimiento, objeto, informe_area_usuaria, bases_texto, user_id)',
+      'id, pliego_id, numero, tipo, participante, tema, seccion, capitulo, numeral, literal, pagina, cuerpo, norma_vulnerada, precisiones, pliegos_consultas!inner(procedimiento, objeto, informe_area_usuaria, bases_texto, user_id)',
     )
     .eq('id', params.id)
     .maybeSingle();
@@ -104,6 +105,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     numeral: fila.numeral,
     literal: fila.literal,
     pagina: fila.pagina,
+    capitulo: fila.capitulo ?? '',
   };
 
   const cobrar = async () => {

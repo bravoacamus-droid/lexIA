@@ -62,8 +62,8 @@ import type { ResumenDePliego } from './nueva-absolucion';
  * solicitudes, contadores, la matriz y, al pie, el Word y el SEACE.
  *
  * Al pulsar «Revisar», un cajón lateral con el registro entero. El escrito
- * **no** es una caja de texto: son sus tramos —referencia, sustento fáctico,
- * sustento jurídico, solicitud— cada uno editable por separado. Esa
+ * **no** es una caja de texto: son sus apartados —de la referencia a la
+ * solicitud (`consultas/tipos.ts`)— cada uno editable por separado. Esa
  * estructura es la que viaja al Word, y es lo que César viene reclamando:
  * «los formatos que están en el software aún no están de acuerdo a la
  * estructura alcanzada».
@@ -1357,7 +1357,7 @@ function TramosEditables({
   /**
    * Cambia, o quita con `null`, la viñeta `k` del tramo `i`.
    *
-   * El Sustento Jurídico viene en viñetas y una de sus normas puede
+   * «Qué dice la norma» viene en viñetas y una de sus normas puede
    * estar mal citada: sin esto habría que rehacer el tramo entero para
    * corregir un artículo.
    */

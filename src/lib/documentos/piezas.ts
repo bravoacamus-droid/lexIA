@@ -278,10 +278,14 @@ export interface PiezaPliego {
   clase: 'pliego';
   /** Una línea por elemento. */
   titulo: string[];
+  /** La nomenclatura (11 puntos, en negrita) y el objeto, centrados bajo el título. */
+  encabezado?: { nomenclatura: string; objeto: string };
   datos: Array<{ etiqueta: string; valor: string }>;
+  /** El ancho de la columna de las etiquetas; 6,4 cm si no se dice. */
+  etiquetaCm?: number;
   tablas: Array<{
     titulo?: string;
-    columnas: Array<{ titulo: string; cm: number; alineacion?: 'centro' | 'izquierda' | 'justificado' }>;
+    columnas: Array<{ titulo: string; cm: number; alineacion?: 'centro' | 'izquierda' | 'justificado'; /** Con el margen de la celda al mínimo: en 1,5 cm no cabe «Numeral» en negrita. */ angosta?: boolean }>;
     filas: BloqueDePliego[][][];
   }>;
   nota?: string;

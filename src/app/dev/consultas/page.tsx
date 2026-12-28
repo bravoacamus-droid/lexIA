@@ -52,9 +52,11 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
         ubicacion: { seccion: 'Específica', numeral: '3.2', literal: 'B.3', pagina: '45' },
         cuerpo: [
           referencia('Sección Específica, Capítulo III, numeral 3.2, literal B.3 (folio 45).'),
-          { rotulo: '1. Sustento Fáctico', parrafos: ['Las bases exigen **sesenta (60) meses** de experiencia al residente, plazo que excede lo usual para un servicio de esta magnitud.'] },
-          { rotulo: '2. Sustento Jurídico', parrafos: ['Se vulneran:'], vinetas: [{ titulo: 'Libertad de concurrencia (art. 5 de la Ley N° 32069)', texto: 'las entidades promueven la participación de proveedores.' }] },
-          { rotulo: '3. Solicitud', parrafos: ['Se solicita al comité reducir el plazo a treinta y seis (36) meses.'] },
+          { rotulo: 'Qué dicen las bases', parrafos: ['Las bases exigen **sesenta (60) meses** de experiencia al residente.'] },
+          { rotulo: 'Qué dice la norma', parrafos: ['Se vulneran:'], vinetas: [{ titulo: 'Libertad de concurrencia (art. 5 de la Ley N° 32069)', texto: 'las entidades promueven la participación de proveedores.' }] },
+          { rotulo: 'Por qué no se cumple', parrafos: ['El plazo excede lo usual para un servicio de esta magnitud y las bases no dicen por qué se pide.'] },
+          { rotulo: 'Qué puede pasar si queda así', parrafos: ['Participarían menos proveedores que pueden prestar el servicio.'] },
+          { rotulo: 'Solicitud', parrafos: ['Se solicita al comité reducir el plazo a treinta y seis (36) meses.'] },
         ],
         normaVulnerada: 'Artículo 5 de la Ley N° 32069.',
         avisos: [],
@@ -62,7 +64,7 @@ export default function Page({ searchParams }: { searchParams: { cara?: string; 
       {
         id: 'f2', numero: 2, tipo: 'consulta', participante: 'Otra empresa de ejemplo (ficticia)', tema: 'Vicios ocultos',
         ubicacion: { seccion: 'Específica', numeral: '19.', literal: 'g), h), i) y j)', pagina: '65' },
-        cuerpo: [referencia('Folio 65, numeral 19.'), { rotulo: 'Consulta', parrafos: ['¿En qué momento se presenta la declaración jurada de vicios ocultos?'] }],
+        cuerpo: [referencia('Folio 65, numeral 19.'), { rotulo: 'Qué dicen las bases', parrafos: ['Las bases piden una declaración jurada de vicios ocultos.'] }, { rotulo: 'Solicitud', parrafos: ['¿En qué momento se presenta la declaración jurada de vicios ocultos?'] }],
         normaVulnerada: '',
         avisos: [],
         registradaEnSeace: '2026-12-21T16:00:00Z',
