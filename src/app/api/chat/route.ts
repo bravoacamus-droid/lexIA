@@ -9,6 +9,7 @@ import {
 } from '@/lib/ai/generacion-en-bloque';
 import { embedOne } from '@/lib/ai/embeddings';
 import { chatModel, fastModel, CHAT_MODEL_ID, FAST_MODEL_ID } from '@/lib/ai/gemini';
+import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido } from '@/lib/ai/pronunciamientos-por-contenido';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '@/lib/ai/montos-vigentes';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '@/lib/ai/acuerdos-que-unifican';
 import { buildChatSystemPrompt, TITLE_SYSTEM_PROMPT } from '@/lib/ai/prompts';
@@ -1451,6 +1452,25 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     }
   }
 
+  // «El pronunciamiento con más observaciones de cada objeto»: se contaron, y
+  // van delante (`pronunciamientos-por-contenido.ts`, 25/12/2026).
+  let avisoContenido = '';
+  const pedido = temaMontos ? null : pedidoPorContenido(lastUser.content);
+  if (pedido) {
+    const docs = await pronunciamientosPorContenido(supabase, pedido);
+    if (docs.length > 0) {
+      const suyos = new Set(docs.map((d) => d.id));
+      const delante = avisoUnificado ? sources.findIndex((s) => (s.doc_type as string) !== 'acuerdo_sala_plena') : 0;
+      const corte = delante < 0 ? sources.length : delante;
+      sources = [
+        ...sources.slice(0, corte),
+        ...docs.map((d) => ({ chunk_id: d.id, doc_id: d.document_id, doc_title: d.title, doc_type: d.type as ChatSource['doc_type'], doc_number: d.number, snippet: d.content })),
+        ...sources.slice(corte).filter((s) => !suyos.has(s.chunk_id)),
+      ];
+      avisoContenido = avisoPorContenido(docs, corte + 1);
+    }
+  }
+
   // La lista «Otras fuentes de la biblioteca sobre este tema»: los
   // documentos del tema que no están ya entre las fuentes. No van al
   // prompt —el modelo solo recibe el aviso de que existen— y se guardan
@@ -1540,7 +1560,8 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     avisoConsecuencia +
     avisoTema +
     avisoUnificado +
-    avisoMontos;
+    avisoMontos +
+    avisoContenido;
   const trimmedHistory = messages.slice(-MAX_HISTORY);
 
   // 5. Stream

@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { chunkText } from '@/lib/ingestion/chunker';
+import { fichaDeContenido } from '@/lib/normativa/contenido-del-pronunciamiento';
 import { embed } from '@/lib/ai/embeddings';
 import { transcribirPdfEscaneado } from '@/lib/ai/ocr-pdf';
 import { generateDocumentSummary } from '@/lib/ai/document-summary';
@@ -242,6 +243,7 @@ export async function subirALaBiblioteca(
         ...numeracion,
         pages: paginas || undefined,
         texto_via_ocr: ocr || undefined,
+        contenido: f.tipo ? fichaDeContenido(f.tipo, texto) : undefined,
         origen: 'panel',
         subido_por: args.actor,
         subido_at: new Date().toISOString(),

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { createClient } from '@supabase/supabase-js';
 import { chunkText } from '@/lib/ingestion/chunker';
+import { fichaDeContenido } from '@/lib/normativa/contenido-del-pronunciamiento';
 import {
   classifyByPattern,
   type NormativeDocType,
@@ -204,6 +205,8 @@ export async function ingestPdfFromUrl(opts: {
       raw_text: text,
       metadata: {
         ...norma.metadata,
+        // De qué trata y cuántas observaciones resuelve, para elegir por eso.
+        contenido: fichaDeContenido(finalType, text),
         ingested_by: 'scraping_bot',
         source_doc_type: opts.docType,
         classifier_matched: classified.matchedRule,

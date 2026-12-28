@@ -12,6 +12,7 @@
  */
 import { idsOcultos } from '@/lib/normativa/ocultos';
 import { createAdminClient } from '@/lib/supabase/server';
+import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido } from './pronunciamientos-por-contenido';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from './montos-vigentes';
 import { acuerdosQueUnifican, puntosUnificados, quedoAtras } from './acuerdos-que-unifican';
 import { embedOne } from '@/lib/ai/embeddings';
@@ -430,6 +431,23 @@ export async function searchNormativa(
         citation: f.number ?? f.title,
         title: f.title,
         snippet: i === 0 ? `${aviso}\nDi siempre de qué año es el monto.\n\n${f.content}` : f.content,
+        similarity: 1,
+      })),
+    );
+  }
+
+  // «El pronunciamiento con más observaciones»: contado, uno por objeto.
+  const pedido = temaMontos || (filterType && filterType !== 'pronunciamiento' && filterType !== 'informe_vicio_nulidad') ? null : pedidoPorContenido(opts.query);
+  const porContenido = pedido ? await pronunciamientosPorContenido(admin, { ...pedido, porObjeto: pedido.objetos.length > 1 ? 1 : 3 }) : [];
+  if (porContenido.length > 0) {
+    const aviso = avisoPorContenido(porContenido, 1).trim();
+    comoResultado.push(
+      ...porContenido.map((d, i): NormativaSearchResult => ({
+        type: d.type as NormativaSearchResult['type'],
+        documentId: d.document_id,
+        citation: d.number ?? d.title,
+        title: d.title,
+        snippet: i === 0 ? aviso : d.content,
         similarity: 1,
       })),
     );
