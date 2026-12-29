@@ -17,9 +17,12 @@
  * `factores-de-evaluacion.ts`, y la 06 (la confidencialidad con dos plazos),
  * en `obligaciones-y-listas.ts`.
  *
- * «Antes del inicio del servicio» es un momento determinado: no se observa,
- * aunque en ese caso el OECE lo llevó a los requisitos para perfeccionar el
- * contrato.
+ * «Antes del inicio del servicio» tampoco basta para los documentos de
+ * seguridad y salud (César, 29/12/2026: «no se debe dar por válido diferir la
+ * exigencia al inicio del servicio»). En ese pronunciamiento las bases decían
+ * justo eso, «antes del inicio efectivo del servicio», y el OECE lo cambió a
+ * «para el perfeccionamiento del contrato». El SCTR queda fuera: la póliza se
+ * contrata con la lista del personal que va a trabajar.
  */
 import type { CapituloDeLasBases } from './capitulos';
 import type { Incumplimiento } from './reglas-fijas';
@@ -47,6 +50,67 @@ const DOCUMENTO_DE_SEGURIDAD =
 const SE_PIDE = /\b(?:present|entreg|remit|acredit|alcanz|adjunt|contar\s+con|debera)\w*/;
 const MOMENTO =
   /\b(?:antes|previ[oa]s?|previamente|inicio|iniciar|ingres\w+|acceso|perfeccion\w*|suscri\w+|firma|plazo|dias?|horas?|durante|mensual\w*|mes|semanal\w*|cuando|una\s+vez|posterior\w*|dentro|vigente\s+durante|al\s+momento|cada|conformidad|valorizacion|pago|entregable|informe|requerimiento\s+de\s+la\s+entidad|cuando\s+lo\s+solicite|permanentemente|en\s+todo\s+momento)\b/;
+
+/** Los que el OECE llevó al perfeccionamiento, y los del sistema de gestión. */
+const DEL_SISTEMA =
+  /medic|epps?\b|equipos\s+de\s+proteccion|capacitacion|induccion|sistema\s+de\s+gestion|plan\s|programa|politica|reglamento\s+interno|iperc/;
+const DOCUMENTO_DEL_SISTEMA =
+  /(?:documentos?\s+(?:de|del)\s+)?sistema\s+de\s+gestion\s+de\s+(?:la\s+)?seguridad\s+y\s+salud|\bsgsst\b|(?:plan|programa|politica|reglamento\s+interno)\s+(?:anual\s+)?de\s+(?:gestion\s+de\s+)?(?:la\s+)?seguridad\s+y\s+salud/g;
+/** Se difiere al comienzo del trabajo. */
+const AL_INICIO = /\b(?:antes|previ[oa]s?|previamente|al|hasta|para)\s+(?:a[l]?\s+|de[l]?\s+|el\s+)?(?:inici\w+|comienzo|comenzar|ingres\w+)\b/;
+const PARA_EL_CONTRATO = /perfeccion\w*|suscri\w+|firma\s+del\s+contrato/;
+/** Lo que se hace durante la ejecución, no un documento que se entrega una vez. */
+const DE_CADA_VEZ = /mensual|semanal|diari|cada\s+(?:mes|vez|semana|dia)|durante\s+(?:la\s+ejecucion|el\s+servicio)/;
+
+/**
+ * Los documentos de seguridad y salud que se dejan para el inicio del
+ * servicio, o que tienen un momento en el Capítulo II y otro en el III.
+ */
+function documentosDiferidos({ capitulos }: Peticion): Incumplimiento[] {
+  const c3 = delRequerimiento(capitulos);
+  if (!c3) return [];
+  const plano = plegarConLongitud(c3.bases);
+  const c2 = plegarConLongitud(delProcedimiento(capitulos)?.bases ?? '');
+  const halladas: Array<{ a: number; b: number; enElDos: boolean }> = [];
+  for (const m of [...plano.matchAll(DOCUMENTO_DE_SEGURIDAD), ...plano.matchAll(DOCUMENTO_DEL_SISTEMA)]) {
+    if (!DEL_SISTEMA.test(m[0])) continue;
+    const i = m.index ?? 0;
+    const [a, b] = renglon(c3.bases, i, i + m[0].length);
+    const previo = plano.slice(Math.max(0, a - 320), a);
+    const dosPuntos = previo.lastIndexOf(':');
+    const rotulo = dosPuntos >= 0 && !/[a-z)]\.\s/.test(previo.slice(dosPuntos)) ? previo.slice(Math.max(previo.lastIndexOf('. ', dosPuntos), 0)) : '';
+    const cerca = rotulo + plano.slice(a, b);
+    if (!SE_PIDE.test(cerca) || !AL_INICIO.test(cerca) || PARA_EL_CONTRATO.test(cerca) || DE_CADA_VEZ.test(cerca)) continue;
+    if (halladas.some((h) => a < h.b && h.a < b)) continue;
+    halladas.push({ a, b, enElDos: c2.includes(m[0]) });
+  }
+  if (halladas.length === 0) return [];
+  halladas.sort((x, y) => x.a - y.a);
+  const dos = halladas.some((h) => h.enElDos);
+  return [
+    {
+      id: 'regla-sst-al-inicio',
+      tipo: dos ? 'inconsistencia' : 'por_precisar',
+      severidad: 'medio',
+      titulo: dos
+        ? 'Los documentos de seguridad y salud en el trabajo tienen dos momentos de presentación'
+        : 'Los documentos de seguridad y salud en el trabajo se dejan para el inicio del servicio',
+      posicion: c3.desde + halladas[0].a,
+      enLasBases: halladas.slice(0, 4).map((h) => literal(c3.bases, h.a, h.b)).join(' … '),
+      analisis: dos
+        ? 'El Capítulo II los pide para perfeccionar el contrato y el requerimiento, antes de empezar el servicio. No se sabe si su falta impide firmar o solo impide comenzar, y las consecuencias son distintas: en un caso se pierde la buena pro y en el otro puede aplicarse una penalidad.'
+        : 'El requerimiento los exige antes de empezar y no figuran entre los requisitos para perfeccionar el contrato. Con el contrato ya firmado, la Entidad queda obligada con quien quizá no puede ingresar a trabajar. Si la estrategia de contratación los considera necesarios desde el comienzo, se verifican al firmar.',
+      norma: `${LEY}, numeral 46.4 del artículo 46 (el requerimiento se formula de manera clara y objetiva); ${REGLAMENTO}, numeral 88.1 del artículo 88 (documentos para perfeccionar el contrato)`,
+      solicitud: dos
+        ? 'Se solicita señalar un solo momento para presentar los documentos de seguridad y salud en el trabajo, el perfeccionamiento del contrato, y uniformarlo en los Capítulos II y III.'
+        : 'Se solicita que los documentos de seguridad y salud en el trabajo se presenten para el perfeccionamiento del contrato e incorporarlos en el numeral 2.3 del Capítulo II.',
+      paraLaEntidad:
+        'Llevarlos al numeral 2.3 del Capítulo II y poner el mismo momento en el requerimiento. Si alguno depende del personal que recién se incorporará, decirlo y dejar el sustento en la estrategia de contratación. No se piden en la oferta.',
+      otras: halladas.slice(1).map((h) => c3.desde + h.a),
+      precedentes: p('Las bases pedían «antes del inicio efectivo del servicio» los registros de capacitación, los de entrega de equipos de protección y el certificado médico. El OECE lo cambió a «para el perfeccionamiento del contrato» y los agregó al numeral 2.3.'),
+    },
+  ];
+}
 
 function documentosSinMomento({ texto, capitulos }: Peticion): Incumplimiento[] {
   const c3 = delRequerimiento(capitulos);
@@ -85,8 +149,8 @@ function documentosSinMomento({ texto, capitulos }: Peticion): Incumplimiento[] 
       analisis:
         'El requerimiento exige estos documentos, pero no indica en qué momento se entregan, y tampoco figuran entre los requisitos para perfeccionar el contrato. Un postor puede entender que van en la oferta y otro, que se presentan al empezar. Si se reclaman a destiempo, puede discutirse la firma del contrato o una penalidad.',
       norma: `${LEY}, numeral 46.4 del artículo 46 (el requerimiento se formula de manera clara y objetiva); ${REGLAMENTO}, numeral 88.1 del artículo 88 (documentos para perfeccionar el contrato)`,
-      solicitud: 'Se solicita precisar en qué momento se presenta cada documento de seguridad y salud en el trabajo: para el perfeccionamiento del contrato, y en ese caso incluirlo en el numeral 2.3, o antes del inicio efectivo de la prestación.',
-      paraLaEntidad: 'Indicar el momento de cada documento. Los que se exijan para firmar van en el numeral 2.3 del Capítulo II; los que dependan del personal que ejecutará, antes del inicio. No se piden en la oferta.',
+      solicitud: 'Se solicita precisar que los documentos de seguridad y salud en el trabajo se presentan para el perfeccionamiento del contrato, e incluirlos en el numeral 2.3 del Capítulo II.',
+      paraLaEntidad: 'Llevarlos al numeral 2.3 del Capítulo II y poner el mismo momento en el requerimiento. Si alguno depende del personal que recién se incorporará, decirlo y dejar el sustento en la estrategia de contratación. No se piden en la oferta.',
       otras: halladas.slice(1).map((h) => c3.desde + h.a),
       precedentes: p('Los registros de capacitación y de entrega de equipos de protección, y el certificado médico, se llevaron a los requisitos para perfeccionar el contrato, donde no estaban.'),
     },
@@ -271,7 +335,7 @@ function anexosPorLlenar({ texto, capitulos }: Peticion): Incumplimiento[] {
 }
 
 export function reglasAdministrativas(o: Peticion): Incumplimiento[] {
-  return [...documentosSinMomento(o), ...prestacionesAccesorias({ completo: true, ...o }), ...rucDeLosCentros(o), ...anexosPorLlenar(o)];
+  return [...documentosSinMomento(o), ...documentosDiferidos(o), ...prestacionesAccesorias({ completo: true, ...o }), ...rucDeLosCentros(o), ...anexosPorLlenar(o)];
 }
 
 export const TEMAS_ADMINISTRATIVOS: Array<[RegExp, RegExp]> = [

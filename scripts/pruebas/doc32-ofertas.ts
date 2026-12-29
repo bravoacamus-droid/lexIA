@@ -18,9 +18,10 @@ import type { FichaRequisito, ResultadoPostor } from '../../src/lib/evaluacion/e
 import { hayAccesorias, pideVerificar, revisarPorcentaje, sonDistintas, unidadCanonica } from '../../src/lib/evaluacion/hallazgos-de-la-oferta';
 import { exacto } from '../../src/lib/evaluacion/cuentas-exactas';
 import { desdeLaColegiatura, sinConfundirElTipo, tiempoQueSiAlcanza } from '../../src/lib/evaluacion/personal';
-import { cerosDeVerdad, comoControl, conHallazgos, juzgarIncongruencia, juzgarPrecio, type AnexoDePrecio } from '../../src/lib/evaluacion/precio';
+import { defectoDeLasLetras } from '../../src/lib/evaluacion/letras-del-monto';
+import { cerosDeVerdad, comoControl, conCorroboracion, conHallazgos, juzgarIncongruencia, juzgarPrecio, revisarCuentas, versionesDistintas, type AnexoDePrecio } from '../../src/lib/evaluacion/precio';
 import { puntajeDelMonto, puntajesPorCuenta, tramosDeMonto } from '../../src/lib/evaluacion/puntajes-por-cuenta';
-import { reorganizacionDe } from '../../src/lib/evaluacion/reorganizacion-societaria';
+import { declaracionQueSobra, reorganizacionDe } from '../../src/lib/evaluacion/reorganizacion-societaria';
 import { cuadroCruzado } from '../../src/lib/evaluacion/requisito-y-factor';
 
 let fallas = 0;
@@ -54,7 +55,14 @@ ok(escSin?.efecto === 'comite', 'escisión que no dice si el contrato se transfi
 const cambio = reorg(hojas(`Partida electrónica. Cambio de denominación social: ${AJENA} pasa a denominarse ${PROPIA}. RUC N° 20111111111.`));
 ok(cambio?.clase === 'mismo_nombre_anterior' && cambio.efecto === 'computa', 'cambio de denominación: es la misma persona jurídica', cambio);
 const transf = reorg(hojas(`ESCRITURA PÚBLICA DE TRANSFORMACIÓN. ${AJENA} se transforma en ${PROPIA}, conservando su personalidad jurídica.`));
-ok(transf?.clase === 'transformacion' && transf.efecto === 'comite', 'transformación sin declaración: al comité, no se descarta de plano', transf);
+ok(transf?.clase === 'transformacion' && transf.efecto === 'computa' && /8710-2026/.test(transf.nota) && /4678-2026/.test(transf.nota) && /^No exigible/.test(transf.datos.resultado), 'transformación sin declaración: no se exige, y se dice el otro criterio (César, 29/12/2026)', transf);
+ok(/78\.1/.test(sinDJ.nota) && /78\.2/.test(sinDJ.nota) && !/similitud/.test(sinDJ.nota) && sinDJ.datos.resultado === 'No subsanable – experiencia no computable', 'fusión sin declaración: dice por qué no entra en el 78.1 ni en el 78.2', sinDJ);
+ok(/por similitud/.test(reorg(hojas(ESCISION)).nota), 'en una escisión la 9097-2026 se aplica por similitud, y se dice');
+ok(conDJ.datos.titular === AJENA && conDJ.datos.aportante === PROPIA && conDJ.datos.tipo === 'Transferida por fusión' && conDJ.datos.resultado === 'Conforme', 'cada contrato dice de quién es la experiencia y quién la aporta', conDJ.datos);
+const sinNombre = reorg(hojas(FUSION, DJ.replace(`de la empresa ${AJENA} `, '')));
+ok(sinNombre.efecto === 'comite' && sinNombre.datos.resultado === 'Subsanable', 'la declaración presentada sin el nombre de la empresa se puede subsanar', sinNombre);
+ok(reorg(hojas(`ESCRITURA PÚBLICA DE TRANSFORMACIÓN. ${AJENA} con RUC N° 20111111111 se transforma en ${PROPIA}.`), { rucs: ['20222222222'] }).efecto === 'comite', 'una transformación con otro RUC la mira el comité');
+ok(declaracionQueSobra(hojas('Contrato', DJ)) === 2 && declaracionQueSobra(hojas('Contrato')) === null, 'la declaración que sobra se ubica');
 const nada = reorg(hojas('ANEXO N° 1. Datos del postor.', `CONTRATO suscrito con ${AJENA}.`));
 ok(!nada || nada.efecto === 'comite', 'sin documentos que las vinculen, nada se da por acreditado', nada);
 
@@ -89,12 +97,45 @@ const mal = tabla([{ descripcion: 'Material', cantidad: 7_000, precioUnitario: 4
 const jm = juzgarPrecio(mal);
 const rect = revisar(mal, { textoBases: 'Modalidad de pago: precios unitarios.' }, juzgarIncongruencia(ficha(), mal, jm, 'precios_unitarios'));
 ok(rect.montoRectificado === 322_000 && rect.ofertaRevisada!.hallazgos.length === 1 && rect.ofertaRevisada!.hallazgos[0].resultado === 'aritmetico_corregible', 'a precios unitarios el error de cálculo se corrige (78.3) y se dice una sola vez', rect.ofertaRevisada);
+ok(rect.ofertaRevisada!.hallazgos[0].filas?.length === 1 && /322,000\.00/.test(rect.ofertaRevisada!.hallazgos[0].filas![0].correcto) && /^Sí/.test(rect.ofertaRevisada!.hallazgos[0].corregible!) && !!rect.ofertaRevisada!.hallazgos[0].enLetras, 'con la fila, los dos montos y si se corrige sin tocar los precios', rect.ofertaRevisada!.hallazgos[0]);
 const alzada = revisar(mal, {}, juzgarIncongruencia(ficha(), mal, jm, 'suma_alzada'));
-ok(alzada.resultado === 'no_cumple' && alzada.ofertaRevisada!.hallazgos[0].resultado === 'no_admitido', 'a suma alzada no se corrige');
-ok(comoControl(alzada)?.ofertaRevisada?.hallazgos[0].resultado === 'por_verificar', 'si el Anexo N° 6 no era de la admisión, el hallazgo también lo deja al comité');
+ok(alzada.resultado === 'no_cumple' && alzada.ofertaRevisada!.hallazgos[0].resultado === 'incongruencia', 'a suma alzada no se corrige');
+const control = comoControl(alzada);
+ok(control?.resultado === 'revision_humana' && /^El comité lo confirma/.test(control.ofertaRevisada!.hallazgos[0].recomendacion), 'si el Anexo N° 6 no era de la admisión, el hallazgo dice que decide el comité');
 const letras = tabla([{ descripcion: 'Material', cantidad: 7_000, precioUnitario: 46, subtotal: 322_000 }], 322_000, 'TRESCIENTOS VEINTITRES MIL CON 00/100 SOLES');
 const soloLetras = juzgarIncongruencia(ficha(), letras, juzgarPrecio(letras), 'precios_unitarios');
-ok(soloLetras.resultado === 'revision_humana' && soloLetras.montoRectificado === undefined && /4146-2026/.test(soloLetras.hallazgo), 'si solo las letras difieren no es un error aritmético: decide el comité', soloLetras);
+ok(soloLetras.resultado === 'revision_humana' && soloLetras.montoRectificado === undefined && /9409-2026/.test(soloLetras.hallazgo) && /4623-2026/.test(soloLetras.hallazgo), 'si solo las letras difieren y no se confirmó la lectura, decide el comité con las dos posiciones', soloLetras);
+
+console.log('\n── Las clases de César a precios unitarios (29/12/2026) ──');
+const PU = 'El contrato se rige por la modalidad de pago de precios unitarios. En caso de divergencia entre el precio en dígitos y en letras, prevalece este último.';
+const deTexto = (a: AnexoDePrecio) => conCorroboracion(a, `7000 46 322,000.00 332,000.00 323,000.00 48 336,000.00 ${a.totalEnLetras}`);
+const todo = (as: AnexoDePrecio[], bases = PU, texto = hojas('a', 'b', 'ANEXO N° 6', 'ANEXO N° 6')) => conHallazgos(revisarCuentas(ficha(), as, false, bases, texto), as, { texto, textoBases: bases });
+const clases = (f: FichaRequisito) => f.ofertaRevisada!.hallazgos.map((h) => h.resultado).join();
+const fila = (precioUnitario: number | null, subtotal: number) => [{ descripcion: 'Material', cantidad: 7_000, precioUnitario, subtotal }];
+for (const [t, d] of [['UN MILLON SEISCIENTOS CUARENTA Y SIETE MIL CON 00/100', null], ['SESENTA Y CUATRO TRESCIENTOS CINCUENTA MIL CON 00/100', 'orden'], ['TRESCIENTOS MIL VEINTIDOS MIL CON 00/100 SOLES', 'orden'], ['TREINTIDOS MIL Y 50/100 SOLES', null], ['DIEZ Y SEIS MIL DOSCIENTOS SOLES CON VEINTE CENTIMOS', null], ['CIEN MIL CON 00/200 SOLES', 'fraccion'], ['DOSCIENTOS [ilegible] MIL', null], ['', null]] as const)
+  ok(defectoDeLasLetras(t) === d, `«${t || '(vacío)'}» → ${d ?? 'es un número posible, o no se sabe'}`, defectoDeLasLetras(t));
+const incong = todo([deTexto(letras)]);
+ok(incong.resultado === 'no_cumple' && clases(incong) === 'incongruencia' && /^No: hacer valer las letras/.test(incong.ofertaRevisada!.hallazgos[0].corregible!), 'las letras dicen otro monto y consta en la oferta: incongruencia no subsanable', incong);
+const desorden = todo([deTexto({ ...letras, totalEnLetras: 'TRESCIENTOS MIL VEINTIDOS MIL CON 00/100 SOLES' })]);
+ok(desorden.resultado === 'cumple' && desorden.montoRectificado === 322_000 && clases(desorden) === 'material_intrascendente' && /6589-2026/.test(desorden.hallazgo), '«mil» fuera de lugar no es otro precio: la oferta vale lo que confirman las cuentas', desorden);
+const sinMil = todo([deTexto({ ...letras, totalEnLetras: 'TRESCIENTOS VEINTIDOS CON 00/100 SOLES' })]);
+ok(sinMil.resultado === 'revision_humana' && clases(sinMil) === 'por_verificar' && /4623-2026/.test(sinMil.hallazgo), 'si solo falta «mil», las dos posiciones y decide el comité', sinMil);
+ok(juzgarIncongruencia(ficha(), letras, { ...juzgarPrecio(letras), faltaMil: true }, 'suma_alzada').resultado === 'revision_humana', 'a suma alzada, igual: no se excluye por una palabra');
+const doscientos = todo([deTexto({ ...letras, totalEnLetras: 'TRESCIENTOS VEINTIDOS MIL CON 00/200 SOLES' })]);
+ok(doscientos.resultado === 'revision_humana' && /1763-2025/.test(doscientos.hallazgo), '«00/200» va al comité con los dos criterios', doscientos);
+const prevalece = todo([deTexto({ ...letras, totalEnNumeros: 332_000, totalEnLetras: 'TRESCIENTOS VEINTIDOS MIL CON 00/100 SOLES' })]);
+ok(prevalece.resultado === 'cumple' && prevalece.montoRectificado === 322_000 && clases(prevalece) === 'prevalencia', 'las letras coinciden con los precios unitarios: prevalecen, y con ese monto se sigue', prevalece);
+const sinPrecios = todo([deTexto({ ...letras, items: fila(null, 322_000), totalEnNumeros: 332_000, totalEnLetras: 'TRESCIENTOS VEINTIDOS MIL CON 00/100 SOLES' })]);
+ok(sinPrecios.resultado === 'revision_humana' && /no_verificable/.test(clases(sinPrecios)), 'sin los precios unitarios no se aplica la prevalencia: no verificable', sinPrecios);
+const tres = todo([deTexto({ ...letras, totalEnNumeros: 332_000 })]);
+ok(tres.resultado === 'revision_humana' && tres.montoRectificado === undefined && /tres montos distintos/.test(tres.hallazgo), 'tres montos distintos no se corrigen solos', tres);
+const otra = { ...letras, pagina: 4, items: fila(48, 336_000), totalEnNumeros: 336_000, totalEnLetras: 'TRESCIENTOS TREINTA Y SEIS MIL CON 00/100 SOLES' };
+const buena = { ...letras, totalEnLetras: 'TRESCIENTOS VEINTIDOS MIL CON 00/100 SOLES' };
+const dosV = todo([deTexto(buena), deTexto(otra)]);
+ok(dosV.resultado === 'no_cumple' && clases(dosV) === 'incongruencia' && /9810-2026/.test(dosV.hallazgo), 'dos anexos con distinto precio unitario para lo mismo: no se elige uno', dosV);
+ok(versionesDistintas([buena, otra], hojas('a', 'b', 'ANEXO N° 6 ÍTEM N° 1', 'ANEXO N° 6 ÍTEM N° 2')) === null, 'si son de ítems distintos no son dos versiones');
+ok(todo([deTexto(buena), deTexto({ ...buena, pagina: 4 })]).resultado === 'cumple', 'el mismo anexo presentado dos veces no es un problema');
+ok(todo([deTexto(buena)]).ofertaRevisada!.hallazgos.length === 0, 'la oferta que cuadra sigue limpia');
 
 ok(unidadCanonica('m3') === 'metro cúbico' && unidadCanonica('M2.') === 'metro cuadrado' && unidadCanonica('servicio') === null, 'las unidades se reconocen por su símbolo');
 ok(sonDistintas('m3', 'm2') && !sonDistintas('kg', 'Kilogramos') && !sonDistintas('ml', 'metro') && !sonDistintas('caja', 'unidad'), 'solo se comparan las que se conocen');
@@ -113,9 +154,11 @@ console.log('\n── Lo que presentó, ¿está terminado? ──');
 const factor = (x: Partial<FichaRequisito> = {}) => ficha({ requisito: 'Plan de calidad', puntaje: 30, puntajeMaximo: 30, documentoPresentado: 'Plan de calidad, página 2', hallazgo: 'Describe la herramienta.', ...x });
 const plan = (t: string) => evidenciaIncompleta(factor(), hojas('Carátula', t));
 const pend = plan('Gráfico 3. Espacio reservado para la captura de pantalla del módulo de control.');
-ok(pend.resultado === 'revision_humana' && pend.puntaje === 0 && /página 2/.test(pend.hallazgo) && /señal de revisión, no un incumplimiento/.test(pend.hallazgo), 'un espacio reservado pasa al comité, con la página y sin darlo por incumplido', pend);
+ok(pend.resultado === 'no_cumple' && pend.puntaje === 0 && pend.subsanable === false && /página 2/.test(pend.hallazgo) && /0\.00 de 30/.test(pend.hallazgo) && !/provisional/.test(pend.hallazgo), 'un espacio reservado: 0.00 puntos, no provisional, con la frase y la página (César, 29/12/2026)', pend);
+const conCaso = evidenciaIncompleta(factor({ reglaBases: 'Presentar un caso práctico simulado' }), hojas('Carátula', 'La interfaz mostrada es simulada'));
+ok(conCaso.puntaje === 30, 'si las Bases piden un ejercicio, lo simulado es lo pedido', conCaso);
 for (const t of ['Captura de pantalla pendiente.', '[INSERTAR IMAGEN DEL TABLERO]', 'Evidencia por adjuntar', 'La interfaz mostrada es simulada'])
-  ok(plan(t).resultado === 'revision_humana', `se detecta: «${t}»`);
+  ok(plan(t).resultado === 'no_cumple' && plan(t).puntaje === 0, `se detecta: «${t}»`);
 for (const t of ['Las facturas pendientes de pago se registran en el módulo de caja.', 'El supervisor revisa los trabajos pendientes cada semana.', 'Se realizará un simulacro de evacuación.', 'El plan contempla el seguimiento de observaciones pendientes de levantar.'])
   ok(plan(t).resultado === 'cumple' && plan(t).puntaje === 30, `no se confunde con: «${t}»`);
 ok(plan('No se acepta insertar la imagen de una firma.').hallazgo === 'Describe la herramienta.', 'la advertencia impresa en los anexos oficiales no es una parte sin terminar');

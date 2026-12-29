@@ -218,6 +218,8 @@ export interface ContratacionEvaluada {
   clasificacion?: { especialidad: string; subespecialidad: string };
   /** De quién es el porcentaje de participación: la empresa o persona que aporta la experiencia. */
   participacionDe?: string;
+  /** Solo si los documentos nombran a otra empresa: de quién es la experiencia y qué pasa con la declaración jurada del numeral 72.3 (César, 29/12/2026). */
+  titularidad?: { titular: string; aportante: string; tipo: string; declaracion: string; resultado: string };
   sustento?: SustentoDelDocumento[];
   montoDeclarado: number;
   montoQueConsta: number | null;
@@ -282,6 +284,8 @@ export interface FichaRequisito {
    * (`precio.ts`, César, 11/12/2026).
    */
   montoRectificado?: number;
+  /** De dónde sale: la operación corregida, las letras que prevalecen o los números que confirman las cuentas. */
+  razonDelMonto?: string;
   /** El Anexo N° 6 por controles, con un hallazgo por inconsistencia (`hallazgos-de-la-oferta.ts`, César, doc 32, 28/12/2026). */
   ofertaRevisada?: import('./hallazgos-de-la-oferta').OfertaEconomicaRevisada;
   /** Experiencia del postor por contrato (`experiencia.ts`, César, doc 27). */

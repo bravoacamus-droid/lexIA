@@ -3,6 +3,47 @@
 Lo que salió al cotejar el documento 32 con la biblioteca. En cada punto va
 lo que hacemos mientras tanto.
 
+## Respondidas el 29/12/2026: qué se hizo
+
+| N.° | Qué respondió | Qué hace A-LexIA |
+| --- | --- | --- |
+| 1 a 4 | De acuerdo | Sin cambios |
+| 5 | «El que corresponde» | Sin cambios; se le vuelve a preguntar (abajo) |
+| 6 | Se observa | Sigue como observación, con el motivo que dio |
+| 7 | El porcentaje del consorcio se sustenta; el área mínima suele suprimirse | Los dos siguen como consulta. El área cita los Pronunciamientos N° 711-2026 (la Entidad la suprimió) y N° 233-2026 (se mantuvo con su sustento) |
+| 8 y 12 | Envió los enlaces | Falta cargarlos en la biblioteca |
+| 9 | El céntimo en la estructura de costos no es de gravedad media | Gravedad alta, con las dos resoluciones que hay sobre el punto |
+| 10 | El cuadro de límites va siempre en el numeral 1.4 | También se observa en consultoría de obra, con los cuatro pronunciamientos que citó (los cuatro se comprobaron) |
+| 11 | Son dos factores distintos | Ya se distinguían; se corrigió el nombre |
+| 13 | De acuerdo | Sin cambios |
+| 14 | No basta «antes del inicio» | Se observa y se pide llevarlos al perfeccionamiento del contrato |
+| 15 | Instrucción completa | En una transformación la declaración no se exige; en una fusión su omisión no se subsana; cada contrato dice de quién es la experiencia |
+| 16 | Instrucción completa | Cada diferencia lleva su clase y ningún precio unitario se modifica |
+| 17 | Cero definitivo | 0.00 puntos con la frase y la página en el acta |
+| 18 | Se descargan de la página oficial | Falta cargarlas |
+
+## Lo que salió al comprobar las respuestas
+
+1. **Resolución N° 4623-2026-TCP-S6** (respuesta 16, error material por omitir
+   «mil»): la Sala hizo lo contrario. Los números coincidían con la suma y en
+   las letras faltaba «mil», y resolvió que valían las letras.
+   **Mientras tanto:** si solo falta «mil», decide el comité con las dos
+   posiciones. ¿Lo dejamos así?
+2. **Resolución N° 9425-2026-TCP-S1** (respuesta 17): el Tribunal anuló la
+   evaluación porque el acta puso 0.00 sin explicar por qué. Que el contenido
+   fuera insuficiente era lo que alegaba la Entidad. **Mientras tanto:** se cita
+   solo para exigir que el cero se motive. ¿Conoce otra resolución que confirme
+   el cero por un sustento sin terminar?
+3. **Resolución N° 8446-2026-TCP-S1** (respuesta 16): no trata del monto en
+   letras, sino de la estructura de costos, y dice que un error ahí no lleva al
+   rechazo si no cambia el monto. Es lo contrario de la N° 10091-2026-TCP-S5.
+   **Mientras tanto:** se muestran las dos y se prioriza la N° 10091-2026.
+4. **Resolución N° 3396-2024-TCE-S6 y Opinión N° 173-2019/DTN** (respuesta 15,
+   cambio de denominación): no están en la biblioteca y no vinieron con enlace.
+   La regla se aplica, pero sin citarlas. ¿Nos las envía?
+5. **Pregunta 5**, la confidencialidad «mientras la información conserve su
+   carácter confidencial»: ¿la observamos o la dejamos?
+
 ## 1 · Pronunciamientos que no dicen exactamente lo que resume el documento
 
 Leímos los 24 en la biblioteca. La mayoría sostiene el punto y ya se citan.

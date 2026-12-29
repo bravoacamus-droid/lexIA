@@ -38,6 +38,27 @@ const EXPERIENCIA_OBRA: ContratacionEvaluada[] = [
   contrato('2', { contrato: 'Contrato N.° 022-2022-EJEMPLO', cliente: 'Gobierno Regional de Ejemplo', objeto: 'Mejoramiento del servicio de agua potable del caserío Ejemplo', folios: 'páginas 42 a 55', fechaInicio: '01/02/2022', fechaTermino: '20/11/2022', montoDeclarado: 300_000, montoQueConsta: 300_000, importe: 300_000, documentoDeCierre: 'Acta de recepción', estado: 'por_verificar', observaciones: ['No es seguro que sea similar: la obra es de otra subespecialidad según la Resolución Directoral N° 0016-2025-EF/54.01: el comité decide si es similar.'] }),
   contrato('3', { contrato: 'Contrato N.° 031-2020-EJEMPLO', objeto: 'Construcción de pistas de la urbanización Ejemplo', folios: 'páginas 56 a 63', especialidad: 'Vías urbanas', montoDeclarado: 210_000, montoQueConsta: null, importe: 0, documentoDeCierre: 'acta de recepción, página 62, no indica monto', estado: 'no_computa', observaciones: ['Es una obra y ningún documento de cierre indica el monto que implicó su ejecución; no se computa.'] }),
   contrato('4', { contrato: 'Contrato N.° 044-2019-EJEMPLO', objeto: 'Rehabilitación de veredas del centro poblado Ejemplo', folios: 'páginas 64 a 70', especialidad: 'Vías urbanas', montoDeclarado: 150_000, montoQueConsta: 150_000, importe: 0, estado: 'no_computa', observaciones: ['Se ejecutó en un consorcio y no se adjunta la promesa ni el contrato de consorcio que acredite el porcentaje; no se computa.'] }),
+  // La experiencia de una empresa absorbida, sin la declaración jurada (César, 29/12/2026).
+  contrato('5', {
+    contrato: 'Contrato N.° 052-2018-EJEMPLO',
+    objeto: 'Mejoramiento de vías locales del sector Ejemplo',
+    folios: 'páginas 71 a 86',
+    especialidad: 'Vías urbanas',
+    montoDeclarado: 160_000,
+    montoQueConsta: 160_000,
+    importe: 0,
+    estado: 'no_computa',
+    titularidad: {
+      titular: 'Vías Ejemplo S.R.L.',
+      aportante: 'Constructora de Ejemplo S.A.C.',
+      tipo: 'Transferida por fusión',
+      declaracion: 'Exigible (Anexo N° 14); no está en la oferta',
+      resultado: 'No subsanable – experiencia no computable',
+    },
+    observaciones: [
+      'Sus documentos nombran como contratista a «Vías Ejemplo S.R.L.», y la oferta sustenta que su experiencia pasó al postor por una fusión (página 84), pero no presenta la declaración jurada del literal c) del numeral 72.3 que piden las Bases (Anexo N° 14). La escritura no la reemplaza. Su omisión total no se subsana: no es un error dentro de un documento presentado (numeral 78.1 del artículo 78) ni un documento público (numeral 78.2), porque la emite el propio postor (Resolución N° 9097-2026-TCP-S3; en el régimen anterior, N° 651-2019-TCE-S1). La contratación no se cuenta.',
+    ],
+  }),
 ];
 
 const EXPERIENCIA_SERVICIO: ContratacionEvaluada[] = [
@@ -78,7 +99,7 @@ const ESPECIALISTA: ItemDeFicha = {
 export function requisitosDeEjemplo(objeto: 'obra' | 'servicio'): FichaRequisito[] {
   const obra = objeto === 'obra';
   const contrataciones = obra ? EXPERIENCIA_OBRA : EXPERIENCIA_SERVICIO;
-  const montos = obra ? { exigido: 800_000, declarado: 1_200_000, computable: 840_000 } : { exigido: 200_000, declarado: 330_000, computable: 240_000 };
+  const montos = obra ? { exigido: 800_000, declarado: 1_360_000, computable: 840_000 } : { exigido: 200_000, declarado: 330_000, computable: 240_000 };
   const breve = `Conclusión: ${obra ? 'queda para el comité' : 'cumple'} — monto computable S/ ${montos.computable.toLocaleString('en-US')}.00 frente a S/ ${montos.exigido.toLocaleString('en-US')}.00 exigidos.`;
   return [
     ficha('legal', 'A. Capacidad legal: habilitación', 'Registro vigente de la actividad materia del servicio. En consorcio, cada integrante que la ejecute.', {

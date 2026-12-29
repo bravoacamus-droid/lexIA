@@ -145,14 +145,14 @@ const LO_POSTERIOR: Record<Etapa, string> = {
   calificacion:
     'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado no acredita lo exigido y no se subsana (Resolución N° 8070-2026-TCP-S3).',
   evaluacion:
-    'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3). Y el documento que acredita un factor y que el postor no adjuntó no se subsana, aunque lo haya declarado y ya existiera: 0 puntos por él. Solo se subsana un defecto formal de un documento que ya obra en la oferta (art. 78 del Reglamento). César, 14/12/2026: si las Bases piden constancia de siembra para el factor de componentes nacionales, vale la de la Gerencia o Dirección Regional de Agricultura de un gobierno regional; cada insumo nacional declarado que se siembra necesita la suya y solo cuenta la proporción del insumo acreditado; el que no se siembra (fosfato, vitaminas, minerales) se acredita con la declaración jurada, que se presume veraz salvo prueba en contrario.',
+    'César, 29/12/2026: el sustento de un factor que está sin terminar («espacio reservado», «captura pendiente») o que es simulado no acredita nada: 0 puntos definitivos, no provisionales, diciendo la frase y la página. César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3). Y el documento que acredita un factor y que el postor no adjuntó no se subsana, aunque lo haya declarado y ya existiera: 0 puntos por él. Solo se subsana un defecto formal de un documento que ya obra en la oferta (art. 78 del Reglamento). César, 14/12/2026: si las Bases piden constancia de siembra para el factor de componentes nacionales, vale la de la Gerencia o Dirección Regional de Agricultura de un gobierno regional; cada insumo nacional declarado que se siembra necesita la suya y solo cuenta la proporción del insumo acreditado; el que no se siembra (fosfato, vitaminas, minerales) se acredita con la declaración jurada, que se presume veraz salvo prueba en contrario.',
 };
 
 /** Qué criterios de `criterios-resueltos.ts` tocan a cada etapa. */
 const CRITERIOS_DE_LA_ETAPA: Record<Etapa, string[]> = {
-  admision: ['hito_del_plazo'],
+  admision: ['hito_del_plazo', 'estructura_de_costos', 'letras_y_precios_unitarios'],
   calificacion: ['licencia_infraestructura', 'monto_contratado', 'declaracion_de_reorganizacion'],
-  evaluacion: ['monto_contratado', 'iso_37001', 'hito_del_plazo'],
+  evaluacion: ['monto_contratado', 'iso_37001', 'hito_del_plazo', 'estructura_de_costos', 'letras_y_precios_unitarios'],
 };
 
 /** Los estados del 22 en los cuatro resultados de la ficha. */

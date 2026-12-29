@@ -35,6 +35,22 @@
  * generales, utilidad e IGV. Comparar las partidas con el total dejó fuera
  * a los cuatro postores de la prueba con las Bases de la LP Abreviada de
  * Obras N° 01-2026/GOB.REG.HVCA/C-2.
+ *
+ * A PRECIOS UNITARIOS, con la respuesta 16 de César (29/12/2026) y las
+ * resoluciones leídas ese día en la biblioteca. Los precios unitarios no se
+ * tocan nunca, y cada diferencia tiene su clase:
+ *   · la operación mal hecha la corrigen los evaluadores (78.3; Resolución N°
+ *     601-2025-TCE-S5, del régimen anterior);
+ *   · las letras que no forman un número no son otro precio: si cantidad por
+ *     precio unitario confirma el total en números, es un error material y la
+ *     oferta vale (Resolución N° 6589-2026-TCP-S3);
+ *   · las letras que dicen otro monto, cuando los números son la suma: es
+ *     incongruente, porque hacerlas valer cambiaría los precios (Resoluciones
+ *     N° 9409-2026-TCP-S1 y N° 9810-2026-TCP-S2). Otra Sala hizo valer las
+ *     letras aunque solo faltaba «mil» (N° 4623-2026-TCP-S6): se dice, y si
+ *     solo falta esa palabra decide el comité;
+ *   · dos anexos con distinto precio unitario para lo mismo: no se elige uno
+ *     (Resolución N° 9810-2026-TCP-S2).
  */
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
@@ -43,6 +59,7 @@ import { avisoDeBienes, bienesSinOfertar, conOtraUnidad, leerListaDeBienes, omis
 import type { FichaRequisito, ResultadoPostor } from './etapas';
 import { hallazgosEnTexto, pideVerificar, revisarOfertaEconomica, type UnidadDistinta } from './hallazgos-de-la-oferta';
 import { paginasDonde, preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
+import { defectoDeLasLetras, faltaLaPalabraMil } from './letras-del-monto';
 
 // ───────────────────────── números en letras ─────────────────────────
 
@@ -169,11 +186,13 @@ export interface AnexoDePrecio {
    * puede dejar fuera a un postor, y lo coteja el comité.
    */
   corroborado?: boolean;
+  /** El monto en letras está tal cual en el texto de la oferta, o se repite ahí en números. */
+  letrasEnElTexto?: boolean;
   /** El postor declara que su oferta no incluye el IGV (exoneración). */
   sinIgv?: boolean;
 }
 
-export type EstadoDelPrecio = 'conforme' | 'prevalecen_letras' | 'incongruente' | 'partidas_por_revisar' | 'indeterminado';
+export type EstadoDelPrecio = 'conforme' | 'prevalecen_letras' | 'incongruente' | 'partidas_por_revisar' | 'indeterminado' | 'error_material' | 'letras_defectuosas';
 
 export interface JuicioDelPrecio {
   estado: EstadoDelPrecio;
@@ -181,6 +200,8 @@ export interface JuicioDelPrecio {
   suma: number | null;
   letras: number | null;
   detalle: string;
+  /** Las letras dirían el total en números si no faltara la palabra «mil». */
+  faltaMil?: boolean;
 }
 
 const fmt = (n: number) => `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -301,8 +322,44 @@ function lasFilas(filas: ItemDePrecio[], porUnitario: number, total: number): st
   return `las ${filas.length} filas suman ${fmt(suma)} y el total dice ${fmt(total)}: ${fmt(Math.abs(resta))} de ${resta > 0 ? 'más' : 'menos'}`;
 }
 
+/**
+ * El monto en letras no es un número: no hay dos precios que comparar. Si el
+ * resto del anexo confirma el total en números, es un error material y no
+ * cambia nada (Resolución N° 6589-2026-TCP-S3). Con unos céntimos imposibles
+ * («00/200») otra Sala no admitió la oferta (Resolución N°
+ * 1763-2025-TCE-S6): decide el comité.
+ */
+function juzgarLetrasDefectuosas(a: AnexoDePrecio, defecto: 'orden' | 'fraccion'): JuicioDelPrecio {
+  const donde = a.pagina ? ` (página ${a.pagina})` : '';
+  const j = a.totalEnNumeros !== null ? juzgarConLetras(a, a.totalEnNumeros) : null;
+  const confirma = j?.estado === 'conforme' && a.corroborado !== false && (j.suma !== null || !!a.presupuesto?.length);
+  const dice = `En el Anexo N° 6${donde} el monto en letras, «${a.totalEnLetras.trim()}», ${defecto === 'fraccion' ? 'escribe los céntimos sobre una cantidad que no es cien' : 'no forma un número: hay una palabra fuera de lugar o repetida'}`;
+  if (defecto === 'orden' && confirma) {
+    return {
+      estado: 'error_material',
+      suma: j!.suma,
+      letras: null,
+      detalle: `${dice}. No es un segundo precio, y ${a.presupuesto?.length ? 'el resumen del presupuesto' : 'la cantidad por el precio unitario'} confirma el total en números, ${fmt(a.totalEnNumeros!)}: es un error material que no cambia la oferta y no hace falta pedir que lo corrija (Resolución N° 6589-2026-TCP-S3).`,
+    };
+  }
+  return {
+    estado: 'letras_defectuosas',
+    suma: j?.suma ?? null,
+    letras: null,
+    detalle: `${dice}. ${confirma ? `Las cuentas del anexo dan el total en números, ${fmt(a.totalEnNumeros!)}` : 'Lo que se leyó del anexo no confirma el total en números'}. Hay dos criterios: si el precio se identifica sin duda con las cantidades y sus precios, es un error material (Resolución N° 6589-2026-TCP-S3); si la expresión deja en duda el precio, no se subsana y la oferta no se admite (Resolución N° 1763-2025-TCE-S6, del régimen anterior, por unos céntimos escritos «00/200»). El comité decide y lo motiva.`,
+  };
+}
+
 export function juzgarPrecio(a: AnexoDePrecio): JuicioDelPrecio {
-  const letras = a.totalEnLetras ? numeroEnLetras(a.totalEnLetras) : null;
+  const defecto = defectoDeLasLetras(a.totalEnLetras);
+  if (defecto) return juzgarLetrasDefectuosas(a, defecto);
+  const j = juzgarConLetras(a, a.totalEnLetras ? numeroEnLetras(a.totalEnLetras) : null);
+  const n = a.totalEnNumeros;
+  const confirmado = j.estado === 'incongruente' && n !== null && juzgarConLetras(a, n).estado === 'conforme';
+  return confirmado && faltaLaPalabraMil(a.totalEnLetras, n!, numeroEnLetras) ? { ...j, faltaMil: true } : j;
+}
+
+function juzgarConLetras(a: AnexoDePrecio, letras: number | null): JuicioDelPrecio {
   const conDatos = a.items.filter((i) => typeof i.cantidad === 'number' && typeof i.precioUnitario === 'number');
   const suma =
     conDatos.length > 0 && conDatos.length === a.items.length
@@ -432,7 +489,7 @@ export function ofertaRectificada<T extends { monto: number; moneda: string; cit
   return {
     monto: f.montoRectificado,
     moneda: oferta?.moneda ?? 'PEN',
-    cita: `Anexo N° 6, total rectificado por los evaluadores (art. 78.3 del Reglamento): ${fmt(f.montoRectificado)}${oferta ? `; el anexo decía ${fmt(oferta.monto)}` : ''}`,
+    cita: `Anexo N° 6, ${f.razonDelMonto ?? 'total rectificado por los evaluadores (art. 78.3 del Reglamento)'}: ${fmt(f.montoRectificado)}${oferta ? `; el anexo decía ${fmt(oferta.monto)}` : ''}`,
   };
 }
 
@@ -554,7 +611,14 @@ export function conCorroboracion(a: AnexoDePrecio, texto: string): AnexoDePrecio
   if (a.items.length === 0) return a;
   const enTexto = texto.replace(/[,\s]/g, '');
   const consta = (n: number | null) => n === null || enTexto.includes(n.toFixed(2)) || enTexto.includes(String(n));
-  return { ...a, corroborado: a.items.every((i) => consta(i.subtotal) && consta(i.precioUnitario) && consta(i.cantidad)) };
+  const seguido = (t: string) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+  const letras = a.totalEnLetras ? numeroEnLetras(a.totalEnLetras) : null;
+  const frase = seguido(a.totalEnLetras);
+  return {
+    ...a,
+    corroborado: a.items.every((i) => consta(i.subtotal) && consta(i.precioUnitario) && consta(i.cantidad)),
+    letrasEnElTexto: (frase.length > 12 && seguido(texto).includes(frase)) || (letras !== null && enTexto.includes(letras.toFixed(2))),
+  };
 }
 
 /**
@@ -626,20 +690,31 @@ export function juzgarIncongruencia(
     ...(ficha.evidencia ?? []),
   ];
   const sinRectificar = j.detalle.replace(/ Hacer prevalecer las letras[\s\S]*$/, '');
-  // Los números son la suma de lo ofertado y solo las letras dicen otra cosa:
-  // no es un error de cálculo. La Sala lo distinguió del numeral 78.3 y
-  // aplicó la regla de las bases (Resolución N° 4146-2026-TCP-S2; César, doc
-  // 32, 28/12/2026). Antes se rectificaba como si lo fuera.
-  if (modalidad === 'precios_unitarios' && j.suma !== null && a.totalEnNumeros !== null && igual(a.totalEnNumeros, j.suma)) {
+  const alComite = { ...ficha, resultado: 'revision_humana' as const, subsanable: false, naturalezaDefecto: 'sustancial' as const, confianza: 'media' as const, verificada: true, evidencia };
+  // Solo falta «mil»: a la vista es un error de redacción, pero la única
+  // resolución con esos hechos hizo valer las letras (N° 4623-2026-TCP-S6).
+  if (j.faltaMil) {
     return {
-      ...ficha,
-      resultado: 'revision_humana',
-      subsanable: false,
-      naturalezaDefecto: 'sustancial',
-      confianza: 'media',
-      verificada: true,
-      hallazgo: `${sinRectificar} El total en números es la suma de lo ofertado y solo las letras dicen otro monto: no es un error aritmético que se corrija con el numeral 78.3 del Reglamento, sino una discrepancia que regulan las Bases (Resolución N° 4146-2026-TCP-S2). La regla de las bases estándar es que prevalecen las letras, pero aquí cambiaría los precios unitarios ofertados: el comité determina si el precio se puede saber sin duda o si la oferta es incongruente. ${verificado}`,
-      evidencia,
+      ...alComite,
+      hallazgo: `${sinRectificar} Con la palabra «mil», las letras dirían ${fmt(a.totalEnNumeros!)}, que es lo que dan las cantidades por sus precios: parece una omisión al escribir. Hay dos criterios: reconocer el error material, porque el precio se identifica sin duda (Resolución N° 6589-2026-TCP-S3, en un caso en que las letras no formaban un número), o atenerse a las letras porque forman un monto válido (Resolución N° 4623-2026-TCP-S6, con esta misma omisión). El comité decide y lo motiva en el acta. ${verificado}`,
+    };
+  }
+  // Los números son la suma de lo ofertado y solo las letras dicen otra cosa:
+  // no es un error de cálculo (César, doc 32, 28/12/2026). Y hacer valer las
+  // letras cambiaría los precios unitarios: incongruencia no subsanable
+  // (César, 29/12/2026). Una letra mal leída no puede dejar fuera a nadie:
+  // solo si el monto en letras consta en el texto de la oferta.
+  if (modalidad === 'precios_unitarios' && j.suma !== null && a.totalEnNumeros !== null && igual(a.totalEnNumeros, j.suma)) {
+    const texto = `${sinRectificar} El total en números es la suma de lo ofertado y solo las letras dicen otro monto: no es un error aritmético que corrijan los evaluadores. Tampoco se aplica la regla de que prevalecen las letras, porque el total dejaría de salir de los precios unitarios ofertados, que no se modifican (numeral 78.3 del Reglamento): la oferta es incongruente y no se subsana (Resoluciones N° 9409-2026-TCP-S1, N° 9810-2026-TCP-S2 y N° 4146-2026-TCP-S2). Hay un criterio distinto: otra Sala hizo valer el monto en letras (Resolución N° 4623-2026-TCP-S6).`;
+    if (a.corroborado && a.letrasEnElTexto) return { ...alComite, resultado: 'no_cumple', confianza: 'alta', hallazgo: `${texto} La oferta no se admite. ${verificado}` };
+    return { ...alComite, hallazgo: `${texto} El comité coteja antes el monto en letras con el anexo, porque esa lectura no se pudo confirmar. ${verificado}` };
+  }
+  // Tres montos distintos: la suma, los números y las letras. La operación se
+  // podría rehacer, pero la Sala vio una incongruencia en un caso así.
+  if (modalidad === 'precios_unitarios' && j.suma !== null && a.totalEnNumeros !== null && j.letras !== null && !igual(a.totalEnNumeros, j.letras)) {
+    return {
+      ...alComite,
+      hallazgo: `${sinRectificar} Son tres montos distintos: el total en números, el de letras y lo que dan las cantidades por sus precios (${fmt(j.suma)}). A precios unitarios los evaluadores corrigen la operación sin tocar esos precios (numeral 78.3 del Reglamento), y el total sería ${fmt(j.suma)}; pero en un caso con montos que no coincidían entre sí la Sala vio una incongruencia sustancial (Resolución N° 4146-2026-TCP-S2). El comité decide si el precio se sabe sin duda. ${verificado}`,
     };
   }
   if (modalidad === 'precios_unitarios' && j.suma !== null) {
@@ -651,6 +726,7 @@ export function juzgarIncongruencia(
       confianza: 'alta',
       verificada: true,
       montoRectificado: j.suma,
+      razonDelMonto: 'total rectificado por los evaluadores (art. 78.3 del Reglamento)',
       hallazgo: `${sinRectificar} La modalidad de pago es a precios unitarios: los evaluadores rectifican la operación de oficio conforme al numeral 78.3 del Reglamento, conservando los precios unitarios ofertados, y el total de la oferta es ${fmt(j.suma)}. La rectificación se registra en el acta; la oferta se admite y se evalúa con ese total (Resolución N° 04299-2026-TCP-S2). ${verificado}`,
       evidencia,
     };
@@ -722,7 +798,7 @@ export function apartarPrecio(fichas: FichaRequisito[], simultanea: boolean): { 
 export async function revisarPrecio(ficha: FichaRequisito, texto: string, lector?: LectorDePaginas, nombre?: string, textoBases = ''): Promise<FichaRequisito> {
   const leidos = await leerAnexosDePrecio(texto, lector, nombre);
   if (leidos.length === 0) return ficha;
-  const cuentas = revisarCuentas(ficha, leidos, !!lector, textoBases);
+  const cuentas = revisarCuentas(ficha, leidos, !!lector, textoBases, texto);
   const { aviso, unidades, comparados } = await compararBienes(leidos, textoBases).catch(() => ({ aviso: null, unidades: [], comparados: false }));
   return conHallazgos(conLosBienes(cuentas, aviso), leidos, { texto, textoBases, aviso, unidades, comparados });
 }
@@ -746,6 +822,7 @@ export function conHallazgos(
     unidades: x.unidades,
     bienesQueFaltan: x.aviso,
     bienesComparados: x.comparados,
+    versiones: versionesDistintas(leidos, x.texto),
   });
   const dicho = hallazgosEnTexto(r);
   const alComite = f.resultado === 'cumple' && pideVerificar(r);
@@ -808,7 +885,8 @@ export function comoControl(f: FichaRequisito): FichaRequisito | null {
   // Aquí decide el comité: los hallazgos no pueden decir otra cosa.
   const ofertaRevisada = f.ofertaRevisada && {
     ...f.ofertaRevisada,
-    hallazgos: f.ofertaRevisada.hallazgos.map((h) => (h.resultado === 'no_admitido' ? { ...h, resultado: 'por_verificar' as const, recomendacion: `El comité lo confirma con el anexo. Si es así: ${h.recomendacion.charAt(0).toLowerCase()}${h.recomendacion.slice(1)}` } : h)),
+    // La clase de la inconsistencia no cambia; quién decide, sí.
+    hallazgos: f.ofertaRevisada.hallazgos.map((h) => (h.resultado === 'no_admitido' || (h.resultado === 'incongruencia' && f.resultado === 'no_cumple') ? { ...h, ...(h.resultado === 'no_admitido' ? { resultado: 'por_verificar' as const } : {}), recomendacion: `El comité lo confirma con el anexo. Si es así: ${h.recomendacion.charAt(0).toLowerCase()}${h.recomendacion.slice(1)}` } : h)),
   };
   return { ...f, ...(ofertaRevisada ? { ofertaRevisada } : {}), resultado: 'revision_humana', subsanable: false };
 }
@@ -825,12 +903,69 @@ async function compararBienes(leidos: AnexoDePrecio[], textoBases: string): Prom
   return { aviso: aviso ? { texto: aviso, comprobada } : null, unidades: conOtraUnidad(pedidos, ofertados), comparados: pedidos.length > 0 };
 }
 
-function revisarCuentas(ficha: FichaRequisito, leidos: AnexoDePrecio[], deLaImagen: boolean, textoBases: string): FichaRequisito {
+/** Lo que cambia entre dos Anexos N° 6 que ofertan lo mismo. */
+export interface VersionesDistintas {
+  paginas: Array<number | undefined>;
+  filas: Array<{ descripcion: string; unitario: boolean; montos: [number, number] }>;
+  /** Las dos lecturas constan en el texto de la oferta. */
+  corroboradas: boolean;
+}
+
+/**
+ * Dos Anexos N° 6 con la misma lista y distinto precio (César, 29/12/2026:
+ * «presentación de dos precios unitarios diferentes para una misma partida»).
+ * Si son de ítems distintos no son dos versiones.
+ */
+export function versionesDistintas(leidos: AnexoDePrecio[], textoOferta: string): VersionesDistintas | null {
+  const llave = (t: string | undefined) => (t ?? '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+  const hojas = textoOferta.split(/(?==== P[áa]gina \d+ ===)/);
+  const item = (a: AnexoDePrecio) => (a.pagina ? hojas.find((h) => h.startsWith(`=== Página ${a.pagina} ===`)) : undefined)?.match(/(?<![a-zñ])[íi]tem\s*(?:n[°º.]*\s*)?(\d{1,3})\b/i)?.[1];
+  const con = leidos.filter((a) => !a.presupuesto && a.items.length > 0 && a.items.every((i) => llave(i.descripcion).length > 3) && new Set(a.items.map((i) => llave(i.descripcion))).size === a.items.length);
+  for (let i = 0; i < con.length; i++) {
+    for (let k = i + 1; k < con.length; k++) {
+      const [a, b] = [con[i], con[k]];
+      const [de, y] = [item(a), item(b)];
+      if (a.items.length !== b.items.length || (de && y && de !== y)) continue;
+      const pares = a.items.map((x) => [x, b.items.find((z) => llave(z.descripcion) === llave(x.descripcion) && z.cantidad === x.cantidad)] as const);
+      if (pares.some(([, z]) => !z)) continue;
+      const filas = pares.flatMap(([x, z]) => {
+        const unitario = x.precioUnitario !== null && z!.precioUnitario !== null;
+        const [p, q] = unitario ? [x.precioUnitario, z!.precioUnitario] : [x.subtotal, z!.subtotal];
+        return p !== null && q !== null && Math.abs(p - q) > 0.005 ? [{ descripcion: x.descripcion!, unitario, montos: [p, q] as [number, number] }] : [];
+      });
+      if (filas.length) return { paginas: [a.pagina, b.pagina], filas, corroboradas: !!a.corroborado && !!b.corroborado };
+    }
+  }
+  return null;
+}
+
+/** «Arena: S/ 46.00 y S/ 48.00». */
+export const enDosVersiones = (v: VersionesDistintas) => `${v.filas.slice(0, 4).map((f) => `«${f.descripcion.slice(0, 80)}», ${fmt(f.montos[0])} y ${fmt(f.montos[1])}`).join('; ')}${v.filas.length > 4 ? `; y ${v.filas.length - 4} más` : ''}`;
+
+export function revisarCuentas(ficha: FichaRequisito, leidos: AnexoDePrecio[], deLaImagen: boolean, textoBases: string, textoOferta = ''): FichaRequisito {
   const juicios = leidos.map((a) => ({ a, j: juzgarPrecio(a) }));
+  const versiones = versionesDistintas(leidos, textoOferta);
+  if (versiones) {
+    const modalidad = modalidadDePago(textoBases);
+    const seguro = versiones.corroboradas && modalidad === 'precios_unitarios' && versiones.filas.some((f) => f.unitario);
+    const hojas = versiones.paginas.filter((n): n is number => !!n);
+    return {
+      ...ficha,
+      resultado: seguro ? 'no_cumple' : 'revision_humana',
+      subsanable: false,
+      naturalezaDefecto: 'sustancial',
+      confianza: seguro ? 'alta' : 'media',
+      verificada: true,
+      hallazgo:
+        `La oferta trae dos Anexos N° 6${hojas.length === 2 && hojas[0] !== hojas[1] ? ` (páginas ${hojas[0]} y ${hojas[1]})` : ''} para lo mismo, con precios distintos: ${enDosVersiones(versiones)}. ` +
+        `No se elige uno ni se pide al postor que diga cuál quiso ofertar: la prevalencia de las letras solo resuelve cómo se escribió un mismo monto, y el numeral 78.3 del Reglamento no permite cambiar un precio unitario. Es una incongruencia que no se subsana (Resolución N° 9810-2026-TCP-S2). ` +
+        (seguro ? 'La oferta no se admite.' : 'El comité comprueba en los dos anexos que sean del mismo ítem y que los precios se leyeron bien.'),
+    };
+  }
   const malo = juicios.find((x) => x.j.estado === 'incongruente');
   if (malo) return juzgarIncongruencia(ficha, malo.a, malo.j, modalidadDePago(textoBases), deLaImagen);
   // Partidas de una obra que no cuadran con el costo directo: al comité.
-  const dudoso = juicios.find((x) => x.j.estado === 'partidas_por_revisar');
+  const dudoso = juicios.find((x) => x.j.estado === 'partidas_por_revisar' || x.j.estado === 'letras_defectuosas');
   if (dudoso) {
     return {
       ...ficha,
@@ -842,18 +977,26 @@ function revisarCuentas(ficha: FichaRequisito, leidos: AnexoDePrecio[], deLaImag
     };
   }
   const observabaElMonto = /letra|literal|error material|transcrip|redacci|monto|precio|incongruen|discrepan/i.test(ficha.hallazgo ?? '');
-  const todos = juicios.every((x) => x.j.estado === 'conforme' || x.j.estado === 'prevalecen_letras');
+  const todos = juicios.every((x) => ['conforme', 'prevalecen_letras', 'error_material'].includes(x.j.estado));
+  // El precio con el que se sigue: las letras que prevalecen o, si las letras
+  // no eran un número, el total que confirman las cuentas.
+  const [solo] = juicios;
+  const vale = juicios.length === 1 && solo.j.estado === 'prevalecen_letras' ? solo.j.letras : juicios.length === 1 && solo.j.estado === 'error_material' ? solo.a.totalEnNumeros : null;
+  const conMonto = vale === null ? {} : { montoRectificado: vale, razonDelMonto: solo.j.estado === 'error_material' ? 'total en números, que confirman las cuentas del anexo' : 'monto en letras, que prevalece según las Bases' };
+  const material = juicios.find((x) => x.j.estado === 'error_material');
   if (ficha.resultado !== 'cumple' && observabaElMonto && todos) {
     const detalle = juicios.map((x) => x.j.detalle).join(' ');
     return {
       ...ficha,
+      ...conMonto,
       resultado: 'cumple',
       subsanable: undefined,
       naturalezaDefecto: 'ninguno',
       confianza: 'alta',
       verificada: true,
-      hallazgo: `${detalle} ${deLaImagen ? 'Leído de la imagen del anexo: la observación anterior provenía de la transcripción del escaneo, no del documento.' : 'La observación anterior no se confirma con las cuentas del anexo.'}`,
+      hallazgo: material ? detalle : `${detalle} ${deLaImagen ? 'Leído de la imagen del anexo: la observación anterior provenía de la transcripción del escaneo, no del documento.' : 'La observación anterior no se confirma con las cuentas del anexo.'}`,
     };
   }
-  return ficha;
+  if (ficha.resultado !== 'cumple') return ficha;
+  return { ...ficha, ...conMonto, ...(material ? { hallazgo: `${ficha.hallazgo} ${material.j.detalle}`.trim() } : {}) };
 }

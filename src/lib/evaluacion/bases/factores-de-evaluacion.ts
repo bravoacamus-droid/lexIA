@@ -88,7 +88,7 @@ const NOMBRES: Array<[FactorDeLaMatriz, string, RegExp]> = [
   ['calificaciones_postor', 'Calificaciones adicionales del postor', /CALIFICACIONES\s+(?:ADICIONALES\s+)?DEL\s+POSTOR/],
   ['certificaciones_postor', 'Certificaciones adicionales del postor', /CERTIFICACIONES\s+(?:ADICIONALES\s+)?DEL\s+POSTOR/],
   ['capacitaciones_postor', 'Capacitaciones del postor', /CAPACITACI[ÓO]N(?:ES)?\s+DEL\s+POSTOR/],
-  ['capacitacion_entidad', 'Capacitación al personal de la entidad', /CAPACITACI[ÓO]N(?:ES)?(?:\s+AL\s+PERSONAL(?:\s+DE\s+LA\s+ENTIDAD)?(?:\s+CONTRATANTE)?)?(?![A-ZÁÉÍÓÚ]|\s+(?:DEL|Y|EN)\b)/],
+  ['capacitacion_entidad', 'Capacitación al personal de la entidad contratante', /CAPACITACI[ÓO]N(?:ES)?(?:\s+AL\s+PERSONAL(?:\s+DE\s+LA\s+ENTIDAD)?(?:\s+CONTRATANTE)?)?(?![A-ZÁÉÍÓÚ]|\s+(?:DEL|Y|EN)\b)/],
   ['social', 'Sostenibilidad social', /SOSTENIBILIDAD\s+SOCIAL/],
   ['ambiental', 'Sostenibilidad ambiental', /SOSTENIBILIDAD\s+AMBIENTAL/],
   ['integridad', 'Integridad en la contratación pública', /INTEGRIDAD\s+EN\s+LA\s+CONTRATACI[ÓO]N/],

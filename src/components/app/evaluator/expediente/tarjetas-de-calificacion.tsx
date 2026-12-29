@@ -207,6 +207,9 @@ function tarjetaDelContrato(c: ContratacionEvaluada): Tarjeta {
       ['Fecha de término', c.fechaTermino],
       ['Especialidad', c.clasificacion?.especialidad],
       ['Subespecialidad', c.clasificacion?.subespecialidad],
+      ['Titular original', c.titularidad?.titular],
+      ['Quién la aporta', c.titularidad?.aportante],
+      ['Tipo de experiencia', c.titularidad?.tipo],
     ]),
     derecha: conDatos([
       ['Importe declarado', soles(c.montoDeclarado)],
@@ -214,6 +217,8 @@ function tarjetaDelContrato(c: ContratacionEvaluada): Tarjeta {
       ['Monto del contrato', total && Math.abs(total - c.montoDeclarado) > 1 ? soles(total) : ''],
       ['Participación', participacionDe(c)],
       ['Documento de cierre', mayuscula(c.documentoDeCierre.trim().replace(/\.$/, ''))],
+      ['Declaración jurada (72.3)', c.titularidad?.declaracion],
+      ['Resultado documental', c.titularidad?.resultado],
     ]),
     destacado: 'Monto computable',
     observacion: [

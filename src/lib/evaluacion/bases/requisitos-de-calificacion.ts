@@ -34,6 +34,10 @@
  *   · 240-2026: las bases quedaron con «horas lectivas», aunque nadie
  *     discutió ese punto; la Resolución N° 3168-2026 vio en lo mismo un
  *     vicio y anuló. Se citan los dos.
+ *   · 711-2026: la Entidad suprimió un local de 600 m² al responder el
+ *     cuestionamiento, y 233-2026 mantuvo uno de 200 m² porque explicó para
+ *     qué servía. Es lo que respondió César el 29/12/2026: un área sin razón
+ *     se cae sola; con su sustento, se queda.
  *   · 243-2024, 544-2025 y 074-2025 no resuelven estos puntos. Los
  *     pronunciamientos 319-2021, 357-2019 y 196-2021, las resoluciones
  *     2854-2023, 1907-2024, 2621-2024, 2530-2024 y 4188-2024 y la Opinión
@@ -547,6 +551,8 @@ export const PRECEDENTES_DE_CALIFICACION: Record<ReglaDeCalificacion, Precedente
     p('Pronunciamiento N° 293-2026/OECE-DSAT', 'Una oficina administrativa de 50 m² no guardaba relación con un servicio que se ejecuta en campo: la Entidad la suprimió.'),
   ],
   infra_medidas: [
+    p('Pronunciamiento N° 711-2026/OECE-DSAT', 'Se cuestionó un local de 600 m² dentro del distrito para un servicio que se presta de forma itinerante. La Entidad reconsideró, lo suprimió, y el OECE acogió el pedido.'),
+    p('Pronunciamiento N° 233-2026/OECE-DSAT', 'En sentido distinto: el área de 200 m² se mantuvo porque la Entidad explicó qué se hacía ahí. Se retiraron la cochera y la zona de poca afluencia de tránsito, que no tenían relación directa con el servicio.'),
     p('Pronunciamiento N° 209-2024/OSCE-DGR', 'La Entidad explicó el área del taller ambiente por ambiente, según los vehículos por atender, y el área se mantuvo. Sobre la distancia, reconoció que fijarla limitaría la participación (régimen anterior).'),
   ],
   infra_anticipada: [],
@@ -703,7 +709,7 @@ export function fichaDeCalificacion(x: PuntoHallado, documento: 'El requerimient
         ...observa,
         control: '6.2.3',
         titulo: 'La capacitación solo admite horas lectivas',
-        problema: `${documento} ${pide} la capacitación en «horas lectivas».${repite} Las bases estándar admiten horas lectivas, académicas o pedagógicas, «sin distinción entre estas».`,
+        problema: `${documento} ${pide} la capacitación en «horas lectivas».${repite} Las bases estándar admiten horas lectivas, académicas o pedagógicas, «sin distinción entre estas»: el tipo de capacitación es más amplio que el que se pide.`,
         porQueImporta: 'Un certificado puede decir «horas académicas» por el mismo curso y la misma duración. Exigir una sola denominación descarta capacitación válida.',
         solicitud: 'Se solicita precisar que las horas pueden ser lectivas, académicas o pedagógicas, sin distinción.',
         correccion: 'Cambiar «horas lectivas» por «horas», y mantener la advertencia de las bases estándar: pueden ser lectivas, académicas o pedagógicas, sin distinción entre estas.',
@@ -824,7 +830,7 @@ export function fichaDeCalificacion(x: PuntoHallado, documento: 'El requerimient
         problema: `${documento} ${v('fija', 'fijan')} ${cosas} de la infraestructura estratégica.${repite} No es ilegal por sí solo, pero cada límite necesita una razón ligada a la prestación.`,
         porQueImporta: 'Un número sin explicación puede dejar fuera locales que sirven igual. Y una distancia sin decir cómo se mide —en línea recta o por la ruta, desde qué punto— se puede calcular de dos maneras.',
         solicitud: `Se consulta a la Entidad:\n1. ¿Qué cálculo o qué necesidad sustenta ${cosas}, y consta en la estrategia de contratación?\n2. ¿Hay varios proveedores que lo cumplan?${n.cosas?.some((c) => /distancia/.test(c)) ? '\n3. ¿Desde qué punto y cómo se mide la distancia?' : ''}`,
-        correccion: 'Dejar el cálculo en la estrategia de contratación y expresar la necesidad por lo que el local debe permitir (cuántos equipos atiende, en cuánto tiempo se llega). Si no hay sustento, retirar el límite.',
+        correccion: 'Dejar el cálculo en la estrategia de contratación y expresar la necesidad por lo que el local debe permitir (cuántos equipos atiende, en cuánto tiempo se llega). Si no hay sustento, conviene retirar el límite ahora: es lo que suele pasar cuando un participante lo cuestiona.',
         fundamento: [DESPROPORCION, IGUALDAD],
         tema: /[áa]rea|metr|m2|m²|distancia|radio|kil[óo]metr|\bkm|distrito|ubicaci|zona/i,
         salvo: /propi|licencia/i,
@@ -903,7 +909,7 @@ export function fichaDeCalificacion(x: PuntoHallado, documento: 'El requerimient
         severidad: 'bajo',
         control: '6.3.3',
         titulo: 'Confirmar por qué el reparto del consorcio es fijo',
-        problema: `Con las reglas del documento, dos consorciados solo pueden repartirse ${n.cuentas?.cadaUno} % y ${100 - (n.cuentas?.cadaUno ?? 0)} %: no queda margen para otra distribución. Se puede cumplir, y el OECE lo ha mantenido cuando la Entidad lo sustentó.`,
+        problema: `Con las reglas del documento, dos consorciados solo pueden repartirse ${n.cuentas?.cadaUno} % y ${100 - (n.cuentas?.cadaUno ?? 0)} %: no queda margen para otra distribución. Se puede cumplir, y el OECE lo ha mantenido cuando la Entidad lo sustentó y lo ratificó en su informe.`,
         porQueImporta: 'Un reparto fijo obliga a que cada empresa asuma una parte que quizá no corresponde con lo que sabe hacer, y puede reducir el número de consorcios.',
         solicitud: 'Se consulta a la Entidad:\n1. ¿Qué característica de la prestación hace necesario ese reparto, y consta en la estrategia de contratación?\n2. ¿Varios proveedores pueden cumplirlo?',
         correccion: 'Dejar el sustento en la estrategia de contratación. Si no lo hay, fijar un mínimo que permita más de una distribución.',

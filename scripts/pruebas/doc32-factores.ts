@@ -168,7 +168,12 @@ console.log('\n── Lo administrativo ──');
 {
   const c4 = cuadro([['OFERTA ECONÓMICA', '40 puntos'], ['PLAZO DE ENTREGA', '60 puntos']]);
   ok('certificado médico sin decir cuándo se presenta', bases('be-1', { c3: 'El personal deberá presentar certificado médico ocupacional.', c4 }).ids.includes('regla-sst-sin-momento'));
-  ok('«antes del inicio» ya lo dice', !bases('be-1', { c3: 'El personal deberá presentar certificado médico ocupacional antes del inicio del servicio.', c4 }).ids.includes('regla-sst-sin-momento'));
+  const alInicio = bases('be-1', { c3: 'El personal deberá presentar certificado médico ocupacional antes del inicio del servicio.', c4 }).ids;
+  ok('«antes del inicio» dice cuándo, pero no basta (César, 29/12/2026)', !alInicio.includes('regla-sst-sin-momento') && alInicio.includes('regla-sst-al-inicio'));
+  ok('en lista, con el momento en el rótulo', bases('be-1', { c3: 'El contratista antes del inicio efectivo del servicio deberá presentar los siguientes documentos: registros de entrega de equipos de protección personal; plan anual de seguridad y salud en el trabajo.', c4 }).ids.includes('regla-sst-al-inicio'));
+  ok('para el perfeccionamiento: nada que decir', !bases('be-1', { c3: 'El contratista deberá presentar el certificado médico ocupacional para el perfeccionamiento del contrato, antes del inicio del servicio.', c4 }).ids.some((x) => /sst/.test(x)));
+  ok('lo de cada mes no es un documento de entrada', !bases('be-1', { c3: 'El contratista deberá presentar los registros de capacitación en seguridad cada mes, antes del inicio de las labores.', c4 }).ids.some((x) => /sst/.test(x)));
+  ok('la póliza SCTR antes del inicio no se observa', !bases('be-1', { c3: 'El contratista deberá presentar la póliza de SCTR antes del inicio del servicio.', c4 }).ids.some((x) => /sst/.test(x)));
 
   ok('sin presentarlo no se ingresa: el momento es el ingreso', !bases('be-1', { c3: 'No se permitirá el ingreso del personal que no presente la constancia de SCTR vigente.', c4 }).ids.includes('regla-sst-sin-momento'));
   ok('la oración de al lado, con sus plazos, no lo salva', bases('be-1', { c3: 'La visita se hace en dos (2) horas. El personal deberá presentar certificado médico ocupacional.', c4 }).ids.includes('regla-sst-sin-momento'));
