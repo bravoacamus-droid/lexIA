@@ -14,6 +14,7 @@ import {
   Sparkles,
   BookOpen,
 } from 'lucide-react';
+import { ArchivosOriginales } from '@/components/app/archivos-originales';
 import { Button } from '@/components/ui/button';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { Card } from '@/components/ui/card';
@@ -172,6 +173,7 @@ export function EvaluationResultView({
       </div>
 
       <div className="container max-w-7xl py-8 space-y-8">
+        <ArchivosOriginales de="evaluacion" id={id} />
         {/* Header */}
         <motion.header
           initial={{ opacity: 0, y: 6 }}

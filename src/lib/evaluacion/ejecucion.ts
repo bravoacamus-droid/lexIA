@@ -21,6 +21,7 @@
  * El resultado es el mismo de antes (`version: 'etapas-1'`), así que la
  * pantalla del resultado y el acta no cambian.
  */
+import type { Original } from '@/lib/archivos/originales';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { paginasSinTexto, textoConPaginas, textoPorPagina } from '@/lib/ai/pdf';
 import { textoAprovechable } from '@/lib/ai/texto-documento';
@@ -181,6 +182,8 @@ export interface Progreso {
   expediente?: DatosDelExpediente | null;
   /** Ofertas definitivas: las Bases que ya se leyeron en la subetapa inicial (`precalificacion.ts`). */
   basesHeredadas?: { texto: string; lectura: LecturaBases };
+  /** Los documentos que llegaron en cada segunda evaluación, para descargarlos. */
+  archivos?: Original[];
   /** Cuándo empezó esta evaluación (o esta ronda), para el reloj de la pantalla. */
   iniciada?: string;
 }
@@ -1361,7 +1364,7 @@ async function cerrarRonda(
       status: 'done',
       result: resultado,
       completed_at: new Date().toISOString(),
-      progreso: { version: 1, resumen },
+      progreso: { version: 1, resumen, ...(p.archivos ? { archivos: p.archivos } : {}) },
       corriendo_hasta: null,
     })
     .eq('id', id);
@@ -1605,7 +1608,7 @@ export async function avanzarEvaluacion(
       status: 'done',
       result: resultado,
       completed_at: new Date().toISOString(),
-      progreso: { version: 1, resumen },
+      progreso: { version: 1, resumen, ...(p.archivos ? { archivos: p.archivos } : {}) },
       // Los textos leídos se conservan aparte (migración 0085): la segunda
       // evaluación y cualquier revisión los necesitan, y volver a
       // transcribir cuesta minutos y no da el mismo texto.

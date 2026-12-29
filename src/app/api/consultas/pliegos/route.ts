@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient, createClient } from '@/lib/supabase/server';
+import { carpetaDelPliego } from '@/lib/archivos/originales';
+import { moverA } from '@/lib/consultas/documento-subido';
 import { filaParaGuardar, leerPliego } from '@/lib/consultas/repositorio';
 import { filasDeUnaFormulacion } from '@/lib/consultas/incorporar';
 import { TOPE_BASES } from '@/lib/consultas/datos-de-las-bases';
@@ -20,6 +22,7 @@ const Nuevo = z.object({
   /** Lo que devolvió `/api/consultas/leer-bases`. */
   basesTexto: z.string().max(TOPE_BASES).default(''),
   basesNombre: z.string().max(200).default(''),
+  basesRuta: z.string().max(600).optional(),
   /** Absolver una formulación propia: trae sus datos y sus solicitudes. */
   formulacionId: z.string().uuid().optional(),
 });
@@ -82,6 +85,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'insert_failed', detail: error?.message }, { status: 500 });
   }
   const id = (data as { id: string }).id;
+  // Las bases que se leyeron antes de crearlo pasan a su carpeta.
+  if (d.basesRuta?.startsWith(`${user.id}/consultas/nuevas/`) && !d.basesRuta.includes('..')) {
+    await moverA(createAdminClient(), d.basesRuta, carpetaDelPliego(user.id, id));
+  }
   const filas = origen ? filasDeUnaFormulacion(origen.formulaciones, origen.encabezado.participante ?? '').map((f) => filaParaGuardar(id, f)) : [];
   if (filas.length) {
     const { error: e2 } = await supabase.from('entradas_consulta').insert(filas as never);

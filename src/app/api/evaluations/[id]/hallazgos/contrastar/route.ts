@@ -12,6 +12,7 @@
  * Cobra 2 créditos de la herramienta del requerimiento (menor o de
  * selección) antes de llamar al modelo y los devuelve si falla.
  */
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -45,7 +46,7 @@ async function textoDelRequerimiento(ruta: string): Promise<string | undefined> 
   }
 }
 
-export async function POST(req: Request, ctx: { params: { id: string } }) {
+export const POST = rutaConGasto('contraste_de_observacion', async (req: Request, ctx: { params: { id: string } }) => {
   const c = await cargarEvaluacionDeRequerimiento(ctx.params.id);
   if ('error' in c) return c.error;
   const p = Cuerpo.safeParse(await req.json().catch(() => null));
@@ -87,4 +88,4 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
       { status: 502 },
     );
   }
-}
+});

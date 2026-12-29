@@ -1,11 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { AppSidebar } from '@/components/app/app-sidebar';
 import { AppTopbar } from '@/components/app/app-topbar';
 import { BarraInferiorMovil } from '@/components/app/barra-inferior-movil';
 import { CommandPalette } from '@/components/app/command-palette';
 import { NavProgress } from '@/components/app/nav-progress';
+import { familiaDeLaRuta } from '@/lib/navegacion/familia-de-la-ruta';
 import { useUiStore } from '@/lib/stores/ui';
 import type { ResumenDePlan } from '@/lib/billing/resumen-de-tarjeta';
 import type { Permiso } from '@/lib/auth/permisos';
@@ -43,6 +45,15 @@ export function AppShell({ user, plan, children }: Props) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const familia = familiaDeLaRuta(usePathname());
+
+  // Las ventanas y los menús se pintan fuera de <main>: toman el color de aquí.
+  useEffect(() => {
+    document.documentElement.dataset.familia = familia;
+    return () => {
+      delete document.documentElement.dataset.familia;
+    };
+  }, [familia]);
 
   useEffect(() => {
     setMounted(true);
@@ -65,23 +76,27 @@ export function AppShell({ user, plan, children }: Props) {
   const margenDeEscritorio = mounted && sidebarCollapsed ? '64px' : '264px';
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen bg-lienzo">
       <NavProgress />
-      <AppSidebar
-        user={user}
-        plan={plan}
-        mobileOpen={mobileSidebarOpen}
-        onMobileClose={() => setMobileSidebarOpen(false)}
-      />
+      <div data-familia="neutra" className="contents">
+        <AppSidebar
+          user={user}
+          plan={plan}
+          mobileOpen={mobileSidebarOpen}
+          onMobileClose={() => setMobileSidebarOpen(false)}
+        />
+      </div>
       <div
         className="flex min-w-0 flex-1 flex-col transition-[margin] duration-200 md:[margin-left:var(--margen-escritorio)]"
         style={{ ['--margen-escritorio' as never]: margenDeEscritorio }}
       >
-        <AppTopbar
-          user={user}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-        />
+        <div data-familia="neutra" className="contents">
+          <AppTopbar
+            user={user}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          />
+        </div>
         {/* IMPORTANTE (fallo reportado por César el 08/07/2026):
             antes había `overflow-x-hidden` para contener elementos anchos
             que provocaban desplazamiento horizontal. Pero cualquier
@@ -91,9 +106,11 @@ export function AppShell({ user, plan, children }: Props) {
             `overflow-x-clip` recorta el desborde SIN crear un contexto de
             desplazamiento, así que los `sticky` de dentro siguen vivos.
             El `pb-16 md:pb-0` deja sitio a la barra inferior del móvil. */}
-        <main className="min-w-0 flex-1 overflow-x-clip pb-16 md:pb-0">{children}</main>
+        <main data-familia={familia} className="min-w-0 flex-1 overflow-x-clip bg-lienzo pb-16 md:pb-0">{children}</main>
       </div>
-      <BarraInferiorMovil role={user.profile_role} permisos={user.permisos} />
+      <div data-familia="neutra" className="contents">
+        <BarraInferiorMovil role={user.profile_role} permisos={user.permisos} />
+      </div>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>
   );

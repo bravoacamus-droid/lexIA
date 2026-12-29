@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { cn } from '@/lib/utils';
 
 const TONOS = {
-  azul: 'bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300',
+  azul: 'bg-consultar-50 text-consultar-700 dark:bg-consultar-950/60 dark:text-consultar-300',
   verde: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
   ambar: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
   gris: 'bg-secondary text-muted-foreground',

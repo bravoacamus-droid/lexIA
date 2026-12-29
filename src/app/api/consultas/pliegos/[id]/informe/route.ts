@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { textoDeLoSubido } from '@/lib/consultas/documento-subido';
+import { archivosBajo, carpetaDelPliego } from '@/lib/archivos/originales';
+import { borrarSubidas } from '@/lib/archivos/borrar-subidas';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +14,8 @@ const TOPE_TEXTO = 200_000;
 /**
  * POST — carga el informe del área usuaria con que se contrasta cada
  * absolución del pliego (César, doc 30, pregunta 9, 22/12/2026). `{ ruta,
- * nombre }` de lo subido a Storage. Se guarda solo su texto: el archivo no.
+ * nombre }` de lo subido a Storage.
+ * El archivo queda en la carpeta del pliego 30 días.
  */
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const supabase = createClient();
@@ -31,7 +34,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!data) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   const antes = data as { informe_area_usuaria: string | null; informe_nombre: string | null };
 
-  const r = await textoDeLoSubido(req, user.id, TOPE_TEXTO);
+  const r = await textoDeLoSubido(req, user.id, TOPE_TEXTO, `${carpetaDelPliego(user.id, params.id)}/informe`);
   if (!r.ok) return NextResponse.json({ error: r.error, detail: r.detail }, { status: r.status });
 
   // Puede haber varios: el informe y una precisión posterior (prototipo de
@@ -62,5 +65,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
     .eq('id', params.id)
     .eq('user_id', user.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const suyos = await archivosBajo(supabase, `${carpetaDelPliego(user.id, params.id)}/informe`).catch(() => []);
+  await borrarSubidas(supabase, user.id, suyos.map((a) => a.ruta), `informe quitado del pliego ${params.id}`);
   return NextResponse.json({ ok: true });
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { z } from 'zod';
 import { respuestaDeRechazo, usarHerramienta } from '@/lib/billing/creditos';
 import { estadoDelExpediente, fallo, sesion } from '@/lib/ejecucion/api';
@@ -12,7 +13,7 @@ export const maxDuration = 300;
  * Genera el documento en el nivel que el expediente permite (sección
  * 19) y lo audita en el acto (sección 16). Cuenta como una generación.
  */
-export async function POST(req: Request, { params }: { params: { id: string; aid: string } }) {
+export const POST = rutaConGasto('ejecucion_redaccion', async (req: Request, { params }: { params: { id: string; aid: string } }) => {
   const s = await sesion();
   if ('error' in s) return s.error;
   const p = z
@@ -41,4 +42,4 @@ export async function POST(req: Request, { params }: { params: { id: string; aid
     await cobro.reembolsar('la redacción falló');
     return fallo(e);
   }
-}
+});

@@ -20,6 +20,7 @@ import {
   Copy,
   ClipboardCheck,
 } from 'lucide-react';
+import { ArchivosOriginales } from '@/components/app/archivos-originales';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -310,6 +311,8 @@ export function EditorDePliego({
 
       <DatosDelProcedimiento encabezado={encabezado} esAbsolucion={esAbsolucion} creado={pliego.creado} alGuardar={guardarEncabezado} />
 
+      <ArchivosOriginales de="pliego" id={pliego.id} version={`${bases ?? ''}|${informe?.nombre ?? ''}|${entradas.length}`} />
+
       <DocumentosDeContraste
         pliegoId={pliego.id}
         esAbsolucion={esAbsolucion}
@@ -529,23 +532,23 @@ export function EditorDePliego({
       </Tarjeta>
 
       {/* ── La barra de abajo, con lo seleccionado ── */}
-      <div className="sticky bottom-20 z-20 md:bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-noche-950 px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-2xl">
+      <div className="sticky bottom-20 z-20 md:bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-ficha-alta backdrop-blur-sm sm:px-5 sm:py-3.5">
         <div>
           <p className="text-[14px] font-bold">
             {marcadas.size > 0 ? `${marcadas.size} ${marcadas.size === 1 ? 'registro seleccionado' : 'registros seleccionados'}` : entradas.length === 1 ? 'El único registro' : `Todos los ${entradas.length} registros`}
           </p>
-          <p className="hidden text-[12.5px] text-white/70 sm:block">
+          <p className="hidden text-[12.5px] text-muted-foreground sm:block">
             Word institucional y preparación para el SEACE
             {cuentas.registradas > 0 && ` · ${cuentas.registradas} de ${cuentas.total} ya en el SEACE`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild className="bg-white text-noche-900 hover:bg-brand-50 dark:bg-white dark:hover:bg-brand-50">
+          <Button asChild variant="outline">
             <a href={`/api/consultas/pliegos/${pliego.id}/export${seleccion}`}>
               <FileText className="h-4 w-4" /> Descargar Word
             </a>
           </Button>
-          <Button onClick={() => setVentana('seace')}>
+          <Button variant="evaluar" onClick={() => setVentana('seace')}>
             <Link2 className="h-4 w-4" /> <span><span className="hidden sm:inline">Preparar exportación</span><span className="sm:hidden">Pasar al</span> SEACE</span>
           </Button>
         </div>

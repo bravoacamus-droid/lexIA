@@ -598,6 +598,16 @@ export function condicionesDeLaPrestacion(id: string | null | undefined, plantil
 /** El objeto con su tipo: antes las dos consultorías eran una sola. */
 export const objetoAlDia = (objeto: Objeto | null, tipo: string | null): Objeto | null => tipoPorId(tipo)?.objeto ?? objeto;
 
+/**
+ * No hay formato oficial de consultoría de obra para contratos menores: se
+ * usan los términos de referencia de consultoría. Se cambiaba en silencio; la
+ * guía de César (28/12/2026) pide decirlo y que se confirme la vía.
+ */
+export const avisoDeObjetoEnVia = (objeto: Objeto | null, via: Via | null): string | null =>
+  objeto === 'consultoria_obra' && objetoEnVia(objeto, via) === 'consultoria'
+    ? 'La consultoría de obra no tiene un formato propio en contratos menores: se usarán los términos de referencia de consultoría. Confirma con la DEC que esta es la vía.'
+    : null;
+
 /** El mismo objeto en otra vía: la consultoría de obra menor va como consultoría. */
 export function objetoEnVia(objeto: Objeto | null, via: Via | null): Objeto | null {
   if (!objeto || !via) return objeto;

@@ -41,7 +41,7 @@ export default async function RevisorTdrListPage() {
       .eq('mode', 'tdr_audit');
   // Dos consultas: una papelera llena no debe quitarle sitio a las activas.
   const [{ data: activas }, { data: eliminadas }] = await Promise.all([
-    consulta().is('eliminada_en', null).order('created_at', { ascending: false }).limit(100),
+    consulta().is('eliminada_en', null).order('created_at', { ascending: false }).limit(200),
     consulta().not('eliminada_en', 'is', null).order('eliminada_en', { ascending: false }).limit(100),
   ]);
 
@@ -53,7 +53,7 @@ export default async function RevisorTdrListPage() {
     }));
 
   return (
-    <Pagina className="max-w-[1200px]">
+    <Pagina>
       <MigaDePan
         trozos={[
           { label: 'Inicio', href: '/app' },

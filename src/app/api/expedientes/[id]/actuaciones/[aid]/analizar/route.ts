@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { z } from 'zod';
 import { ORDEN_ACTUACIONES, type Actuacion } from '@/lib/ejecucion/catalogo';
 import { estadoDelExpediente, fallo, sesion, sinPlanDeEjecucion } from '@/lib/ejecucion/api';
@@ -14,7 +15,7 @@ export const maxDuration = 300;
  * `actuacion`, la analiza como otra figura: la que LexIA sugirió cuando
  * la pedida no correspondía.
  */
-export async function POST(req: Request, { params }: { params: { id: string; aid: string } }) {
+export const POST = rutaConGasto('ejecucion_analisis', async (req: Request, { params }: { params: { id: string; aid: string } }) => {
   const s = await sesion();
   if ('error' in s) return s.error;
   const sinPlan = await sinPlanDeEjecucion(s.user.id);
@@ -37,4 +38,4 @@ export async function POST(req: Request, { params }: { params: { id: string; aid
   } catch (e) {
     return fallo(e);
   }
-}
+});

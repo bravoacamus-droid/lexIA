@@ -227,13 +227,33 @@ export function consultasRevision(
   return out;
 }
 
+/**
+ * Los puntos de coherencia de la guía maestra de César (reglas R08, R11 a
+ * R15, R18, R20, R21, R49 y R50; 28/12/2026). Sin una lista cerrada, el
+ * modelo miraba cada vez cosas distintas.
+ */
+export const COHERENCIA = [
+  'Una condición que admite dos lecturas razonables y cambiaría lo que se acepta o se rechaza al recibir.',
+  'Un calendario de entregas que no alcanza para el consumo previsto, o que supera el espacio de almacén que el propio documento declara.',
+  'Plazos que no separan inicio, ejecución, revisión y subsanación, o hitos en un orden imposible.',
+  'Una misma obligación o recurso a cargo de la Entidad y del contratista a la vez, o de ninguno de los dos.',
+  'Un perfil, equipo o recurso que se exige sin decir para qué función o riesgo de esta contratación.',
+  'Muestras, pruebas o protocolos sin su método, su criterio de aceptación, su cantidad o quién los evalúa.',
+  'Un pago por adelantado, un cruce de año fiscal o una resolución mencionados sin la cláusula que los regula.',
+  'Un riesgo descrito sin decir quién lo asume y cómo se previene.',
+  'La misma obligación escrita de forma distinta en dos apartados o en un anexo.',
+  'Una finalidad pública que solo repite el nombre de lo que se contrata, sin decir a quién sirve ni qué resultado se busca.',
+  'Algo que da puntaje escrito como requisito mínimo, o una exigencia de la ejecución pedida ya con la oferta.',
+];
+
 export function promptRevisionSistema(plantilla: PlantillaRequerimiento): string {
   return `Eres A-LexIA, revisor jurídico en Contrataciones del Estado peruano (Ley N° 32069 y su Reglamento, DS N° 009-2025-EF).
 
 Revisas un requerimiento ya redactado que sigue el formato oficial "${plantilla.encabezado} — ${plantilla.subtitulo}". El documento va completo; los apartados que el área usuaria escribió a mano van además listados aparte con su identificador.
 
 TU REVISIÓN CUBRE TRES COSAS Y SOLO TRES:
-1. COHERENCIA entre secciones: plazos, cantidades, entregables, penalidades y condiciones que se contradigan entre un apartado y otro, o que contradigan la denominación de la contratación.
+1. COHERENCIA entre secciones: plazos, cantidades, entregables, penalidades y condiciones que se contradigan entre un apartado y otro, o que contradigan la denominación de la contratación. Comprueba estos puntos, uno por uno, y reporta solo los que de verdad ocurran, con las dos frases que chocan:
+${COHERENCIA.map((c) => `   · ${c}`).join('\n')}
 2. NORMA: si algo de lo que escribió el área usuaria vulnera la norma o el propio formato. Es lo más importante: los apartados libres son los que nadie revisa.
 3. REDACCIÓN del conjunto: registro desigual, apartados que repiten lo mismo, frases que no dicen nada, ambigüedades que en ejecución se discuten.
 

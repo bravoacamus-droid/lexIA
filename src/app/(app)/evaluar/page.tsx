@@ -1,16 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import {
-  ClipboardCheck,
-  ScanSearch,
-  FileText,
-  Users,
-  MessagesSquare,
-  ShieldCheck,
-  ArrowRight,
-  Lightbulb,
-  Clock,
-} from 'lucide-react';
+import { ClipboardCheck, ScanSearch, FileText, Users, MessagesSquare, ShieldCheck, ArrowRight, Lightbulb } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/session';
@@ -19,14 +9,9 @@ import { ROBOT_DE, type PoseDelCompanero } from '@/components/marca/robots';
 import { RelativeTime } from '@/components/ui/relative-time';
 import { cn } from '@/lib/utils';
 import { rutaDeEvaluacion } from '@/lib/evaluacion/rutas';
-import {
-  Pagina,
-  MigaDePan,
-  EncabezadoDeSeccion,
-  NotaDelCompanero,
-  TarjetaDeHerramienta,
-  BandaDeConfianza,
-} from '@/components/app/seccion/piezas';
+import { Pagina, MigaDePan, TarjetaDeHerramienta, BandaDeConfianza } from '@/components/app/seccion/piezas';
+
+import { CabeceraDeModulo } from '@/components/app/seccion/modulo';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Evaluar' };
@@ -133,20 +118,13 @@ export default async function EvaluarPage() {
     <Pagina>
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Evaluar' }]} />
 
-      <EncabezadoDeSeccion
+      <CabeceraDeModulo
         icono={ClipboardCheck}
         familia="evaluar"
-        titulo="Evaluar con A-LexIA"
-        bajada="Analiza cada etapa del procedimiento de selección con sustento normativo."
-        aside={
-          <div className="flex items-end justify-end gap-3">
-            <NotaDelCompanero icono={ShieldCheck} familia="evaluar" className="max-w-[270px]">
-              A-LexIA te acompaña en todo el proceso de evaluación, con análisis normativo preciso
-              y resultados confiables.
-            </NotaDelCompanero>
-            <Companero pose="saludo" estado="quieto" alto={118} className="hidden xl:inline-flex" />
-          </div>
-        }
+        etiqueta="Evaluar"
+        titulo="¿Qué vas a evaluar?"
+        bajada="Analiza cada etapa del procedimiento de selección, con la norma y la página que sustentan cada resultado."
+        robot="saludo"
       />
 
       {esProveedor ? (
@@ -169,24 +147,28 @@ export default async function EvaluarPage() {
       )}
 
       {recientes && recientes.length > 0 && (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-          <header className="flex items-center gap-2.5">
-            <Clock className="h-4.5 w-4.5 text-evaluar-500" strokeWidth={2} />
-            <h2 className="text-[15px] font-bold tracking-tight">Tus últimas evaluaciones</h2>
-          </header>
-          <ul className="mt-3 divide-y divide-border">
+        <section aria-labelledby="ultimas" className="space-y-3">
+          <h2 id="ultimas" className="text-[1.2rem] font-bold tracking-tight">
+            Tus últimas evaluaciones
+          </h2>
+          <ul className="grid gap-4 lg:grid-cols-3">
             {recientes.map((e) => {
               // Cada modo tiene su pantalla y su icono.
               const Icono = e.mode === 'tdr_audit' ? ScanSearch : e.mode === 'bases_audit' ? FileText : Users;
               return (
                 <li key={e.id}>
-                  <Link href={rutaDeEvaluacion(e.mode as string, e.id)} className="group flex items-center gap-3 py-2.5">
-                    <Icono className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate text-[13.5px] group-hover:text-evaluar-600 dark:group-hover:text-evaluar-400">
-                      {e.title || 'Evaluación sin título'}
+                  <Link
+                    href={rutaDeEvaluacion(e.mode as string, e.id)}
+                    className="flex h-full items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-ficha transition-shadow hover:border-evaluar-200 hover:shadow-ficha-alta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:border-evaluar-800"
+                  >
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-evaluar-50 text-evaluar-600 dark:bg-evaluar-900/40 dark:text-evaluar-400">
+                      <Icono className="h-5 w-5" strokeWidth={1.9} aria-hidden />
                     </span>
-                    <span className="shrink-0 text-[11.5px] text-muted-foreground">
-                      <RelativeTime date={e.created_at as string} />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 text-[14px] font-semibold leading-snug">{e.title || 'Evaluación sin título'}</span>
+                      <span className="mt-0.5 block text-[12.5px] text-muted-foreground">
+                        <RelativeTime date={e.created_at as string} />
+                      </span>
                     </span>
                   </Link>
                 </li>
@@ -221,7 +203,7 @@ function TarjetaDePaso({ paso, ultimo }: { paso: Paso; ultimo: boolean }) {
         <span
           className={cn(
             'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-bold',
-            disponible ? 'bg-evaluar-500 text-white' : 'bg-muted text-muted-foreground',
+            disponible ? 'bg-evaluar-600 text-white' : 'bg-muted text-muted-foreground',
           )}
         >
           {paso.numero}
@@ -273,7 +255,7 @@ function TarjetaDePaso({ paso, ultimo }: { paso: Paso; ultimo: boolean }) {
         className={cn(
           'mt-4 inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2.5 text-[13px] font-semibold',
           disponible
-            ? 'bg-evaluar-500 text-white transition-colors group-hover:bg-evaluar-600'
+            ? 'bg-evaluar-600 text-white transition-colors group-hover:bg-evaluar-700'
             : 'cursor-not-allowed bg-muted text-muted-foreground',
         )}
       >
@@ -289,9 +271,9 @@ function TarjetaDePaso({ paso, ultimo }: { paso: Paso; ultimo: boolean }) {
     // `h-full`: sin él cada tarjeta mide lo que mide su texto y el
     // recorrido se ve como una escalera, con las flechas a distinta
     // altura.
-    'group relative flex h-full flex-col rounded-2xl border bg-card p-5 shadow-soft transition-all duration-200',
+    'group relative flex h-full flex-col rounded-2xl border bg-card p-5 shadow-ficha transition-all duration-200',
     disponible
-      ? 'border-evaluar-100 hover:-translate-y-0.5 hover:shadow-glow dark:border-evaluar-900/60'
+      ? 'border-border hover:-translate-y-0.5 hover:border-evaluar-200 hover:shadow-ficha-alta dark:hover:border-evaluar-800'
       : 'border-dashed border-border opacity-80',
   );
 
@@ -309,7 +291,7 @@ function TarjetaDePaso({ paso, ultimo }: { paso: Paso; ultimo: boolean }) {
       {!ultimo && (
         <span
           aria-hidden
-          className="absolute -right-3 top-1/2 z-10 hidden h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-background xl:flex"
+          className="absolute -right-3 top-1/2 z-10 hidden h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-lienzo xl:flex"
         >
           <ArrowRight className="h-4 w-4 text-evaluar-400" />
         </span>

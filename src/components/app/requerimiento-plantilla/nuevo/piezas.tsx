@@ -27,7 +27,7 @@ export const ICONO_DE_OBJETO: Record<Objeto, LucideIcon> = {
 
 /** Cada objeto con su color, como en el prototipo v5 de César. */
 export const TINTA_DE_OBJETO: Record<Objeto, string> = {
-  bienes: 'bg-brand-50 text-brand-600 dark:bg-brand-950/50 dark:text-brand-300',
+  bienes: 'bg-consultar-50 text-consultar-600 dark:bg-consultar-950/50 dark:text-consultar-300',
   servicios: 'bg-generar-50 text-generar-600 dark:bg-generar-900/40 dark:text-generar-400',
   consultoria: 'bg-evaluar-50 text-evaluar-600 dark:bg-evaluar-900/40 dark:text-evaluar-400',
   consultoria_obra: 'bg-consultar-50 text-consultar-600 dark:bg-consultar-900/40 dark:text-consultar-400',
@@ -50,12 +50,12 @@ export const ASPECTO_DE_VIA: Record<
   },
   seleccion: {
     icono: Landmark,
-    ficha: 'bg-gradient-to-br from-brand-400 to-brand-700',
-    suave: 'bg-brand-50 dark:bg-brand-950/50',
-    tinta: 'text-brand-700 dark:text-brand-300',
+    ficha: 'bg-gradient-to-br from-consultar-400 to-consultar-700',
+    suave: 'bg-consultar-50 dark:bg-consultar-950/50',
+    tinta: 'text-consultar-700 dark:text-consultar-300',
     boton:
-      'border-brand-300 bg-brand-50 text-brand-700 group-hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/40 dark:text-brand-300 dark:group-hover:bg-brand-950/80',
-    panel: 'from-brand-50/80 dark:from-brand-950/40',
+      'border-consultar-300 bg-consultar-50 text-consultar-700 group-hover:bg-consultar-100 dark:border-consultar-800 dark:bg-consultar-950/40 dark:text-consultar-300 dark:group-hover:bg-consultar-950/80',
+    panel: 'from-consultar-50/80 dark:from-consultar-950/40',
   },
   catalogo: {
     icono: Store,

@@ -1,7 +1,10 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { fetchMedido } from './medidor';
 
 export const google = createGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,
+  // Cuenta lo que gasta cada operación (`medidor.ts`).
+  fetch: fetchMedido,
 });
 
 /**

@@ -315,7 +315,7 @@ export function PdfDropzone({
             <p className="font-medium text-sm truncate">{value.name}</p>
             <p className="text-[11px] text-muted-foreground">
               {formatBytes(value.size)}
-              {value.partes && value.partes.length > 1 ? ` · subido en ${value.partes.length} partes` : ''} · Listo para evaluar
+              {value.partes && value.partes.length > 1 ? ` · subido en ${value.partes.length} partes` : ''} · Listo para evaluar · se guarda 30 días
             </p>
           </div>
         </div>

@@ -1,36 +1,16 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import {
-  FilePlus2,
-  ClipboardList,
-  FileSignature,
-  Package,
-  Wrench,
-  Compass,
-  HardHat,
-  Clock,
-  BarChart3,
-  AlertTriangle,
-  FileX2,
-  MoreHorizontal,
-  Lightbulb,
-  ArrowRight,
-} from 'lucide-react';
+import { FilePlus2, ClipboardList, FileSignature, Package, Wrench, Compass, HardHat, Clock, BarChart3, AlertTriangle, FileX2, MoreHorizontal, ArrowRight } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import type { ProfileRole } from '@/lib/auth/session';
 import { enOracion } from '@/lib/utils';
 import { Companero } from '@/components/marca/companero';
 import { ROBOT_DE } from '@/components/marca/robots';
-import {
-  Pagina,
-  MigaDePan,
-  EncabezadoDeSeccion,
-  NotaDelCompanero,
-  TarjetaDeHerramienta,
-  BandaDeConfianza,
-} from '@/components/app/seccion/piezas';
+import { Pagina, MigaDePan, TarjetaDeHerramienta, BandaDeConfianza } from '@/components/app/seccion/piezas';
 import { catalogoPlantillas } from '@/lib/generadores/plantillas';
 import { GENERATOR_PERFILES, type GeneratorPerfil } from '@/lib/ai/generator-perfiles';
+
+import { CabeceraDeModulo } from '@/components/app/seccion/modulo';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Generar' };
@@ -128,17 +108,13 @@ export default async function GenerarPage() {
     <Pagina>
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Generar' }]} />
 
-      <EncabezadoDeSeccion
+      <CabeceraDeModulo
         icono={FilePlus2}
         familia="generar"
         etiqueta="Generar"
         titulo="¿Qué necesitas elaborar?"
         bajada="A-LexIA te guía paso a paso para crear documentos de contratación pública con sustento normativo y buenas prácticas."
-        aside={
-          <NotaDelCompanero icono={Lightbulb} familia="generar">
-            De la necesidad al documento, con respaldo normativo.
-          </NotaDelCompanero>
-        }
+        robot="mesa"
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -168,7 +144,6 @@ export default async function GenerarPage() {
           descripcion="Cuenta tu caso y adjunta lo que tengas: A-LexIA identifica la figura, pide solo lo indispensable y proyecta el documento del perfil que lo emite, con su ficha de control."
           llamada="Analizar mi caso"
           robot={<Companero pose={ROBOT_DE.generarEjecucion} alto={112} halo={false} />}
-          className="border-amber-200/80 dark:border-amber-900/50"
           pastillas={[
             { icono: Clock, texto: 'Ampliaciones' },
             { icono: BarChart3, texto: 'Adicionales' },
@@ -180,27 +155,28 @@ export default async function GenerarPage() {
       </div>
 
       {borradores.length > 0 && (
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+        <section aria-labelledby="continuar" className="space-y-3">
           <header className="flex items-center gap-2.5">
-            <Clock className="h-4.5 w-4.5 text-generar-500" strokeWidth={2} />
-            <h2 className="text-[15px] font-bold tracking-tight">Continuar donde lo dejaste</h2>
+            <h2 id="continuar" className="text-[1.2rem] font-bold tracking-tight">
+              Continúa donde lo dejaste
+            </h2>
             <Link
               href={puedeRequerimiento ? '/generador/requerimiento-plantilla' : '/generador'}
-              className="ml-auto inline-flex items-center gap-1 text-[12.5px] font-semibold text-generar-600 hover:underline dark:text-generar-400"
+              className="ml-auto inline-flex items-center gap-1 text-[13px] font-semibold text-generar-600 hover:underline dark:text-generar-400"
             >
-              Ver todos mis borradores
+              Ver todos
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </header>
 
-          <ul className="mt-3 space-y-2">
+          <ul className="grid gap-4 lg:grid-cols-2">
             {borradores.map((b) => (
               <li key={b.id}>
                 <Link
                   href={b.href}
-                  className="group flex items-center gap-3 rounded-xl border border-border bg-secondary/30 px-3.5 py-3 transition-colors hover:border-generar-300 hover:bg-generar-50/60 dark:hover:border-generar-800 dark:hover:bg-generar-900/20"
+                  className="group flex items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-ficha transition-shadow hover:border-generar-200 hover:shadow-ficha-alta dark:hover:border-generar-800"
                 >
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-generar-500/12">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-generar-50 dark:bg-generar-900/40">
                     {b.familia === 'requerimiento' ? (
                       <ClipboardList className="h-4 w-4 text-generar-600 dark:text-generar-400" />
                     ) : (

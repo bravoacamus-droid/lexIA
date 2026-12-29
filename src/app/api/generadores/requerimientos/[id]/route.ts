@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { borrarSubidas } from '@/lib/archivos/borrar-subidas';
+import { archivosBajo, carpetaDelRequerimiento } from '@/lib/archivos/originales';
 import { createClient } from '@/lib/supabase/server';
 import { obtenerPlantilla } from '@/lib/generadores/plantillas';
 import {
@@ -300,5 +302,7 @@ export async function DELETE(_req: Request, ctx: { params: { id: string } }) {
     .eq('id', ctx.params.id);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const suyos = await archivosBajo(r.supabase, carpetaDelRequerimiento(r.user.id, ctx.params.id)).catch(() => []);
+  await borrarSubidas(r.supabase, r.user.id, suyos.map((a) => a.ruta), `requerimiento eliminado ${ctx.params.id}`);
   return NextResponse.json({ ok: true });
 }

@@ -13,9 +13,12 @@ import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { ArrowRight, Copy, FilePen, FolderClock, Loader2, MoreHorizontal, Search, Trash2 } from 'lucide-react';
+import { ArrowRight, Copy, FilePen, FolderClock, Loader2, MoreHorizontal, Paperclip, Sparkles, Trash2 } from 'lucide-react';
 import { LineaDeConsumo } from '@/components/app/billing/consumo-estimado';
+import { ListaDeTrabajo, type EstadoDeFicha, type FichaDeTrabajo } from '@/components/app/seccion/lista-de-trabajo';
+import { CabeceraDeModulo } from '@/components/app/seccion/modulo';
 import { MigaDePan, Pagina } from '@/components/app/seccion/piezas';
+import { ROBOT_DE } from '@/components/marca/robots';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -33,7 +36,6 @@ import { guardarBorrador, leerBorradores, quitarBorrador, type BorradorLocal } f
 import { direccionDe } from './direccion';
 import { PasoClasificacion } from './paso-clasificacion';
 import { ASPECTO_DE_VIA, ICONO_DE_OBJETO } from './piezas';
-import { Portada } from './portada';
 
 const BASE = '/generador/requerimiento-plantilla';
 const NUEVO = `${BASE}/nuevo`;
@@ -50,12 +52,12 @@ export interface FilaDeRequerimiento {
   prestacion?: string | null;
 }
 
-const ESTADO: Record<string, { texto: string; clase: string }> = {
-  empezado: { texto: 'Sin generar', clase: 'bg-secondary text-muted-foreground' },
-  draft: { texto: 'Borrador', clase: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300' },
-  review: { texto: 'Para revisión de la DEC', clase: 'bg-brand-100 text-brand-800 dark:bg-brand-950/60 dark:text-brand-300' },
-  final: { texto: 'Terminado', clase: 'bg-generar-100 text-generar-700 dark:bg-generar-900/50 dark:text-generar-400' },
-  archived: { texto: 'Archivado', clase: 'bg-secondary text-muted-foreground' },
+const ESTADO: Record<string, EstadoDeFicha> = {
+  empezado: { texto: 'Sin generar', tono: 'gris' },
+  draft: { texto: 'Borrador', tono: 'ambar' },
+  review: { texto: 'Para revisión de la DEC', tono: 'azul' },
+  final: { texto: 'Terminado', tono: 'verde', icono: 'listo' },
+  archived: { texto: 'Archivado', tono: 'gris' },
 };
 
 interface Fila {
@@ -70,6 +72,14 @@ interface Fila {
   local: boolean;
   plantilla: string | null;
 }
+
+type Ficha = FichaDeTrabajo & { fila: Fila };
+
+const FILTROS = [
+  { id: 'borradores', etiqueta: 'Borradores', pasa: (f: Ficha) => f.fila.estado === 'draft' || f.fila.estado === 'empezado' },
+  { id: 'revision', etiqueta: 'Para la DEC', pasa: (f: Ficha) => f.fila.estado === 'review' },
+  { id: 'terminados', etiqueta: 'Terminados', pasa: (f: Ficha) => f.fila.estado === 'final' },
+];
 
 /** «Hace 12 min», «Ayer», y con fecha si es más vieja. */
 function hace(iso: string, ahora: number): string {
@@ -88,8 +98,6 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
   const [abriendo, abrir] = useTransition();
   const [locales, setLocales] = useState<BorradorLocal[]>([]);
   const [borradas, setBorradas] = useState<Set<string>>(new Set());
-  const [busqueda, setBusqueda] = useState('');
-  const [todos, setTodos] = useState(false);
   const [ahora, setAhora] = useState<number | null>(null);
   const [aBorrar, setABorrar] = useState<Fila | null>(null);
   const [aDuplicar, setADuplicar] = useState<{ fila: Fila; nombre: string } | null>(null);
@@ -137,9 +145,6 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
       }),
   ].sort((a, b) => b.actualizado.localeCompare(a.actualizado));
 
-  const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const halladas = busqueda.trim() ? filas.filter((f) => sinTildes(`${f.nombre} ${f.detalle} ${f.via ? NOMBRE_DE_VIA[f.via] : ''}`).includes(sinTildes(busqueda.trim()))) : filas;
-  const visibles = todos || busqueda.trim() ? halladas : halladas.slice(0, 6);
   const borradores = filas.filter((f) => f.estado === 'draft' || f.estado === 'empezado').length;
 
   /** Al paso 2 con lo elegido. Lo escrito en «Ayúdame a identificarlo» va por el navegador, no en la dirección. */
@@ -197,9 +202,23 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
   }
 
   return (
-    <Pagina className="max-w-[1180px] space-y-6">
+    <Pagina>
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Generar', href: '/generar' }, { label: 'Requerimientos' }]} />
-      <Portada onDescribir={() => seguir('describir')} onAdjuntar={() => seguir('documento')} />
+      <CabeceraDeModulo
+        icono={FilePen}
+        familia="generar"
+        etiqueta="Paso a paso"
+        titulo="Nuevo requerimiento"
+        bajada="Cuenta qué necesita tu área o adjunta lo que ya tengas. A-LexIA te guía según tu contratación hasta el documento en Word."
+        robot={ROBOT_DE.generarRequerimiento}
+      >
+        <Button variant="generar" size="lg" onClick={() => seguir('describir')}>
+          <Sparkles className="h-[18px] w-[18px]" /> Describir mi necesidad
+        </Button>
+        <Button variant="outline" size="lg" onClick={() => seguir('documento')}>
+          <Paperclip className="h-[18px] w-[18px]" /> Adjuntar documento
+        </Button>
+      </CabeceraDeModulo>
       <BarraDePasos actual={0} alcanzable={(i) => i === 0 || (i === 1 && !faltaTipo)} hecho={(i) => i === 0 && clasificado(ex)} onIr={(i) => i === 1 && seguir('describir')} />
       <PasoClasificacion expediente={ex} onCambio={(c) => setEx((p) => ({ ...p, ...c }))} razones={razones} onRazones={setRazones} />
 
@@ -209,7 +228,7 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
             <FolderClock className="h-4 w-4" />
             Mis borradores
             {borradores > 0 && (
-              <span className="rounded-md bg-brand-50 px-1.5 text-xs font-semibold tabular-nums text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+              <span className="rounded-md bg-generar-50 px-1.5 text-xs font-semibold tabular-nums text-generar-700 dark:bg-generar-900/60 dark:text-generar-400">
                 {borradores}
               </span>
             )}
@@ -217,106 +236,60 @@ export function InicioDeRequerimientos({ usuario, requerimientos }: { usuario: s
         </Button>
         <div className="flex items-center gap-3">
           {faltaTipo && <span className="hidden text-[13px] text-muted-foreground sm:inline">Falta elegir el tipo de requerimiento</span>}
-          <Button onClick={() => seguir('describir')} disabled={faltaTipo || abriendo}>
+          <Button variant="generar" onClick={() => seguir('describir')} disabled={faltaTipo || abriendo}>
             Continuar
             {abriendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
           </Button>
         </div>
       </div>
 
-      <section id="mis-requerimientos" className="scroll-mt-20 pt-4" aria-labelledby="titulo-recientes">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 id="titulo-recientes" className="text-xl font-bold tracking-tight">
-            Requerimientos recientes
-          </h2>
-          {filas.length > 6 && (
-            <div className="flex items-center gap-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar en mis requerimientos" placeholder="Buscar" className="h-9 w-44 pl-9 sm:w-60" />
-              </div>
-              {!busqueda.trim() && (
-                <Button variant="link" className="h-auto px-0" onClick={() => setTodos((v) => !v)}>
-                  {todos ? 'Ver menos' : `Ver todos (${filas.length})`}
-                </Button>
+      <ListaDeTrabajo
+        id="mis-requerimientos"
+        titulo="Mis requerimientos"
+        bajada="Sigue un borrador o duplica uno para otra contratación."
+        que={['requerimiento', 'requerimientos']}
+        familia="generar"
+        fichas={filas.map((f): Ficha => {
+          const a = f.via ? ASPECTO_DE_VIA[f.via] : null;
+          return {
+            fila: f,
+            id: f.id,
+            titulo: f.nombre,
+            href: f.href,
+            icono: f.objeto ? ICONO_DE_OBJETO[f.objeto] : FilePen,
+            tinta: a ? cn(a.suave, a.tinta) : undefined,
+            sobre: f.via ? NOMBRE_DE_VIA[f.via] : 'Vía por definir',
+            detalles: [f.detalle],
+            estado: ESTADO[f.estado] ?? ESTADO.draft,
+            cuando: ahora ? hace(f.actualizado, ahora) : '',
+            abrir: f.estado === 'final' || f.estado === 'archived' ? 'Abrir' : 'Continuar',
+          };
+        })}
+        filtros={FILTROS}
+        buscarPor="Buscar por nombre, tipo o vía"
+        vacio={{ titulo: 'Aquí verás tus requerimientos', texto: 'Empieza contando qué necesita tu área.' }}
+        accionesDe={({ fila: f }) => (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={`Acciones de ${f.nombre}`} className="text-muted-foreground">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {!f.local && (
+                <DropdownMenuItem onSelect={() => setADuplicar({ fila: f, nombre: `${f.nombre.slice(0, 480)} (copia)` })}>
+                  <Copy className="mr-2 h-4 w-4" />
+                  Duplicar
+                </DropdownMenuItem>
               )}
-            </div>
-          )}
-        </div>
-
-        {filas.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-[14.5px] text-muted-foreground">
-            Aquí verás tus requerimientos. Empieza contando qué necesita tu área.
-          </p>
-        ) : (
-          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
-            <div className="hidden grid-cols-[minmax(0,1fr)_190px_190px_120px_44px] gap-4 border-b border-border bg-secondary/40 px-5 py-3 text-[13px] font-medium text-muted-foreground md:grid">
-              <span>Requerimiento</span>
-              <span>Vía de contratación</span>
-              <span>Estado</span>
-              <span>Última edición</span>
-              <span />
-            </div>
-            <ul className="divide-y divide-border">
-              {visibles.map((f) => {
-                const Icono = f.objeto ? ICONO_DE_OBJETO[f.objeto] : FilePen;
-                const a = f.via ? ASPECTO_DE_VIA[f.via] : null;
-                const e = ESTADO[f.estado] ?? ESTADO.draft;
-                return (
-                  <li
-                    key={f.id}
-                    className="relative grid grid-cols-[minmax(0,1fr)_44px] items-center gap-x-4 gap-y-1.5 px-5 py-4 transition-colors hover:bg-secondary/40 md:grid-cols-[minmax(0,1fr)_190px_190px_120px_44px]"
-                  >
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-lg', a?.suave ?? 'bg-secondary')}>
-                        <Icono className={cn('h-5 w-5', a?.tinta ?? 'text-muted-foreground')} />
-                      </span>
-                      <div className="min-w-0">
-                        {/* El enlace cubre la fila; el menú queda por encima. */}
-                        <Link href={f.href} className="block truncate text-[14.5px] font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring">
-                          {f.nombre}
-                        </Link>
-                        <p className="truncate text-[13px] text-muted-foreground">{f.detalle}</p>
-                      </div>
-                    </div>
-                    <span className="order-3 pl-[54px] text-[13.5px] text-muted-foreground md:order-none md:pl-0 md:text-foreground">{f.via ? NOMBRE_DE_VIA[f.via] : 'Por definir'}</span>
-                    <span className="order-4 col-span-2 pl-[54px] md:order-none md:col-span-1 md:pl-0">
-                      <span className={cn('inline-block rounded-full px-2.5 py-1 text-[12.5px] font-semibold', e.clase)}>{e.texto}</span>
-                    </span>
-                    <span className="order-5 hidden text-[13.5px] text-muted-foreground md:order-none md:block">{ahora ? hace(f.actualizado, ahora) : ''}</span>
-                    <span className="relative z-10 order-2 justify-self-end md:order-none">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" aria-label={`Acciones de ${f.nombre}`}>
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => router.push(f.href)}>
-                            <FilePen className="mr-2 h-4 w-4" />
-                            Continuar
-                          </DropdownMenuItem>
-                          {!f.local && (
-                            <DropdownMenuItem onSelect={() => setADuplicar({ fila: f, nombre: `${f.nombre.slice(0, 480)} (copia)` })}>
-                              <Copy className="mr-2 h-4 w-4" />
-                              Duplicar
-                            </DropdownMenuItem>
-                          )}
-                          <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setABorrar(f)}>
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Eliminar
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            {visibles.length === 0 && <p className="px-5 py-8 text-center text-sm text-muted-foreground">Ninguno coincide con «{busqueda}».</p>}
-          </div>
+              <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setABorrar(f)}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                Eliminar
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
-      </section>
+      />
 
       {/* El módulo anterior queda accesible desde aquí: quien tenga
           documentos allí debe poder abrirlos. */}

@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { guardarProyectoOriginal } from '@/lib/archivos/subir-original';
 import { toast } from 'sonner';
 import { ArrowLeft, ArrowRight, Check, CloudOff, FileSearch, Loader2, Sparkles } from 'lucide-react';
 import { LineaDeConsumo } from '@/components/app/billing/consumo-estimado';
@@ -158,6 +159,8 @@ export function AsistenteDeRequerimiento({
     setConfirmar(denominacionDelExpediente(ex));
   };
 
+  /** El archivo tal como se adjuntó: se guarda al crear, cuando ya hay dónde. */
+  const adjunto = useRef<File | null>(null);
   async function leerDocumento(original: File) {
     setLeyendo(true);
     try {
@@ -179,6 +182,7 @@ export function AsistenteDeRequerimiento({
       }
       const { texto, paginas, recortado } = leida.datos;
       setDocumento({ nombre: original.name, texto, paginas });
+      adjunto.current = original;
       const nombre = denominacionEnTexto(texto);
       if (nombre && !ex.que.trim()) cambiar({ que: nombre });
       toast.success('Documento leído', {
@@ -220,6 +224,7 @@ export function AsistenteDeRequerimiento({
       }
       terminado.current = true;
       dejarRecado(j.id, { documento });
+      if (documento && adjunto.current?.name === documento.nombre) await guardarProyectoOriginal(j.id, adjunto.current);
       quitarBorrador(usuario, id);
       creditosCambiaron();
       router.push(`${INICIO}/${j.id}`);

@@ -14,7 +14,7 @@ import {
   ArrowUpRight,
   TrendingUp,
 } from 'lucide-react';
-import { MODEL_PRICING } from '@/lib/ai/usage-log';
+import { precioDe } from '@/lib/ai/precios';
 import { tienePermiso } from '@/lib/auth/permisos-servidor';
 
 export const dynamic = 'force-dynamic';
@@ -274,7 +274,7 @@ export default async function AdminAiUsagePage() {
                   </tr>
                 )}
                 {byModel.map((m) => {
-                  const p = MODEL_PRICING[m.model];
+                  const p = precioDe(m.model);
                   return (
                     <tr key={m.model} className="border-b border-slate-200 last:border-0">
                       <td className="p-3">
@@ -283,13 +283,13 @@ export default async function AdminAiUsagePage() {
                         </span>
                         {p && (
                           <p className="text-[10px] text-slate-500 mt-0.5">
-                            ${p.inputPerMillion}/M in · ${p.outputPerMillion}/M out
+                            ${p.entrada}/M entrada · ${p.salida}/M salida
                           </p>
                         )}
                       </td>
                       <td className="p-3">
                         <Badge variant="outline" className="text-[10px]">
-                          {p?.provider || 'google'}
+                          google
                         </Badge>
                       </td>
                       <Td align="right">{m.calls.toLocaleString('es-PE')}</Td>

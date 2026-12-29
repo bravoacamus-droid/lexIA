@@ -10,6 +10,7 @@
  * qué estado está: original, generado por LexIA, firmado, presentado,
  * incorporado.
  */
+import { ArchivosOriginales } from '@/components/app/archivos-originales';
 import { fechaHoraLima } from '@/lib/ejecucion/regimen';
 import { useState } from 'react';
 import {
@@ -85,6 +86,8 @@ export function ZonaFuentes({
 
   return (
     <TarjetaDePaso titulo="Fuentes del expediente" bajada="PDF o Word. Lo que A-LexIA leyó y lo que identificó; lo que falta está en «Diagnóstico»." etiqueta={<Pildora tono="azul">{documentos.length} {documentos.length === 1 ? 'archivo' : 'archivos'}</Pildora>} pie={pie}>
+      <ArchivosOriginales de="expediente" id={expedienteId} version={documentos.length} />
+
       {/* Datos identificados */}
       <div>
         <h3 className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Datos identificados automáticamente</h3>

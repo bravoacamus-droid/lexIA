@@ -30,20 +30,20 @@ export function Precalificados({ resultado, pendientes }: { resultado: Resultado
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl bg-noche-800 px-6 py-7 text-white shadow-soft">
-        <p className="flex items-center gap-2 text-[14px] font-medium text-white/75">
+      <section className="rounded-2xl border border-evaluar-100 bg-evaluar-50 dark:border-evaluar-900/60 dark:bg-evaluar-900/25 px-6 py-7">
+        <p className="flex items-center gap-2 text-[14px] font-semibold text-evaluar-700 dark:text-evaluar-300">
           <ListChecks className="h-4 w-4" aria-hidden /> Subetapa inicial de precalificación
         </p>
         <h2 className="mt-1.5 text-balance text-2xl font-semibold tracking-tight">
           {finales?.desierto ? 'Ningún postor precalificado' : `${n} ${n === 1 ? 'postor precalificado' : 'postores precalificados'}`}
-          {lista.porDefinir.length > 0 && <span className="text-white/65">, {lista.porDefinir.length} por definir</span>}
+          {lista.porDefinir.length > 0 && <span className="text-muted-foreground">, {lista.porDefinir.length} por definir</span>}
         </h2>
-        <p className="mt-2 text-pretty text-[14px] leading-relaxed text-white/80">
+        <p className="mt-2 text-pretty text-[14px] leading-relaxed text-foreground/80">
           {finales?.desierto ?? (!cerrada ? 'Atiende lo pendiente para cerrar la lista.' : conDialogo ? CON_DIALOGO : expediente?.ruta === 'negociacion' ? CON_NEGOCIACION : ORDINARIO)}
         </p>
-        {conDialogo && cerrada && n === 1 && <p className="mt-2 text-pretty text-[14px] font-medium leading-relaxed text-amber-200">Para el diálogo competitivo deben quedar como mínimo dos postores precalificados (art. 77.1).</p>}
+        {conDialogo && cerrada && n === 1 && <p className="mt-2 text-pretty text-[14px] font-medium leading-relaxed text-amber-800 dark:text-amber-300">Para el diálogo competitivo deben quedar como mínimo dos postores precalificados (art. 77.1).</p>}
         {cerrada && !ejemplo && (
-          <Button asChild className="mt-5 bg-white text-noche-900 hover:bg-white/90 dark:bg-white dark:hover:bg-white/90">
+          <Button asChild variant="evaluar" className="mt-5">
             <Link href={`/evaluador/nuevo?precalificacion=${id}`}>
               Evaluar las ofertas definitivas <ArrowRight className="h-4 w-4" />
             </Link>

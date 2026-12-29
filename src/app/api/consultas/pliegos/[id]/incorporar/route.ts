@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { carpetaDelPliego, guardarOriginal } from '@/lib/archivos/originales';
 import { leerArchivoDeConsultas } from '@/lib/consultas/leer-archivo';
 import { filasDeUnaFormulacion, MAX_FILAS_DEL_PLIEGO, mismoProcedimiento, nomenclaturaDe, prepararIncorporacion, type FilaPorIncorporar } from '@/lib/consultas/incorporar';
 import { SIN_PROCEDIMIENTO } from '@/lib/consultas/importar';
@@ -37,6 +38,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   let origen: Encabezado;
   let confirmar: boolean;
   let basesDe: string | null = null;
+  let subido: File | null = null;
   const avisos: string[] = [];
   if ((req.headers.get('content-type') ?? '').includes('application/json')) {
     const p = DeAlexia.safeParse(await req.json().catch(() => null));
@@ -49,7 +51,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     if (!pliego.conBases && f.conBases) basesDe = f.id;
   } else {
     const datos = await req.formData().catch(() => null);
-    const r = await leerArchivoDeConsultas(datos?.get('archivo'));
+    const enviado = datos?.get('archivo');
+    if (enviado instanceof File) subido = enviado;
+    const r = await leerArchivoDeConsultas(enviado);
     if (!r.ok) return NextResponse.json({ error: r.error, detail: r.detail }, { status: r.status });
     // Un pliego ya absuelto trae respuestas, no lo que preguntó cada quien.
     if (r.leido.filas.some((f) => f.absolucion)) {
@@ -95,6 +99,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       { status: choque ? 409 : 500 },
     );
   }
+
+  if (subido) await guardarOriginal(supabase, carpetaDelPliego(user.id, params.id), subido);
 
   // Los datos del procedimiento que falten se completan con los del origen.
   const e = pliego.encabezado;

@@ -33,7 +33,8 @@ export function nombreDelArchivo(ruta: string): string {
 
 export async function leerRequerimiento(admin: SupabaseClient, ruta: string): Promise<Requerimiento> {
   const { data, error } = await admin.storage.from('uploads').download(ruta);
-  if (error || !data) throw new Error(`No se pudo descargar el requerimiento: ${error?.message ?? 'sin datos'}`);
+  // Se guarda 30 días (César, 28/12/2026): pasado el plazo no hay sobre qué marcar los cambios.
+  if (error || !data) throw new Error('El archivo original ya no está guardado: se conserva 30 días. Vuelve a evaluar el requerimiento para generar la versión mejorada.');
   const buffer = Buffer.from(await data.arrayBuffer());
   if (origenDe(ruta) === 'docx') {
     return { origen: 'docx', texto: await textoDelWord(buffer), buffer };

@@ -21,12 +21,13 @@ export async function POST(req: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
-  const r = await textoDeLoSubido(req, user.id, TOPE_BASES);
+  const r = await textoDeLoSubido(req, user.id, TOPE_BASES, `${user.id}/consultas/nuevas`);
   if (!r.ok) return NextResponse.json({ error: r.error, detail: r.detail }, { status: r.status });
   const d = datosDeLasBases(r.texto, r.nombre);
   const { denominacion } = await leerDenominacion(r.texto);
   return NextResponse.json({
     nombre: r.nombre,
+    ruta: r.ruta,
     texto: r.texto,
     datos: { nomenclatura: nomenclaturaDe(d), entidad: d.entidad, denominacion: denominacion ?? '', referencia: d.referencia },
   });

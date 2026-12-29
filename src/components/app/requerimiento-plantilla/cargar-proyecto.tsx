@@ -13,6 +13,7 @@
  * del programa.
  */
 import { useEffect, useRef, useState } from 'react';
+import { guardarProyectoOriginal } from '@/lib/archivos/subir-original';
 import { toast } from 'sonner';
 import {
   Upload,
@@ -174,6 +175,7 @@ export function CargarProyecto({
 
     const form = new FormData();
     form.append('file', f);
+    void guardarProyectoOriginal(id, original);
     await analizar(form);
   }
 

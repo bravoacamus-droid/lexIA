@@ -71,13 +71,13 @@ export default async function EvaluatorListPage() {
       // Solo las del comité: las demás evaluaciones tienen su propia lista.
       .eq('mode', 'committee');
   const [activas, eliminadas] = await Promise.all([
-    consulta().is('eliminada_en', null).order('created_at', { ascending: false }).limit(50),
+    consulta().is('eliminada_en', null).order('created_at', { ascending: false }).limit(200),
     consulta().not('eliminada_en', 'is', null).order('eliminada_en', { ascending: false }).limit(50),
   ]);
   if (activas.error) throw new Error(`No se pudieron leer las evaluaciones: ${activas.error.message}`);
 
   return (
-    <Pagina className="max-w-[1100px]">
+    <Pagina>
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Evaluar', href: '/evaluar' }, { label: 'Ofertas' }]} />
       <ListaDeOfertas filas={((activas.data ?? []) as unknown as Guardada[]).map(aFila)} papelera={((eliminadas.data ?? []) as unknown as Guardada[]).map(aFila)} />
     </Pagina>

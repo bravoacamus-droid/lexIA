@@ -11,6 +11,11 @@ const buttonVariants = cva(
       variant: {
         default:
           'bg-brand-600 text-white shadow-sm hover:bg-brand-700 dark:bg-brand-500 dark:hover:bg-brand-400',
+        // La acción principal de cada familia lleva su color (César, reunión
+        // del 28/12/2026: los mismos colores en todo el módulo).
+        consultar: 'bg-consultar-600 text-white shadow-sm hover:bg-consultar-700',
+        generar: 'bg-generar-600 text-white shadow-sm hover:bg-generar-700',
+        evaluar: 'bg-evaluar-600 text-white shadow-sm hover:bg-evaluar-700',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         outline:
