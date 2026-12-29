@@ -19,11 +19,22 @@
  *     subsana, porque es un documento que emite el propio postor
  *     (Resoluciones N° 651-2019-TCE-S1 y N° 9097-2026-TCP-S3). La
  *     contratación no se cuenta y se ve si las demás alcanzan.
- *   · Transformación (la misma persona, otro tipo de sociedad): la Sala
- *     admitió subsanar el anexo (Resolución N° 4678-2026-TCP-S4). Lo decide
- *     el comité.
  *   · En una escisión solo pasa lo que está en el bloque que se transfiere:
  *     el contrato tiene que reconocerse ahí.
+ *
+ * LO QUE RESPONDIÓ CÉSAR EL 29/12/2026 (pregunta 15), cotejado ese día
+ *   · Transformación (la misma persona, otro tipo de sociedad): se prioriza
+ *     que la declaración NO se exige (Resolución N° 8710-2026-TCP-S3,
+ *     fundamentos 41 a 48). La otra Sala la exige pero deja subsanarla
+ *     (Resolución N° 4678-2026-TCP-S4): se dicen las dos y con ninguna se
+ *     descalifica. Antes iba siempre al comité.
+ *   · La N° 9097-2026-TCP-S3 resolvió una fusión: en una escisión se dice que
+ *     se aplica por similitud.
+ *   · La declaración presentada con un dato que falta es subsanable (78.1);
+ *     la que no se presentó, no. La escritura o la partida se ven aparte
+ *     (78.2).
+ *   · La declaración que sobra, porque la experiencia es propia, no quita ni
+ *     pone nada (Resolución N° 9047-2026-TCP-S1).
  *
  * Lo hace el código sobre el texto de las páginas. No encontrar una hoja no
  * es que no exista: si la oferta tiene páginas que no se pudieron leer, o si
@@ -51,7 +62,26 @@ export interface Reorganizacion {
   efecto: 'computa' | 'no_computa' | 'comite';
   /** Lo que se escribe en la tarjeta del contrato. */
   nota: string;
+  /** Lo que César pide ver de cada contrato (29/12/2026): de quién es, quién la aporta y qué pasa con la declaración. */
+  datos: DatosDeLaTitularidad;
 }
+
+export interface DatosDeLaTitularidad {
+  /** El titular original: a quién nombran los documentos. */
+  titular: string;
+  /** El postor o el integrante que la aporta; vacío si no se sabe cuál. */
+  aportante: string;
+  tipo: string;
+  declaracion: string;
+  /** Con las palabras de César: «No exigible», «Subsanable», «No subsanable»… */
+  resultado: string;
+}
+const NOMBRE_DE_LA_CLASE: Record<ClaseDeReorganizacion, string> = {
+  mismo_nombre_anterior: 'Propia (cambio de denominación)',
+  transformacion: 'Propia (transformación societaria)',
+  fusion: 'Transferida por fusión',
+  escision: 'Transferida por escisión',
+};
 
 const GENERICAS =
   /^(?:consorcio|empresa|sociedad|anonima|cerrada|abierta|comercial|responsabilidad|limitada|individual|contratistas?|generales?|servicios?|ingenieria|ingenieros?|construcciones?|constructora|constructores|inversiones|negocios|grupo|corporacion|peru|asociados|consultores?|consultoria|multiservicios)$/;
@@ -154,52 +184,110 @@ export function reorganizacionDe(args: {
   const otroRuc = !!args.rucs?.length && suyos.size > 0 && ![...suyos].some((r) => args.rucs!.includes(r));
 
   const de = `sus documentos nombran como contratista a «${ajeno}»`;
-  const sale = (r: Omit<Reorganizacion, 'paginas' | 'declaracion' | 'clase'> & { clase?: ClaseDeReorganizacion | null }): Reorganizacion => ({ clase, paginas, declaracion, ...r });
+  // Quién la aporta: el que nombran las hojas que unen a las dos o, si el
+  // postor va solo, él. Entre varios integrantes no se adivina.
+  const nombrados = propios.filter((p) => puentes.some((h) => laNombra(h.texto, p)));
+  const aportante = nombrados.length === 1 ? nombrados[0] : propios.length === 1 ? propios[0] : '';
+  type Salida = Omit<Reorganizacion, 'paginas' | 'declaracion' | 'clase' | 'datos'> & { clase?: ClaseDeReorganizacion | null; resultado: string; exige: boolean };
+  const sale = ({ resultado, exige, ...r }: Salida): Reorganizacion => {
+    const suya = r.clase === undefined ? clase : r.clase;
+    return {
+      clase: suya,
+      paginas,
+      declaracion,
+      ...r,
+      datos: {
+        titular: ajeno,
+        aportante,
+        tipo: suya ? NOMBRE_DE_LA_CLASE[suya] : 'Sin acreditar',
+        declaracion: `${exige ? `Exigible${anexo ? ` (${anexo})` : ''}` : 'No exigible'}; ${declaracion !== null ? `presentada en la página ${declaracion}` : 'no está en la oferta'}`,
+        resultado,
+      },
+    };
+  };
+  const NO_DETERMINANTE = 'Experiencia propia – declaración jurada no determinante';
+  const NO_EXIGIBLE = 'No exigible – sin observación';
 
-  if (clase === 'transformacion' || (clase === null && mismoRuc)) {
+  if ((clase === 'transformacion' && !otroRuc) || (clase === null && mismoRuc)) {
     const prueba = clase ? `según la ${enLista(paginas)} se transformó en el postor` : `y tiene el mismo RUC que el postor (${[...suyos][0]})`;
+    const propia = `${de}, ${prueba}: es la misma persona jurídica y la experiencia es propia`;
     if (clase === null || declaracion !== null || !anexo) {
-      return sale({ clase: clase ?? 'mismo_nombre_anterior', efecto: 'computa', nota: `${de}, ${prueba}: es la misma persona jurídica y la experiencia es propia` });
+      return sale({
+        clase: clase ?? 'mismo_nombre_anterior',
+        efecto: 'computa',
+        exige: false,
+        resultado: declaracion !== null ? NO_DETERMINANTE : NO_EXIGIBLE,
+        nota: `${propia}${declaracion !== null ? `. La declaración jurada de la página ${declaracion} no era necesaria y no cambia el resultado` : ''}`,
+      });
     }
     return sale({
-      efecto: 'comite',
-      nota: `${de}, ${prueba}: es la misma persona jurídica, pero la oferta no trae la declaración jurada del ${anexo}. En una transformación, el Tribunal consideró que esa omisión es formal y se subsana (Resolución N° 4678-2026-TCP-S4); el comité decide si la requiere`,
+      efecto: 'computa',
+      exige: false,
+      resultado: NO_EXIGIBLE,
+      nota: `${propia}. No se observa que falte la declaración jurada del ${anexo}: en una transformación nadie transfiere experiencia a otro (Resolución N° 8710-2026-TCP-S3). Hay un criterio distinto: otra Sala la consideró exigible, pero subsanable (Resolución N° 4678-2026-TCP-S4). Con ninguno de los dos se descalifica por esa omisión`,
     });
   }
   if (clase === 'mismo_nombre_anterior' && !otroRuc) {
-    return sale({ efecto: 'computa', nota: `${de}, que es la denominación anterior del postor (${enLista(paginas)}): es la misma persona jurídica y la declaración jurada del numeral 72.3 no se exige` });
+    return sale({
+      efecto: 'computa',
+      exige: false,
+      resultado: declaracion !== null ? NO_DETERMINANTE : NO_EXIGIBLE,
+      nota: `${de}, que es la denominación anterior del postor (${enLista(paginas)}): es la misma persona jurídica y la declaración jurada del numeral 72.3 no se exige`,
+    });
   }
   if (clase === 'fusion' || clase === 'escision') {
     const que = clase === 'fusion' ? 'una fusión' : 'una escisión';
     const consta = `${de}, y la oferta sustenta que su experiencia pasó al postor por ${que} (${enLista(paginas)})`;
     if (declaracion === null && anexo) {
       if (ilegibles.length) {
-        return sale({ efecto: 'comite', nota: `${consta}, pero no se encontró la declaración jurada del literal c) del numeral 72.3 (${anexo}) y hay hojas que no se pudieron leer (${enLista(ilegibles)}): el comité comprueba si está ahí. Si no está, la omisión no se subsana y la contratación no se cuenta` });
+        return sale({ efecto: 'comite', exige: true, resultado: 'Requiere revisión: hay hojas sin leer', nota: `${consta}, pero no se encontró la declaración jurada del literal c) del numeral 72.3 (${anexo}) y hay hojas que no se pudieron leer (${enLista(ilegibles)}): el comité comprueba si está ahí. Si no está, la omisión no se subsana y la contratación no se cuenta` });
       }
       return sale({
         efecto: 'no_computa',
-        nota: `${consta}, pero no presenta la declaración jurada del literal c) del numeral 72.3 que piden las Bases (${anexo}). La emite el propio postor y su omisión total no se subsana (Resoluciones N° 651-2019-TCE-S1 y N° 9097-2026-TCP-S3): la contratación no se cuenta`,
+        exige: true,
+        resultado: 'No subsanable – experiencia no computable',
+        nota: `${consta}, pero no presenta la declaración jurada del literal c) del numeral 72.3 que piden las Bases (${anexo}). La escritura no la reemplaza. Su omisión total no se subsana: no es un error dentro de un documento presentado (numeral 78.1 del artículo 78) ni un documento público (numeral 78.2), porque la emite el propio postor (Resolución N° 9097-2026-TCP-S3; en el régimen anterior, N° 651-2019-TCE-S1)${clase === 'escision' ? '. Esa resolución trató una fusión y aquí se aplica por similitud' : ''}. La contratación no se cuenta`,
       });
     }
     if (clase === 'escision' && !loIdentifican(societarias.map((h) => h.texto), args.contrato)) {
-      return sale({ efecto: 'comite', nota: `${consta}. En una escisión solo se transmite lo que está en el bloque que se transfiere, y este contrato no se reconoció en esas hojas: el comité comprueba que forme parte de él` });
+      return sale({ efecto: 'comite', exige: true, resultado: 'No acreditado: el contrato no se reconoce en lo transferido', nota: `${consta}. En una escisión solo se transmite lo que está en el bloque que se transfiere, y este contrato no se reconoció en esas hojas: el comité comprueba que forme parte de él` });
+    }
+    if (generica) {
+      return sale({
+        efecto: 'comite',
+        exige: true,
+        resultado: 'Subsanable',
+        nota: `${consta}. La declaración jurada del numeral 72.3 está (página ${declaracion}), pero no se lee ahí el nombre de esa empresa. Que falte un dato en una declaración presentada se puede subsanar, si no cambia al titular de la experiencia ni agrega contratos (numeral 78.1 del artículo 78 del Reglamento): el comité lo comprueba y, si falta, pide corregirla`,
+      });
     }
     return sale({
       efecto: 'computa',
-      nota: `${consta}${declaracion !== null ? `, con la declaración jurada del numeral 72.3 (página ${declaracion})${generica ? ', que no nombra a esa empresa' : ''}` : ''}: se cuenta. El comité comprueba en el Registro Nacional de Proveedores que «${ajeno}» no tenga una inhabilitación vigente o definitiva, porque esa experiencia no valdría`,
+      exige: !!anexo,
+      resultado: 'Conforme',
+      nota: `${consta}${declaracion !== null ? `, con la declaración jurada del numeral 72.3 (página ${declaracion})` : ''}: se cuenta. El comité comprueba en el Registro Nacional de Proveedores que «${ajeno}» no tenga una inhabilitación vigente o definitiva, porque esa experiencia no valdría`,
     });
   }
-  if (clase === 'mismo_nombre_anterior') {
-    return sale({ efecto: 'comite', nota: `${de}. La ${enLista(paginas)} trata${paginas.length === 1 ? '' : 'n'} de un cambio de denominación, pero esa empresa aparece con un RUC distinto del que tiene el postor (${[...suyos].join(', ')}): el comité comprueba si es la misma persona jurídica` });
+  if (clase !== null) {
+    return sale({ efecto: 'comite', exige: false, resultado: 'Requiere revisión: los RUC no coinciden', nota: `${de}. La ${enLista(paginas)} trata${paginas.length === 1 ? '' : 'n'} de ${clase === 'transformacion' ? 'una transformación' : 'un cambio de denominación'}, pero esa empresa aparece con un RUC distinto del que tiene el postor (${[...suyos].join(', ')}): el comité comprueba si es la misma persona jurídica` });
   }
   const sueltas = societarias.filter((h) => laNombra(h.texto, ajeno)).map((h) => h.n);
   return {
-    clase: null,
+    ...sale({ efecto: 'comite', exige: !!anexo, resultado: 'No acreditado', nota: '' }),
     paginas: sueltas,
-    declaracion,
-    efecto: 'comite',
     nota: `${de}, que no es el postor ni uno de sus integrantes; la experiencia de un tercero no se computa, salvo que se acredite que es la misma persona (cambio de denominación, fusión o escisión). Se buscó en toda la oferta y ${
       sueltas.length ? `la ${enLista(sueltas)} trata${sueltas.length === 1 ? '' : 'n'} de una reorganización de esa empresa sin nombrar al postor` : 'no se encontró la escritura ni la partida que lo sustente'
-    }${ilegibles.length ? `; hay hojas que no se pudieron leer (${enLista(ilegibles)})` : ''}`,
+    }${ilegibles.length ? `; hay hojas que no se pudieron leer (${enLista(ilegibles)})` : ''}. Si la escritura o la partida ya existían antes de presentar la oferta, el comité evalúa si se pueden pedir (numeral 78.2 del artículo 78 del Reglamento)`,
   };
+}
+
+/**
+ * La página de una declaración jurada de reorganización que nadie necesita,
+ * porque todos los contratos son del postor. No es una irregularidad.
+ */
+export function declaracionQueSobra(textoOferta: string): number | null {
+  for (const t of textoOferta.split(/(?==== P[áa]gina \d+ ===)/)) {
+    const n = Number(/^=== P[áa]gina (\d+)/.exec(t)?.[1]);
+    if (Number.isFinite(n) && esLaDeclaracion(plano(t.replace(/^=== P[áa]gina \d+ ===/, '')))) return n;
+  }
+  return null;
 }

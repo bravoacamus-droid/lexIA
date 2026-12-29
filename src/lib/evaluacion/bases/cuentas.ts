@@ -35,6 +35,16 @@
  *   · 403-2025: se corrigió un céntimo en la suma del subtotal y el IGV sin
  *     modificar la cuantía. Tampoco aquí se propone modificarla.
  *
+ * CON LAS RESPUESTAS DE CÉSAR DEL 29/12/2026
+ *
+ *   · Un céntimo en la estructura de costos no es de gravedad media:
+ *     «jurisprudencialmente conduce al rechazo de la oferta». La Resolución
+ *     N° 10091-2026-TCP-S5 lo hizo por un costo que el postor mostró como
+ *     cero; la N° 8446-2026-TCP-S1 dice lo contrario si el error no cambia el
+ *     monto ofertado. Se citan las dos.
+ *   · La consultoría de obra también lleva el cuadro de límites: el OECE lo
+ *     mandó incluir en los pronunciamientos 171, 279 y 684-2026 y 528-2025.
+ *
  * Cuando una fila no se puede leer con seguridad, no se dice nada: los
  * cuadros llegan de un PDF con las celdas sueltas.
  */
@@ -593,6 +603,7 @@ export function cuentasDelDocumento(texto: string, o: OpcionesDeCuentas = {}): P
 // ───────────── Lo que se escribe ─────────────
 
 const p = (numero: string, criterio: string): PrecedenteFijo => ({ numero, tipo: 'pronunciamiento', criterio });
+const r = (numero: string, criterio: string): PrecedenteFijo => ({ numero, tipo: 'resolucion_tce', criterio });
 const P319 = p('Pronunciamiento N° 319-2026/OECE-DSAT', 'El comité había defendido el redondeo matemático. La Entidad corrigió el límite inferior del 90 %, de S/ 831,452.12 a S/ 831,452.13: es el importe que garantiza que ninguna oferta quede por debajo del mínimo.');
 const P403 = p('Pronunciamiento N° 403-2025/OECE-DSAT', 'La suma del subtotal y el IGV tenía un céntimo de más: se corrigió el desagregado y la cuantía de la contratación no se modificó.');
 
@@ -604,9 +615,18 @@ export const PRECEDENTES_DE_CUENTAS: Record<ReglaDeCuentas, PrecedenteFijo[]> = 
     p('Pronunciamiento Nº 708-2026/OECE-DSAT', 'El límite inferior del componente de diseño sin IGV se corrigió por un céntimo.'),
     p('Pronunciamiento N° 256-2024/OSCE-DGR', '«El redondeo se realiza al valor final calculado y no a valores numéricos intermedios»: el límite sin IGV no se calcula sobre el límite con IGV ya redondeado (régimen anterior).'),
   ],
-  limites_omitidos: [],
+  limites_omitidos: [
+    p('Pronunciamiento N° 279-2026/OECE-DSAT', 'En una supervisión de obra, el numeral 1.4 no consignaba el límite inferior del 90 %. El OECE dispuso incluirlo con su importe exacto.'),
+    p('Pronunciamiento N° 528-2025/OECE-DSAT', 'En la consultoría para un expediente técnico: «resulta obligatorio que, en las presentes Bases se consigne el límite inferior, el cual corresponde al 90% de la cuantía de la contratación».'),
+    p('Pronunciamiento Nº 684-2026/OECE-DSAT', 'Las bases de una supervisión de obra no traían los límites de la cuantía: se incluyeron en el numeral 1.4.'),
+    p('Pronunciamiento N° 171-2026/OECE-DSAT', 'Se adecuó el numeral 1.4 de una supervisión de obra para consignar el límite inferior del 90 %, en soles.'),
+  ],
   limites_base: [],
-  costos: [P403],
+  costos: [
+    P403,
+    r('Resolución N° 10091-2026-TCP-S5', 'Se confirmó el rechazo de una oferta cuya estructura de costos mostraba un insumo en S/ 0.00 y sumaba un céntimo de más: el postor alegó un redondeo de presentación y la Sala no lo admitió.'),
+    r('Resolución N° 8446-2026-TCP-S1', 'En sentido distinto: los errores aritméticos de la estructura de costos no llevan al rechazo si no cambian el monto ofertado ni lo hacen insuficiente.'),
+  ],
   costos_precision: [],
   costos_cuantia: [],
   precios: [p('Pronunciamiento N° 404-2025/OECE-DSAT', 'Una partida no había multiplicado la tarifa por el número de días: se corrigió la operación.')],
@@ -651,8 +671,8 @@ export function fichaDeCuentas(x: PuntoHallado, documento: 'El requerimiento' | 
         titulo: 'La oferta económica es limitada y las bases no consignan sus límites',
         problema: `Las bases evalúan una oferta económica limitada y declaran la cuantía, pero no traen el cuadro con los límites en soles. Con esa cuantía, serían: ${lista}`.replace(': \n', ':\n'),
         porQueImporta: 'La oferta fuera del rango se descalifica. Sin el importe exacto, cada postor hace su propio cálculo y un céntimo de diferencia lo deja fuera.',
-        solicitud: 'Se solicita incorporar el cuadro con la cuantía y los límites de la oferta económica, en soles y con dos decimales.',
-        correccion: 'Incorporar en «Cuantía de la contratación» el cuadro de las bases estándar, con los importes calculados según su regla de decimales. Si puede participar un proveedor exonerado del IGV por la Ley N° 27037, también los límites sin IGV.',
+        solicitud: 'Se solicita incorporar, en el numeral 1.4 del Capítulo I de la Sección Específica, el cuadro con la cuantía y los límites de la oferta económica, con su porcentaje y su importe exacto en soles.',
+        correccion: 'Incorporar en el numeral 1.4, «Cuantía de la contratación», el cuadro de las bases estándar, con los importes calculados según su regla de decimales. Si puede participar un proveedor exonerado del IGV por la Ley N° 27037, también los límites sin IGV.',
         solicitudEs: 'incorporar',
         fundamento: [RANGO, DECIMALES],
         tema: /l[íi]mites?\b|rango/i,
@@ -672,10 +692,11 @@ export function fichaDeCuentas(x: PuntoHallado, documento: 'El requerimiento' | 
     case 'costos':
       return {
         ...comun,
-        severidad: n.centimos ? 'medio' : 'alto',
+        // César, 29/12/2026: el céntimo no es una incidencia de gravedad media.
+        severidad: 'alto',
         titulo: varias ? 'La estructura de costos tiene operaciones que no cuadran' : `La estructura de costos no cuadra en ${n.centimos ? 'céntimos' : 'una operación'}. ${n.breve ?? ''}`.trim(),
         problema: `Se rehicieron las operaciones de la estructura de costos${varias ? ':' : '.'}${varias ? '' : ' '}${lista}`,
-        porQueImporta: 'De esas cifras salen la cuantía, la oferta de cada postor y, después, los adicionales y las liquidaciones. Si no cuadran, no se sabe cuál es la correcta.',
+        porQueImporta: `De esas cifras salen la cuantía, la oferta de cada postor y, después, los adicionales y las liquidaciones. Si no cuadran, no se sabe cuál es la correcta.${n.centimos ? ' Que sean céntimos no lo hace irrelevante: el Tribunal ha confirmado el rechazo de una oferta cuya estructura de costos no cuadraba por un redondeo, y quien parta de este desagregado arrastra el error.' : ''}`,
         solicitud: 'Se solicita revisar la estructura de costos y corregir la operación que no cuadra, o precisar cómo se obtuvo el importe.',
         correccion: `Cotejar con el desagregado y con la hoja de cálculo original antes de corregir. Lo que resulta de la operación es: ${valores}\nLa cuantía no se modifica sin su sustento en el expediente.`.replace(': \n', ':\n'),
         fundamento: [CUANTIA, CLARO],

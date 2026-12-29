@@ -69,16 +69,54 @@ export const CRITERIOS: CriterioResuelto[] = [
     posiciones: [
       {
         sostiene:
-          'En una fusión o una escisión la omisión no se subsana: la emite el propio postor, y el artículo 78 del Reglamento no contempla ese supuesto.',
+          'En una fusión, en la que otra empresa transfiere su experiencia, la omisión total no se subsana: la emite el propio postor, y los numerales 78.1 y 78.2 del Reglamento no contemplan ese supuesto. A una escisión se aplica por similitud.',
         fuentes: ['Resolución N° 9097-2026-TCP-S3', 'Resolución N° 651-2019-TCE-S1'],
       },
       {
-        sostiene: 'En una transformación, en la que la persona jurídica es la misma y conserva su RUC, la omisión es formal y se subsana.',
+        sostiene: 'En una transformación la declaración no se exige: la persona jurídica es la misma (artículo 333 de la Ley General de Sociedades) y nadie transfiere experiencia.',
+        fuentes: ['Resolución N° 8710-2026-TCP-S3'],
+      },
+      {
+        sostiene: 'En una transformación sí se exige, pero la omisión es formal y se subsana.',
         fuentes: ['Resolución N° 4678-2026-TCP-S4'],
       },
     ],
     regla:
-      'Si hubo fusión o escisión y las Bases piden la declaración, su omisión total no se subsana: esa experiencia no se cuenta y se ve si las demás alcanzan. Si solo cambió la denominación, no se exige. Si está sin firma o con un error material, se subsana.',
+      'Si hubo fusión o escisión y las Bases piden la declaración, su omisión total no se subsana: esa experiencia no se cuenta y se ve si las demás alcanzan. Si solo cambió la denominación, no se exige. En una transformación con la misma persona jurídica, prioriza que no se exige y expón el criterio de la subsanación; nunca descalifiques por esa omisión. Una declaración que no hacía falta no cambia nada (Resolución N° 9047-2026-TCP-S1). Si está sin firma o con un error material, se subsana.',
+  },
+  {
+    id: 'estructura_de_costos',
+    punto: 'La estructura de costos de la oferta que no cuadra',
+    si: /estructura de costos|desagregado de (?:los )?(?:costos|precios)/,
+    posiciones: [
+      {
+        sostiene:
+          'Lleva al rechazo de la oferta y no se subsana, aunque la diferencia sea de céntimos y sea cual sea la modalidad de pago: un costo consignado como cero o una suma que no cuadra dejan sin sustento el monto, y no se admite que fuera un redondeo de presentación.',
+        fuentes: ['Resolución N° 10091-2026-TCP-S5'],
+      },
+      {
+        sostiene: 'No lleva al rechazo por sí sola: hay que ver si el error cambia el monto ofertado o muestra que no alcanza para cumplir el contrato. El caso era a suma alzada.',
+        fuentes: ['Resolución N° 8446-2026-TCP-S1'],
+      },
+    ],
+    regla: 'Expón las dos posiciones. El especialista prioriza la primera: un error de céntimos en la estructura de costos no es una incidencia menor.',
+  },
+  {
+    id: 'letras_y_precios_unitarios',
+    punto: 'El monto en letras que no coincide con los precios unitarios',
+    si: /precios? unitarios?/,
+    posiciones: [
+      {
+        sostiene:
+          'La prevalencia de las letras solo resuelve cómo se escribió un mismo monto. Si aplicarla deja un total que no sale de los precios unitarios, la oferta es incongruente y no se subsana, porque los precios unitarios no se tocan (numeral 78.3 del artículo 78 del Reglamento).',
+        fuentes: ['Resolución N° 9409-2026-TCP-S1', 'Resolución N° 9810-2026-TCP-S2', 'Resolución N° 4146-2026-TCP-S2'],
+      },
+      {
+        sostiene: 'Vale el monto en letras aunque los números coincidan con la suma y en las letras solo faltara la palabra «mil».',
+        fuentes: ['Resolución N° 4623-2026-TCP-S6'],
+      },
+    ],
+    regla: 'Expón las dos posiciones. El especialista prioriza la primera a precios unitarios. Si lo escrito en letras no es un número posible, no hay dos montos: es un error material y vale el que confirman las cantidades por sus precios (Resolución N° 6589-2026-TCP-S3).',
   },
   {
     id: 'iso_37001',

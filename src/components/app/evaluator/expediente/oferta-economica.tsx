@@ -15,7 +15,11 @@ import { Pastilla, puntos } from './piezas';
 const TONO: Record<ResultadoDelHallazgo, 'cumple' | 'subsanable' | 'no_cumple' | 'revision_humana'> = {
   conforme: 'cumple',
   aritmetico_corregible: 'subsanable',
+  prevalencia: 'cumple',
+  material_intrascendente: 'cumple',
   subsanable: 'subsanable',
+  incongruencia: 'no_cumple',
+  no_verificable: 'revision_humana',
   no_admitido: 'no_cumple',
   por_verificar: 'revision_humana',
 };
@@ -27,12 +31,17 @@ const ICONO: Record<EstadoDelControl['estado'], [typeof Info, string, string]> =
   no_aplica: [CircleDashed, 'text-muted-foreground', 'No corresponde'],
 };
 
+const FILAS_A_LA_VISTA = 12;
+
 function Hallazgo({ h }: { h: HallazgoEconomico }) {
   const datos: Array<[string, string | undefined]> = [
     ['Lo que se exige', h.exigencia],
     ['Lo ofertado', h.ofertado],
     ['Lo que resulta', h.correcto],
+    ['Total en números', h.enNumeros],
     ['Diferencia', h.diferencia],
+    ['Total en letras', h.enLetras],
+    ['¿Se corrige sin tocar los precios unitarios?', h.corregible],
   ];
   return (
     <li className="overflow-hidden rounded-xl border border-border">
@@ -60,6 +69,32 @@ function Hallazgo({ h }: { h: HallazgoEconomico }) {
               </div>
             ))}
         </dl>
+        {!!h.filas?.length && (
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Filas cuya multiplicación no da">
+            <table className="w-full min-w-[560px] text-left text-[13.5px]">
+              <thead className="border-b border-border text-[12.5px] text-muted-foreground">
+                <tr>
+                  {['Partida', 'Cantidad', 'Precio unitario', 'Dice', 'Corresponde', 'Diferencia'].map((t) => (
+                    <th key={t} scope="col" className="py-1.5 pr-4 font-medium">{t}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {h.filas.slice(0, FILAS_A_LA_VISTA).map((f, i) => (
+                  <tr key={i} className="align-top tabular-nums">
+                    <th scope="row" className="py-2 pr-4 font-medium">{f.partida}</th>
+                    <td className="whitespace-nowrap py-2 pr-4">{f.cantidad}</td>
+                    <td className="whitespace-nowrap py-2 pr-4">{f.precioUnitario}</td>
+                    <td className="whitespace-nowrap py-2 pr-4">{f.declarado}</td>
+                    <td className="whitespace-nowrap py-2 pr-4">{f.correcto}</td>
+                    <td className="whitespace-nowrap py-2 pr-4">{f.diferencia}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {h.filas.length > FILAS_A_LA_VISTA && <p className="pt-2 text-[13px] text-muted-foreground">Y {h.filas.length - FILAS_A_LA_VISTA} filas más, que salen completas en los anexos en Word.</p>}
+          </div>
+        )}
         {h.operacion && <p className="overflow-x-auto rounded-lg bg-secondary/50 px-3 py-2 text-[13.5px] tabular-nums">{h.operacion}</p>}
         {h.consecuencia && <p className="text-pretty">{h.consecuencia}</p>}
         <p className="text-pretty">

@@ -12,6 +12,13 @@
  * utilidad, las unidades, los precios en blanco (que no son cero), las
  * prestaciones accesorias sin su monto y la exoneración sin su declaración.
  *
+ * CON LA RESPUESTA 16 DE CÉSAR (29/12/2026): cada hallazgo lleva su clase
+ * —error aritmético, divergencia que resuelve la prevalencia, error material,
+ * incongruencia sustancial o no verificable—, si se puede corregir sin tocar
+ * los precios unitarios, los montos en números y en letras, y las filas cuya
+ * multiplicación no da. La clase es la naturaleza de la inconsistencia; quién
+ * decide lo dice el resultado de la ficha.
+ *
  * Las cuentas van con fracciones exactas (`cuentas-exactas.ts`). El módulo
  * señala y explica; no cambia el monto de la oferta: eso solo lo hace la
  * rectificación del numeral 78.3 (`precio.ts`).
@@ -22,10 +29,29 @@
  * estándar. Es puro: lo usan la pantalla y el Word.
  */
 import { absoluto, comparar, decimal, enSoles, entre, exacto, iguales, mas, menos, por, redondear, type Exacto } from './cuentas-exactas';
-import type { AnexoDePrecio, ComponenteDeObra, JuicioDelPrecio, ModalidadDePago } from './precio';
+import type { AnexoDePrecio, ComponenteDeObra, JuicioDelPrecio, ModalidadDePago, VersionesDistintas } from './precio';
 
 export type ControlEconomico = 'formato' | 'prestaciones' | 'unidades' | 'aritmetica' | 'tributo' | 'limites' | 'documentos' | 'juridica';
-export type ResultadoDelHallazgo = 'aritmetico_corregible' | 'subsanable' | 'no_admitido' | 'por_verificar' | 'conforme';
+export type ResultadoDelHallazgo =
+  | 'aritmetico_corregible'
+  | 'prevalencia'
+  | 'material_intrascendente'
+  | 'subsanable'
+  | 'incongruencia'
+  | 'no_admitido'
+  | 'no_verificable'
+  | 'por_verificar'
+  | 'conforme';
+
+/** Una fila cuya multiplicación no da lo que dice. */
+export interface FilaMalMultiplicada {
+  partida: string;
+  cantidad: string;
+  precioUnitario: string;
+  declarado: string;
+  correcto: string;
+  diferencia: string;
+}
 
 export interface HallazgoEconomico {
   /** «OE-001». */
@@ -38,9 +64,14 @@ export interface HallazgoEconomico {
   exigencia?: string;
   ofertado: string;
   observacion: string;
+  enNumeros?: string;
+  enLetras?: string;
+  filas?: FilaMalMultiplicada[];
   operacion?: string;
   correcto?: string;
   diferencia?: string;
+  /** ¿Se corrige sin cambiar los precios unitarios? */
+  corregible?: string;
   consecuencia?: string;
   sustento: string;
   resultado: ResultadoDelHallazgo;
@@ -69,9 +100,13 @@ export const NOMBRE_DEL_CONTROL: Record<ControlEconomico, string> = {
   juridica: 'Qué corresponde hacer',
 };
 export const NOMBRE_DEL_RESULTADO: Record<ResultadoDelHallazgo, string> = {
-  aritmetico_corregible: 'Error aritmético corregible',
-  subsanable: 'Subsanable',
+  aritmetico_corregible: 'Error aritmético: lo corrigen los evaluadores',
+  prevalencia: 'Divergencia resuelta: prevalecen las letras',
+  material_intrascendente: 'Error material intrascendente',
+  subsanable: 'Error material subsanable',
+  incongruencia: 'Incongruencia sustancial, no subsanable',
   no_admitido: 'No admitido',
+  no_verificable: 'No verificable: faltan datos',
   por_verificar: 'Requiere verificación',
   conforme: 'Conforme, con observación',
 };
@@ -179,6 +214,25 @@ function preciosQueFaltan(a: AnexoDePrecio): { blancos: string[]; ceros: string[
   return { blancos, ceros };
 }
 
+/** Las filas en que cantidad por precio unitario no da lo escrito, más allá del redondeo del precio. */
+export function filasMalMultiplicadas(a: AnexoDePrecio): FilaMalMultiplicada[] {
+  return a.items.flatMap((i, k) => {
+    if (i.cantidad === null || i.precioUnitario === null || i.subtotal === null) return [];
+    const correcto = por(x(i.cantidad), x(i.precioUnitario));
+    const resta = absoluto(menos(correcto, x(i.subtotal)));
+    // El precio unitario puede estar escrito con dos decimales de los que tiene.
+    if (comparar(resta, mas(por(x(i.cantidad), exacto('0.005')), exacto('0.011'))) <= 0) return [];
+    return [{
+      partida: i.descripcion?.slice(0, 120) || `Fila ${k + 1}`,
+      cantidad: i.cantidad.toLocaleString('es-PE', { maximumFractionDigits: 6 }),
+      precioUnitario: enSoles(x(i.precioUnitario), Math.max(2, decimalesDe(i.precioUnitario))),
+      declarado: enSoles(x(i.subtotal)),
+      correcto: enSoles(redondear(correcto)),
+      diferencia: enSoles(redondear(resta)),
+    }];
+  });
+}
+
 // ───────────────────────── prestaciones accesorias ─────────────────────────
 
 const DESCARTADAS = /no (?:se )?(?:corresponde|aplica|contempla|considera|incluye|existen?|hay|requiere)|sin prestacion|eliminar este|en caso|de ser el caso|consignar|cuando corresponda|garantia/;
@@ -261,6 +315,8 @@ export function revisarOfertaEconomica(args: {
   bienesQueFaltan?: { texto: string; comprobada: boolean } | null;
   /** ¿Se comparó la lista del anexo con la del requerimiento? Sin eso no se dice que esté completa. */
   bienesComparados?: boolean;
+  /** Dos Anexos N° 6 que ofertan lo mismo a distinto precio. */
+  versiones?: VersionesDistintas | null;
 }): OfertaEconomicaRevisada {
   const { decision, modalidad } = args;
   const hallazgos: HallazgoEconomico[] = [];
@@ -288,16 +344,70 @@ export function revisarOfertaEconomica(args: {
     });
   }
 
+  const reglaDeLetras = /prevalece/.test(plano(args.textoBases));
+  if (args.versiones) {
+    const v = args.versiones;
+    const [p, q] = v.paginas;
+    pon({
+      control: 'documentos',
+      titulo: 'Dos Anexos N° 6 con precios distintos',
+      gravedad: 'alto',
+      ubicacion: p && q && p !== q ? `Anexo N° 6, páginas ${p} y ${q}` : 'Anexo N° 6',
+      ofertado: v.filas.slice(0, 4).map((f) => `${f.descripcion.slice(0, 80)}: ${enSoles(x(f.montos[0]))} y ${enSoles(x(f.montos[1]))}`).join('; '),
+      observacion: `Para lo mismo hay dos ${v.filas.some((f) => f.unitario) ? 'precios unitarios' : 'precios'}. No se elige uno porque coincida con el total ni se pide al postor que diga cuál quiso ofertar.`,
+      corregible: 'No: habría que escoger o cambiar un precio ofertado.',
+      sustento: 'Resolución N° 9810-2026-TCP-S2; Reglamento, numeral 78.3.',
+      resultado: 'incongruencia',
+      recomendacion: decision.resultado === 'no_cumple' ? 'No admitir la oferta: no se sabe cuál es el precio.' : 'El comité comprueba en los dos anexos que sean del mismo ítem y que los precios se leyeron bien. Si es así, la oferta no se admite.',
+    });
+  }
+
   for (const { a, j } of anexos) {
     const donde = a.pagina ? `Anexo N° 6, página ${a.pagina}` : 'Anexo N° 6';
     const soloLetras = j.estado === 'incongruente' && !a.presupuesto && a.totalEnNumeros !== null && j.suma !== null && Math.abs(a.totalEnNumeros - j.suma) <= 0.05;
 
-    if (j.estado === 'incongruente' || j.estado === 'partidas_por_revisar') {
+    // Tal como están en el anexo: César pide ver los dos en cada inconsistencia.
+    const montos = {
+      ...(a.totalEnNumeros !== null ? { enNumeros: enSoles(x(a.totalEnNumeros)) } : {}),
+      ...(a.totalEnLetras ? { enLetras: `«${a.totalEnLetras.slice(0, 200)}»${j.letras !== null ? ` (${enSoles(x(j.letras))})` : ''}` } : {}),
+    };
+    const aUnitarios = modalidad === 'precios_unitarios';
+    if (j.estado === 'error_material' || j.estado === 'letras_defectuosas') {
+      const claro = j.estado === 'error_material';
+      pon({
+        control: 'documentos',
+        titulo: 'El monto en letras no es un número',
+        gravedad: claro ? 'bajo' : 'alto',
+        ubicacion: donde,
+        ofertado: a.totalEnNumeros !== null ? enSoles(x(a.totalEnNumeros)) : 'No se leyó con certeza',
+        ...montos,
+        observacion: j.detalle,
+        ...(claro ? { correcto: enSoles(x(a.totalEnNumeros!)) } : {}),
+        corregible: claro ? 'No hace falta corregir nada: los precios unitarios y el total no cambian.' : 'Depende de si el resto de la oferta permite saber el precio sin duda.',
+        sustento: claro ? 'Resolución N° 6589-2026-TCP-S3.' : 'Resoluciones N° 6589-2026-TCP-S3 y N° 1763-2025-TCE-S6, con criterios distintos.',
+        resultado: claro ? 'material_intrascendente' : 'por_verificar',
+        recomendacion: claro ? `Evaluar la oferta con ${enSoles(x(a.totalEnNumeros!))} y dejar constancia en el acta. No se pide al postor que lo corrija.` : 'Comprobar cómo está escrito en el anexo, elegir el criterio que corresponde a estos hechos y motivarlo en el acta.',
+      });
+    } else if (j.estado === 'incongruente' || j.estado === 'partidas_por_revisar') {
       const total = j.letras ?? a.totalEnNumeros;
       const corregido = typeof decision.montoRectificado === 'number' ? decision.montoRectificado : null;
+      const malas = j.suma !== null ? filasMalMultiplicadas(a) : [];
+      const sinTocarPrecios = soloLetras && aUnitarios;
       pon({
+        ...montos,
+        ...(malas.length ? { filas: malas } : {}),
+        corregible:
+          corregido !== null
+            ? 'Sí: se rehace la operación con las cantidades y los precios unitarios ofertados.'
+            : j.faltaMil
+              ? 'No se toca ningún precio: se discute cómo se escribió el monto.'
+              : sinTocarPrecios
+                ? 'No: hacer valer las letras cambiaría los precios unitarios.'
+                : modalidad === 'suma_alzada'
+                  ? 'No: a suma alzada el precio global no se reemplaza por la suma de su desglose.'
+                  : 'Lo determina el comité con el anexo a la vista.',
         control: soloLetras ? 'documentos' : 'aritmetica',
-        titulo: soloLetras ? 'El monto en letras no es el de los números' : a.presupuesto ? 'El presupuesto no da el monto ofertado' : 'El total no es la suma de lo ofertado',
+        titulo: j.faltaMil ? 'En las letras parece faltar la palabra «mil»' : soloLetras ? 'El monto en letras no es el de los números' : a.presupuesto ? 'El presupuesto no da el monto ofertado' : 'El total no es la suma de lo ofertado',
         gravedad: 'alto',
         ubicacion: donde,
         ofertado: total !== null ? enSoles(x(total)) : 'No se leyó con certeza',
@@ -305,34 +415,66 @@ export function revisarOfertaEconomica(args: {
         ...(j.suma !== null ? { correcto: enSoles(x(j.suma)), ...(total !== null ? { diferencia: enSoles(absoluto(menos(x(j.suma), x(total)))) } : {}) } : {}),
         sustento:
           corregido !== null
-            ? 'Reglamento, numeral 78.3; Resolución N° 4299-2026-TCP-S2.'
+            ? 'Reglamento, numeral 78.3; Resoluciones N° 4299-2026-TCP-S2 y N° 601-2025-TCE-S5 (régimen anterior).'
+            : j.faltaMil
+              ? 'Resoluciones N° 6589-2026-TCP-S3 (error material) y N° 4623-2026-TCP-S6 (valen las letras), con criterios distintos.'
+            : sinTocarPrecios
+              ? 'Reglamento, numeral 78.3; Resoluciones N° 9409-2026-TCP-S1, N° 9810-2026-TCP-S2 y N° 4146-2026-TCP-S2. En sentido distinto, N° 4623-2026-TCP-S6: valen las letras.'
             : soloLetras
               ? 'Resolución N° 4146-2026-TCP-S2: la discrepancia entre números y letras no es el error aritmético del numeral 78.3; la regulan las bases.'
               : modalidad === 'suma_alzada'
                 ? 'Resolución N° 5954-2025-TCP-S3: a suma alzada no se corrigen errores aritméticos con el numeral 78.3.'
                 : 'Reglamento, numeral 78.3: la corrección procede a precios unitarios, en el esquema mixto, en el pago por consumo y en tarifas, sin variar los precios unitarios.',
-        resultado: corregido !== null ? 'aritmetico_corregible' : decision.resultado === 'no_cumple' ? 'no_admitido' : 'por_verificar',
+        resultado: corregido !== null ? 'aritmetico_corregible' : j.faltaMil ? 'por_verificar' : decision.resultado === 'no_cumple' || sinTocarPrecios ? 'incongruencia' : 'por_verificar',
         recomendacion:
           corregido !== null
             ? `Rectificar de oficio el total a ${enSoles(x(corregido))} y dejarlo en el acta, sin tocar los precios unitarios.`
             : decision.resultado === 'no_cumple'
               ? 'No admitir la oferta: no se sabe cuál es el precio, y elegir uno cambiaría su contenido esencial.'
+              : sinTocarPrecios && !j.faltaMil
+                ? 'Cotejar el monto en letras con el anexo. Si dice lo que se leyó, la oferta no se admite; si el comité sigue el otro criterio, lo motiva en el acta.'
               : 'Cotejar los montos con el anexo y motivar en el acta si se corrige o no.',
       });
     } else if (j.estado === 'prevalecen_letras' && a.totalEnNumeros !== null && j.letras !== null) {
+      // «Si el resultado es compatible con los precios unitarios»: hay que tenerlos.
+      const porComprobar = aUnitarios && j.suma === null && !a.presupuesto;
       pon({
         control: 'documentos',
         titulo: 'El total en números no es el de las letras',
-        gravedad: 'bajo',
+        gravedad: porComprobar ? 'medio' : 'bajo',
         ubicacion: donde,
-        exigencia: '«En caso de divergencia entre el precio de la oferta en dígitos y en letras, prevalece este último» (Anexo N° 6 de las bases estándar).',
+        ...montos,
+        exigencia: `«En caso de divergencia entre el precio de la oferta en dígitos y en letras, prevalece este último» (Anexo N° 6 de las bases estándar${reglaDeLetras ? '' : '; no se encontró en el texto leído de estas Bases'}).`,
         ofertado: `${enSoles(x(a.totalEnNumeros))} en números y ${enSoles(x(j.letras))} en letras`,
-        observacion: 'La regla de las bases permite saber cuál es el precio sin cambiar los precios unitarios.',
+        observacion: porComprobar
+          ? 'La modalidad es a precios unitarios y no se pudieron leer todos: no se sabe si el monto en letras sale de ellos, y sin eso no se aplica la regla de prevalencia.'
+          : 'La regla de las bases permite saber cuál es el precio sin cambiar los precios unitarios.',
+        corregible: porComprobar ? 'No se puede saber sin los precios unitarios.' : 'No se corrige nada: la regla dice cuál de los dos montos vale.',
         correcto: enSoles(x(j.letras)),
         diferencia: enSoles(absoluto(menos(x(j.letras), x(a.totalEnNumeros)))),
-        sustento: 'Anexo N° 6 de las bases estándar.',
-        resultado: 'conforme',
-        recomendacion: `Evaluar la oferta con ${enSoles(x(j.letras))} y dejarlo en el acta.`,
+        sustento: 'Anexo N° 6 de las bases estándar; Resolución N° 272-2025-TCE-S5, del régimen anterior.',
+        resultado: porComprobar ? 'no_verificable' : 'prevalencia',
+        recomendacion: porComprobar ? 'Mirar los precios unitarios en el anexo y multiplicarlos por las cantidades antes de decidir.' : `Evaluar la oferta con ${enSoles(x(j.letras))} y dejarlo en el acta.`,
+      });
+    }
+
+    // Con otra fila sin precio no hay suma que comparar, y una multiplicación
+    // mal hecha pasaba callada.
+    const sueltas = j.suma === null && !a.presupuesto ? filasMalMultiplicadas(a) : [];
+    if (sueltas.length) {
+      pon({
+        control: 'aritmetica',
+        titulo: sueltas.length === 1 ? 'Una fila no da cantidad por precio unitario' : `${sueltas.length} filas no dan cantidad por precio unitario`,
+        gravedad: 'medio',
+        ubicacion: donde,
+        ofertado: a.totalEnNumeros !== null ? enSoles(x(a.totalEnNumeros)) : 'No se leyó con certeza',
+        ...montos,
+        observacion: 'La multiplicación no da el monto de la fila, y no se pudo rehacer el total porque faltan precios o cantidades de otras.',
+        filas: sueltas,
+        corregible: aUnitarios ? 'Sí, la de esta fila: los precios unitarios no cambian. El total, cuando se conozcan todos.' : 'Lo determina el comité según la modalidad de pago.',
+        sustento: 'Reglamento, numeral 78.3; Resolución N° 601-2025-TCE-S5, del régimen anterior.',
+        resultado: 'por_verificar',
+        recomendacion: 'Leer en el anexo lo que falta, rehacer la cuenta con los precios unitarios ofertados y dejarla en el acta.',
       });
     }
 
@@ -445,7 +587,7 @@ export function revisarOfertaEconomica(args: {
     const suyos = observado(control);
     return suyos.length ? { control, estado: 'observado', nota: suyos.map((h) => h.codigo).join(', ') } : sinDatos ? { control, estado: 'no_verificable', nota } : { control, estado: 'sin_observacion', nota };
   };
-  const cuadran = anexos.some(({ j }) => j.estado === 'conforme' || j.estado === 'prevalecen_letras');
+  const cuadran = anexos.some(({ j }) => ['conforme', 'prevalecen_letras', 'error_material'].includes(j.estado));
   const comparadas = anexos.some(({ a }) => a.items.some((i) => unidadCanonica(i.unidad)));
   const controles: EstadoDelControl[] = !leido
     ? []
@@ -466,12 +608,12 @@ export function revisarOfertaEconomica(args: {
 }
 
 /** ¿Algún hallazgo pide que lo mire el comité? Los de gravedad baja solo se informan. */
-export const pideVerificar = (r: OfertaEconomicaRevisada) => r.hallazgos.some((h) => h.resultado === 'por_verificar' && h.gravedad !== 'bajo');
+export const pideVerificar = (r: OfertaEconomicaRevisada) => r.hallazgos.some((h) => (h.resultado === 'por_verificar' || h.resultado === 'no_verificable') && h.gravedad !== 'bajo');
 
 /** Para el texto de la ficha: los hallazgos que el párrafo del precio no dice ya. */
 export function hallazgosEnTexto(r: OfertaEconomicaRevisada): string {
   return r.hallazgos
-    .filter((h) => h.resultado === 'por_verificar' && !/^(?:El total no es|El presupuesto no da|El monto en letras|Falta un bien)/.test(h.titulo))
+    .filter((h) => (h.resultado === 'por_verificar' || h.resultado === 'no_verificable') && !/^(?:En las letras parece|El monto en letras no|El total no es|El presupuesto no da|El monto en letras|Falta un bien)/.test(h.titulo))
     .map((h) => `${h.codigo}, ${h.titulo.charAt(0).toLowerCase()}${h.titulo.slice(1)}: ${h.observacion}${h.diferencia ? ` Diferencia: ${h.diferencia}.` : ''}`)
     .join(' ');
 }

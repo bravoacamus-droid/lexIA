@@ -126,7 +126,7 @@ const conTexto = fuentesRecibidas(guia, deBiblioteca, base({}));
 const poner = (documento: string, fuente: string, cita: string) => conSustentoPorDocumento(obra, [{ documento, fuente, cita, aplicacion: 'D3 tampoco lo dice.' }], conTexto);
 const bueno = poner('D3', 'N.° 1234-2026-TCP-S1', 'El acta que no consigna el monto de la obra no acredita la experiencia del postor.');
 ok(bueno.contrataciones![2].sustento?.[0].fuente === 'Resolución N° 1234-2026-TCP-S1' && /^«El acta/.test(bueno.contrataciones![2].sustento![0].criterio) && !/D3/.test(bueno.contrataciones![2].sustento![0].aplicacion), 'la fuente va a su contrato, con su frase y su nombre completo');
-ok(piezasDeLaFicha(obra).length === 4 && !bueno.contrataciones![0].sustento && !obra.contrataciones![2].sustento, 'la ficha original no cambia');
+ok(piezasDeLaFicha(obra).length === 5 && !bueno.contrataciones![0].sustento && !obra.contrataciones![2].sustento, 'la ficha original no cambia');
 ok(!poner('D3', 'N.° 1234-2026-TCP-S1', 'Las actas sin monto son válidas si el comité lo considera así.').contrataciones![2].sustento, 'una frase que no está en la fuente no pasa');
 ok(!poner('D3', 'N.° 1300-2026-TCP-S1', 'revocó la descalificación y admitió la experiencia del postor en la especialidad').contrataciones![2].sustento, 'un caso que revocó la descalificación no respalda que no se acepte');
 ok(!poner('D3', 'N.° 4321-2025-TCP-S2', 'el acta de recepción presentada sí acredita el monto total de la obra ejecutada').contrataciones![2].sustento, 'lo que alegó una parte no es criterio');

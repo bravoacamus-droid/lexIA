@@ -74,7 +74,7 @@ ok('Los gastos generales no son ese porcentaje', !!malGG && malGG.cuentas!.cuent
 const malSuma = con(COSTOS('10,000.00', '10', '116,000.00', '20,880.00', '136,880.00'), 'costos');
 ok('El subtotal no suma', !!malSuma && /115,000\.00/.test(malSuma.cuentas!.corregir[0]), malSuma?.cuentas);
 const centimo = con(COSTOS('10,000.00', '10', '115,000.00', '20,700.00', '135,700.01'), 'costos');
-ok('Un céntimo en el total: severidad media', !!centimo && fichaDelPunto(centimo, 'Las bases').severidad === 'medio', centimo?.cuentas);
+ok('Un céntimo en el total no es de gravedad media (César, 29/12/2026)', !!centimo && fichaDelPunto(centimo, 'Las bases').severidad === 'alto' && /céntimos no lo hace irrelevante/.test(fichaDelPunto(centimo, 'Las bases').porQueImporta), centimo?.cuentas);
 const CESAR = 'Costo directo S/ 1,944,512.52 Gastos generales (23.1724 %) S/ 450,589.30 Utilidad (5 %) S/ 97,225.63 Sub total S/ 2,492,327.45';
 const precision = con(CESAR, 'costos_precision');
 ok('El caso de César: consulta, con los decimales que reproducen el importe', !!precision && /23\.1723527 %/.test(precision.cuentas!.cuentas[0]) && /S\/ 0\.92/.test(precision.cuentas!.cuentas[0]) && de(CESAR).length === 1, de(CESAR).map((x) => x.cuentas));
@@ -110,7 +110,9 @@ ok('Ninguno', sucios.length === 0, sucios);
 console.log('\n— En las bases y en el requerimiento —');
 const cap = (id: string) => (JSON.parse(fs.readFileSync(`${D}/${id}.json`, 'utf8')) as Array<{ titulo: string; texto: string }>).map((c) => ({ titulo: c.titulo, estandar: c.texto, bases: c.texto }));
 ok('Obras: 95 %–110 %, y sin exigir el cuadro si traen los dos métodos', limitesQueCorresponden(cap('be-5')).rango?.superior === '1.10' && !limitesQueCorresponden(cap('be-5')).exigeLimites, limitesQueCorresponden(cap('be-5')));
-ok('Consultoría de obra: 90 %, sin límite superior', JSON.stringify(limitesQueCorresponden(cap('be-12'))) === '{"rango":{"inferior":"0.90"}}', limitesQueCorresponden(cap('be-12')));
+ok('Consultoría de obra: 90 %, sin límite superior, y el cuadro se exige', JSON.stringify(limitesQueCorresponden(cap('be-12'))) === '{"rango":{"inferior":"0.90"},"exigeLimites":true}', limitesQueCorresponden(cap('be-12')));
+const sinCuadro = con(CUANTIA('1,000,000.08'), 'limites_omitidos', limitesQueCorresponden(cap('be-12')));
+ok('Una supervisión sin su límite inferior se observa, con el importe exacto', !!sinCuadro && sinCuadro.cuentas!.cuentas.length === 1 && /900,000\.08/.test(sinCuadro.cuentas!.cuentas[0]) && /279-2026/.test(PRECEDENTES_DE_CUENTAS.limites_omitidos[0].numero), sinCuadro?.cuentas);
 ok('Bienes: ningún rango', !limitesQueCorresponden(cap('be-1')).rango);
 const textos: string[] = [];
 for (const x of [cortado, omitidos, malGG, centimo, precision, con(PRECIOS('770.00', '2,820.00'), 'precios'), redondeado[0]]) {

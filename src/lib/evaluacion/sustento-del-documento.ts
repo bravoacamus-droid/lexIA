@@ -168,7 +168,7 @@ const DE_CONTRATO: Array<Situacion<ContratacionEvaluada>> = [
   // Las cuatro de la reorganización societaria, leídas en la biblioteca el
   // 28/12/2026 (César, doc 32, fase 7).
   {
-    si: /su omisión total no se subsana|Si no está, la omisión no se subsana/i,
+    si: /omisión total no se subsana|Si no está, la omisión no se subsana/i,
     tema: /reorganizaci|72\.3/i,
     reglas: (c) => [
       { fuente: DEL_POSTOR, criterio: DE_OTRA_EMPRESA, aplicacion: c.estado === 'no_computa' ? 'La oferta no trae ese anexo.' : 'No se encontró ese anexo en las hojas que se pudieron leer.' },
@@ -185,14 +185,19 @@ const DE_CONTRATO: Array<Situacion<ContratacionEvaluada>> = [
     ],
   },
   {
-    si: /esa omisión es formal y se subsana/i,
+    // César, 29/12/2026: se prioriza que no se exige, y se muestran las dos.
+    si: /en una transformación nadie transfiere experiencia|esa omisión es formal y se subsana/i,
     tema: /transformaci/i,
     reglas: () => [
-      { fuente: DEL_POSTOR, criterio: DE_OTRA_EMPRESA, aplicacion: 'La empresa cambió de tipo de sociedad y la oferta no trae ese anexo.' },
+      {
+        fuente: 'Resolución N° 8710-2026-TCP-S3',
+        criterio: 'La empresa individual que se transforma en sociedad anónima conserva su personalidad jurídica (artículo 333 de la Ley General de Sociedades): no hay transferencia de experiencia, y la omisión del anexo no sustenta la descalificación.',
+        aplicacion: 'Es el criterio que se aplica: la experiencia es del propio postor.',
+      },
       {
         fuente: 'Resolución N° 4678-2026-TCP-S4',
         criterio: 'En una transformación, en la que la persona jurídica es la misma y conserva su RUC, la Sala consideró que la omisión del anexo es un defecto formal que se subsana.',
-        aplicacion: 'El comité decide si la requiere: en una fusión o una escisión el criterio es el contrario.',
+        aplicacion: 'Es el criterio alternativo: si el comité lo sigue, pide el anexo y no descalifica.',
       },
     ],
   },

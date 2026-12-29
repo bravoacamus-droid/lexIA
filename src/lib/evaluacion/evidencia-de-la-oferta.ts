@@ -7,13 +7,19 @@
  * «espacios reservados» donde iban las capturas de pantalla, y 15 por
  * seguridad y salud con imágenes simuladas. César: «no basta con identificar
  * un certificado, un contrato, un plan de calidad o una propuesta
- * tecnológica»; y también: «estas expresiones constituyen señales de revisión
- * y no incumplimientos automáticos».
+ * tecnológica».
  *
- * Por eso el código busca la frase, dice en qué página está y lo pasa al
- * comité. Nunca quita el puntaje por ella. Las que pueden ser normales en una
- * propuesta («imagen referencial», «se adjuntará durante la ejecución») solo
- * se avisan.
+ * Al principio iba al comité con un cero provisional. César lo cerró el
+ * 29/12/2026 (pregunta 17): «no conserva el puntaje con una advertencia ni
+ * queda en cero de forma provisional (…) corresponde asignar cero (0.00)
+ * puntos». Si el sustento del factor está sin terminar o es simulado, son 0
+ * puntos y el acta dice por qué, con la frase y la página: el Tribunal anuló
+ * una evaluación que puso 0.00 sin explicarlo (Resolución N°
+ * 9425-2026-TCP-S1). Quien evalúa puede corregirlo, como cualquier puntaje.
+ *
+ * No cuentan como sin terminar las que pueden ser normales en una propuesta
+ * («imagen referencial», «se adjuntará durante la ejecución»), que solo se
+ * avisan, ni lo simulado cuando las Bases piden un caso o una simulación.
  *
  * También van aquí el CIP de un profesional que cambia de un documento a
  * otro, y la nota de que un certificado ISO se leyó pero no se consultó en el
@@ -100,6 +106,8 @@ function fraseEn(h: Hoja, rx: RegExp): string | null {
 }
 const lasHojas = (l: Array<{ n: number; frase: string }>) => l.slice(0, 3).map((x) => `«${x.frase}» (página ${x.n})`).join('; ') + (l.length > 3 ? `; y ${l.length - 3} más` : '');
 
+/** Las Bases piden justamente un ejercicio: ahí lo simulado es lo pedido. */
+const PIDE_SIMULACION = /simula|caso practico|caso hipotetico|prueba de concepto|maqueta|prototipo|demostracion/;
 /** En la experiencia y en el precio esas palabras hablan de otra cosa. */
 const NO_VA = /experiencia|precio|oferta econ[óo]mica|entrevista|desempe[ñn]o del proveedor/i;
 
@@ -108,23 +116,24 @@ export function evidenciaIncompleta(f: FichaRequisito, textoOferta: string): Fic
   const hojas = hojasDelSustento(f, hojasDe(textoOferta));
   const busca = (rx: RegExp) => hojas.flatMap((h) => { const frase = fraseEn(h, rx); return frase ? [{ n: h.n, frase }] : []; });
   const sinTerminar = busca(SIN_TERMINAR);
-  const simulado = busca(SIMULADO);
+  const simulado = PIDE_SIMULACION.test(plano(f.reglaBases ?? '')) ? [] : busca(SIMULADO);
   if (sinTerminar.length || simulado.length) {
     const que = [
       sinTerminar.length ? `el documento tiene partes sin terminar: ${lasHojas(sinTerminar)}` : '',
-      simulado.length ? `lo que muestra es simulado: ${lasHojas(simulado)}. Un caso simulado sirve si las Bases piden un caso práctico, pero no acredita que la herramienta esté implementada` : '',
+      simulado.length ? `lo que muestra es simulado: ${lasHojas(simulado)}` : '',
     ].filter(Boolean);
     return {
       ...f,
       puntaje: 0,
-      resultado: 'revision_humana',
+      resultado: 'no_cumple',
+      naturalezaDefecto: 'sustancial',
       subsanable: false,
       verificada: true,
       confianza: 'media',
-      evidencia: [...[...sinTerminar, ...simulado].slice(0, 3).map((x) => ({ documento: 'Lo que hay que revisar', ubicacion: `Página ${x.n}`, cita: x.frase })), ...(f.evidencia ?? [])],
+      evidencia: [...[...sinTerminar, ...simulado].slice(0, 3).map((x) => ({ documento: 'Lo que está sin terminar o es simulado', ubicacion: `Página ${x.n}`, cita: x.frase })), ...(f.evidencia ?? [])],
       hallazgo:
-        `${que.join('; además, ').replace(/^./, (c) => c.toUpperCase())}. Es una señal de revisión, no un incumplimiento: el comité comprueba si eso es indispensable para acreditar el factor. ` +
-        `Si no lo es, corresponden los ${f.puntaje} puntos; si lo es, los que las Bases den a lo que sí está acreditado, sin puntajes intermedios que no prevean. Mientras no se decida, el factor va sin puntaje y el total es provisional. ` +
+        `${que.join('; además, ').replace(/^./, (c) => c.toUpperCase())}. Lo que da puntaje tiene que estar acreditado al presentar la oferta, y completarlo después sería cambiarla: no se subsana. ` +
+        `Puntaje del factor: 0.00${f.puntajeMaximo ? ` de ${f.puntajeMaximo}` : ''}. El motivo y la página constan en el acta, porque un cero sin explicación puede anular la evaluación (Resolución N° 9425-2026-TCP-S1). ` +
         `Lo demás que se leyó: ${f.hallazgo}`,
     };
   }

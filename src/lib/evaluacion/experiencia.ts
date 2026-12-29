@@ -49,7 +49,7 @@ import { preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
 import { clasificarObra, NOMBRE_ESPECIALIDAD, exigidaPorLasBases, fraseDelJuicio, juzgarEspecialidad, tramoDeLaEspecialidad, type Exigida } from './especialidades-de-obra';
 import { dia } from './dias';
 import { numeroEnLetras } from './precio';
-import { reorganizacionDe, type Reorganizacion } from './reorganizacion-societaria';
+import { declaracionQueSobra, reorganizacionDe, type Reorganizacion } from './reorganizacion-societaria';
 
 type Objeto = 'servicio' | 'obra' | 'bien';
 
@@ -1234,7 +1234,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
     return declaradas.length === 0 ? ficha : { ...ficha, hallazgo: conAvisoDeCuenta(ficha.hallazgo), confianza: 'media' };
   }
 
-  return cuentaDeLaExperiencia({ ficha, lista, extracto, objeto, esMype: o?.esMype === true, general, mype, fallidas });
+  return cuentaDeLaExperiencia({ ficha, lista, extracto, objeto, esMype: o?.esMype === true, general, mype, fallidas, declaracionSuelta: declaracionQueSobra(args.textoOferta) });
 }
 
 /**
@@ -1251,6 +1251,8 @@ export function cuentaDeLaExperiencia(args: {
   general: number | null;
   mype: number | null;
   fallidas: number;
+  /** La página de una declaración jurada de reorganización societaria. */
+  declaracionSuelta?: number | null;
 }): FichaRequisito {
   const { ficha, lista, extracto, objeto, esMype, general, mype, fallidas } = args;
   const repetidas = duplicadas(lista);
@@ -1293,6 +1295,11 @@ export function cuentaDeLaExperiencia(args: {
       deUnContrato.add(o);
       fila.obs.push(t.replace(/\.$/, '') + '.');
     };
+    // De quién es la experiencia va primero y siempre, aunque el contrato
+    // caiga por otra cosa: el Tribunal anuló una calificación porque el acta
+    // observó la falta del anexo en unos contratos y en otros iguales no
+    // (Resolución N° 9097-2026-TCP-S3; César, 29/12/2026).
+    if (c.reorganizacion) anota(`${c.reorganizacion.nota}.`);
     if (objeto === 'servicio' && c.tipo === 'obra') {
       // Aun si las Bases admiten obras como similares, su «Acreditación»
       // de servicios (contratos u órdenes de servicio con conformidad, o
@@ -1397,11 +1404,9 @@ export function cuentaDeLaExperiencia(args: {
     // Bases no se cuenta ni se subsana; si las demás alcanzan, cumple igual
     // (César, doc 32, 28/12/2026).
     if (c.reorganizacion?.efecto === 'no_computa') {
-      anota(`${c.reorganizacion.nota}.`);
       fila.estado = 'no_computa';
       continue;
     }
-    if (c.reorganizacion?.efecto === 'computa') anota(`${c.reorganizacion.nota}.`);
     // En un consorcio anterior se computa la parte del integrante (Consorcio
     // Mega: 49 % de S/ 3 498 236,72), nunca más de lo que el postor declara.
     const propioDe = (monto: number) => {
@@ -1445,8 +1450,7 @@ export function cuentaDeLaExperiencia(args: {
     } else if (c.contratistaAjeno && c.reorganizacion?.efecto !== 'computa') {
       dudoso += suyo;
       deOtro.push(nombre);
-      if (c.reorganizacion) anota(`${c.reorganizacion.nota}.`);
-      else anota(`sus documentos nombran como contratista a «${c.contratistaAjeno}», que no es el postor ni uno de sus integrantes; la experiencia de un tercero no se computa, salvo que se acredite que es la misma persona (cambio de denominación, fusión o escisión).`);
+      if (!c.reorganizacion) anota(`sus documentos nombran como contratista a «${c.contratistaAjeno}», que no es el postor ni uno de sus integrantes; la experiencia de un tercero no se computa, salvo que se acredite que es la misma persona (cambio de denominación, fusión o escisión).`);
       fila.estado = 'por_verificar';
     } else if (c.antiguedad?.estado === 'duda') {
       dudoso += suyo;
@@ -1468,6 +1472,12 @@ export function cuentaDeLaExperiencia(args: {
   if (incluyeObras) {
     observaciones.push(
       `Advertencia sobre las Bases: el objeto es un servicio y la definición de servicios similares admite la ejecución de obras. El Tribunal ha declarado la nulidad de procedimientos de servicios por esa misma regla (${RESOLUCIONES_NULIDAD}); el comité debe evaluarlo.`,
+    );
+  }
+
+  if (args.declaracionSuelta && !lista.some((c) => c.contratistaAjeno)) {
+    observaciones.push(
+      `La oferta trae una declaración jurada de reorganización societaria (página ${args.declaracionSuelta}), pero los contratos son del propio postor o de sus integrantes: no hacía falta, no cambia el resultado y no se piden documentos de esa reorganización (Resolución N° 9047-2026-TCP-S1).`,
     );
   }
 
@@ -1547,6 +1557,7 @@ export function cuentaDeLaExperiencia(args: {
       ...(c.fechaInicio ? { fechaInicio: c.fechaInicio } : {}),
       ...(c.fechaTermino ? { fechaTermino: c.fechaTermino } : {}),
       ...(c.participacionDe ? { participacionDe: c.participacionDe } : {}),
+      ...(c.reorganizacion ? { titularidad: c.reorganizacion.datos } : {}),
       montoDeclarado: c.montoDeclarado,
       montoQueConsta: c.montoQueConsta,
       participacion: c.participacion,

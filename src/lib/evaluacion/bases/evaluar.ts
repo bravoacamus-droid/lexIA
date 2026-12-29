@@ -477,8 +477,10 @@ export async function controlDeOtrasPenalidades(
  * 4: «no generalices los porcentajes»). Lo dice el propio capítulo de
  * evaluación: el 95 %–110 % solo si las bases lo recogen, y el 90 % de la
  * consultoría de obra si el formato es ese. El cuadro con los límites se
- * exige únicamente donde el formato lo manda («se debe incluir») y las bases
- * ya eligieron la oferta limitada; en consultoría de obra es facultativo.
+ * exige donde el formato lo manda («se debe incluir») y las bases ya
+ * eligieron la oferta limitada, y también en consultoría de obra, aunque su
+ * formato diga que la Entidad «puede» incluirlo: el OECE lo mandó poner en
+ * cuatro pronunciamientos (César, 29/12/2026; ver `cuentas.ts`).
  */
 export function limitesQueCorresponden(capitulos: Array<Pick<CapituloDeLasBases, 'titulo' | 'bases' | 'estandar'>>): OpcionesDeCuentas {
   const deEvaluacion = capitulos.filter((c) => /EVALUACI/i.test(c.titulo));
@@ -491,7 +493,7 @@ export function limitesQueCorresponden(capitulos: Array<Pick<CapituloDeLasBases,
   }
   // En consultoría de obra el 90 % solo lo dice el cuadro de Generalidades.
   const todoElFormato = capitulos.map((c) => c.estandar).join(' ').replace(/\s+/g, ' ');
-  if (!DE_95_A_110.test(enElFormato) && /l[íi]mite\s+correspondiente\s+al\s*90\s?%\s+de\s+la\s+cuant[íi]a/i.test(todoElFormato)) return { rango: { inferior: '0.90' } };
+  if (!DE_95_A_110.test(enElFormato) && /l[íi]mite\s+correspondiente\s+al\s*90\s?%\s+de\s+la\s+cuant[íi]a/i.test(todoElFormato)) return { rango: { inferior: '0.90' }, exigeLimites: true };
   return {};
 }
 

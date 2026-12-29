@@ -1,6 +1,6 @@
 /** Datos inventados para `/dev/ofertas?caso=oferta-economica` (los números de los gastos generales son los del ejemplo de César, doc 32). */
 import type { FichaRequisito, ResultadoPostor } from './etapas';
-import { conHallazgos, juzgarIncongruencia, juzgarPrecio, type AnexoDePrecio } from './precio';
+import { conHallazgos, juzgarIncongruencia, juzgarPrecio, revisarCuentas, type AnexoDePrecio } from './precio';
 
 const base = (hallazgo: string): FichaRequisito => ({ id: 'precio', requisito: 'Precio de la oferta (Anexo N° 6)', reglaBases: '', documentoPresentado: 'Anexo N° 6', evidencia: [], hallazgo, jurisprudencia: [], resultado: 'cumple', confianza: 'alta' });
 
@@ -21,7 +21,20 @@ const servicio: AnexoDePrecio = {
   totalEnLetras: 'TRESCIENTOS TREINTA Y DOS MIL CON 00/100 SOLES',
 };
 
-export function ofertasEconomicasDeEjemplo(): [FichaRequisito, FichaRequisito] {
+/** La operación mal hecha que corrigen los evaluadores y las letras que no son un número (César, 29/12/2026). */
+const suministro: AnexoDePrecio = {
+  pagina: 88,
+  corroborado: true,
+  items: [
+    { descripcion: 'Arena gruesa', unidad: 'm3', cantidad: 7_000, precioUnitario: 46, subtotal: 332_000 },
+    { descripcion: 'Piedra chancada', unidad: 'm3', cantidad: 250, precioUnitario: 72.5, subtotal: 18_125 },
+  ],
+  totalEnNumeros: 350_125,
+  totalEnLetras: 'TRESCIENTOS CINCUENTA MIL CIENTO VEINTICINCO CON 00/100 SOLES',
+};
+const PRECIOS_UNITARIOS = 'El contrato se rige por la modalidad de pago de precios unitarios.';
+
+export function ofertasEconomicasDeEjemplo(): [FichaRequisito, FichaRequisito, FichaRequisito] {
   const j = juzgarPrecio(servicio);
   return [
     conHallazgos(base('Las cuentas del Anexo N° 6 dan el total ofertado.'), [obra], { texto: '=== Página 214 ===\nANEXO N° 6', textoBases: 'Bases' }),
@@ -30,6 +43,7 @@ export function ofertasEconomicasDeEjemplo(): [FichaRequisito, FichaRequisito] {
       textoBases: 'Prestaciones accesorias: Mantenimiento preventivo semestral durante tres años.',
       unidades: [{ bien: 'Material de cantera', pedida: 'm2', ofertada: 'm3' }],
     }),
+    conHallazgos(revisarCuentas(base(''), [suministro], false, PRECIOS_UNITARIOS), [suministro], { texto: '=== Página 88 ===\nANEXO N° 6', textoBases: PRECIOS_UNITARIOS }),
   ];
 }
 

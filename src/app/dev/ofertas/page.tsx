@@ -92,9 +92,10 @@ export default function Page({ searchParams }: { searchParams: { t?: string; cas
   }
   // La oferta económica por controles y lo mínimo frente a lo adicional (César, doc 32, 28/12/2026).
   if (searchParams.caso === 'oferta-economica') {
-    const [a, b] = ofertasEconomicasDeEjemplo();
+    const [a, b, c] = ofertasEconomicasDeEjemplo();
     r.postores[0].precioDeLaOferta = a;
     r.postores[1].precioDeLaOferta = b;
+    if (r.postores[2]) r.postores[2].precioDeLaOferta = c;
     conLoAdicional(r.postores[0]);
   }
   if (searchParams.caso === 'decidida') hacer(decidir);
