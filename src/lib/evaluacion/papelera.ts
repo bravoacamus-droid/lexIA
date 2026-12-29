@@ -40,7 +40,7 @@ export async function eliminarEvaluacion(
   const { data, error } = await admin
     .from('evaluations')
     .select(
-      'status, eliminada_en, bases_file_path, bases_partes, offer_files, subidos:progreso->subidos, version:result->>version, error:result->>error',
+      'status, eliminada_en, bases_file_path, bases_partes, offer_files, subidos:progreso->subidos, archivos:progreso->archivos, version:result->>version, error:result->>error',
     )
     .eq('id', id)
     .eq('user_id', dueno)
@@ -53,6 +53,7 @@ export async function eliminarEvaluacion(
     version: string | null;
     error: string | null;
     subidos: string[] | null;
+    archivos: Array<{ rutas: string[] }> | null;
   } & Parameters<typeof rutasDeEvaluacion>[0];
 
   if (definitivo && !fila.eliminada_en) return { estado: 'no_esta_en_papelera' };
@@ -75,7 +76,7 @@ export async function eliminarEvaluacion(
   if (!borradas?.length) return { estado: definitivo ? 'no_esta_en_papelera' : 'no_encontrada' };
   // Los archivos que aún queden (el requerimiento, los de una evaluación que
   // no terminó o los de una segunda evaluación a medias) se van con ella.
-  await borrarSubidas(admin, dueno, [...rutasDeEvaluacion(fila), ...(fila.subidos ?? [])], `evaluación eliminada ${id}`);
+  await borrarSubidas(admin, dueno, [...rutasDeEvaluacion(fila), ...(fila.subidos ?? []), ...(fila.archivos ?? []).flatMap((a) => a.rutas)], `evaluación eliminada ${id}`);
   return { estado: 'borrada' };
 }
 

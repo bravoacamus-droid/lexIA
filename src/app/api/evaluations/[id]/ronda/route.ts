@@ -20,6 +20,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { prepararRonda } from '@/lib/evaluacion/ejecucion';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
+import type { Original } from '@/lib/archivos/originales';
 
 export const runtime = 'nodejs';
 
@@ -55,11 +56,11 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
 
   const { data: fila } = await supabase
     .from('evaluations')
-    .select('id, user_id, status, result')
+    .select('id, user_id, status, result, archivos:progreso->archivos')
     .eq('id', ctx.params.id)
     .maybeSingle();
   if (!fila) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-  const ev = fila as { user_id: string; status: string; result: { version?: string; postores?: ResultadoPostor[]; rondas?: unknown[] } | null };
+  const ev = fila as { user_id: string; status: string; result: { version?: string; postores?: ResultadoPostor[]; rondas?: unknown[] } | null; archivos?: Original[] | null };
   if (ev.user_id !== user.id) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   if (ev.status !== 'done' || ev.result?.version !== 'etapas-1' || !ev.result.postores) {
     return NextResponse.json(
@@ -81,8 +82,12 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
 
   const progreso = {
     ...prepararRonda({ numero: (ev.result.rondas?.length ?? 0) + 1, documentos, noSubsanaron }),
-    // Para borrarlos al terminar la ronda (`/etapas`): los documentos que
-    // se cargan no se almacenan (César, 18/10/2026).
+    // Para volver a descargarlos (César, 28/12/2026), con los de las rondas
+    // anteriores: el progreso se rehace en cada una.
+    archivos: [
+      ...(Array.isArray(ev.archivos) ? ev.archivos : []),
+      ...documentos.map((d) => ({ nombre: d.nombre, rutas: d.partes?.length ? d.partes : [d.path] })),
+    ] satisfies Original[],
     subidos: documentos.flatMap((d) => [d.path, ...(d.partes ?? [])]),
   };
   const admin = createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {

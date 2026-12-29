@@ -1,15 +1,15 @@
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
-import { ArrowRight, FileSignature, Bot, MessagesSquare } from 'lucide-react';
+import { ArrowRight, FileSignature, MessagesSquare } from 'lucide-react';
 import { GENERATOR_PERFILES, type GeneratorPerfil } from '@/lib/ai/generator-perfiles';
 import { PERFILES_POR_ROL, type Actuacion, type Perfil, type RolDeUsuario } from '@/lib/ejecucion/catalogo';
 import type { Ficha, SemaforoProcedencia } from '@/lib/ejecucion/tipos';
 import { numeroDelContrato } from '@/lib/ejecucion/ficha';
 import { ArranqueDelExpediente } from '@/components/app/ejecucion/arranque';
 import { ListaDeExpedientes, type FilaDeExpediente } from '@/components/app/ejecucion/lista-expedientes';
-import { Companero } from '@/components/marca/companero';
 import { ROBOT_DE } from '@/components/marca/robots';
-import { Pagina, MigaDePan, EncabezadoDeSeccion, NotaDelCompanero } from '@/components/app/seccion/piezas';
+import { Pagina, MigaDePan } from '@/components/app/seccion/piezas';
+import { CabeceraDeModulo } from '@/components/app/seccion/modulo';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Ejecución Contractual Inteligente' };
@@ -38,7 +38,7 @@ export default async function GeneradorPage() {
       .eq('user_id', user.id);
   const [{ data: profile }, { data: expedientes }, { data: eliminados }, { data: convos }] = await Promise.all([
     supabase.from('profiles').select('profile_role').eq('id', user.id).maybeSingle(),
-    consulta().is('eliminado_en', null).order('updated_at', { ascending: false }).limit(40),
+    consulta().is('eliminado_en', null).order('updated_at', { ascending: false }).limit(200),
     consulta().not('eliminado_en', 'is', null).order('eliminado_en', { ascending: false }).limit(40),
     supabase
       .from('generator_conversations')
@@ -83,7 +83,7 @@ export default async function GeneradorPage() {
   ).length;
 
   return (
-    <Pagina className="max-w-[1200px]">
+    <Pagina>
       <MigaDePan
         trozos={[
           { label: 'Inicio', href: '/app' },
@@ -92,19 +92,13 @@ export default async function GeneradorPage() {
         ]}
       />
 
-      <EncabezadoDeSeccion
+      <CabeceraDeModulo
         icono={FileSignature}
         familia="generar"
+        etiqueta="Contrato en marcha"
         titulo="Ejecución Contractual Inteligente"
         bajada="Dime qué documento necesitas o cuéntame qué ocurrió. A-LexIA comprobará la actuación, te pedirá solo lo indispensable y te indicará cómo continúa el trámite."
-        aside={
-          <div className="flex items-end justify-end gap-3">
-            <NotaDelCompanero icono={Bot} familia="generar" className="max-w-[240px]">
-              Pido menos, analizo más y explico mejor: no te volveré a preguntar lo que ya dicen tus documentos.
-            </NotaDelCompanero>
-            <Companero pose={ROBOT_DE.generarEjecucion} alto={160} prioridad className="hidden sm:inline-flex" />
-          </div>
-        }
+        robot={ROBOT_DE.generarEjecucion}
       />
 
       <ArranqueDelExpediente permitidos={permitidos} rol={rol} />

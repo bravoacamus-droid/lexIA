@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { generateText } from 'ai';
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { createClient } from '@/lib/supabase/server';
 import { chatModel, CHAT_MODEL_ID } from '@/lib/ai/gemini';
 import { embedOne } from '@/lib/ai/embeddings';
@@ -93,7 +94,7 @@ async function sustentoNormativo(consultas: string[]): Promise<string> {
  * No guarda nada. Devuelve hallazgos; aplicarlos es decisión del
  * usuario, uno por uno. Ver `src/lib/generadores/revisor.ts`.
  */
-export async function POST(_req: Request, ctx: { params: { id: string } }) {
+export const POST = rutaConGasto('requerimiento_revision', async (_req: Request, ctx: { params: { id: string } }) => {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return NextResponse.json({ error: 'missing_env' }, { status: 500 });
   }
@@ -213,4 +214,4 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
     console.error('[revisar] fallo del modelo:', msg);
     return NextResponse.json({ error: 'revision_failed', detail: msg }, { status: 500 });
   }
-}
+});

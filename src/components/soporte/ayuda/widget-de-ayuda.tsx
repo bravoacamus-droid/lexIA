@@ -103,7 +103,7 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
           : 'Ayuda A-LexIA';
 
   return (
-    <>
+    <div data-familia="neutra" className="contents">
       {abierto && (
         <section
           role="dialog"
@@ -173,7 +173,7 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
         onClick={() => setAbierto((v) => !v)}
         aria-label={abierto ? 'Cerrar la ayuda' : sinLeer > 0 ? `Ayuda: ${sinLeer} respuesta(s) nueva(s)` : 'Abrir la ayuda'}
         className={cn(
-          'flotante-entra fixed right-4 z-40 md:right-6',
+          'flotante-entra group fixed right-4 z-40',
           // Debajo de la barra de la conversación: más arriba tapaba el filtro
           // de la Ley 30225 (24/12/2026).
           // En el celular, en el chat, el cuadro de texto crece hacia arriba
@@ -195,7 +195,10 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
           className={cn(
             'relative flex h-12 items-center gap-2 rounded-full text-white shadow-lg shadow-brand-900/30 ring-4 ring-background transition-all duration-200 hover:scale-105 active:scale-95',
             'bg-gradient-to-br from-brand-500 to-brand-700',
-            abierto ? 'w-12 justify-center' : conCompositor ? 'w-12 justify-center md:w-auto md:pl-3.5 md:pr-4' : 'pl-3.5 pr-4',
+            'min-w-12 justify-center',
+            // En reposo es un círculo: con la palabra puesta tapaba los botones
+            // de la derecha de cada lista (reunión del 28/12/2026).
+            !abierto && 'group-hover:px-4 group-focus-visible:px-4',
           )}
         >
           {abierto ? (
@@ -203,7 +206,7 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
           ) : (
             <>
               <MessageCircleQuestion className="flotante-saluda h-5 w-5" />
-              <span className={cn('text-[14px] font-semibold tracking-tight', conCompositor && 'hidden md:inline')}>Ayuda</span>
+              <span className="hidden text-[14px] font-semibold tracking-tight md:group-hover:inline md:group-focus-visible:inline">Ayuda</span>
             </>
           )}
         </span>
@@ -213,6 +216,6 @@ export function WidgetDeAyuda({ usuario }: { usuario: UsuarioDelWidget }) {
           </span>
         )}
       </button>
-    </>
+    </div>
   );
 }

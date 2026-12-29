@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowRight, CheckCircle2, ChevronDown, Circle, CircleHelp, FileText, Info, Lightbulb, Sparkles, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { objetoEnVia, prestacionDe, prestacionesDe, prestacionPorId } from '@/lib/generadores/prestaciones';
+import { avisoDeObjetoEnVia, objetoEnVia, prestacionDe, prestacionesDe, prestacionPorId } from '@/lib/generadores/prestaciones';
 import {
   DETALLE_DE_VIA,
   NOMBRE_DE_OBJETO,
@@ -79,8 +79,9 @@ export function PasoClasificacion({
   const alertas = [...(equipo ? [equipo] : []), ...alertasDeRuta(ex).filter((a) => a.paso === 'clasificacion')];
 
   const elegirVia = (via: Via) => {
+    const cambio = avisoDeObjetoEnVia(ex.objeto, via);
     onCambio(cambioDeVia(ex, via));
-    onRazones([]);
+    onRazones(cambio ? [cambio] : []);
     setVias(false);
   };
   const elegirObjeto = (objeto: Objeto) => {

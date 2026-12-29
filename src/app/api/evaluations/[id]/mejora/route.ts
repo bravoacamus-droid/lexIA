@@ -9,6 +9,7 @@
  * Las descargas están en `mejora/word` (su Word con control de cambios)
  * y `mejora/cuadro` («Dice / Debe decir»). Ver `src/lib/evaluacion/mejora/`.
  */
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
@@ -68,7 +69,7 @@ async function cargar(id: string) {
   return { supabase, user, ev, result: ev.result } as const;
 }
 
-export async function POST(_req: Request, ctx: { params: { id: string } }) {
+export const POST = rutaConGasto('mejora_del_requerimiento', async (_req: Request, ctx: { params: { id: string } }) => {
   const c = await cargar(ctx.params.id);
   if ('error' in c) return c.error;
   const { supabase, user, ev, result } = c;
@@ -135,7 +136,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
   });
 
   return NextResponse.json({ mejora });
-}
+});
 
 const Cambio = z.object({ hallazgoId: z.string().min(1).max(200), incluir: z.boolean() });
 

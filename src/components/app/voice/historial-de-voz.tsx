@@ -16,7 +16,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Paginacion } from '@/components/app/seccion/paginacion';
 import { cn } from '@/lib/utils';
+import { tramo } from '@/lib/listas/paginas';
 
 export interface LlamadaDelHistorial {
   id: string;
@@ -39,6 +41,7 @@ export function HistorialDeVoz({ llamadas }: { llamadas: LlamadaDelHistorial[] }
   const router = useRouter();
   const [aBorrar, setABorrar] = useState<LlamadaDelHistorial | null>(null);
   const [borrando, setBorrando] = useState(false);
+  const [pagina, setPagina] = useState(1);
   const [ocultas, setOcultas] = useState<Set<string>>(new Set());
 
   async function borrar() {
@@ -63,15 +66,19 @@ export function HistorialDeVoz({ llamadas }: { llamadas: LlamadaDelHistorial[] }
 
   const visibles = llamadas.filter((l) => !ocultas.has(l.id));
   if (visibles.length === 0) return null;
+  const corte = tramo(visibles.length, pagina, POR_HOJA);
 
   return (
-    <section className="space-y-2">
-      <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <section aria-labelledby="mis-llamadas" className="space-y-4">
+      <h2 id="mis-llamadas" className="text-[1.35rem] font-bold tracking-tight">
         Tus consultas por voz
-      </p>
-      {visibles.map((c) => (
-        <Fila key={c.id} llamada={c} onBorrar={() => setABorrar(c)} />
-      ))}
+      </h2>
+      <div className="grid gap-4 md:grid-cols-2">
+        {visibles.slice((corte.pagina - 1) * POR_HOJA, corte.pagina * POR_HOJA).map((c) => (
+          <Fila key={c.id} llamada={c} onBorrar={() => setABorrar(c)} />
+        ))}
+      </div>
+      <Paginacion pagina={corte.pagina} total={visibles.length} porPagina={POR_HOJA} alCambiar={setPagina} que={visibles.length === 1 ? 'consulta' : 'consultas'} familia="consultar" />
 
       <Dialog open={!!aBorrar} onOpenChange={(o) => !o && setABorrar(null)}>
         <DialogContent className="max-w-md">
@@ -105,16 +112,16 @@ function Fila({ llamada: c, onBorrar }: { llamada: LlamadaDelHistorial; onBorrar
   const activa = c.status === 'active';
   const interrumpida = c.status === 'failed';
   return (
-    <div className="group flex items-start gap-3 rounded-xl border border-border bg-card p-4 transition-all hover:border-brand-400 hover:shadow-md">
+    <div className="group flex items-start gap-3 rounded-2xl border border-border bg-card p-4 shadow-ficha transition-shadow hover:border-consultar-200 hover:shadow-ficha-alta dark:hover:border-consultar-800">
       <Link href={`/llamadas/${c.id}`} className="flex min-w-0 flex-1 items-start gap-3">
         <span
           className={cn(
-            'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
+            'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
             activa
               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'
               : interrumpida
                 ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400'
-                : 'bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-400',
+                : 'bg-consultar-50 text-consultar-600 dark:bg-consultar-900/40 dark:text-consultar-400',
           )}
         >
           <Phone className="h-4 w-4" />
@@ -178,6 +185,8 @@ function Fila({ llamada: c, onBorrar }: { llamada: LlamadaDelHistorial; onBorrar
     </div>
   );
 }
+
+const POR_HOJA = 6;
 
 function duracion(s: number): string {
   return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

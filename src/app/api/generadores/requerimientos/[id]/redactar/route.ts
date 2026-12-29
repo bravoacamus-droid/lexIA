@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { generateText } from 'ai';
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { createClient } from '@/lib/supabase/server';
 import { chatModel, CHAT_MODEL_ID } from '@/lib/ai/gemini';
 import { recordAiUsage } from '@/lib/ai/usage-log';
@@ -67,7 +68,7 @@ function buscarBloque(secciones: Seccion[], id: string): BloqueRedactado | null 
  * escribió el modelo convertiría la revisión en un trámite que nadie
  * hace.
  */
-export async function POST(req: Request, ctx: { params: { id: string } }) {
+export const POST = rutaConGasto('requerimiento_redaccion', async (req: Request, ctx: { params: { id: string } }) => {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return NextResponse.json({ error: 'missing_env' }, { status: 500 });
   }
@@ -170,4 +171,4 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     console.error('[redactar] fallo del modelo:', msg);
     return NextResponse.json({ error: 'generation_failed', detail: msg }, { status: 500 });
   }
-}
+});

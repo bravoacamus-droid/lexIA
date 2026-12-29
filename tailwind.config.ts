@@ -6,6 +6,10 @@ const config: Config = {
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
+    // El menú y los tipos de documento guardan sus colores aquí: sin leerlos,
+    // el icono de «Trámites RNP» salía en blanco.
+    './src/lib/{navigation,ai}/**/*.{ts,tsx}',
+    './src/lib/*.{ts,tsx}',
   ],
   theme: {
     container: {
@@ -19,6 +23,8 @@ const config: Config = {
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
+        // El fondo de la aplicación, detrás de las tarjetas blancas.
+        lienzo: 'hsl(var(--lienzo))',
         foreground: 'hsl(var(--foreground))',
         primary: {
           DEFAULT: 'hsl(var(--primary))',
@@ -52,7 +58,29 @@ const config: Config = {
         // Anclas: 500 = #0583F2 (primary), 950 = #192D50, el azul oscuro que
         // eligió César (doc 30, pregunta 10, 22/12/2026); antes #021D40.
         // Tonos intermedios calculados por luminosidad/saturación.
+        // Salen de variables (`globals.css`): dentro de Evaluar la marca es
+        // violeta y dentro de Generar, verde. Así un módulo tiene un solo color
+        // en botones, pestañas y avisos (César, reunión del 28/12/2026). Lo que
+        // deba ser azul siempre —una categoría, un estado— usa `consultar`.
         brand: {
+          50: 'rgb(var(--marca-50) / <alpha-value>)',
+          100: 'rgb(var(--marca-100) / <alpha-value>)',
+          200: 'rgb(var(--marca-200) / <alpha-value>)',
+          300: 'rgb(var(--marca-300) / <alpha-value>)',
+          400: 'rgb(var(--marca-400) / <alpha-value>)',
+          500: 'rgb(var(--marca-500) / <alpha-value>)',
+          600: 'rgb(var(--marca-600) / <alpha-value>)',
+          700: 'rgb(var(--marca-700) / <alpha-value>)',
+          800: 'rgb(var(--marca-800) / <alpha-value>)',
+          900: 'rgb(var(--marca-900) / <alpha-value>)',
+          950: 'rgb(var(--marca-950) / <alpha-value>)',
+        },
+        // Las tres familias de acción — mockups de César (setiembre 2026).
+        // La portada, la barra lateral y cada centro de sección se pintan
+        // con estas tres y no con el azul de marca a secas: consultar es
+        // azul, generar es verde, evaluar es violeta. Vive aquí y no en
+        // clases sueltas para que los tres sitios no se separen.
+        consultar: {
           50: '#EAF4FE',
           100: '#C5E2FC',
           200: '#9CCEFB',
@@ -65,37 +93,33 @@ const config: Config = {
           900: '#02335F',
           950: '#192D50',
         },
-        // Las tres familias de acción — mockups de César (setiembre 2026).
-        // La portada, la barra lateral y cada centro de sección se pintan
-        // con estas tres y no con el azul de marca a secas: consultar es
-        // azul, generar es verde, evaluar es violeta. Vive aquí y no en
-        // clases sueltas para que los tres sitios no se separen.
-        consultar: {
-          50: '#EAF4FE',
-          100: '#C5E2FC',
-          400: '#3FA2F6',
-          500: '#0583F2',
-          600: '#0470D1',
-          700: '#035DAE',
-          900: '#02335F',
-        },
         generar: {
+          // El 600, más oscuro que el original (#0B8C56): con letra blanca
+          // encima no llegaba al contraste mínimo de lectura (4,2 de 4,5).
           50: '#E7F8F0',
           100: '#C2EEDC',
+          200: '#97E0C0',
+          300: '#64D3A2',
           400: '#34C88A',
           500: '#0FA968',
-          600: '#0B8C56',
+          600: '#0A7F4E',
           700: '#087045',
+          800: '#065636',
           900: '#044027',
+          950: '#03291A',
         },
         evaluar: {
           50: '#F1ECFE',
           100: '#DCD0FC',
+          200: '#C8B6FA',
+          300: '#B199F8',
           400: '#9B7BF5',
           500: '#7A4FEE',
           600: '#6438D6',
           700: '#5029AE',
+          800: '#3D1F88',
           900: '#2C1663',
+          950: '#1D0F42',
         },
         // El azul profundo de la barra lateral y de las bandas de pie:
         // #192D50 (César, 22/12/2026) y sus vecinos.
@@ -133,6 +157,9 @@ const config: Config = {
       },
       boxShadow: {
         'soft': '0 1px 2px rgba(25, 45, 80, 0.05), 0 1px 3px rgba(25, 45, 80, 0.08)',
+        // La tarjeta de una lista: apenas posada, y al pasar por encima se levanta.
+        'ficha': '0 1px 2px rgba(25, 45, 80, 0.04), 0 2px 8px -2px rgba(25, 45, 80, 0.06)',
+        'ficha-alta': '0 2px 4px rgba(25, 45, 80, 0.04), 0 14px 30px -10px rgba(25, 45, 80, 0.18)',
         'glow': '0 0 0 1px rgba(5, 131, 242, 0.12), 0 4px 16px rgba(5, 131, 242, 0.14)',
         'glow-strong': '0 0 0 1px rgba(5, 131, 242, 0.22), 0 8px 32px rgba(5, 131, 242, 0.26)',
       },

@@ -1,32 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import {
-  Search,
-  MessageSquare,
-  Mic,
-  SearchCode,
-  BadgeCheck,
-  Quote,
-  Clock,
-  Zap,
-  AudioLines,
-  ListChecks,
-  Filter,
-  Library,
-  Lightbulb,
-  ArrowRight,
-  MessageCircle,
-} from 'lucide-react';
+import { Search, MessageSquare, Mic, SearchCode, BadgeCheck, Quote, Clock, Zap, AudioLines, ListChecks, Filter, Library, Lightbulb, ArrowRight, MessageCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { Companero } from '@/components/marca/companero';
-import {
-  Pagina,
-  MigaDePan,
-  EncabezadoDeSeccion,
-  NotaDelCompanero,
-  TarjetaDeHerramienta,
-  BandaDeConfianza,
-} from '@/components/app/seccion/piezas';
+import { Pagina, MigaDePan, TarjetaDeHerramienta, BandaDeConfianza } from '@/components/app/seccion/piezas';
+
+import { CabeceraDeModulo } from '@/components/app/seccion/modulo';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Consultar' };
@@ -70,35 +48,13 @@ export default async function ConsultarPage() {
     <Pagina>
       <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Consultar' }]} />
 
-      <EncabezadoDeSeccion
+      <CabeceraDeModulo
         icono={Search}
         familia="consultar"
-        titulo={
-          <>
-            Consultar
-            <span className="mt-1 block text-xl font-bold text-consultar-600 sm:text-2xl dark:text-consultar-400">
-              ¿Cómo quieres realizar tu consulta?
-            </span>
-          </>
-        }
-        bajada="Consulta a A-LexIA o encuentra información directamente en la normativa de contratación pública."
-        aside={
-          <div className="flex items-end justify-end gap-3">
-            <div className="hidden flex-col items-end gap-2 sm:flex">
-              <p className="max-w-[185px] text-right font-serif text-[15px] italic leading-snug text-consultar-600 dark:text-consultar-400">
-                Respuestas con respaldo normativo
-              </p>
-              <NotaDelCompanero
-                icono={BadgeCheck}
-                familia="consultar"
-                className="max-w-[230px]"
-              >
-                IA especializada en contrataciones públicas
-              </NotaDelCompanero>
-            </div>
-            <Companero pose="senala" estado="quieto" alto={132} className="hidden xl:inline-flex" />
-          </div>
-        }
+        etiqueta="Consultar"
+        titulo="¿Cómo quieres hacer tu consulta?"
+        bajada="Pregúntale a A-LexIA por escrito o en voz alta, o busca tú en la normativa de contratación pública."
+        robot="senala"
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -106,12 +62,10 @@ export default async function ConsultarPage() {
           href="/chat"
           icono={MessageSquare}
           familia="consultar"
-          acabado="relleno"
           etiqueta="Texto"
           titulo="Pregunta a A-LexIA"
           descripcion="Haz tu consulta sobre contrataciones públicas y recibe una respuesta clara, sustentada en fuentes especializadas."
           llamada="Iniciar chat"
-          className="bg-gradient-to-br from-noche-900 via-consultar-900 to-consultar-700"
           pastillas={[
             { icono: BadgeCheck, texto: 'Respuestas precisas' },
             { icono: Quote, texto: 'Citas normativas' },
@@ -122,7 +76,6 @@ export default async function ConsultarPage() {
           href="/llamadas"
           icono={Mic}
           familia="consultar"
-          acabado="suave"
           etiqueta="Voz"
           titulo="Habla con A-LexIA"
           descripcion="Realiza tu consulta por voz y recibe una respuesta inmediata."
@@ -137,12 +90,10 @@ export default async function ConsultarPage() {
           href="/buscador"
           icono={SearchCode}
           familia="consultar"
-          acabado="relleno"
           etiqueta="Normativa"
           titulo="Búsqueda avanzada"
           descripcion="Encuentra leyes, reglamentos, opiniones, pronunciamientos, resoluciones y más."
           llamada="Buscar ahora"
-          className="bg-gradient-to-br from-noche-900 via-consultar-900 to-consultar-700"
           pastillas={[
             { icono: Filter, texto: 'Filtros inteligentes' },
             { icono: Search, texto: 'Resultados precisos' },
@@ -152,7 +103,7 @@ export default async function ConsultarPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-ficha">
           <header className="flex items-center gap-2.5">
             <Clock className="h-4.5 w-4.5 text-consultar-500" strokeWidth={2} />
             <h2 className="text-[15px] font-bold tracking-tight">Consultas recientes</h2>
@@ -193,7 +144,7 @@ export default async function ConsultarPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-ficha">
           <header className="flex items-center gap-2.5">
             <Lightbulb className="h-4.5 w-4.5 text-amber-500" strokeWidth={2} />
             <h2 className="text-[15px] font-bold tracking-tight">

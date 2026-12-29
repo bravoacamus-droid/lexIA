@@ -12,6 +12,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { borrarSubidas } from '@/lib/archivos/borrar-subidas';
+import { archivosBajo, carpetaDelPliego } from '@/lib/archivos/originales';
 import { corteDePapelera } from '@/lib/evaluacion/plazo-papelera';
 
 export type TablaConPapelera = 'expedientes' | 'pliegos_consultas';
@@ -25,14 +26,16 @@ export type DesenlaceDeEliminar =
   | { estado: 'error'; detalle: string };
 
 /** Los archivos subidos que se van con la fila al borrarla para siempre. */
-async function rutasDe(db: SupabaseClient, tabla: TablaConPapelera, id: string): Promise<string[]> {
+async function rutasDe(db: SupabaseClient, tabla: TablaConPapelera, dueno: string, id: string): Promise<string[]> {
   if (tabla === 'expedientes') {
     const { data } = await db.from('expediente_documentos').select('ruta').eq('expediente_id', id);
     return ((data ?? []) as Array<{ ruta: string | null }>).map((d) => d.ruta).filter((r): r is string => !!r);
   }
   const { data } = await db.from('pliegos_consultas').select('bases_storage_path').eq('id', id).maybeSingle();
   const ruta = (data as { bases_storage_path: string | null } | null)?.bases_storage_path;
-  return ruta ? [ruta] : [];
+  // Las bases, el informe y los Excel que se cargaron en él.
+  const suyos = await archivosBajo(db, carpetaDelPliego(dueno, id)).catch(() => []);
+  return [...(ruta ? [ruta] : []), ...suyos.map((a) => a.ruta)];
 }
 
 const NOMBRE: Record<TablaConPapelera, string> = { expedientes: 'expediente', pliegos_consultas: 'pliego de consultas' };
@@ -61,7 +64,7 @@ export async function eliminarRegistro(
   if (!enPapelera) return { estado: 'no_esta_en_papelera' };
 
   // Las rutas se leen antes: al borrar la fila se van sus documentos.
-  const rutas = await rutasDe(db, tabla, id);
+  const rutas = await rutasDe(db, tabla, dueno, id);
   // Si el dueño lo restaura entre la lectura y el borrado, no se borra.
   let borrado = db.from(tabla).delete().eq('id', id).eq('user_id', dueno).not('eliminado_en', 'is', null);
   if (eliminadoAntesDe) borrado = borrado.lt('eliminado_en', eliminadoAntesDe);

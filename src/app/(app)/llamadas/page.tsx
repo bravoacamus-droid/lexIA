@@ -6,16 +6,11 @@ import { Mic, Crown, ShieldCheck, Lightbulb, HelpCircle, ScrollText, FileText, A
 import { bolsaDelUsuario, COSTO, HERRAMIENTAS_DEL_PLAN } from '@/lib/billing/creditos';
 import { planDelCatalogo } from '@/lib/billing/catalogo';
 import { getCurrentUserWithRole } from '@/lib/auth/session';
-import { Companero } from '@/components/marca/companero';
 import { HablaConALexia } from '@/components/app/voice/habla-con-alexia';
 import { HistorialDeVoz, type LlamadaDelHistorial } from '@/components/app/voice/historial-de-voz';
 import { DISCLAIMER_VERSION } from '@/lib/ai/voice-config';
-import {
-  Pagina,
-  MigaDePan,
-  EncabezadoDeSeccion,
-  NotaDelCompanero,
-} from '@/components/app/seccion/piezas';
+import { Pagina, MigaDePan } from '@/components/app/seccion/piezas';
+import { CabeceraDeModulo } from '@/components/app/seccion/modulo';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Habla con A-LexIA' };
@@ -63,7 +58,7 @@ export default async function LlamadasPage() {
   const renovacion = new Date(creditos.renovacion).toLocaleDateString('es-PE', { day: 'numeric', month: 'long', timeZone: 'America/Lima' });
 
   return (
-    <Pagina className="max-w-[1200px]">
+    <Pagina>
       <MigaDePan
         trozos={[
           { label: 'Inicio', href: '/app' },
@@ -72,33 +67,13 @@ export default async function LlamadasPage() {
         ]}
       />
 
-      <EncabezadoDeSeccion
+      <CabeceraDeModulo
         icono={Mic}
         familia="consultar"
+        etiqueta="Consulta por voz"
         titulo="Habla con A-LexIA"
-        bajada="Realiza tu consulta por voz y recibe una respuesta clara, con sustento normativo."
-        aside={
-          <div className="flex items-end justify-end gap-3">
-            <div className="hidden flex-col items-end gap-2 sm:flex">
-              <p className="max-w-[175px] text-right font-serif text-[15px] italic leading-snug text-consultar-600 dark:text-consultar-400">
-                Tu voz también encuentra respuestas
-              </p>
-              <NotaDelCompanero
-                icono={ShieldCheck}
-                familia="consultar"
-                className="max-w-[215px]"
-              >
-                Misma confianza, ahora también por voz.
-              </NotaDelCompanero>
-            </div>
-            <Companero
-              pose="senala"
-              estado="hablando"
-              alto={128}
-              className="hidden xl:inline-flex"
-            />
-          </div>
-        }
+        bajada="Haz tu consulta en voz alta y recibe una respuesta clara, con su sustento normativo."
+        robot="senala"
       />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">

@@ -52,20 +52,20 @@ export function Consolidado({ resultado }: { resultado: ResultadoEtapas }) {
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabla comparativa de los postores">
           <table className="w-full min-w-[1040px] border-collapse text-[14px]">
             <thead className="text-[13px]">
-              <tr className="bg-noche-800 text-white">
-                <th scope="col" rowSpan={2} className="w-[230px] bg-noche-800 px-5 py-3 text-left font-semibold sm:sticky sm:left-0 sm:z-[1]">Postor</th>
+              <tr className="bg-evaluar-50 text-evaluar-900 dark:bg-evaluar-900/40 dark:text-evaluar-100">
+                <th scope="col" rowSpan={2} className="w-[230px] bg-evaluar-50 px-5 py-3 dark:bg-[#1d1a3d] text-left font-semibold sm:sticky sm:left-0 sm:z-[1]">Postor</th>
                 <th scope="col" rowSpan={2} className="px-3 py-3 font-semibold">Admisión</th>
                 <th scope="col" rowSpan={2} className="px-3 py-3 font-semibold">Calificación</th>
-                <th scope="colgroup" colSpan={2} className="border-x border-white/15 px-3 pb-1 pt-3 font-semibold">Evaluación</th>
+                <th scope="colgroup" colSpan={2} className="border-x border-evaluar-200/70 dark:border-evaluar-800 px-3 pb-1 pt-3 font-semibold">Evaluación</th>
                 <th scope="col" rowSpan={2} className="px-3 py-3 font-semibold">{soloPrecio ? 'Oferta' : 'Total sin bonificaciones'}</th>
-                <th scope="colgroup" colSpan={2} className="border-x border-white/15 px-3 pb-1 pt-3 font-semibold">Bonificaciones</th>
-                <th scope="col" rowSpan={2} className="bg-evaluar-600 px-4 py-3 font-semibold">{soloPrecio ? 'Orden' : 'Total con bonificaciones'}</th>
+                <th scope="colgroup" colSpan={2} className="border-x border-evaluar-200/70 dark:border-evaluar-800 px-3 pb-1 pt-3 font-semibold">Bonificaciones</th>
+                <th scope="col" rowSpan={2} className="bg-evaluar-600 px-4 py-3 font-semibold text-white">{soloPrecio ? 'Orden' : 'Total con bonificaciones'}</th>
               </tr>
-              <tr className="bg-noche-800 text-white/80">
-                <th scope="col" className="border-l border-white/15 px-3 pb-3 font-medium">Técnica</th>
-                <th scope="col" className="border-r border-white/15 px-3 pb-3 font-medium">Económica</th>
+              <tr className="bg-evaluar-50 text-evaluar-900/80 dark:bg-evaluar-900/40 dark:text-evaluar-100/80">
+                <th scope="col" className="border-l border-evaluar-200/70 dark:border-evaluar-800 px-3 pb-3 font-medium">Técnica</th>
+                <th scope="col" className="border-r border-evaluar-200/70 dark:border-evaluar-800 px-3 pb-3 font-medium">Económica</th>
                 <th scope="col" className="px-3 pb-3 font-medium">MYPE</th>
-                <th scope="col" className="border-r border-white/15 px-3 pb-3 font-medium">Colindancia</th>
+                <th scope="col" className="border-r border-evaluar-200/70 dark:border-evaluar-800 px-3 pb-3 font-medium">Colindancia</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

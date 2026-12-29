@@ -24,19 +24,17 @@
  *
  * AL TERMINAR
  *
- * Cuando la evaluación termina o falla, sus archivos se borran del
- * almacenamiento (César, 18/10/2026: lo que cargan los suscriptores no se
- * almacena): las bases y las ofertas con sus partes y, en una segunda
- * evaluación, los documentos de subsanación, rechazo o negociación
- * (`progreso.subidos`, que anota la ruta `/ronda`). Lo que se usa después
- * —el acta, la carta, la segunda evaluación— sale del resultado y de los
- * textos guardados, no de los PDF.
+ * Los archivos se quedan 30 días para que la persona los descargue y luego
+ * los borra el cron (César, 28/12/2026; `lib/archivos/originales.ts`). Lo que
+ * se usa después —el acta, la carta, la segunda evaluación— sale del
+ * resultado y de los textos guardados, no de los PDF.
  */
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { TURNO_SEGUNDOS, avanzarEvaluacion } from '@/lib/evaluacion/ejecucion';
-import { borrarSubidas, rutasAjenas, rutasDeEvaluacion } from '@/lib/archivos/borrar-subidas';
+import { rutasAjenas, rutasDeEvaluacion } from '@/lib/archivos/borrar-subidas';
+import { conGasto } from '@/lib/ai/con-gasto';
 import { secretoValido } from '@/lib/auth/secreto';
 
 export const runtime = 'nodejs';
@@ -110,7 +108,9 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
 
   let desenlace: Awaited<ReturnType<typeof avanzarEvaluacion>> | { estado: 'error'; detalle: string };
   try {
-    desenlace = await avanzarEvaluacion(cliente, ctx.params.id, { plazoMs: PLAZO_MS, cierreMs: CIERRE_MS });
+    desenlace = await conGasto({ operacion: 'evaluacion_ofertas', ref: ctx.params.id, usuario: ev.user_id }, () =>
+      avanzarEvaluacion(cliente, ctx.params.id, { plazoMs: PLAZO_MS, cierreMs: CIERRE_MS }),
+    );
   } catch (e) {
     // Un error que no es de la evaluación (la base de datos, por
     // ejemplo) no encadena otra vuelta: podría repetirse sin fin. La
@@ -119,15 +119,6 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     desenlace = { estado: 'error', detalle: (e as Error).message };
   } finally {
     await cliente.from('evaluations').update({ corriendo_hasta: null }).eq('id', ctx.params.id);
-  }
-
-  if (desenlace.estado === 'done' || desenlace.estado === 'failed') {
-    await borrarSubidas(
-      cliente,
-      ev.user_id,
-      [...rutasDeEvaluacion(ev), ...(Array.isArray(ev.subidos) ? ev.subidos : [])],
-      `evaluación ${ctx.params.id} (${desenlace.estado})`,
-    );
   }
 
   // Falta trabajo: la vuelta siguiente se pide sola, para que la

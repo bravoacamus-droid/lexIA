@@ -188,14 +188,14 @@ export function Expediente({
                 aria-current={activa ? 'page' : undefined}
                 onClick={() => ir(p)}
                 className={cn(
-                  'flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                  activa ? 'border-noche-800 bg-noche-800 text-white dark:border-evaluar-500 dark:bg-evaluar-900' : 'border-border bg-card hover:border-evaluar-400',
+                  'flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                  activa ? 'border-evaluar-500 bg-evaluar-50 ring-1 ring-evaluar-500 dark:bg-evaluar-900/40' : 'border-border bg-card shadow-ficha hover:border-evaluar-300',
                 )}
               >
-                <Icono className={cn('h-[18px] w-[18px] shrink-0', activa ? 'text-white' : 'text-evaluar-600 dark:text-evaluar-400')} aria-hidden />
+                <Icono className="h-[18px] w-[18px] shrink-0 text-evaluar-600 dark:text-evaluar-400" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[14px] font-semibold leading-tight">{nombre}</span>
-                  <span className={cn('mt-0.5 hidden text-[12.5px] leading-tight sm:block', activa ? 'text-white/70' : 'text-muted-foreground')}>{bajada}</span>
+                  <span className="mt-0.5 hidden text-[12.5px] leading-tight text-muted-foreground sm:block">{bajada}</span>
                 </span>
                 {n > 0 && (
                   <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 px-1.5 text-xs font-bold tabular-nums text-amber-950">

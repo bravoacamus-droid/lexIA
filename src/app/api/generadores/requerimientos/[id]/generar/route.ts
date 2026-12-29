@@ -10,6 +10,7 @@
  */
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { createClient } from '@/lib/supabase/server';
 import { CHAT_MODEL_ID } from '@/lib/ai/gemini';
 import { recordAiUsage } from '@/lib/ai/usage-log';
@@ -42,7 +43,7 @@ const Schema = z.object({
   documento: z.string().max(120_000).optional(),
 });
 
-export async function POST(req: Request, ctx: { params: { id: string } }) {
+export const POST = rutaConGasto('requerimiento_generacion', async (req: Request, ctx: { params: { id: string } }) => {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return NextResponse.json({ error: 'missing_env' }, { status: 500 });
   }
@@ -135,4 +136,4 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     console.error('[generar] fallo:', (e as Error).message);
     return NextResponse.json({ error: 'generacion_fallida', detail: (e as Error).message.slice(0, 200) }, { status: 500 });
   }
-}
+});

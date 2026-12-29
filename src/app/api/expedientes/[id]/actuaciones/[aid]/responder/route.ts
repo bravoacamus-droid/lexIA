@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { z } from 'zod';
 import { estadoDelExpediente, fallo, sesion, sinPlanDeEjecucion } from '@/lib/ejecucion/api';
 import { analizar } from '@/lib/ejecucion/servicio';
@@ -26,7 +27,7 @@ const Cuerpo = z.object({
   campo: z.enum(LISTA_CAMPOS as [string, ...string[]]).optional(),
 });
 
-export async function POST(req: Request, { params }: { params: { id: string; aid: string } }) {
+export const POST = rutaConGasto('ejecucion_analisis', async (req: Request, { params }: { params: { id: string; aid: string } }) => {
   const s = await sesion();
   if ('error' in s) return s.error;
   const sinPlan = await sinPlanDeEjecucion(s.user.id);
@@ -62,4 +63,4 @@ export async function POST(req: Request, { params }: { params: { id: string; aid
   } catch (e) {
     return fallo(e);
   }
-}
+});

@@ -12,7 +12,7 @@ import { esConcursoArquitectonico } from './concurso-arquitectonico';
 import { detectarEncargo } from './consultoria-de-obra';
 import { esMantenimientoVial } from './encargo-vial';
 import { esGestionDeInstalaciones, esObraConOperacion } from './operacion-y-mantenimiento';
-import { objetoEnVia, prestacionDe, prestacionesDe } from './prestaciones';
+import { avisoDeObjetoEnVia, objetoEnVia, prestacionDe, prestacionesDe } from './prestaciones';
 import { tiposDe, topeDeContratoMenor, type Objeto, type Via } from './rutas';
 
 const sinTildes = (s: string) =>
@@ -145,6 +145,8 @@ export function clasificar(texto: string, dado: { via?: Via | null; monto?: numb
       }[objeto],
     );
   }
+  const cambio = avisoDeObjetoEnVia(objeto, via);
+  if (cambio) razones.push(cambio);
   objeto = objetoEnVia(objeto, via);
   return { via, objeto, ...proponerTipo(texto, via, objeto), razones };
 }

@@ -36,6 +36,7 @@ import {
   ListChecks,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { ArchivosOriginales } from '@/components/app/archivos-originales';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -1430,6 +1431,8 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
               <ChevronDown className={cn('h-4 w-4 transition-transform', masOpciones && 'rotate-180')} />
             </Button>
           </div>
+
+          <ArchivosOriginales de="requerimiento" id={id} />
 
           {/* Sin desmontar: un proyecto a medio repartir no se pierde al plegar. */}
           <div className={cn('space-y-4', !masOpciones && 'hidden')}>

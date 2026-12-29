@@ -41,6 +41,7 @@ import {
   Search,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ArchivosOriginales } from '@/components/app/archivos-originales';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -444,6 +445,8 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
         </p>
       </header>
 
+      <ArchivosOriginales de="evaluacion" id={id} />
+
       {/* La referencia, que se puede corregir. */}
       <div className="rounded-xl border border-brand-200 bg-brand-50/60 px-5 py-4 dark:border-brand-900 dark:bg-brand-950/20">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -662,13 +665,13 @@ export function BasesResultView({ id, titulo, documento, resultado: inicial, com
       <p className="text-[12px] text-muted-foreground">A-LexIA puede equivocarse. Revisa cada hallazgo contra las bases antes de formularlo o de corregirlas.</p>
 
       {conSeleccion && (
-        <div className="sticky bottom-3 z-20 rounded-xl border border-slate-800 bg-slate-900/95 text-white shadow-lg backdrop-blur-sm">
+        <div className="sticky bottom-3 z-20 rounded-2xl border border-border bg-card/95 shadow-ficha-alta backdrop-blur-sm">
           <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div aria-live="polite">
               <p className="text-sm font-semibold">
                 {seleccion.size} {seleccion.size === 1 ? 'seleccionado' : 'seleccionados'}
               </p>
-              <p className="text-[12px] text-slate-400">La selección se conserva al cambiar de sección. Se lleva al pliego con su escrito en borrador.</p>
+              <p className="text-[12.5px] text-muted-foreground">La selección se conserva al cambiar de sección. Se lleva al pliego con su escrito en borrador.</p>
             </div>
             <Button onClick={formular} disabled={seleccion.size === 0 || formulando}>
               {formulando ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessagesSquare className="h-4 w-4" />}

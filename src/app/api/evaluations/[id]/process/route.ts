@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { rutaConGasto } from '@/lib/ai/con-gasto';
+import { gastoEnCurso } from '@/lib/ai/medidor';
 import { generateText } from 'ai';
 import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { chatModel, CHAT_MODEL_ID } from '@/lib/ai/gemini';
@@ -39,7 +41,7 @@ import { denominacionPorRotulo } from '@/lib/evaluacion/denominacion';
 import { sinLoQueEsValido } from '@/lib/evaluacion/criterios-validos';
 import { buscadorDeSustento } from '@/lib/evaluacion/mejora/sustento';
 import { GENERATOR_MODEL_ID, generatorModel } from '@/lib/ai/gemini';
-import { borrarSubidas, rutasAjenas, rutasDeEvaluacion } from '@/lib/archivos/borrar-subidas';
+import { rutasAjenas, rutasDeEvaluacion } from '@/lib/archivos/borrar-subidas';
 import { guardarLectura } from '@/lib/archivos/bases-leidas';
 
 export const runtime = 'nodejs';
@@ -99,7 +101,15 @@ type OfferEvaluation = {
   ocr_note?: string;
 };
 
-export async function POST(_req: Request, ctx: { params: { id: string } }) {
+/** Con qué nombre se registra lo que costó. */
+const OPERACION: Record<EvalMode, string> = {
+  committee: 'evaluacion_ofertas',
+  self_review: 'revision_de_oferta',
+  tdr_audit: 'evaluacion_requerimiento',
+  bases_audit: 'evaluacion_bases',
+};
+
+export const POST = rutaConGasto('evaluacion', async (_req: Request, ctx: { params: { id: string } }) => {
   const supabase = createClient();
   const {
     data: { user },
@@ -129,6 +139,8 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
     objeto_contratacion: 'bienes' | 'servicios' | 'consultoria_obras' | 'obras' | null;
   };
   const mode: EvalMode = ev.mode || 'committee';
+  const gasto = gastoEnCurso();
+  if (gasto) gasto.operacion = OPERACION[mode];
   if (ev.user_id !== user.id) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
@@ -178,12 +190,9 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         .from('evaluations')
         .update({ status: 'done', result: resultado as never, completed_at: new Date().toISOString() } as never)
         .eq('id', ev.id);
-      // Lo leído queda en la evaluación (reevaluar y el pliego lo usan) y
-      // el PDF se borra: César, 18/10/2026, no se almacenan los documentos
-      // que se cargan. Si algo no se guardó, el archivo se queda.
-      if (!errGuardado && (await guardarLectura(admin, ev.id, leidas))) {
-        await borrarSubidas(admin, ev.user_id, [ev.bases_file_path], `evaluación de bases ${ev.id}`);
-      }
+      // Lo leído queda en la evaluación: reevaluar y el pliego lo usan aunque
+      // el archivo ya se haya borrado, a los 30 días (César, 28/12/2026).
+      if (!errGuardado) await guardarLectura(admin, ev.id, leidas);
       void recordAiUsage({
         userId: ev.user_id,
         feature: 'evaluation_bases_audit',
@@ -209,8 +218,6 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
           } as never,
         } as never)
         .eq('id', ev.id);
-      // Una evaluación fallida no se reintenta: se vuelve a subir.
-      await borrarSubidas(admin, ev.user_id, [ev.bases_file_path], `evaluación de bases fallida ${ev.id}`);
       return NextResponse.json({ error: isOcrIssue ? 'pdf_needs_ocr' : 'bases_audit_failed', detail: errorMsg }, { status: isOcrIssue ? 422 : 500 });
     }
   }
@@ -707,9 +714,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         completed_at: new Date().toISOString(),
       } as never)
       .eq('id', ev.id);
-    // Evaluadas, las bases y las ofertas se borran (César, 18/10/2026):
-    // el resultado no vuelve a leerlas.
-    if (!errGuardado) await borrarSubidas(admin, ev.user_id, rutasDeEvaluacion(ev), `evaluación ${ev.id}`);
+    if (errGuardado) console.error(`[evaluacion] no se guardó el resultado de ${ev.id}:`, errGuardado.message);
 
     return NextResponse.json({ ok: true, result });
   } catch (err) {
@@ -736,8 +741,6 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
         } as never,
       } as never)
       .eq('id', ev.id);
-    // Una evaluación fallida no se reintenta (se vuelve a subir): sus archivos se borran.
-    await borrarSubidas(admin, ev.user_id, rutasDeEvaluacion(ev), `evaluación fallida ${ev.id}`);
 
     return NextResponse.json(
       {
@@ -747,7 +750,7 @@ export async function POST(_req: Request, ctx: { params: { id: string } }) {
       { status: isOcrIssue ? 422 : 500 },
     );
   }
-}
+});
 
 /**
  * El texto de un PDF que el navegador pudo haber partido para subirlo

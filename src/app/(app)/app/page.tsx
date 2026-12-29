@@ -104,7 +104,7 @@ export default async function PortadaPage() {
       {/* `items-start`: las tres columnas miden lo suyo. Si se estiran
           para igualarse, las dos tarjetas de la izquierda se quedan con
           medio panel vacío debajo del texto. */}
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <TarjetaSecundaria
           href="/biblioteca"
           icono={Library}
@@ -166,7 +166,7 @@ function TarjetaSecundaria({
   return (
     <Link
       href={href}
-      className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-glow dark:hover:border-brand-800"
+      className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-ficha transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-ficha-alta dark:hover:border-brand-800"
     >
       <div className="flex items-start gap-3.5">
         <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 dark:bg-brand-950/50">

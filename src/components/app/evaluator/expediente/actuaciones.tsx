@@ -536,11 +536,11 @@ function RevisionConjunta({ resultado, docs }: { resultado: ResultadoEtapas; doc
   const listos = ejemplo ? respondidos : docs.archivos + docs.sinRespuesta;
   if (!listos && !faltan.length) return null;
   return (
-    <section className="rounded-2xl bg-noche-800 px-5 py-5 text-white">
+    <section className="rounded-2xl border border-evaluar-100 bg-evaluar-50 dark:border-evaluar-900/60 dark:bg-evaluar-900/25 px-5 py-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-[24rem]">
           <h2 className="text-[17px] font-semibold tracking-tight">Revisión conjunta</h2>
-          <p className="mt-1 text-pretty text-[13.5px] leading-relaxed text-white/75">Reúne las respuestas de todos los postores. Se evalúa solo lo nuevo, sobre los resultados de la primera acta.</p>
+          <p className="mt-1 text-pretty text-[13.5px] leading-relaxed text-muted-foreground">Reúne las respuestas de todos los postores. Se evalúa solo lo nuevo, sobre los resultados de la primera acta.</p>
           {faltan.length > 0 && (
             <ul className="mt-3 list-disc space-y-1 pl-5 text-[13.5px] leading-relaxed">
               {faltan.map((t) => (
@@ -548,14 +548,14 @@ function RevisionConjunta({ resultado, docs }: { resultado: ResultadoEtapas; doc
               ))}
             </ul>
           )}
-          {listos > 0 && faltan.length > 0 && <p className="mt-3 text-[13.5px] text-white/75">Puedes evaluar lo que ya está y dejar lo demás para otra sesión.</p>}
+          {listos > 0 && faltan.length > 0 && <p className="mt-3 text-[13.5px] text-muted-foreground">Puedes evaluar lo que ya está y dejar lo demás para otra sesión.</p>}
         </div>
         {listos > 0 ? (
-          <Button onClick={docs.evaluar} loading={docs.enviando} className="bg-white text-noche-900 hover:bg-white/90 dark:bg-white dark:hover:bg-white/90">
+          <Button variant="evaluar" onClick={docs.evaluar} loading={docs.enviando}>
             <FilePlus2 className="h-4 w-4" /> Volver a evaluar
           </Button>
         ) : (
-          <Button variant="outline" className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white" onClick={() => ir('buena-pro')}>
+          <Button variant="outline" onClick={() => ir('buena-pro')}>
             Revisar el cierre
           </Button>
         )}

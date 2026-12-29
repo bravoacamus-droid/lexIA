@@ -37,13 +37,13 @@ export function MapaDeRutas() {
               }}
               className={cn(
                 'flex items-start gap-3 rounded-xl border px-4 py-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                activa ? 'border-noche-800 bg-noche-800 text-white dark:border-evaluar-500 dark:bg-evaluar-900' : 'border-border bg-card hover:border-evaluar-400',
+                activa ? 'border-evaluar-500 bg-evaluar-50 ring-1 ring-evaluar-500 dark:bg-evaluar-900/40' : 'border-border bg-card shadow-ficha hover:border-evaluar-300',
               )}
             >
-              <Icono className={cn('mt-0.5 h-5 w-5 shrink-0', activa ? 'text-white' : 'text-evaluar-600 dark:text-evaluar-400')} aria-hidden />
+              <Icono className="mt-0.5 h-5 w-5 shrink-0 text-evaluar-600 dark:text-evaluar-400" aria-hidden />
               <span>
                 <span className="block text-[14.5px] font-semibold leading-snug">{f.nombre}</span>
-                <span className={cn('mt-0.5 block text-[13px]', activa ? 'text-white/75' : 'text-muted-foreground')}>{f.resumen}</span>
+                <span className="mt-0.5 block text-[13px] text-muted-foreground">{f.resumen}</span>
               </span>
             </button>
           );

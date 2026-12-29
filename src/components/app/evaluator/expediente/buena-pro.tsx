@@ -81,29 +81,29 @@ export function BuenaPro({ resultado, pendientes }: { resultado: ResultadoEtapas
 
   return (
     <div className="space-y-5">
-      <section className="overflow-hidden rounded-2xl bg-noche-800 text-white shadow-soft">
+      <section className="overflow-hidden rounded-2xl border border-evaluar-100 bg-evaluar-50 dark:border-evaluar-900/60 dark:bg-evaluar-900/25">
         <div className="flex flex-col gap-6 px-6 py-7 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="flex items-center gap-2 text-[14px] font-medium text-white/75">
-              {ganador && <Trophy className="h-4 w-4 text-amber-300" aria-hidden />}
+            <p className="flex items-center gap-2 text-[14px] font-semibold text-evaluar-700 dark:text-evaluar-300">
+              {ganador && <Trophy className="h-4 w-4 text-amber-500" aria-hidden />}
               {finales?.desierto ? 'Procedimiento desierto' : finales?.perfil?.nulidad ? 'Corresponde declarar la nulidad' : ganador ? (deciden.length ? 'Propuesta provisional de buena pro' : 'Propuesta de buena pro') : 'Todavía sin propuesta de buena pro'}
             </p>
             {ganador && <h2 className="mt-1.5 text-balance text-2xl font-semibold tracking-tight">{ganador.postor}</h2>}
-            {ganador && <Integrantes postor={ganador} className="mt-1 text-white/70" />}
-            <p className="mt-2 text-pretty text-[14px] leading-relaxed text-white/80">{finales?.desierto ?? finales?.buenaPro.fundamento ?? 'La evaluación económica la completa quien evalúa.'}</p>
-            {finales?.consentimiento && <p className="mt-2 text-pretty text-[13px] leading-relaxed text-white/65">{finales.consentimiento}</p>}
+            {ganador && <Integrantes postor={ganador} className="mt-1 text-muted-foreground" />}
+            <p className="mt-2 text-pretty text-[14px] leading-relaxed text-foreground/80">{finales?.desierto ?? finales?.buenaPro.fundamento ?? 'La evaluación económica la completa quien evalúa.'}</p>
+            {finales?.consentimiento && <p className="mt-2 text-pretty text-[13px] leading-relaxed text-muted-foreground">{finales.consentimiento}</p>}
           </div>
           {ganador && (
             <dl className="flex shrink-0 gap-8 sm:text-right">
               {typeof ganador.puntajeTotal === 'number' && (
                 <div>
-                  <dt className="text-[13px] text-white/65">Puntaje total</dt>
+                  <dt className="text-[13px] text-muted-foreground">Puntaje total</dt>
                   <dd className="text-2xl font-bold tabular-nums">{puntos(ganador.puntajeTotal)}</dd>
                 </div>
               )}
               {monto && (
                 <div>
-                  <dt className="text-[13px] text-white/65">{ganador.montoNegociado ? 'Monto negociado' : 'Monto ofertado'}</dt>
+                  <dt className="text-[13px] text-muted-foreground">{ganador.montoNegociado ? 'Monto negociado' : 'Monto ofertado'}</dt>
                   <dd className="whitespace-nowrap text-2xl font-bold tabular-nums">{enSoles(monto)}</dd>
                 </div>
               )}

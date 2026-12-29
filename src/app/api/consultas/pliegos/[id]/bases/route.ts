@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { textoDeLoSubido } from '@/lib/consultas/documento-subido';
+import { carpetaDelPliego } from '@/lib/archivos/originales';
 import { datosDeLasBases, TOPE_BASES } from '@/lib/consultas/datos-de-las-bases';
 
 export const runtime = 'nodejs';
@@ -36,7 +37,7 @@ export async function GET(req: Request, { params }: Ctx) {
 export async function POST(req: Request, { params }: Ctx) {
   const c = await pliegoPropio(params.id, 'procedimiento, numero_procedimiento, entidad, referencia_bases');
   if ('error' in c) return c.error;
-  const r = await textoDeLoSubido(req, c.userId, TOPE_BASES);
+  const r = await textoDeLoSubido(req, c.userId, TOPE_BASES, carpetaDelPliego(c.userId, params.id));
   if (!r.ok) return NextResponse.json({ error: r.error, detail: r.detail }, { status: r.status });
   const d = datosDeLasBases(r.texto, r.nombre);
   const sinNumero = !c.fila.numero_procedimiento?.trim();

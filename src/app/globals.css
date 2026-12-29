@@ -2,6 +2,50 @@
 @tailwind components;
 @tailwind utilities;
 
+/* El color de marca según la familia en que se está (`familia-de-la-ruta.ts`).
+ * «neutra» repone el azul dentro de otra familia: la barra lateral, la barra
+ * de arriba, la ayuda y la carita del robot no cambian de color. */
+:root,
+[data-familia='neutra'] {
+  --marca-50: 234 244 254;
+  --marca-100: 197 226 252;
+  --marca-200: 156 206 251;
+  --marca-300: 111 183 248;
+  --marca-400: 63 162 246;
+  --marca-500: 5 131 242;
+  --marca-600: 4 112 209;
+  --marca-700: 3 93 174;
+  --marca-800: 2 72 138;
+  --marca-900: 2 51 95;
+  --marca-950: 25 45 80;
+}
+[data-familia='evaluar'] {
+  --marca-50: 241 236 254;
+  --marca-100: 220 208 252;
+  --marca-200: 200 182 250;
+  --marca-300: 177 153 248;
+  --marca-400: 155 123 245;
+  --marca-500: 122 79 238;
+  --marca-600: 100 56 214;
+  --marca-700: 80 41 174;
+  --marca-800: 61 31 136;
+  --marca-900: 44 22 99;
+  --marca-950: 29 15 66;
+}
+[data-familia='generar'] {
+  --marca-50: 231 248 240;
+  --marca-100: 194 238 220;
+  --marca-200: 151 224 192;
+  --marca-300: 100 211 162;
+  --marca-400: 52 200 138;
+  --marca-500: 15 169 104;
+  --marca-600: 10 127 78;
+  --marca-700: 8 112 69;
+  --marca-800: 6 86 54;
+  --marca-900: 4 64 39;
+  --marca-950: 3 41 26;
+}
+
 @layer base {
   /*
    * LexIA v2 — Paleta corporativa
@@ -12,7 +56,10 @@
     --background: 0 0% 100%;
     --foreground: 218 52% 21%;          /* #192D50 — texto principal con identidad */
 
-    --card: 209 100% 98.5%;             /* #F5FAFF apenas teñido de azul */
+    /* El lienzo de la aplicación va teñido y las tarjetas, blancas: así cada
+     * una se lee separada (César, reunión del 28/12/2026). Antes era al revés. */
+    --lienzo: 214 60% 97.5%;            /* #F5F8FC */
+    --card: 0 0% 100%;
     --card-foreground: 218 52% 21%;
 
     --popover: 0 0% 100%;
@@ -49,6 +96,7 @@
     --background: 218 95% 6%;           /* casi negro azulado, más profundo que el brand-dark */
     --foreground: 209 60% 96%;
 
+    --lienzo: 218 95% 6%;
     --card: 218 80% 9%;
     --card-foreground: 209 60% 96%;
 
@@ -79,6 +127,18 @@
     --danger: 0 73% 56%;
     --info: 209 92% 60%;
   }
+
+  /* El fondo de los botones suaves, el foco y el color primario siguen a la
+   * familia en que se está; «neutra» repone el azul. */
+  [data-familia='neutra'] { --primary: 209 96% 49%; --ring: 209 96% 49%; --accent: 209 100% 95%; --accent-foreground: 209 96% 38%; }
+  [data-familia='evaluar'] { --primary: 256 62% 53%; --ring: 256 82% 62%; --accent: 255 90% 97%; --accent-foreground: 256 58% 46%; }
+  [data-familia='generar'] { --primary: 156 85% 27%; --ring: 155 84% 36%; --accent: 152 60% 94%; --accent-foreground: 156 85% 24%; }
+  .dark[data-familia='neutra'],
+  .dark [data-familia='neutra'] { --primary: 209 92% 60%; --ring: 209 92% 60%; --accent: 218 60% 16%; --accent-foreground: 209 92% 70%; }
+  .dark[data-familia='evaluar'],
+  .dark [data-familia='evaluar'] { --primary: 255 90% 76%; --ring: 255 90% 70%; --accent: 255 45% 18%; --accent-foreground: 255 92% 82%; }
+  .dark[data-familia='generar'],
+  .dark [data-familia='generar'] { --primary: 152 60% 55%; --ring: 152 60% 50%; --accent: 156 60% 12%; --accent-foreground: 150 60% 65%; }
 }
 
 @layer base {

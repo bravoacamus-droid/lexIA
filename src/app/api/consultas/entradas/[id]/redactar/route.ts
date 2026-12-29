@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { createClient } from '@/lib/supabase/server';
 import { respuestaDeRechazo, usarHerramienta, type UsoAutorizado } from '@/lib/billing/creditos';
 import { redactarAbsolucion, redactarFormulacion } from '@/lib/consultas/redactor';
@@ -55,7 +56,7 @@ interface FilaEntrada {
  * llega ya separado en tramos y así se guarda, que es lo que permite que
  * el Word salga con la forma del documento de César.
  */
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export const POST = rutaConGasto('consultas_redaccion', async (req: Request, { params }: { params: { id: string } }) => {
   const supabase = createClient();
   const {
     data: { user },
@@ -192,4 +193,4 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       { status: 500 },
     );
   }
-}
+});

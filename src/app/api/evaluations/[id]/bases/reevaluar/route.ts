@@ -7,6 +7,7 @@
  * —en la prueba con la consultoría de obra, 82 % frente a 81 %—, y quien
  * convocó sabe cuál es.
  */
+import { rutaConGasto } from '@/lib/ai/con-gasto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -26,7 +27,7 @@ const LIMITE_MS = 560_000;
 // be-N: serie vigente; pe-20 a pe-28: formatos del proyecto 2027 (`proyecto-2027.ts`).
 const Pedido = z.object({ estandarId: z.string().regex(/^(?:be|pe)-\d{1,2}$/) });
 
-export async function POST(req: Request, ctx: { params: { id: string } }) {
+export const POST = rutaConGasto('evaluacion_bases_otra_referencia', async (req: Request, ctx: { params: { id: string } }) => {
   const c = await cargarEvaluacionDeBases(ctx.params.id);
   if ('error' in c) return c.error;
   const pedido = Pedido.safeParse(await req.json().catch(() => null));
@@ -78,4 +79,4 @@ export async function POST(req: Request, ctx: { params: { id: string } }) {
     metadata: { evaluation_id: c.ev.id, estandar: resultado.estandar.id, reevaluada: true },
   });
   return NextResponse.json({ resultado: conservado });
-}
+});

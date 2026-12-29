@@ -1,25 +1,14 @@
 /**
- * Borrar del almacenamiento los archivos que subió el usuario, en cuanto
- * terminan de procesarse.
+ * Borrar del almacenamiento los archivos que subió el usuario.
  *
- * César (18/10/2026): «Una vez evaluadas estas ofertas y/o documentos
- * fuentes que cargan los suscriptores a las funcionalidades de A-LexIA,
- * este debe eliminarse a fin de que no se almacene.»
+ * Ya no se borran al terminar de procesarse (César, 18/10/2026): se guardan
+ * 30 días para volver a descargarlos y los borra el cron (César, 28/12/2026;
+ * `plazo-originales.ts` y `originales.ts`). Aquí queda el borrado de lo que
+ * se elimina para siempre: una evaluación, un expediente o un pliego.
  *
- * Qué se borra y cuándo (el inventario completo está en el informe del
- * 18/10/2026):
- *   · evaluación de ofertas por etapas y segunda evaluación: al terminar
- *     o fallar la evaluación (`/api/evaluations/[id]/etapas`);
- *   · revisión de la propia oferta y evaluación de una pasada: al
- *     terminar o fallar (`/process`);
- *   · evaluación de bases: al terminar o fallar; antes se guarda lo leído
- *     de las bases para reevaluar y armar el pliego (`bases-leidas.ts`);
- *   · expediente de ejecución: al terminar de leer cada documento.
- *
- * Nunca lanza: un archivo que no se pudo borrar no debe tumbar una
- * evaluación que sí terminó. Solo borra dentro de la carpeta del dueño
- * (`<user_id>/…`): las rutas vienen de la base y las escribió el
- * navegador.
+ * Nunca lanza: un archivo que no se pudo borrar no debe tumbar lo demás.
+ * Solo borra dentro de la carpeta del dueño (`<user_id>/…`): las rutas
+ * vienen de la base y las escribió el navegador.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 

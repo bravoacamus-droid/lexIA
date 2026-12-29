@@ -25,7 +25,7 @@ export function tintes(familia: Familia) {
         texto: 'text-consultar-600 dark:text-consultar-400',
         fondoSuave: 'bg-consultar-50 dark:bg-consultar-900/30',
         borde: 'border-consultar-100 dark:border-consultar-900/60',
-        solido: 'bg-consultar-500 hover:bg-consultar-600 text-white',
+        solido: 'bg-consultar-600 hover:bg-consultar-700 text-white',
         degradado: 'from-consultar-600 to-consultar-500',
         anillo: 'ring-consultar-500/30',
       };
@@ -34,7 +34,7 @@ export function tintes(familia: Familia) {
         texto: 'text-generar-600 dark:text-generar-400',
         fondoSuave: 'bg-generar-50 dark:bg-generar-900/30',
         borde: 'border-generar-100 dark:border-generar-900/60',
-        solido: 'bg-generar-500 hover:bg-generar-600 text-white',
+        solido: 'bg-generar-600 hover:bg-generar-700 text-white',
         degradado: 'from-generar-600 to-generar-500',
         anillo: 'ring-generar-500/30',
       };
@@ -43,7 +43,7 @@ export function tintes(familia: Familia) {
         texto: 'text-evaluar-600 dark:text-evaluar-400',
         fondoSuave: 'bg-evaluar-50 dark:bg-evaluar-900/30',
         borde: 'border-evaluar-100 dark:border-evaluar-900/60',
-        solido: 'bg-evaluar-500 hover:bg-evaluar-600 text-white',
+        solido: 'bg-evaluar-600 hover:bg-evaluar-700 text-white',
         degradado: 'from-evaluar-600 to-evaluar-500',
         anillo: 'ring-evaluar-500/30',
       };
@@ -52,7 +52,7 @@ export function tintes(familia: Familia) {
         texto: 'text-brand-600 dark:text-brand-400',
         fondoSuave: 'bg-brand-50 dark:bg-brand-950/40',
         borde: 'border-brand-100 dark:border-brand-900/60',
-        solido: 'bg-brand-500 hover:bg-brand-600 text-white',
+        solido: 'bg-brand-600 hover:bg-brand-700 text-white',
         degradado: 'from-brand-600 to-brand-500',
         anillo: 'ring-brand-500/30',
       };
@@ -113,38 +113,18 @@ export function EncabezadoDeSeccion({
 }) {
   const t = tintes(familia);
   return (
-    <div className={cn('flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-8', className)}>
-      <div className="flex min-w-0 flex-1 items-start gap-4 sm:gap-5">
-        <span
-          className={cn(
-            'hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl border sm:inline-flex',
-            t.fondoSuave,
-            t.borde,
-          )}
-        >
-          <Icono className={cn('h-7 w-7', t.texto)} strokeWidth={1.8} />
-        </span>
-        <div className="min-w-0">
-          {etiqueta && (
-            <span
-              className={cn(
-                'mb-2 inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em]',
-                t.fondoSuave,
-                t.texto,
-              )}
-            >
-              {etiqueta}
-            </span>
-          )}
-          <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-[2.35rem] sm:leading-[1.12]">
-            {titulo}
-          </h1>
-          {bajada && (
-            <p className="mt-2 max-w-2xl text-pretty text-[15px] leading-relaxed text-muted-foreground">
-              {bajada}
-            </p>
-          )}
+    <div className={cn('flex flex-col gap-5 lg:flex-row lg:items-end lg:gap-8', className)}>
+      {/* La misma forma que `CabeceraDeModulo`: el icono pequeño arriba y el
+          título debajo, a todo el ancho. */}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-3">
+          <span className={cn('inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', t.fondoSuave)}>
+            <Icono className={cn('h-[22px] w-[22px]', t.texto)} strokeWidth={1.9} />
+          </span>
+          {etiqueta && <span className={cn('text-[12px] font-bold uppercase tracking-[0.12em]', t.texto)}>{etiqueta}</span>}
         </div>
+        <h1 className="mt-4 text-balance text-[1.9rem] font-bold leading-[1.12] tracking-tight sm:text-[2.35rem]">{titulo}</h1>
+        {bajada && <p className="mt-2.5 max-w-[62ch] text-pretty text-[15.5px] leading-relaxed text-muted-foreground">{bajada}</p>}
       </div>
       {/* `min-w-0` + `max-w`: sin ellos los hijos con `shrink-0` de
           dentro —el compañero y su nota— empujaban el bloque más allá
@@ -237,10 +217,10 @@ export function TarjetaDeHerramienta({
       href={href}
       className={cn(
         'group relative flex flex-col overflow-hidden rounded-2xl border p-5 transition-all duration-200',
-        'hover:-translate-y-0.5 hover:shadow-glow focus-visible:outline-none focus-visible:ring-2',
+        'hover:-translate-y-0.5 hover:shadow-ficha-alta focus-visible:outline-none focus-visible:ring-2',
         relleno
           ? cn('border-transparent bg-gradient-to-br text-white shadow-soft', t.degradado)
-          : cn('bg-card shadow-soft', t.borde),
+          : 'border-border bg-card shadow-ficha',
         className,
       )}
     >
@@ -370,7 +350,10 @@ export function BandaDeConfianza({
   );
 }
 
-/** El contenedor de página: ancho máximo y aire, iguales en todas. */
+/**
+ * El contenedor de página: ancho máximo y aire, iguales en todas. El hueco de
+ * abajo es para el botón «Ayuda», que tapaba la última fila y las páginas.
+ */
 export function Pagina({
   children,
   className,
@@ -379,7 +362,7 @@ export function Pagina({
   className?: string;
 }) {
   return (
-    <div className={cn('mx-auto w-full max-w-[1400px] space-y-6 px-4 py-6 sm:px-6 lg:py-8', className)}>
+    <div className={cn('mx-auto w-full max-w-[1240px] space-y-7 px-4 pb-24 pt-6 sm:px-6 lg:pt-8', className)}>
       {children}
     </div>
   );

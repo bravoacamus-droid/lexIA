@@ -207,6 +207,7 @@ export function CaritaCompanero({
 }) {
   return (
     <svg
+      data-familia="neutra"
       viewBox="0 0 48 48"
       width={tamano}
       height={tamano}

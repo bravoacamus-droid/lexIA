@@ -3,6 +3,7 @@
 /** Resumen: qué falta, el recorrido de cada postor y los datos del expediente. */
 import { useState } from 'react';
 import { ArrowRight, CheckCircle2, FileText, Pencil } from 'lucide-react';
+import { ArchivosOriginales } from '@/components/app/archivos-originales';
 import { Button } from '@/components/ui/button';
 import { basesDelExpediente, enSoles, fechaLarga, integrantesConNombre, OBJETO, ORGANO, PESTANA_DE_ETAPA, type Pendiente } from '@/lib/evaluacion/expediente';
 import { ALCANCE, rutaDe } from '@/lib/evaluacion/rutas-de-evaluacion';
@@ -35,7 +36,7 @@ export function ListaDePendientes({ pendientes }: { pendientes: Pendiente[] }) {
 }
 
 export function Resumen({ resultado, pendientes, editar }: { resultado: ResultadoEtapas; pendientes: Pendiente[]; editar: () => void }) {
-  const { ir } = useExpediente();
+  const { ir, id, ejemplo } = useExpediente();
   const [corrigiendo, setCorrigiendo] = useState<ResultadoEtapas['postores'][number] | null>(null);
   const { postores, finales, expediente: datos } = resultado;
   const precalificacion = finales?.precalificacion;
@@ -109,6 +110,8 @@ export function Resumen({ resultado, pendientes, editar }: { resultado: Resultad
           {ruta && ruta.alcance !== 'completa' && !datos?.precalificacion && <p className="mt-4 text-pretty rounded-lg bg-secondary/60 px-3 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">{ALCANCE[ruta.alcance]}</p>}
         </Seccion>
       </div>
+
+      {!ejemplo && <ArchivosOriginales de="evaluacion" id={id} />}
 
       <Seccion
         titulo="El recorrido de cada postor"

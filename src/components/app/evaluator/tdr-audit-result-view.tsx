@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, CheckSquare, Download, FileText, Info, MessageCircleQuestion, Plus, Search, Sparkles, Square } from 'lucide-react';
+import { ArchivosOriginales } from '@/components/app/archivos-originales';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RelativeTime } from '@/components/ui/relative-time';
@@ -315,6 +316,8 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
           </p>
         </header>
 
+        <ArchivosOriginales de="evaluacion" id={id} />
+
         <p className="rounded-lg border border-border bg-secondary/40 px-4 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
           Las prioridades son propias de A-LexIA; no constituyen una calificación legal automática. La decisión final sigue siendo tuya.
         </p>
@@ -585,13 +588,13 @@ export function TdrAuditResultView({ id, title, result, completedAt, origen }: P
         </section>
 
         {/* Barra fija para exportar lo seleccionado. */}
-        <div className="sticky bottom-3 z-20 rounded-xl border border-slate-800 bg-slate-900/95 text-white shadow-lg backdrop-blur-sm">
+        <div className="sticky bottom-3 z-20 rounded-2xl border border-border bg-card/95 shadow-ficha-alta backdrop-blur-sm">
           <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div aria-live="polite">
               <p className="text-sm font-semibold">
                 {elegidas.length === 0 ? 'Nada seleccionado' : `Seleccionaste ${cuantas(elegidas.length - consultasElegidas, consultasElegidas)}`}
               </p>
-              <p className="text-[12px] text-slate-400">
+              <p className="text-[12.5px] text-muted-foreground">
                 {elegidas.length === 0 ? 'El proyecto de informe lleva todas las observaciones si no eliges ninguna.' : 'Los dos Word incluyen únicamente tu selección y la última propuesta guardada.'}
               </p>
             </div>

@@ -18,6 +18,7 @@ import { decidirPorNaturaleza } from '../../src/lib/generadores/naturaleza';
 import { obtenerPlantilla } from '../../src/lib/generadores/plantillas';
 import {
   objetoAlDia,
+  avisoDeObjetoEnVia,
   objetoEnVia,
   opcionesDeLaPrestacion,
   PRESTACIONES,
@@ -56,6 +57,8 @@ console.log('\n— Vía y objeto —');
   ok(VIAS.every((v) => objetosDe(v).every((o) => prestacionesDe(v, o).length > 0)), 'cada objeto ofrece tipos en su vía');
   ok(prestacionesDe('seleccion', 'consultoria_obra').length === 8 && prestacionesDe('seleccion', 'consultoria').length === 1, 'la consultoría de obra va aparte de la general');
   ok(objetoEnVia('consultoria_obra', 'menor') === 'consultoria' && objetoEnVia('obras', 'menor') === null, 'en contrato menor la consultoría de obra va como consultoría');
+  ok(/no tiene un formato propio/.test(avisoDeObjetoEnVia('consultoria_obra', 'menor') ?? '') && avisoDeObjetoEnVia('consultoria_obra', 'seleccion') === null && avisoDeObjetoEnVia('bienes', 'menor') === null, 'y lo dice, en vez de cambiarlo en silencio');
+  ok(clasificar('Supervisión de la obra de saneamiento', { via: 'menor' }).razones.some((r) => /formato propio/.test(r)), 'también cuando lo propone A-LexIA');
   ok(objetoAlDia('consultoria', 'P10') === 'consultoria_obra' && objetoAlDia('consultoria', 'P09') === 'consultoria' && objetoAlDia('bienes', null) === 'bienes', 'los requerimientos anteriores toman el objeto de su tipo');
 }
 

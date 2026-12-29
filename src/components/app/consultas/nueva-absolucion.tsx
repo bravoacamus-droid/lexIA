@@ -30,7 +30,7 @@ export function NuevaAbsolucion({ abierta, alCerrar, formulaciones, inicial }: {
   const router = useRouter();
   const [origen, setOrigen] = useState<ResumenDePliego | null>(inicial ?? null);
   const [datos, setDatos] = useState<DatosDelFormulario>(inicial ? conLosDe(VACIO, inicial) : VACIO);
-  const [bases, setBases] = useState<{ nombre: string; texto: string } | null>(null);
+  const [bases, setBases] = useState<{ nombre: string; texto: string; ruta: string | null } | null>(null);
   const [informe, setInforme] = useState<File | null>(null);
   const [eligiendo, setEligiendo] = useState(false);
   const [leyendo, setLeyendo] = useState(false);
@@ -40,12 +40,12 @@ export function NuevaAbsolucion({ abierta, alCerrar, formulaciones, inicial }: {
     setLeyendo(true);
     try {
       const [subido] = await subirArchivos([f]);
-      const j = await pedir<{ nombre: string; texto: string; datos: Pick<DatosDelFormulario, 'nomenclatura' | 'entidad' | 'denominacion' | 'referencia'> }>(
+      const j = await pedir<{ nombre: string; texto: string; ruta: string | null; datos: Pick<DatosDelFormulario, 'nomenclatura' | 'entidad' | 'denominacion' | 'referencia'> }>(
         '/api/consultas/leer-bases',
         enJson('POST', { ruta: subido.ruta, nombre: f.name }),
         'No se pudieron leer las bases.',
       );
-      setBases({ nombre: j.nombre, texto: j.texto });
+      setBases({ nombre: j.nombre, texto: j.texto, ruta: j.ruta });
       // Lo que no se encontró no borra lo que la persona ya escribió.
       setDatos((d) => ({ ...d, ...Object.fromEntries(Object.entries(j.datos).filter(([, v]) => v)) }));
     } catch (e) {
@@ -62,7 +62,7 @@ export function NuevaAbsolucion({ abierta, alCerrar, formulaciones, inicial }: {
     try {
       const { id } = await pedir<{ id: string }>(
         '/api/consultas/pliegos',
-        enJson('POST', { cara: 'absolucion', ...alEncabezado(datos), participante: '', basesTexto: bases?.texto ?? '', basesNombre: bases?.nombre ?? '', formulacionId: origen?.id }),
+        enJson('POST', { cara: 'absolucion', ...alEncabezado(datos), participante: '', basesTexto: bases?.texto ?? '', basesNombre: bases?.nombre ?? '', basesRuta: bases?.ruta ?? undefined, formulacionId: origen?.id }),
         'No se pudo crear el expediente.',
       );
       if (informe) {

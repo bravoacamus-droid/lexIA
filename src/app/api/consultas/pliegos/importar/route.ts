@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { carpetaDelPliego, guardarOriginal } from '@/lib/archivos/originales';
 import { leerArchivoDeConsultas } from '@/lib/consultas/leer-archivo';
 import { filaParaGuardar } from '@/lib/consultas/repositorio';
 
@@ -64,5 +65,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'insert_failed', detail: errorFilas.message }, { status: 500 });
   }
 
+  const subido = datos?.get('archivo');
+  if (subido instanceof File) await guardarOriginal(supabase, carpetaDelPliego(user.id, id), subido);
   return NextResponse.json({ id, filas: filas.length, avisos: leido.avisos });
 }
