@@ -38,10 +38,16 @@
  *     cuestionamiento, y 233-2026 mantuvo uno de 200 m² porque explicó para
  *     qué servía. Es lo que respondió César el 29/12/2026: un área sin razón
  *     se cae sola; con su sustento, se queda.
- *   · 243-2024, 544-2025 y 074-2025 no resuelven estos puntos. Los
- *     pronunciamientos 319-2021, 357-2019 y 196-2021, las resoluciones
- *     2854-2023, 1907-2024, 2621-2024, 2530-2024 y 4188-2024 y la Opinión
- *     186-2016 no están en la biblioteca: no se citan.
+ *   · 243-2024, 544-2025 y 074-2025 no resuelven estos puntos.
+ *
+ * LOS QUE ENVIÓ CÉSAR EL 29/12/2026, leídos ese día. Todos son del régimen
+ * anterior y así se dice:
+ *   · 196-2021: al revés de como se citó. Mantuvo tres talleres de 700 m²
+ *     porque la Entidad los sustentó. Va como la posición contraria.
+ *   · 1907-2024: no resuelve los créditos de posgrado; anuló porque no se
+ *     dijeron las horas del personal técnico.
+ *   · 2530-2024: el postor ganó porque sí acreditó que disponía del local.
+ *     Sirve por lo que entiende por «disponibilidad».
  */
 import type { PrecedenteFijo } from './precedentes-fijos';
 import type { FichaDelPunto, PuntoHallado } from './personal-y-garantia';
@@ -513,6 +519,11 @@ const p = (numero: string, criterio: string): PrecedenteFijo => ({ tipo: 'pronun
 const r = (numero: string, criterio: string): PrecedenteFijo => ({ tipo: 'resolucion_tce', numero, criterio });
 
 const P365 = p('Pronunciamiento N° 365-2024/OSCE-DGR', 'La licencia de funcionamiento no acredita la habilitación del proveedor: se suprimió de la capacidad legal y pasó a los requisitos para perfeccionar el contrato (régimen anterior).');
+const O186: PrecedenteFijo = {
+  tipo: 'opinion',
+  numero: 'Opinión N° 186-2016/DTN',
+  criterio: 'La habilitación se relaciona con las actividades que una norma regula: son los requisitos que esa norma pide para ejecutar un servicio o comercializar un bien (régimen anterior).',
+};
 const P261 = p('Pronunciamiento N° 261-2026/OECE-DSAT', 'La antigüedad, la tarjeta de propiedad y el estado de los equipos no van en el requisito según las bases estándar: se suprimieron.');
 const P022 = p('Pronunciamiento N° 022-2026/OECE-DSAT', 'El porcentaje mínimo de cada consorciado decía «dos (2) integrantes»: se corrigió, porque ese número era el máximo de integrantes.');
 const P638 = p('Pronunciamiento N° 638-2026/OECE-DSAT', 'Pedía 40 % a cada consorciado y 30 % a quien acreditara la mayor experiencia: «ambos porcentajes mínimos no guardan coherencia entre sí». Quedaron 30 % y 40 %, con tres integrantes como máximo.');
@@ -522,8 +533,10 @@ export const PRECEDENTES_DE_CALIFICACION: Record<ReglaDeCalificacion, Precedente
   legal_ajeno: [
     P365,
     p('Pronunciamiento N° 285-2026/OECE-DSAT', 'La ficha técnica del fabricante, el certificado de calidad y el vehículo no son habilitaciones: se retiraron de la capacidad legal y pasaron al perfeccionamiento del contrato.'),
+    p('Pronunciamiento N° 319-2021/OSCE-DGR', 'Se pedía la licencia de funcionamiento u otro documento que demostrara la actividad principal del postor. Con la conformidad de la Entidad, se suprimió de la capacidad legal (régimen anterior).'),
+    O186,
   ],
-  legal_generico: [],
+  legal_generico: [O186],
   postor_minimos: [],
   postor_tipologias: [
     r('Resolución N° 4034-2026-TCP-S3', 'La Entidad quitó y agregó tipologías a la subespecialidad. El Tribunal declaró la nulidad y retrotrajo el procedimiento a la convocatoria: una subespecialidad incluye todas las tipologías del listado de la Resolución Directoral N° 0016-2025-EF/54.01.'),
@@ -536,17 +549,26 @@ export const PRECEDENTES_DE_CALIFICACION: Record<ReglaDeCalificacion, Precedente
     r('Resolución N° 3168-2026-TCP-S4', 'Las bases limitaban la capacitación del personal clave a un tipo de horas y a ciertos emisores, lo que no prevén las bases estándar. El Tribunal declaró de oficio la nulidad y retrotrajo el procedimiento a la convocatoria.'),
     p('Pronunciamiento N° 240-2026/OECE-DSAT', 'En sentido distinto: la Entidad precisó que eran «horas lectivas» y así quedaron las bases, sin que nadie cuestionara ese punto.'),
   ],
-  sin_horas: [],
+  sin_horas: [
+    r('Resolución N° 2854-2023-TCE-S2', 'Las bases pedían un «curso completo» sin decir cuántas horas: cada postor podía entender algo distinto. El Tribunal declaró de oficio la nulidad y retrotrajo el procedimiento a la convocatoria (régimen anterior).'),
+    r('Resolución N° 1907-2024-TCE-S3', 'No se precisaron las horas de capacitación del personal técnico, contra lo que piden las bases estándar. El Tribunal declaró de oficio la nulidad y retrotrajo el procedimiento a la convocatoria (régimen anterior).'),
+  ],
   emisor: [r('Resolución N° 3168-2026-TCP-S4', 'Limitar la capacitación a ciertos emisores restringe la concurrencia y no está en las bases estándar. El Tribunal declaró de oficio la nulidad y retrotrajo el procedimiento a la convocatoria.')],
   certificacion: [
     p('Pronunciamiento N° 733-2024/OSCE-DGR', 'El certificado PMP no dice cuántas horas se estudiaron: no acredita el requisito de capacitación, y se dejó sin efecto la respuesta que lo admitía (régimen anterior).'),
   ],
-  equipo_condiciones: [P261],
+  equipo_condiciones: [
+    P261,
+    r('Resolución N° 2621-2024-TCE-S6', 'Para calificar solo se acredita la disponibilidad del equipo, no su antigüedad ni su fecha de fabricación. El Tribunal declaró de oficio la nulidad; esas condiciones pueden exigirse en otro momento, como el inicio del servicio (régimen anterior).'),
+    p('Pronunciamiento N° 357-2019/OSCE-DGR', 'En una obra: no se piden características, años de antigüedad ni otras condiciones del equipamiento que no estén en el expediente técnico o que sean desproporcionadas (régimen anterior).'),
+  ],
   equipo_accesorios: [
     p('Pronunciamiento N° 261-2026/OECE-DSAT', 'Los silbatos, las linternas y otros accesorios del puesto no son equipamiento estratégico: se suprimieron del requisito.'),
   ],
   equipo_local: [],
-  propio: [],
+  propio: [
+    r('Resolución N° 4188-2024-TCE-S4', 'El equipo solo podía acreditarse con facturas o boletas, o con un compromiso de alquiler. Las bases estándar no ponen ese límite: admiten todo documento que acredite la disponibilidad. El Tribunal declaró de oficio la nulidad (régimen anterior).'),
+  ],
   infra_oficina: [
     p('Pronunciamiento N° 293-2026/OECE-DSAT', 'Una oficina administrativa de 50 m² no guardaba relación con un servicio que se ejecuta en campo: la Entidad la suprimió.'),
   ],
@@ -554,8 +576,11 @@ export const PRECEDENTES_DE_CALIFICACION: Record<ReglaDeCalificacion, Precedente
     p('Pronunciamiento N° 711-2026/OECE-DSAT', 'Se cuestionó un local de 600 m² dentro del distrito para un servicio que se presta de forma itinerante. La Entidad reconsideró, lo suprimió, y el OECE acogió el pedido.'),
     p('Pronunciamiento N° 233-2026/OECE-DSAT', 'En sentido distinto: el área de 200 m² se mantuvo porque la Entidad explicó qué se hacía ahí. Se retiraron la cochera y la zona de poca afluencia de tránsito, que no tenían relación directa con el servicio.'),
     p('Pronunciamiento N° 209-2024/OSCE-DGR', 'La Entidad explicó el área del taller ambiente por ambiente, según los vehículos por atender, y el área se mantuvo. Sobre la distancia, reconoció que fijarla limitaría la participación (régimen anterior).'),
+    p('Pronunciamiento N° 196-2021/OSCE-DGR', 'También en sentido distinto: se mantuvieron tres talleres de 700 m² cada uno, porque la Entidad explicó por qué los necesitaba y había varios proveedores que podían cumplir (régimen anterior).'),
   ],
-  infra_anticipada: [],
+  infra_anticipada: [
+    r('Resolución N° 2530-2024-TCE-S2', 'La disponibilidad de la infraestructura es la capacidad de usarla de inmediato al iniciarse la ejecución del contrato. Se revocó la descalificación de quien la acreditó con un contrato de arrendamiento (régimen anterior).'),
+  ],
   infra_vaga: [],
   infra_equipos: [
     p('Pronunciamiento N° 286-2026/OECE-DSAT', 'La central telefónica, las computadoras, las cámaras y el internet no son equipamiento ni infraestructura estratégica: se retiraron de los requisitos de calificación.'),

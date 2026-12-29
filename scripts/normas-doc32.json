@@ -1,0 +1,181 @@
+[
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/2186542/Pronunciamiento%20N%C2%B0%20196-2021/OSCE-DGR.pdf.pdf?v=1631899495",
+    "archivo": "tmp/cesar-29-12-pdf/1.pdf",
+    "tipo": "pronunciamiento",
+    "acto": "Pronunciamiento N° 196-2021/OSCE-DGR",
+    "pieza": "Pronunciamiento N° 196-2021/OSCE-DGR",
+    "entidad": "OSCE",
+    "fecha": "2021-09-08",
+    "datos": {
+      "anio": "2021",
+      "fecha_origen": "firma digital"
+    }
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/2611933/Pronunciamiento%20N%C2%B0%20319-2021/OSCE-DGR.pdf.pdf?v=1639583440",
+    "archivo": "tmp/cesar-29-12-pdf/2.pdf",
+    "tipo": "pronunciamiento",
+    "acto": "Pronunciamiento N° 319-2021/OSCE-DGR",
+    "pieza": "Pronunciamiento N° 319-2021/OSCE-DGR",
+    "entidad": "OSCE",
+    "fecha": "2021-12-13",
+    "datos": {
+      "anio": "2021",
+      "fecha_origen": "firma digital"
+    }
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/431356/357_2019_-_ENAPU.pdf?v=1574909728",
+    "archivo": "tmp/cesar-29-12-pdf/3.pdf",
+    "tipo": "pronunciamiento",
+    "acto": "Pronunciamiento N° 357-2019/OSCE-DGR",
+    "pieza": "Pronunciamiento N° 357-2019/OSCE-DGR",
+    "entidad": "OSCE",
+    "fecha": "2019-05-03",
+    "datos": {
+      "anio": "2019",
+      "fecha_origen": "firma digital"
+    }
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/9733998/7960255-pronunciamiento-n-193-2026-oece-dsat._193-2026-OECE-DSAT?v=1775077605",
+    "archivo": "tmp/cesar-29-12-pdf/9.pdf",
+    "tipo": "pronunciamiento",
+    "acto": "Pronunciamiento N° 193-2026/OECE-DSAT",
+    "pieza": "Pronunciamiento N° 193-2026/OECE-DSAT",
+    "entidad": "OECE",
+    "fecha": "2026-03-26",
+    "datos": {
+      "anio": "2026",
+      "fecha_origen": "firma digital"
+    },
+    "fuente": "https://www.gob.pe/institucion/oece/informes-publicaciones/7960255-pronunciamiento-n-193-2026-oece-dsat"
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/4813329/Resoluci%C3%B3n%20N%C2%B0%202854-2023-TCE-S2.pdf?v=1688762137",
+    "archivo": "tmp/cesar-29-12-pdf/4.pdf",
+    "tipo": "resolucion_tce",
+    "acto": "Resolución N° 2854-2023-TCE-S2 (Tribunal de Contrataciones)",
+    "pieza": "Resolución N° 2854-2023-TCE-S2",
+    "entidad": "OSCE",
+    "fecha": "2023-07-06",
+    "datos": {
+      "anio": "2023",
+      "sala": "S2",
+      "sigla": "TCE",
+      "correlativo": "2854",
+      "fecha_origen": "texto de la resolución"
+    }
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/6496503/5669388-resolucion-n-1907-2024-tce-s3.pdf?v=1718746247",
+    "archivo": "tmp/cesar-29-12-pdf/5.pdf",
+    "tipo": "resolucion_tce",
+    "acto": "Resolución N° 1907-2024-TCE-S3 (Tribunal de Contrataciones)",
+    "pieza": "Resolución N° 1907-2024-TCE-S3",
+    "entidad": "OSCE",
+    "fecha": "2024-05-20",
+    "datos": {
+      "anio": "2024",
+      "sala": "S3",
+      "sigla": "TCE",
+      "correlativo": "1907",
+      "fecha_origen": "texto de la resolución"
+    },
+    "fuente": "https://www.gob.pe/institucion/oece/normas-legales/5669388-1907-2024-tce-s3"
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/6690759/5810254-resolucion-n-2530-2024-tce-s2.pdf?v=1721859922",
+    "archivo": "tmp/cesar-29-12-pdf/6.pdf",
+    "tipo": "resolucion_tce",
+    "acto": "Resolución N° 2530-2024-TCE-S2 (Tribunal de Contrataciones)",
+    "pieza": "Resolución N° 2530-2024-TCE-S2",
+    "entidad": "OSCE",
+    "fecha": "2024-07-19",
+    "datos": {
+      "anio": "2024",
+      "sala": "S2",
+      "sigla": "TCE",
+      "correlativo": "2530",
+      "fecha_origen": "texto de la resolución"
+    },
+    "fuente": "https://www.gob.pe/institucion/oece/normas-legales/5810254-2530-2024-tce-s2"
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/6740838/5847523-resolucion-n-2621-2024-tce-s6.pdf?v=1722896688",
+    "archivo": "tmp/cesar-29-12-pdf/7.pdf",
+    "tipo": "resolucion_tce",
+    "acto": "Resolución N° 2621-2024-TCE-S6 (Tribunal de Contrataciones)",
+    "pieza": "Resolución N° 2621-2024-TCE-S6",
+    "entidad": "OSCE",
+    "fecha": "2024-08-02",
+    "datos": {
+      "anio": "2024",
+      "sala": "S6",
+      "sigla": "TCE",
+      "correlativo": "2621",
+      "fecha_origen": "texto de la resolución"
+    },
+    "fuente": "https://www.gob.pe/institucion/oece/normas-legales/5847523-2621-2024-tce-s6"
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/7148511/6134400-resolucion-n-4188-2024-tce-s4.pdf?v=1730242246",
+    "archivo": "tmp/cesar-29-12-pdf/8.pdf",
+    "tipo": "resolucion_tce",
+    "acto": "Resolución N° 4188-2024-TCE-S4 (Tribunal de Contrataciones)",
+    "pieza": "Resolución N° 4188-2024-TCE-S4",
+    "entidad": "OSCE",
+    "fecha": "2024-10-25",
+    "datos": {
+      "anio": "2024",
+      "sala": "S4",
+      "sigla": "TCE",
+      "correlativo": "4188",
+      "fecha_origen": "texto de la resolución"
+    },
+    "fuente": "https://www.gob.pe/institucion/oece/normas-legales/6134400-4188-2024-tce-s4"
+  },
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/897718/186-16_-_BANCO_DE_LA_NACION-REQ.REQUISITOS_CALIFICACION20200629-20479-1ei9byj.doc?v=1593487356",
+    "archivo": "tmp/cesar-29-12-pdf/10.pdf",
+    "fuente": "https://www.gob.pe/institucion/oece/informes-publicaciones/737805-opinion-n-186-2016-dtn",
+    "tipo": "opinion",
+    "acto": "Opinión N° 186-2016/DTN",
+    "pieza": "Opinión N° 186-2016/DTN",
+    "entidad": "OSCE",
+    "fecha": "2016-12-01",
+    "datos": {
+      "anio": "2016",
+      "correlativo": "0186"
+    }
+  },
+  {
+    "url": "https://www.sunat.gob.pe/legislacion/oficios/2026/informe-oficios/i000041-2026-7T0000.pdf",
+    "archivo": "tmp/normas-29-12/informe41.pdf",
+    "tipo": "opinion",
+    "acto": "Informe N° 000041-2026-SUNAT/7T0000 — Requisito de activos fijos para la exoneración del IGV en la Amazonía",
+    "pieza": "Informe N° 000041-2026-SUNAT/7T0000",
+    "entidad": "SUNAT",
+    "fecha": "2026-06-16"
+  },
+  {
+    "url": "https://www.sunat.gob.pe/legislacion/superin/2000/025.htm",
+    "archivo": "tmp/normas-29-12/rs025.txt",
+    "tipo": "resolucion",
+    "acto": "Resolución de Superintendencia N° 025-2000/SUNAT — Redondeo en las obligaciones tributarias",
+    "pieza": "Resolución de Superintendencia N° 025-2000/SUNAT",
+    "entidad": "SUNAT",
+    "fecha": "2000-02-24",
+    "nota": "Regula el redondeo de obligaciones tributarias, no el de las ofertas."
+  },
+  {
+    "url": "https://www.gob.pe/institucion/oece/noticias/1319926-comunicado-n-021-2025-oece-sobre-la-subsanacion-de-ofertas-en-los-procedimientos-de-seleccion",
+    "archivo": "tmp/normas-29-12/com021.txt",
+    "tipo": "comunicado",
+    "acto": "Comunicado N° 021-2025-OECE — Subsanación de ofertas en los procedimientos de selección",
+    "pieza": "Comunicado N° 021-2025-OECE",
+    "entidad": "OECE",
+    "fecha": "2025-12-24"
+  }
+]

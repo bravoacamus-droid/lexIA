@@ -26,6 +26,7 @@ import { createClient } from '@supabase/supabase-js';
 import { extractText, getDocumentProxy } from 'unpdf';
 
 import { chunkText, type Chunk } from '../src/lib/ingestion/chunker';
+import { fichaDeContenido } from '../src/lib/normativa/contenido-del-pronunciamiento';
 import type { NormativeDocType } from '../src/lib/scraping/classifier';
 
 loadEnv({ path: join(process.cwd(), '.env.local') });
@@ -52,7 +53,7 @@ const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
 interface NormaPendiente {
   /** El PDF en gob.pe. */
   url: string;
-  /** Un PDF ya descargado (p. ej. del MEF, que bloquea las descargas automáticas). */
+  /** Un PDF ya descargado (p. ej. del MEF, que bloquea las descargas automáticas) o el texto en .txt de una norma publicada como página web. */
   archivo?: string;
   /** La página oficial de la norma; si falta, se usa `url`. */
   fuente?: string;
@@ -65,6 +66,8 @@ interface NormaPendiente {
   /** AAAA-MM-DD. */
   fecha?: string;
   nota?: string;
+  /** Lo que las listas de resoluciones y pronunciamientos leen del documento (año, sala, número). */
+  datos?: Record<string, string>;
 }
 
 function dormir(ms: number) {
@@ -112,6 +115,21 @@ async function vectorizar(textos: string[]): Promise<number[][]> {
   return salida;
 }
 
+/**
+ * Guarda los trozos y, si la base corta por tiempo, espera y prueba con la
+ * mitad. El 29/12/2026 dos de los diez documentos que envió César se perdieron
+ * por eso con los vectores ya hechos: había que pagarlos otra vez.
+ */
+async function guardarTrozos(filas: unknown[], intento = 0): Promise<string | null> {
+  const { error } = await supabase.from('normative_chunks').insert(filas as never);
+  if (!error) return null;
+  if (!/timeout/i.test(error.message) || intento >= 5) return error.message;
+  await dormir(3000 * (intento + 1));
+  if (filas.length === 1) return guardarTrozos(filas, intento + 1);
+  const mitad = Math.ceil(filas.length / 2);
+  return (await guardarTrozos(filas.slice(0, mitad), intento + 1)) ?? guardarTrozos(filas.slice(mitad), intento + 1);
+}
+
 async function ingestar(n: NormaPendiente): Promise<string> {
   const fuente = n.fuente || n.url;
 
@@ -132,7 +150,7 @@ async function ingestar(n: NormaPendiente): Promise<string> {
     buffer = Buffer.from(await res.arrayBuffer());
   }
 
-  const { texto: crudo, paginas } = await extraerPdf(buffer);
+  const { texto: crudo, paginas } = n.archivo?.endsWith('.txt') ? { texto: buffer.toString('utf8'), paginas: 1 } : await extraerPdf(buffer);
   // Los nulos y los reemplazos rompen el TEXT de Postgres.
   const texto = crudo.replace(/\u0000/g, '').replace(/[￾￿]/g, '').trim();
   if (texto.length < 400) return `texto insuficiente (${texto.length} c · ¿escaneo sin OCR?)`;
@@ -159,6 +177,9 @@ async function ingestar(n: NormaPendiente): Promise<string> {
         pdf_url: n.url,
         ingested_by: 'ingest_desde_url',
         nota: n.nota ?? null,
+        ...n.datos,
+        // Sin la ficha no entra en «el pronunciamiento con más observaciones».
+        ...(n.tipo === 'pronunciamiento' ? { contenido: fichaDeContenido(n.tipo, texto) } : {}),
       },
     } as never)
     .select('id')
@@ -185,14 +206,12 @@ async function ingestar(n: NormaPendiente): Promise<string> {
   // tiempo de espera y deja el documento sin nada.
   const POR_TANDA = Number(process.env.POR_TANDA || 25);
   for (let i = 0; i < filas.length; i += POR_TANDA) {
-    const { error: errTrozos } = await supabase
-      .from('normative_chunks')
-      .insert(filas.slice(i, i + POR_TANDA) as never);
+    const errTrozos = await guardarTrozos(filas.slice(i, i + POR_TANDA));
     if (errTrozos) {
       // Sin trozos el documento no se busca ni se cita: mejor no dejarlo.
       await supabase.from('normative_chunks').delete().eq('document_id', (doc as { id: string }).id);
       await supabase.from('normative_documents').delete().eq('id', (doc as { id: string }).id);
-      return `no se pudieron guardar los trozos: ${errTrozos.message.slice(0, 120)}`;
+      return `no se pudieron guardar los trozos: ${errTrozos.slice(0, 120)}`;
     }
   }
 
