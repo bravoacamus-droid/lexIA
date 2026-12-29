@@ -1400,6 +1400,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
             onCampo={setCampo}
             onOpcion={setOpcion}
             onCondicion={setCondicion}
+            onTabla={setTabla}
             onIr={irAlDato}
           />
 

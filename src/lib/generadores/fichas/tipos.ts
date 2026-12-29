@@ -7,6 +7,7 @@
  * lo anterior pasa al historial y se vuelve a consultar (R40).
  */
 import { z } from 'zod';
+import { DemandaSchema } from '../demanda';
 import { FUENTES } from './expediente';
 
 const corto = (n: number) => z.string().max(n);
@@ -64,6 +65,8 @@ export const ItemSchema = z.object({
   cantidad: corto(60),
   unidad: corto(80),
   cubso: corto(40).optional(),
+  /** Con qué se calculó la cantidad, si se pidió ayuda (`demanda.ts`). */
+  demanda: DemandaSchema.optional(),
   resultados: porFuente(ResultadoSchema),
   decisiones: porFuente(DecisionSchema),
   /** Con qué datos se consultó: si ya no coinciden, hay que repetirla. */

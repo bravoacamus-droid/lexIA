@@ -25,11 +25,12 @@
  *   · Un texto o un cuadro: se lleva al apartado (documental si es un cuadro,
  *     porque un documento lo puede llenar de una vez).
  *   · Dos datos que no cuadran (R10, R16, R17): pregunta de contraste.
- * «Aún no lo sé» la aparta sin darla por resuelta: nunca escribe «No
+ * «Aún no lo sé» dice cómo averiguarlo (`orientacion.ts`) y la aparta sin darla por resuelta: nunca escribe «No
  * corresponde» por desconocimiento.
  *
  * Prueba sin red: `scripts/pruebas/generador-v4.ts`.
  */
+import { repartoIgual } from './controles-del-documento';
 import type { Aviso, RespuestasRequerimiento } from './ensamblador';
 import { construirIndice, anclaApartado } from './indice';
 import type { Bloque, BloqueCampo, PlantillaRequerimiento, Seccion } from './plantilla-tipos';
@@ -64,6 +65,8 @@ export interface Pregunta {
     | { clase: 'condicion'; id: string }
     | { clase: 'campo'; id: string; tipo: BloqueCampo['tipo'] }
     | { clase: 'opcion'; id: string }
+    /** Las entregas, repartidas otra vez en partes iguales. */
+    | { clase: 'reparto'; id: string; filas: string[][] }
     | { clase: 'ir' };
   /** Para las cerradas y mixtas. Del campo se guarda el texto; de la alternativa, el valor. */
   opciones?: Array<{ valor: string; texto: string }>;
@@ -204,7 +207,7 @@ function preguntaDeEntrada(u: Ubicado, entrada: { id: string; etiqueta: string; 
 }
 
 /** De los avisos del documento, los que son dos datos que no cuadran. */
-function contrastes(avisos: Aviso[], { porId, secciones, raizDe }: ReturnType<typeof ubicar>): Pregunta[] {
+function contrastes(plantilla: PlantillaRequerimiento, respuestas: RespuestasRequerimiento, avisos: Aviso[], { porId, secciones, raizDe }: ReturnType<typeof ubicar>): Pregunta[] {
   const salida: Pregunta[] = [];
   avisos.forEach((a, i) => {
     if (!['R10', 'R16', 'R17'].includes(a.validacion)) return;
@@ -212,6 +215,7 @@ function contrastes(avisos: Aviso[], { porId, secciones, raizDe }: ReturnType<ty
     const pago = a.validacion === 'R17' ? [...secciones.values()].find((s) => /forma y requisitos de pago/i.test(s.titulo)) : undefined;
     const seccion = u?.seccion ?? pago;
     if (!seccion) return;
+    const reparto = a.validacion === 'R10' ? repartoIgual(plantilla, respuestas) : null;
     salida.push({
       id: `contraste:${a.validacion}:${a.bloque ?? seccion.id}:${i}`,
       tipo: 'contraste',
@@ -224,7 +228,12 @@ function contrastes(avisos: Aviso[], { porId, secciones, raizDe }: ReturnType<ty
             ? 'Cada penalidad necesita el supuesto, cómo se calcula, cómo se verifica y cómo se aplica.'
             : 'Revisa qué porcentaje falta o sobra, y a qué entregable o conformidad va cada pago.',
       apartado: seccion.titulo,
-      destino: { clase: 'ir' },
+      ...(reparto && reparto.tabla === a.bloque
+        ? {
+            destino: { clase: 'reparto' as const, id: reparto.tabla, filas: reparto.filas },
+            opciones: [{ valor: 'repartir', texto: `Repartir en ${reparto.entregas} entregas iguales de ${reparto.cada.toLocaleString('es-PE')}` }],
+          }
+        : { destino: { clase: 'ir' as const } }),
       raiz: raizDe(seccion.id),
       ancla: a.bloque ? `bloque-${a.bloque}` : anclaApartado(seccion.id),
       determina: true,
@@ -299,7 +308,7 @@ export function preguntasPendientes(
       preguntas.push(preguntaDeEntrada(u, e, g.raiz, s.titulo));
     }
   }
-  preguntas.push(...contrastes(avisos, ubicado));
+  preguntas.push(...contrastes(plantilla, respuestas, avisos, ubicado));
 
   const posicion = new Map(preguntas.map((p, i) => [p.id, i]));
   return preguntas

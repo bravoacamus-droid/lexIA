@@ -24,6 +24,7 @@ import {
   type EstadoDeEntrevista,
   type Pregunta,
 } from '@/lib/generadores/entrevista-adaptativa';
+import { orientar } from '@/lib/generadores/orientacion';
 
 const clave = (id: string) => `lexia:entrevista:${id}`;
 
@@ -44,6 +45,23 @@ const TIPO: Record<Pregunta['tipo'], string> = {
   contraste: 'No cuadra',
 };
 
+function ComoAveriguarlo({ pregunta, onAplazar }: { pregunta: Pregunta; onAplazar: () => void }) {
+  const o = orientar(pregunta);
+  return (
+    <div className="mt-3 rounded-lg bg-secondary/60 px-3.5 py-3 text-[13px] leading-relaxed" role="status">
+      <p>
+        <strong className="font-semibold">{pregunta.destino.clase === 'condicion' ? 'Cuándo va.' : 'Cómo averiguarlo.'}</strong> {o.averigua}
+      </p>
+      <p className="mt-1.5">
+        <strong className="font-semibold">Qué cambia.</strong> {o.cambia}
+      </p>
+      <Button size="sm" variant="outline" className="mt-2.5" onClick={onAplazar}>
+        Dejarlo para después
+      </Button>
+    </div>
+  );
+}
+
 export function EntrevistaAdaptativa({
   id,
   plantilla,
@@ -52,6 +70,7 @@ export function EntrevistaAdaptativa({
   onCampo,
   onOpcion,
   onCondicion,
+  onTabla,
   onIr,
 }: {
   id: string;
@@ -61,12 +80,15 @@ export function EntrevistaAdaptativa({
   onCampo: (k: string, v: string) => void;
   onOpcion: (k: string, v: string) => void;
   onCondicion: (k: string, v: boolean) => void;
+  onTabla: (k: string, filas: string[][]) => void;
   onIr: (raiz: string, ancla: string) => void;
 }) {
   const [estado, setEstado] = useState<EstadoDeEntrevista>(entrevistaVacia);
   const [cargado, setCargado] = useState(false);
   const [escrito, setEscrito] = useState<Record<string, string>>({});
   const [ultimo, setUltimo] = useState('');
+  /** Las que respondió «Aún no lo sé»: se le dice cómo averiguarlo antes de apartarlas. */
+  const [enDuda, setEnDuda] = useState<Set<string>>(new Set());
   const [enteras, setEnteras] = useState<Set<string>>(new Set());
   /** Plegada: lo que falta ya se ve en el documento; esto es para quien prefiere que le pregunten. */
   const [abierta, setAbierta] = useState(false);
@@ -109,6 +131,9 @@ export function EntrevistaAdaptativa({
     } else if (d.clase === 'opcion') {
       onOpcion(d.id, valor);
       listo(`Anotado en «${p.apartado}»: ${texto}.`);
+    } else if (d.clase === 'reparto') {
+      onTabla(d.id, d.filas);
+      listo('Entregas repartidas. Revisa también si caben en el almacén, el calendario, la conformidad y los pagos.');
     }
   };
 
@@ -208,21 +233,24 @@ export function EntrevistaAdaptativa({
                   </Button>
                 </form>
               )}
-              {(p.destino.clase === 'ir' || p.tipo === 'mixta') && (
+              {(p.destino.clase === 'ir' || p.destino.clase === 'reparto' || p.tipo === 'mixta') && (
                 <Button size="sm" variant={p.destino.clase === 'ir' ? 'default' : 'ghost'} onClick={() => onIr(p.raiz, p.ancla)}>
-                  {p.destino.clase === 'ir' ? 'Ir al apartado' : 'Otra: la escribo en el apartado'}
+                  {p.destino.clase === 'ir' ? 'Ir al apartado' : p.destino.clase === 'reparto' ? 'Lo corrijo en el cuadro' : 'Otra: la escribo en el apartado'}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
               )}
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                onClick={() => aplazar(p)}
-              >
-                <CircleHelp className="h-3.5 w-3.5" />
-                Aún no lo sé
-              </button>
+              {!enDuda.has(p.id) && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  onClick={() => (p.tipo === 'contraste' ? aplazar(p) : setEnDuda((s) => new Set(s).add(p.id)))}
+                >
+                  <CircleHelp className="h-3.5 w-3.5" />
+                  Aún no lo sé
+                </button>
+              )}
             </div>
+            {enDuda.has(p.id) && <ComoAveriguarlo pregunta={p} onAplazar={() => aplazar(p)} />}
           </div>
         ))}
         {todas.length === 0 && <p className="text-[13.5px] text-muted-foreground">Ya respondiste todo lo que se podía preguntar.</p>}
