@@ -46,6 +46,7 @@ import {
 import type { Candidata, DecisionDeFuente, Expediente, ItemDeFichas } from '@/lib/generadores/fichas/tipos';
 import { leerRespuesta } from '@/lib/subidas/leer-respuesta';
 import { cn } from '@/lib/utils';
+import { CalculoDeLaCantidad } from './calculo-de-la-cantidad';
 import { AvisoDeRuta, cambioDeVia } from './paso-clasificacion';
 import { Nota, Panel } from './piezas';
 import { prestacionPorId, validacionesDe } from '@/lib/generadores/prestaciones';
@@ -289,6 +290,8 @@ export function PasoVerificacion({
           )}
         </div>
       </div>
+
+      {ex.objeto === 'bienes' && <CalculoDeLaCantidad key={item.id} item={item} onCambio={cambiarItem} />}
 
       <div className="divide-y divide-border border-t border-border" aria-busy={buscando}>
         {fuentesDe(ex).map((f) => (

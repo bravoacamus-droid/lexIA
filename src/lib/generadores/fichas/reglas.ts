@@ -5,6 +5,7 @@
  * R26 y R33 a R40). Van por código y solo avisan: la vía la confirma la DEC,
  * así que ningún aviso impide seguir con el borrador.
  */
+import { sustentoDeLaCantidad } from '../demanda';
 import { esEquipamientoMedico, NORMA_EQUIPAMIENTO_MEDICO } from '../equipamiento-medico';
 import { ANTECEDENTES, esRespuestaDeContenido, prestacionPorId, validacionesDe } from '../prestaciones';
 import { preguntaDelEncargo } from '../encargo';
@@ -292,6 +293,8 @@ export function relatoDelExpediente(ex: Expediente): string {
     items.forEach((it, i) => {
       const cuanto = [it.cantidad.trim(), it.unidad.trim()].filter(Boolean).join(' ');
       lineas.push(`${i + 1}. ${it.nombre.trim()}${cuanto ? `: ${cuanto}` : ''}`);
+      const calculo = sustentoDeLaCantidad(it);
+      if (calculo) lineas.push(`   ${calculo}`);
       for (const f of ['FH', 'FT', 'DIC', 'CEAM'] as const) {
         const d = it.decisiones[f];
         if (!d || (d.decision !== 'total' && d.decision !== 'parcial')) continue;

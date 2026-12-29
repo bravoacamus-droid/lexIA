@@ -282,23 +282,46 @@ function operacionYMantenimiento(p: PlantillaRequerimiento, r: RespuestasRequeri
 const tituloDe = (markdown: string) => markdown.split(/\n#{1,3}\s*\d/)[0].slice(0, 800);
 
 /** R10: las entregas parciales suman lo pedido. Solo si todo está en la misma unidad. */
-function entregas(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enElDocumento: (id: string) => boolean): Aviso[] {
+function cuadrosDeEntregas(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enElDocumento: (id: string) => boolean) {
   const todas = tablas(p.secciones).filter((t) => enElDocumento(t.id));
   const items = todas.find((t) => t.id === 'items');
   const cronograma = todas.find((t) => t.id !== 'items' && columna(t, /entrega/) >= 0 && columna(t, /^cantidad$/) >= 0);
-  if (!items || !cronograma) return [];
+  if (!items || !cronograma) return null;
   const [ci, ui] = [columna(items, /^cantidad$/), columna(items, /unidad/)];
   const [ce, ue] = [columna(cronograma, /^cantidad$/), columna(cronograma, /unidad/)];
-  if (ci < 0) return [];
+  if (ci < 0) return null;
   const pedidas = filasDe(r, items.id);
   const parciales = filasDe(r, cronograma.id);
-  if (pedidas.length === 0 || parciales.length < 2) return [];
+  if (pedidas.length === 0 || parciales.length < 2) return null;
   const unidades = new Set([...pedidas.map((f) => plano(f[ui] ?? '').trim()), ...(ue >= 0 ? parciales.map((f) => plano(f[ue] ?? '').trim()) : [])].filter(Boolean));
-  if (unidades.size > 1) return [];
+  if (unidades.size > 1) return null;
   const suma = (fs: string[][], c: number) => fs.reduce<number | null>((s, f) => (s === null ? null : ((n) => (n === null ? null : s + n))(numero(f[c] ?? ''))), 0);
   const [total, repartido] = [suma(pedidas, ci), suma(parciales, ce)];
-  if (total === null || repartido === null || Math.abs(total - repartido) < 0.001) return [];
+  if (total === null || repartido === null || Math.abs(total - repartido) < 0.001) return null;
+  return { cronograma, pedidas, parciales, ce, total, repartido };
+}
+
+function entregas(p: PlantillaRequerimiento, r: RespuestasRequerimiento, enElDocumento: (id: string) => boolean): Aviso[] {
+  const c = cuadrosDeEntregas(p, r, enElDocumento);
+  if (!c) return [];
+  const { cronograma, total, repartido } = c;
   return [aviso('R10', `Las entregas suman ${repartido.toLocaleString('es-PE')} y lo pedido es ${total.toLocaleString('es-PE')}. Corrige la cantidad que falta o sobra; no se reparte de oficio.`, cronograma.id)];
+}
+
+/**
+ * Si las entregas eran iguales y la cantidad cambió, cómo quedarían (guía de
+ * César, 28/12/2026: de 120 a 150 en tres entregas, de 40 a 50 cada una). Se
+ * propone con un botón, no se cambia solo: mientras se escribe «150» la
+ * cantidad pasa por 1 y por 15. Con varios bienes, entregas distintas o un
+ * reparto que no sale exacto, lo decide la persona.
+ */
+export function repartoIgual(p: PlantillaRequerimiento, r: RespuestasRequerimiento): { tabla: string; filas: string[][]; entregas: number; cada: number } | null {
+  const c = cuadrosDeEntregas(p, r, () => true);
+  if (!c || c.pedidas.length !== 1) return null;
+  const partes = c.parciales.map((f) => numero(f[c.ce] ?? ''));
+  const cada = c.total / partes.length;
+  if (partes.some((n) => n !== partes[0]) || !Number.isInteger(cada) || cada <= 0) return null;
+  return { tabla: c.cronograma.id, filas: c.parciales.map((f) => f.map((x, i) => (i === c.ce ? x.replace(/\d+(?:[ ,.]\d+)*/, String(cada)) : x))), entregas: partes.length, cada };
 }
 
 /** Las líneas del documento, cada una con el apartado en que está. */
