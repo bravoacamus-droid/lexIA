@@ -11,7 +11,7 @@ lo que hacemos mientras tanto.
 | 5 | «El que corresponde» | Sin cambios; se le vuelve a preguntar (abajo) |
 | 6 | Se observa | Sigue como observación, con el motivo que dio |
 | 7 | El porcentaje del consorcio se sustenta; el área mínima suele suprimirse | Los dos siguen como consulta. El área cita los Pronunciamientos N° 711-2026 (la Entidad la suprimió) y N° 233-2026 (se mantuvo con su sustento) |
-| 8 y 12 | Envió los enlaces | Falta cargarlos en la biblioteca |
+| 8 y 12 | Envió los enlaces | Los diez están en la biblioteca y sustentan las reglas |
 | 9 | El céntimo en la estructura de costos no es de gravedad media | Gravedad alta, con las dos resoluciones que hay sobre el punto |
 | 10 | El cuadro de límites va siempre en el numeral 1.4 | También se observa en consultoría de obra, con los cuatro pronunciamientos que citó (los cuatro se comprobaron) |
 | 11 | Son dos factores distintos | Ya se distinguían; se corrigió el nombre |
@@ -20,7 +20,7 @@ lo que hacemos mientras tanto.
 | 15 | Instrucción completa | En una transformación la declaración no se exige; en una fusión su omisión no se subsana; cada contrato dice de quién es la experiencia |
 | 16 | Instrucción completa | Cada diferencia lleva su clase y ningún precio unitario se modifica |
 | 17 | Cero definitivo | 0.00 puntos con la frase y la página en el acta |
-| 18 | Se descargan de la página oficial | Falta cargarlas |
+| 18 | Se descargan de la página oficial | Cargadas tres; faltan las Leyes N° 27037 y N° 31893 (abajo) |
 
 ## Lo que salió al comprobar las respuestas
 
@@ -43,6 +43,22 @@ lo que hacemos mientras tanto.
    La regla se aplica, pero sin citarlas. ¿Nos las envía?
 5. **Pregunta 5**, la confidencialidad «mientras la información conserve su
    carácter confidencial»: ¿la observamos o la dejamos?
+
+## Los documentos que envió el 29/12/2026
+
+Los diez se leyeron, están en la biblioteca y ya sustentan reglas. Tres no dicen lo que resume el documento 32:
+
+- **Pronunciamiento N° 196-2021/OSCE-DGR**: no redujo la exigencia. Mantuvo tres
+  talleres de 700 m² porque la Entidad los sustentó. Se cita como la posición
+  contraria.
+- **Resolución N° 1907-2024-TCE-S3**: no resuelve los créditos de posgrado; anuló
+  porque no se dijeron las horas de capacitación del personal técnico.
+- **Resolución N° 2530-2024-TCE-S2**: el postor ganó porque sí acreditó que
+  disponía del local. Se cita por lo que entiende por «disponibilidad».
+
+De las normas de la respuesta 18, la Ley N° 31893 (libros) y la Ley N° 27037
+(Amazonía) quedan pendientes: la segunda tiene modificatorias, así que no se
+carga solo su texto original.
 
 ## 1 · Pronunciamientos que no dicen exactamente lo que resume el documento
 

@@ -219,7 +219,7 @@ const FACTORES: Array<{ nombre: RegExp; regla: string }> = [
   },
   {
     nombre: /MEJORAS?\s+(?:AL|A\s+LOS|A\s+LAS)\b/i,
-    regla: 'Mejoras: cada mejora debe ser un valor adicional definido, sin costo para la entidad, que preserve el objeto; hasta 10 puntos por mejora si el estándar lo fija. Observar fórmulas abiertas («cualquier mejora tecnológica»). Cada mejora dice qué se ofrece, cuánto y con qué documento se acredita; lo que el requerimiento ya exige no es mejora. Si la opción exige guía, el evaluador es el jurado.',
+    regla: 'Mejoras: cada mejora debe ser un valor adicional definido, sin costo para la entidad, que preserve el objeto; hasta 10 puntos por mejora si el estándar lo fija. Observar fórmulas abiertas («cualquier mejora tecnológica»). Cada mejora dice qué se ofrece, cuánto y con qué documento se acredita; lo que el requerimiento ya exige no es mejora, y los rangos empiezan por encima de ese mínimo (Pronunciamiento N° 193-2026/OECE-DSAT). Si la opción exige guía, el evaluador es el jurado.',
   },
   {
     nombre: /VALORES?\s+NUTRICIONAL/i,
