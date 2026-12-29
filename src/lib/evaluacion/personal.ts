@@ -31,7 +31,7 @@ import { plano } from './equipos';
 import { paginasDonde, preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
 import { NOMBRE_ESPECIALIDAD, clasificarObra, fraseDelJuicio, juzgarEspecialidad, type Exigida } from './especialidades-de-obra';
 import type { CertificadoEvaluado } from './etapas';
-import { dia, diasSinTraslape } from './dias';
+import { dia, diasSinTraslape, mesesPorMesYAnio, periodoImposible } from './dias';
 
 /**
  * Un certificado de obras de otra especialidad o subespecialidad que la que
@@ -264,6 +264,60 @@ export function conHastaLaActualidad<T extends Record<string, unknown>>(x: T): T
   return dia(emitido) ? { ...x, hasta: emitido, hastaLaActualidad: true } : x;
 }
 
+/**
+ * Lo anterior a la colegiatura, cuando las Bases cuentan la experiencia desde
+ * ella (César, doc 32, 28/12/2026: «excluye periodos anteriores a la fecha de
+ * colegiatura exigible»). La fecha tiene que ser la misma en las dos lecturas.
+ */
+export function desdeLaColegiatura(x: Certificado, colegiatura: string, exigencia: string): Certificado {
+  if (!/(?:computad|contad|contabiliz)\w*[^.;|]{0,60}colegiatura|desde (?:la |su )?(?:fecha de (?:la |su )?)?colegiatura/.test(plano(exigencia))) return x;
+  const [c, a, b] = [dia(colegiatura), dia(x.desde), dia(x.hasta)];
+  if (!c || !a || !b || b < a || a >= c) return x;
+  if (b < c) return { ...x, incongruente: `es anterior a la colegiatura (${colegiatura.trim()}), desde la que las Bases cuentan la experiencia` };
+  return { ...x, desde: colegiatura.trim(), recorte: `las Bases cuentan la experiencia desde la colegiatura (${colegiatura.trim()}): no se cuenta lo anterior, desde el ${String(x.desde).trim()}` };
+}
+
+const DE_FECHAS = /colegiatura|\bcip\b|\bfechas?\b|\bperiodos?\b/;
+
+/**
+ * El tipo de obra negado por algo que no es del tipo. En la prueba del
+ * 28/12/2026 las dos lecturas pusieron que un certificado no era «del tipo de
+ * obra» porque empezaba antes de la colegiatura: el tramo que sí valía quedó
+ * en cero y el profesional, descalificado. Las fechas las cuenta el código.
+ * Y si por el nombre la obra es de la subespecialidad que piden las Bases (RD
+ * N° 0016-2025-EF/54.01), quien la niega se contradice: decide el comité.
+ */
+export function sinConfundirElTipo(x: Certificado, exigida?: Exigida | null): Certificado {
+  const reparo = `${x.enDuda ?? ''} ${x.cumpleTipo === false ? (x.motivoTipo ?? '') : ''}`.trim();
+  if (!reparo) return x;
+  const t = plano(reparo);
+  if (DE_FECHAS.test(t) && !/\b(?:obras?|servicios?|cargos?|(?:sub)?especialidad\w*|funcion\w*|tipo|vias?|componentes?)\b/.test(t)) {
+    const { enDuda: _e, ...limpio } = x;
+    // Ya se recortó o se apartó por la fecha: no hace falta dudar otra vez.
+    return x.recorte || x.incongruente ? { ...limpio, cumpleTipo: null } : { ...limpio, cumpleTipo: null, enDuda: reparo };
+  }
+  const obra = String(x.obraOServicio ?? '').trim();
+  if (x.cumpleTipo === false && x.cargoCoincide === true && exigida && obra && juzgarEspecialidad(obra, exigida).estado === 'corresponde')
+    return { ...x, cumpleTipo: null, enDuda: `la lectura no la dio por válida (${reparo.replace(/[.;\s]+$/, '')}), pero por su nombre la obra es de la subespecialidad que piden las Bases` };
+  return x;
+}
+
+/**
+ * La lectura general da por incumplido el tiempo y la cuenta de los
+ * certificados llega a lo exigido: decide el comité. Solo si todo lo que
+ * objeta es de fechas o de meses; un título o un documento que falta, no.
+ */
+export function tiempoQueSiAlcanza(observaciones: string[], r: Pick<ResultadoCargo, 'delTipo' | 'exigidos'>): string | null {
+  if (r.delTipo < r.exigidos || observaciones.length === 0) return null;
+  const deTiempo = (o: string) => {
+    const t = plano(o);
+    return (DE_FECHAS.test(t) || /\bmeses\b/.test(t)) && !/\b(?:titulos?|grado|profesion|habilitacion|firmas?|firmad[oa]|suscrit[oa])\b|\bno (?:se )?(?:presenta|adjunta|acompana|incluye|declara)/.test(t);
+  };
+  return observaciones.every(deTiempo)
+    ? `Los certificados leídos suman ${Math.floor(r.delTipo)} de ${r.exigidos} meses, contando los que están por verificar: lo observado es de fechas y no basta para tener por no acreditada la experiencia. Decide el comité`
+    : null;
+}
+
 export function emitidoAntesDelFin(x: { emitido?: unknown; hasta?: unknown }): string | null {
   const emitido = dia(x.emitido);
   const hasta = dia(x.hasta);
@@ -353,7 +407,7 @@ const SISTEMA = `Revisas la experiencia del PERSONAL CLAVE de un cargo en una of
 1. Identifica a cada profesional propuesto para el cargo (Anexo N° 16 o equivalente). Si el cargo pide varias personas («tres especialistas»), cada una por separado.
 2. Para cada profesional, lista CADA certificado, constancia o contrato que la oferta presenta para acreditar SU experiencia: empleador, folio (página), cargo que dice el documento, fechas ("desde" y "hasta" en formato dd/mm/aaaa, tal como constan; vacío si el documento no da el día; si dice «hasta la actualidad», «a la fecha» o que sigue laborando, pon en "hasta" la palabra "actualidad"), meses que computa (sin traslapes con los demás), y:
    · "obraOServicio": el nombre de la obra o servicio de la que proviene la experiencia, COPIADO LITERAL del certificado o, si ahí no está, de otro documento de la oferta que sea de ESA MISMA prestación (el contrato, la conformidad, los términos de referencia, la resolución o el acta de recepción, del mismo empleador y en el mismo período). Vacío si ninguno lo dice. Lo que diga el Anexo N° 16 o una declaración del postor no cuenta.
-   · "cumpleTipo": true si esa obra o servicio Y el cargo corresponden a lo que exigen las Bases para este cargo; false si no; null si no se puede saber. Revisa CADA condición que ponen las Bases (el cargo; el tipo de obra o servicio, p. ej. espacios deportivos o áreas recreativas; los componentes, p. ej. instalación de coberturas o estructuras metálicas) y di en "motivoTipo" cuáles se cumplen y cuál falta, con lo que dice el certificado. Que dos períodos se traslapen no lo hace false: eso se cuenta aparte. Que el certificado no detalle las funciones tampoco, si nombra el cargo.
+   · "cumpleTipo": true si esa obra o servicio Y el cargo corresponden a lo que exigen las Bases para este cargo; false si no; null si no se puede saber. Revisa CADA condición que ponen las Bases (el cargo; el tipo de obra o servicio, p. ej. espacios deportivos o áreas recreativas; los componentes, p. ej. instalación de coberturas o estructuras metálicas) y di en "motivoTipo" cuáles se cumplen y cuál falta, con lo que dice el certificado. Que dos períodos se traslapen no lo hace false: eso se cuenta aparte. Que el certificado no detalle las funciones tampoco, si nombra el cargo. Que una parte del período sea anterior a la colegiatura, que una fecha no exista o que el CIP no coincida tampoco: las fechas se revisan aparte.
    · "cargoCoincide": true si el cargo del certificado es el exigido, uno de los que admiten las Bases, o lo contiene con un prefijo jerárquico o profesional («Jefe Responsable de Calidad» por «Responsable de calidad»; «Responsable en ejecución» por «Residente de obra»). Un nombre neutro o más amplio («Ingeniero de Campo», «Coordinador de Obra», «Especialista Técnico») es false.
    · "funciones": si el cargo NO coincide, las funciones o actividades que cumplió, COPIADAS LITERALES del certificado o, si ahí no están, del contrato, la conformidad, los términos de referencia o el acta de recepción que traiga la oferta; y en "folioFunciones", dónde. Vacío si no constan en ningún documento: no las deduzcas del cargo ni de la empresa.
    · "funcionesCorresponden": true si esas funciones son las propias del cargo que exigen las Bases, aunque el nombre sea otro; false si no; null si no hay o no se puede saber.
@@ -364,7 +418,8 @@ const SISTEMA = `Revisas la experiencia del PERSONAL CLAVE de un cargo en una of
    · "actividad": la actividad o el trabajo que desempeñó, COPIADO LITERAL del documento y breve («supervisión de la ejecución de la obra»); vacío si solo dice el cargo.
    · "emitido": la fecha en que se emitió o suscribió el documento (dd/mm/aaaa), tal como consta («Lima, 25 de junio de 2026» → "25/06/2026"); vacío si no la trae. No la deduzcas de las fechas del período.
 3. La experiencia se cuenta por certificados, NO por los años transcurridos desde el título: el título solo marca desde cuándo se cuenta.
-Devuelve SOLO JSON: {"profesionales": [{"nombre": "", "certificados": [{"empleador": "", "folio": "", "cargo": "", "desde": "", "hasta": "", "meses": número, "obraOServicio": "", "cumpleTipo": true|false|null, "motivoTipo": "", "cargoCoincide": true|false, "funciones": "", "folioFunciones": "", "funcionesCorresponden": true|false|null, "paralizaciones": [{"desde": "", "hasta": ""}], "firma": "si"|"no"|"no_se_sabe", "emisor": "", "emitido": "", "documento": "", "actividad": ""}]}]}`;
+4. De cada profesional, "colegiatura": la fecha de su colegiatura o incorporación al colegio profesional (dd/mm/aaaa), si algún documento de la oferta la dice; vacío si no consta. No es la fecha de la habilitación ni la del título.
+Devuelve SOLO JSON: {"profesionales": [{"nombre": "", "colegiatura": "", "certificados": [{"empleador": "", "folio": "", "cargo": "", "desde": "", "hasta": "", "meses": número, "obraOServicio": "", "cumpleTipo": true|false|null, "motivoTipo": "", "cargoCoincide": true|false, "funciones": "", "folioFunciones": "", "funcionesCorresponden": true|false|null, "paralizaciones": [{"desde": "", "hasta": ""}], "firma": "si"|"no"|"no_se_sabe", "emisor": "", "emitido": "", "documento": "", "actividad": ""}]}]}`;
 
 /**
  * Las hojas del tramo de un cargo cuando la oferta lo separa: «PERSONAL
@@ -468,17 +523,28 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
       };
       return (await Promise.all(una.map(async (pr): Promise<ResultadoCargo[]> => {
         const mismo = otra?.find((x) => plano(String(x.nombre ?? '')) === plano(String(pr.nombre ?? '')));
+        const [deUna, deOtra] = [String(pr.colegiatura ?? '').trim(), String(mismo?.colegiatura ?? '').trim()];
+        const colegiatura = dia(deUna) && dia(deUna)?.getTime() === dia(deOtra)?.getTime() ? deUna : '';
         const leidos = cruzarLecturas(deEl(pr), mismo ? deEl(mismo) : null)
           .map(conHastaLaActualidad)
+          .map((x) => desdeLaColegiatura(x, colegiatura, c.exigencia))
+          .map((x) => sinConfundirElTipo(x, exigida))
           .map((x) => segunElCargo(x, c, consta))
           .map((x) => conLaEspecialidad(x, exigida));
         if (leidos.length === 0) return [];
         const profesional = String(pr.nombre ?? '');
         const todos = await Promise.all(
           leidos.map(async (y): Promise<Certificado> => {
+            // Una fecha que no puede ser la mira el comité (César, doc 32).
+            const mala = periodoImposible(y);
+            if (mala) {
+              y.enDuda = [mala, y.enDuda].filter(Boolean).join('; ');
+              // El modelo ponía unas veces 0 y otras 12: que no dependa de él.
+              y.meses = mesesPorMesYAnio(y) ?? y.meses;
+            }
             // Con una sola lectura, la fecha puede estar mal leída: al comité.
-            const antes = emitidoAntesDelFin(y);
-            const x: Certificado = !antes ? y : Number(y.lecturas ?? 1) >= 2 ? { ...y, incongruente: antes } : { ...y, enDuda: y.enDuda ?? `según una sola lectura, ${antes}` };
+            const antes = mala ? null : emitidoAntesDelFin(y);
+            const x: Certificado = !antes || y.incongruente ? y : Number(y.lecturas ?? 1) >= 2 ? { ...y, incongruente: antes } : { ...y, enDuda: y.enDuda ?? `según una sola lectura, ${antes}` };
             const leida: FirmaLeida = { firma: x.firma === 'si' || x.firma === 'no' ? x.firma : 'no_se_sabe', emisor: String(x.emisor ?? '') };
             if (!defectoDeFirma(leida)) return x;
             const vista = await firmaEnLaImagen(x, profesional, texto, lector);
@@ -505,10 +571,14 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
         const meses = (x: Record<string, unknown>) => Number(x.meses) || 0;
         const conObra = certificados.filter((x) => tieneObra(x) || x.porRevisar).map((x): Certificado => (x.porRevisar ? { ...x, cumpleTipo: null, enDuda: x.porRevisar } : x));
         const periodos = (x: Certificado) => sinParalizaciones({ desde: x.desde, hasta: x.hasta }, Array.isArray(x.paralizaciones) ? (x.paralizaciones as Array<{ desde: unknown; hasta: unknown }>) : []);
-        // Las fechas las suma el código; si falta alguna, los meses leídos.
-        const suma = (xs: typeof certificados) =>
-          mesesSinTraslape(xs.flatMap(periodos)) ?? xs.reduce((s, x) => s + meses(x), 0);
         const uno = (x: Record<string, unknown>) => mesesSinTraslape([{ desde: x.desde, hasta: x.hasta }]) ?? meses(x);
+        // Las fechas las suma el código; de los que les falta alguna, los
+        // meses leídos. Lo recortado no vuelve a contarse entero.
+        const suma = (xs: typeof certificados) => {
+          const todosCon = mesesSinTraslape(xs.flatMap(periodos));
+          if (todosCon !== null) return todosCon;
+          return xs.some((x) => x.recorte || periodoImposible(x)) ? Math.round(xs.reduce((s, x) => s + uno(x), 0) * 10) / 10 : xs.reduce((s, x) => s + meses(x), 0);
+        };
         const deQuien = (x: Certificado) => ({ empleador: String(x.empleador ?? ''), folio: String(x.folio ?? ''), meses: uno(x) });
         const bruto = todos.reduce((s, x) => s + uno(x), 0);
         const corridos = mesesSinTraslape(certificados) ?? suma(certificados);
@@ -548,7 +618,7 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
                         ? `no proviene del tipo de obra o servicio que exigen las Bases${String(x.motivoTipo ?? '').trim() ? ` (${String(x.motivoTipo).trim()})` : ''}`
                         : x.enDuda || x.porRevisar
                           ? String(x.enDuda ?? x.porRevisar)
-                          : '';
+                          : String(x.recorte ?? '');
               const noComputaEste = !!(x.otroCargo || x.sinEmisor || x.incongruente || sinLaObra || x.cumpleTipo === false);
               const suyos = diasSinTraslape(periodos(x));
               const obra = String(x.obraOServicio ?? '').trim();

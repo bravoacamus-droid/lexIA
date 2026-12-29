@@ -63,6 +63,8 @@ const ACREDITACION_DEL_POSTOR = (o: ObjetoDelSustento): string =>
 
 const CONSORCIO_ANTERIOR =
   'De lo ejecutado en consorcio se considera el monto que corresponde al porcentaje de las obligaciones del integrante. Ese porcentaje debe constar expresamente en la promesa o en el contrato de consorcio; de lo contrario, esa experiencia no se considera.';
+const DE_OTRA_EMPRESA =
+  'Si la experiencia es de otra persona jurídica por una reorganización societaria, se acompaña la documentación que lo sustenta y, además, la declaración jurada del numeral 72.3 del artículo 72 del Reglamento.';
 const INTEGRAL_DEL_POSTOR =
   'Los documentos se valoran de manera integral: aunque la denominación no coincida literalmente con la de las bases, la experiencia se valida si las actividades que realizó el postor corresponden a la especialidad requerida.';
 const INTEGRAL_DEL_PERSONAL =
@@ -162,6 +164,54 @@ const DE_CONTRATO: Array<Situacion<ContratacionEvaluada>> = [
       const aplicacion = c.estado === 'no_computa' ? 'El contrato se modificó y ningún documento da certeza del monto final ejecutado.' : 'El documento de conclusión precisa el monto final: es el que se computa.';
       return [o === 'obra' ? { fuente: 'Acuerdo de Sala Plena N° 002-2023/TCE', criterio: MONTO_DE_LA_OBRA, aplicacion } : { fuente: DEL_POSTOR, criterio: ACREDITACION_DEL_POSTOR(o), aplicacion }];
     },
+  },
+  // Las cuatro de la reorganización societaria, leídas en la biblioteca el
+  // 28/12/2026 (César, doc 32, fase 7).
+  {
+    si: /su omisión total no se subsana|Si no está, la omisión no se subsana/i,
+    tema: /reorganizaci|72\.3/i,
+    reglas: (c) => [
+      { fuente: DEL_POSTOR, criterio: DE_OTRA_EMPRESA, aplicacion: c.estado === 'no_computa' ? 'La oferta no trae ese anexo.' : 'No se encontró ese anexo en las hojas que se pudieron leer.' },
+      {
+        fuente: 'Resolución N° 9097-2026-TCP-S3',
+        criterio: 'La Sala estableció que los supuestos de subsanación del artículo 78 del Reglamento no contemplan la omisión de la declaración jurada del numeral 72.3: es un anexo declarativo del postor, que no acredita un permiso ni un registro.',
+        aplicacion: 'No se da plazo para presentarla.',
+      },
+      {
+        fuente: 'Resolución N° 651-2019-TCE-S1',
+        criterio: 'Con el régimen anterior, la Sala confirmó la descalificación: la declaración no figuraba en la oferta y, al ser un documento emitido por el propio postor, su omisión no era subsanable.',
+        aplicacion: 'La experiencia que vino de la otra empresa no se cuenta.',
+      },
+    ],
+  },
+  {
+    si: /esa omisión es formal y se subsana/i,
+    tema: /transformaci/i,
+    reglas: () => [
+      { fuente: DEL_POSTOR, criterio: DE_OTRA_EMPRESA, aplicacion: 'La empresa cambió de tipo de sociedad y la oferta no trae ese anexo.' },
+      {
+        fuente: 'Resolución N° 4678-2026-TCP-S4',
+        criterio: 'En una transformación, en la que la persona jurídica es la misma y conserva su RUC, la Sala consideró que la omisión del anexo es un defecto formal que se subsana.',
+        aplicacion: 'El comité decide si la requiere: en una fusión o una escisión el criterio es el contrario.',
+      },
+    ],
+  },
+  {
+    si: /es la misma persona jurídica/i,
+    tema: /denominaci[óo]n|transformaci/i,
+    reglas: () => [{ fuente: DEL_POSTOR, criterio: DE_OTRA_EMPRESA, aplicacion: 'Aquí la persona jurídica es la misma: la experiencia es del propio postor.' }],
+  },
+  {
+    si: /su experiencia pasó al postor por una (?:fusión|escisión)/i,
+    tema: /reorganizaci|fusi[óo]n|escisi/i,
+    reglas: () => [
+      {
+        fuente: REGLAMENTO('c'),
+        criterio: 'Las personas jurídicas que resultan de una reorganización societaria no pueden acreditar la experiencia que les transmitieron empresas sancionadas con inhabilitación vigente o definitiva.',
+        aplicacion: 'Se comprueba en el Registro Nacional de Proveedores la situación de la empresa de origen.',
+      },
+      { fuente: DEL_POSTOR, criterio: DE_OTRA_EMPRESA, aplicacion: 'La oferta trae la documentación de esa reorganización.' },
+    ],
   },
   {
     si: /no es el postor ni uno de sus integrantes/i,

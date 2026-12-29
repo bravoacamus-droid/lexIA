@@ -17,6 +17,7 @@ import { porPersonaOEquipo, sustentoDeLaFicha, tituloDelDesglose } from '@/lib/e
 import type { ObjetoDelSustento } from '@/lib/evaluacion/sustento-del-documento';
 import { cn } from '@/lib/utils';
 import { Campo } from './datos-del-expediente';
+import { MinimoYAdicional, OfertaPorControles } from './oferta-economica';
 import { Integrantes, Opciones, Pastilla, puntos, ResultadoDeEtapa, ResultadoDeFicha, useExpediente } from './piezas';
 import { CuerpoDeLaCalificacion, Hojas } from './tarjetas-de-calificacion';
 import type { ResultadoEtapas } from './tipos';
@@ -127,6 +128,7 @@ export function EtapaDelExpediente({ resultado, etapa, postor, alElegir }: { res
                 <Ficha key={`${p.postor}-${f.id}`} numero={i + 1} ficha={f} etapa={etapa} postor={p} />
               ))}
             </ol>
+            {tecnica && <MinimoYAdicional postor={p} />}
             {e.subsanaciones.length > 0 && (
               <div className="border-t border-border bg-amber-50/70 px-5 py-4 dark:bg-amber-950/20">
                 <h4 className="text-[14px] font-semibold text-amber-950 dark:text-amber-100">Lo que debe subsanar</h4>
@@ -286,6 +288,11 @@ export function Ficha({ numero, ficha: f, etapa, postor, objeto = null }: { nume
               {f.reglaBases && <Dato etiqueta="Lo que exigen las Bases">{f.reglaBases}</Dato>}
               {f.documentoPresentado && <Dato etiqueta="Lo que presentó">{f.documentoPresentado}</Dato>}
             </div>
+          )}
+          {f.ofertaRevisada && (
+            <Dato etiqueta="La oferta económica, por controles">
+              <OfertaPorControles ficha={f} />
+            </Dato>
           )}
           {items.length > 0 && <Desglose titulo={tituloDelDesglose(f.requisito)} items={items} />}
           {comunes.length > 0 && (

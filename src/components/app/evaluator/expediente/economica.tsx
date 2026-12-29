@@ -14,6 +14,7 @@ import { distintaDeLaFija, limitesDeLaOferta } from '@/lib/evaluacion/limites-y-
 import type { PerfilProcedimiento } from '@/lib/evaluacion/procedimiento';
 import { cn } from '@/lib/utils';
 import { Campo, CampoDeMonto, montoEscrito } from './datos-del-expediente';
+import { OfertaPorControles } from './oferta-economica';
 import { Pastilla, puntos, Seccion } from './piezas';
 import type { ResultadoEtapas } from './tipos';
 
@@ -114,6 +115,9 @@ export function EvaluacionEconomica({ resultado, editar }: { resultado: Resultad
   );
 }
 
+/** Los hallazgos van en sus tarjetas: aquí queda la conclusión. El acta conserva el texto entero. */
+const sinLosHallazgos = (f: { hallazgo: string; ofertaRevisada?: unknown }) => (f.ofertaRevisada ? f.hallazgo.split(' Además, hay que verificar: ')[0].replace(/^Además, hay que verificar: [\s\S]*$/, '') : f.hallazgo).trim() || 'Sin observaciones en el total.';
+
 const MARCA_DEL_PRECIO = { cumple: 'Conforme', subsanable: 'Subsanable', no_cumple: 'No válida', revision_humana: 'Por decidir' } as const;
 
 /**
@@ -135,7 +139,8 @@ function PrecioDeCadaOferta({ postores }: { postores: ResultadoEtapas['postores'
                 <span className="text-[14.5px] font-semibold">{p.postor}</span>
                 <Pastilla tono={f.resultado}>{MARCA_DEL_PRECIO[f.resultado]}</Pastilla>
               </div>
-              <p className="mt-1.5 text-pretty text-[14px] leading-relaxed">{f.hallazgo || 'Sin observaciones.'}</p>
+              <p className="mb-3 mt-1.5 text-pretty text-[14px] leading-relaxed">{sinLosHallazgos(f)}</p>
+              <OfertaPorControles ficha={f} />
             </li>
           );
         })}

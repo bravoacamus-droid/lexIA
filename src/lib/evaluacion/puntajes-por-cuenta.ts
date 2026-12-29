@@ -202,7 +202,8 @@ export function puntajesPorCuenta(
     const reglas = [f.reglaBases, ...factores.filter((x) => x.id === f.id).map((x) => x.reglaBases)];
     if (/personal\s+clave/i.test(f.requisito)) {
       const regla = [...factorEnLasBases(textoBases, TITULO_PERSONAL), ...reglas].map(reglaDePorcentaje).find(Boolean);
-      if (regla) return puntajeDelPersonal(f, regla, personal);
+      if (regla && personal.length === 0) return f;
+      if (regla) return { ...puntajeDelPersonal(f, regla, personal), condicionAdicional: { mesesAdicionales: regla.mesesAdicionales, umbral: regla.umbral } };
       const escala = [...factorEnLasBases(textoBases, TITULO_PERSONAL), ...reglas].map(tramosDeTiempo).find((x) => x.length >= 2);
       if (escala) return puntajeDelTiempo(f, escala, personal);
       // Una regla por porcentaje que no se supo leer no se da por buena.

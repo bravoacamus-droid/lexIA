@@ -20,9 +20,11 @@ import { pieDelActa, type DatosActa } from './acta';
 import { NOMBRE_ETAPA, type Etapa, type FichaRequisito, type Resultado, type ResultadoPostor, type SustentoDelDocumento } from './etapas';
 import { enSoles, fichasPorDecidir } from './expediente';
 import { montoSinHallar } from './experiencia-legible';
+import { NOMBRE_DEL_CONTROL, NOMBRE_DEL_RESULTADO } from './hallazgos-de-la-oferta';
 import { sustentoDeLaFicha } from './items-de-ficha';
 import { GRUPOS_DE_CALIFICACION, grupoDeCalificacion } from './calificacion-por-requisito';
 import { recortar } from './recortar';
+import { cuadroCruzado } from './requisito-y-factor';
 import { objetoDelSustento, type ObjetoDelSustento } from './sustento-del-documento';
 import { diasDelPeriodo, participacionDe, tarjetasDelRequisito } from './tarjetas-del-requisito';
 
@@ -144,6 +146,55 @@ const cuadroDeJurisprudencia = (lista: FichaRequisito['jurisprudencia']): Pieza 
   filas: lista.map((j) => [j.resolucion, j.criterio, j.aplicable || '—']),
 });
 
+/** La oferta económica por controles y cada hallazgo con su operación (César, doc 32, 28/12/2026). */
+export function piezasDeLaOferta(f: FichaRequisito): Pieza[] {
+  const r = f.ofertaRevisada;
+  if (!r) return [];
+  const estado = { sin_observacion: 'Sin observación', observado: 'Con observación', no_verificable: 'No se pudo comprobar', no_aplica: 'No corresponde', aparte: 'Se revisa aparte' } as const;
+  const piezas: Pieza[] = [];
+  if (r.controles.length) {
+    piezas.push({ clase: 'tabla', titulo: 'Controles de la oferta económica', columnas: ['Control', 'Resultado', 'Detalle'], conContenido: r.controles.length, filas: r.controles.map((c) => [NOMBRE_DEL_CONTROL[c.control], estado[c.estado], c.nota]) });
+  }
+  for (const h of r.hallazgos) {
+    piezas.push({
+      clase: 'tabla',
+      titulo: `${h.codigo}. ${h.titulo}`,
+      columnas: ['Aspecto', 'Detalle'],
+      conContenido: 1,
+      filas: (
+        [
+          ['Ubicación', h.ubicacion],
+          ['Lo que se exige', h.exigencia],
+          ['Lo ofertado', h.ofertado],
+          ['Observación', h.observacion],
+          ['Operación', h.operacion],
+          ['Lo que resulta', h.correcto],
+          ['Diferencia', h.diferencia],
+          ['Consecuencia', h.consecuencia],
+          ['Gravedad', h.gravedad === 'alto' ? 'Alta' : h.gravedad === 'medio' ? 'Media' : 'Baja'],
+          ['Resultado', NOMBRE_DEL_RESULTADO[h.resultado]],
+          ['Qué corresponde', h.recomendacion],
+          ['Sustento', h.sustento],
+        ] as Array<[string, string | undefined]>
+      )
+        .filter((x): x is [string, string] => !!x[1])
+        .map(([k, v]) => [k, v]),
+    });
+  }
+  return piezas;
+}
+
+/** El requisito mínimo y lo adicional, lado a lado (César, doc 32, 28/12/2026). */
+export function piezasDelCuadroCruzado(p: ResultadoPostor): Pieza[] {
+  const c = cuadroCruzado(p);
+  if (!c) return [];
+  const califica = { cumple: 'Cumple', no_cumple: 'No cumple', por_verificar: 'Por verificar' } as const;
+  return [
+    { clase: 'tabla', titulo: 'Requisito de calificación y factor de evaluación', columnas: ['Qué se mide', 'Mínimo', 'Acredita', 'Calificación', 'Para el puntaje', '¿Llega?'], conContenido: c.filas.length, filas: c.filas.map((f) => [f.de ? `${f.concepto} — ${f.de}` : f.concepto, f.minimo, f.acreditado, califica[f.calificacion], f.adicional, f.supera === null ? '—' : f.supera ? 'Sí' : 'No']) },
+    ...c.puntajes.map((x): Pieza => ({ clase: 'campo', etiqueta: x.factor, valor: `${x.porDecidir ? 'Por decidir' : `${x.puntaje}${x.maximo !== null ? ` de ${x.maximo}` : ''} puntos`}. ${x.detalle}` })),
+  ];
+}
+
 /** El sustento individualizado de una ficha, con sus cuadros. */
 function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string, postor: ResultadoPostor, objeto: ObjetoDelSustento): Pieza[] {
   const titulo: Pieza = { clase: 'titulo', nivel: 3, numero, texto: `${recortar(f.requisito, 200)} — ${resultadoDe(f, etapa)}` };
@@ -155,6 +206,7 @@ function fichaDetallada(f: FichaRequisito, etapa: Etapa, numero: string, postor:
   for (const d of sustento.despues) piezas.push({ clase: 'campo', etiqueta: d.rotulo, valor: d.texto });
   piezas.push({ clase: 'campo', etiqueta: 'Análisis', valor: sustento.analisis || 'Sin observaciones.' });
   if (f.norma) piezas.push({ clase: 'campo', etiqueta: 'Norma', valor: f.norma });
+  piezas.push(...piezasDeLaOferta(f));
   for (const it of f.items ?? []) {
     piezas.push({ clase: 'campo', etiqueta: it.persona ? `${it.item} — ${it.persona}` : it.item, valor: `${RESULTADO[it.resultado]}${it.observaciones.length ? `. ${it.observaciones.join(' ')}` : ''}` });
   }
@@ -203,11 +255,19 @@ export function piezasDeLosAnexos(datos: DatosActa): Pieza[] {
       if (!et.fichas.length) piezas.push({ clase: 'parrafo', texto: '*Sin requisitos en esta etapa.*' });
       const objeto = objetoDelSustento(datos.finales?.perfil?.clase);
       enSuOrden(et.fichas, etapa).forEach((f, k) => piezas.push(...fichaDetallada(f, etapa, `${n}.${m}.${k + 1}.`, p, objeto)));
+      if (etapa === 'evaluacion') piezas.push(...piezasDelCuadroCruzado(p));
       const decisiones = Object.entries(p.decisiones ?? {});
       for (const [id, d] of decisiones) {
         const f = et.fichas.find((x) => x.id === id);
         if (f) piezas.push({ clase: 'campo', etiqueta: `Decisión del comité sobre «${recortar(f.requisito, 120)}»`, valor: `${RESULTADO[d.resultado]}${typeof d.puntaje === 'number' ? ` (${d.puntaje} pts)` : ''}: ${d.fundamento}` });
       }
+    }
+    // En servicios, consultorías y obras el Anexo N° 6 se revisa después de
+    // la técnica: antes no salía en los anexos (César, doc 32, 28/12/2026).
+    if (p.precioDeLaOferta) {
+      m++;
+      piezas.push({ clase: 'titulo', nivel: 2, numero: `${n}.${m}.`, texto: 'Oferta económica' });
+      piezas.push(...fichaDetallada(p.precioDeLaOferta, 'admision', `${n}.${m}.1.`, p, objetoDelSustento(datos.finales?.perfil?.clase)));
     }
   });
   return piezas;
