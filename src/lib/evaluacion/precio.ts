@@ -39,8 +39,9 @@
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
-import { avisoDeBienes, bienesSinOfertar, leerListaDeBienes, omisionComprobada } from './bienes-de-la-oferta';
+import { avisoDeBienes, bienesSinOfertar, conOtraUnidad, leerListaDeBienes, omisionComprobada } from './bienes-de-la-oferta';
 import type { FichaRequisito, ResultadoPostor } from './etapas';
+import { hallazgosEnTexto, pideVerificar, revisarOfertaEconomica, type UnidadDistinta } from './hallazgos-de-la-oferta';
 import { paginasDonde, preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
 
 // ───────────────────────── números en letras ─────────────────────────
@@ -133,7 +134,9 @@ export function numeroEnLetras(texto: string): number | null {
 
 export interface ItemDePrecio {
   descripcion?: string;
+  unidad?: string;
   cantidad: number | null;
+  /** `null` es una casilla sin precio; 0 es un cero escrito (César, doc 32, 28/12/2026). */
   precioUnitario: number | null;
   subtotal: number | null;
 }
@@ -145,6 +148,9 @@ export interface ComponenteDeObra {
   gastosGenerales: number | null;
   utilidad: number | null;
   igv: number | null;
+  /** Los porcentajes que declara la oferta, si los escribe. */
+  gastosGeneralesPct?: number | null;
+  utilidadPct?: number | null;
 }
 
 export interface AnexoDePrecio {
@@ -434,20 +440,35 @@ export function ofertaRectificada<T extends { monto: number; moneda: string; cit
 
 const LEER = `Lees el ANEXO N° 6 «PRECIO DE LA OFERTA» de una oferta en un procedimiento de selección del Estado peruano. Puede haber más de un Anexo N° 6 (por ejemplo, uno en la oferta técnica y otro en la económica): lista cada uno.
 Copia EXACTAMENTE lo que se lee, sin corregir ni completar:
-· "items": cada fila de la tabla con su cantidad, su precio unitario y su total (subtotal), en números sin separador de miles. Si una columna no existe, null.
+· "items": cada fila de la tabla con su cantidad, su precio unitario y su total (subtotal), en números sin separador de miles, y su unidad de medida tal como está escrita. Si una columna no existe o la casilla está vacía, null; pon 0 solo si el anexo tiene escrito un cero.
 · "totalEnNumeros": la fila TOTAL de la tabla (o el monto total ofertado en números).
 · "totalEnLetras": la frase del monto en letras, literal («Trescientos cuarenta y seis mil trescientos setenta con 00/100»). Si una palabra no se distingue con certeza, escribe [ilegible] en su lugar.
-Devuelve SOLO JSON: {"anexos": [{"pagina": 0, "items": [{"descripcion": "", "cantidad": 0, "precioUnitario": 0, "subtotal": 0}], "totalEnNumeros": 0, "totalEnLetras": ""}]}`;
+Devuelve SOLO JSON: {"anexos": [{"pagina": 0, "items": [{"descripcion": "", "unidad": "", "cantidad": null, "precioUnitario": null, "subtotal": null}], "totalEnNumeros": 0, "totalEnLetras": ""}]}`;
 
 const LEER_OBRA = `
 ESTE ANEXO ES UN PRESUPUESTO DE OBRA. Además:
 · "items": solo las PARTIDAS con metrado y precio unitario; no los títulos ni sus subtotales. Si son más de 60, deja "items": [] y pon "partidasOmitidas": true.
-· "presupuesto": un elemento por cada componente del RESUMEN DEL PRESUPUESTO (edificación o infraestructura, mobiliario, equipamiento, plan de contingencia…), con su costo directo, sus gastos generales, su utilidad y su IGV, en números. Lo que no se lea, null: no lo calcules.
+· "presupuesto": un elemento por cada componente del RESUMEN DEL PRESUPUESTO (edificación o infraestructura, mobiliario, equipamiento, plan de contingencia…), con su costo directo, sus gastos generales, su utilidad y su IGV, en números. Si el resumen escribe el porcentaje de los gastos generales o de la utilidad, cópialo en "gastosGeneralesPct" y "utilidadPct" con todos sus decimales. Lo que no se lea, null: no lo calcules.
 · "totalEnNumeros": el monto ofertado, con IGV.
 · "noIncluyeIgv": true solo si el postor declara que su oferta no incluye el IGV por una exoneración.
-Agrega esos campos a cada anexo: {"pagina": 0, "items": [], "partidasOmitidas": false, "presupuesto": [{"nombre": "", "costoDirecto": 0, "gastosGenerales": 0, "utilidad": 0, "igv": 0}], "noIncluyeIgv": false, "totalEnNumeros": 0, "totalEnLetras": ""}`;
+Agrega esos campos a cada anexo: {"pagina": 0, "items": [], "partidasOmitidas": false, "presupuesto": [{"nombre": "", "costoDirecto": 0, "gastosGenerales": 0, "utilidad": 0, "igv": 0, "gastosGeneralesPct": null, "utilidadPct": null}], "noIncluyeIgv": false, "totalEnNumeros": 0, "totalEnLetras": ""}`;
 
 const MARCA_ANEXO_6 = /ANEXO\s+N?[°º.]?\s*0?6\b[\s\S]{0,80}OFERTA\s+ECON[ÓO]MICA|ANEXO\s+N?[°º.]?\s*0?6\b[\s\S]{0,300}PRECIO\s+DE\s+LA\s+OFERTA|PRECIO\s+DE\s+LA\s+OFERTA|el\s+precio\s+de\s+(?:la|mi|nuestra)\s+oferta\s+(?:es|corresponde|asciende)/i;
+
+/**
+ * El modelo pone 0 donde no hay columna: si ninguna fila tiene precio
+ * unitario, no es que todos sean cero. Y una fila con total no tiene un
+ * precio unitario de cero.
+ */
+export function cerosDeVerdad(items: ItemDePrecio[]): ItemDePrecio[] {
+  const alguno = (k: 'precioUnitario' | 'subtotal') => items.some((i) => (i[k] ?? 0) > 0);
+  const [pu, st] = [alguno('precioUnitario'), alguno('subtotal')];
+  return items.map((i) => ({
+    ...i,
+    precioUnitario: i.precioUnitario === 0 && (!pu || (i.subtotal ?? 0) > 0) ? null : i.precioUnitario,
+    subtotal: i.subtotal === 0 && (!st || (i.precioUnitario ?? 0) > 0) ? null : i.subtotal,
+  }));
+}
 
 function anexos(o: Record<string, unknown> | null): AnexoDePrecio[] {
   const lista = Array.isArray(o?.anexos) ? (o!.anexos as Array<Record<string, unknown>>) : [];
@@ -455,15 +476,20 @@ function anexos(o: Record<string, unknown> | null): AnexoDePrecio[] {
     const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[^\d.]/g, ''));
     return Number.isFinite(n) && n > 0 ? n : null;
   };
+  // El cero escrito se distingue de la casilla vacía (César, doc 32).
+  const conCero = (v: unknown) => (v !== null && v !== undefined && /^\s*(?:s\/\.?\s*)?0+(?:[.,]0+)?\s*$/i.test(String(v)) ? 0 : num(v));
   return lista
     .map((a) => ({
       pagina: num(a.pagina) ?? undefined,
-      items: (Array.isArray(a.items) ? (a.items as Array<Record<string, unknown>>) : []).map((i) => ({
-        descripcion: i.descripcion ? String(i.descripcion) : undefined,
-        cantidad: num(i.cantidad),
-        precioUnitario: num(i.precioUnitario),
-        subtotal: num(i.subtotal),
-      })),
+      items: cerosDeVerdad(
+        (Array.isArray(a.items) ? (a.items as Array<Record<string, unknown>>) : []).map((i) => ({
+          descripcion: i.descripcion ? String(i.descripcion) : undefined,
+          ...(i.unidad ? { unidad: String(i.unidad).trim() } : {}),
+          cantidad: num(i.cantidad),
+          precioUnitario: conCero(i.precioUnitario),
+          subtotal: conCero(i.subtotal),
+        })),
+      ),
       totalEnNumeros: num(a.totalEnNumeros),
       totalEnLetras: String(a.totalEnLetras ?? '').trim(),
     }))
@@ -509,6 +535,8 @@ export function conPresupuesto(a: AnexoDePrecio, crudo: Record<string, unknown> 
     gastosGenerales: num(x.gastosGenerales),
     utilidad: num(x.utilidad),
     igv: num(x.igv),
+    gastosGeneralesPct: num(x.gastosGeneralesPct),
+    utilidadPct: num(x.utilidadPct),
   }));
   const enTexto = texto.replace(/[,\s]/g, '');
   const montos = presupuesto.flatMap((x) => [x.costoDirecto, x.gastosGenerales, x.utilidad, x.igv]).filter((n): n is number => n !== null && n > 0);
@@ -598,6 +626,22 @@ export function juzgarIncongruencia(
     ...(ficha.evidencia ?? []),
   ];
   const sinRectificar = j.detalle.replace(/ Hacer prevalecer las letras[\s\S]*$/, '');
+  // Los números son la suma de lo ofertado y solo las letras dicen otra cosa:
+  // no es un error de cálculo. La Sala lo distinguió del numeral 78.3 y
+  // aplicó la regla de las bases (Resolución N° 4146-2026-TCP-S2; César, doc
+  // 32, 28/12/2026). Antes se rectificaba como si lo fuera.
+  if (modalidad === 'precios_unitarios' && j.suma !== null && a.totalEnNumeros !== null && igual(a.totalEnNumeros, j.suma)) {
+    return {
+      ...ficha,
+      resultado: 'revision_humana',
+      subsanable: false,
+      naturalezaDefecto: 'sustancial',
+      confianza: 'media',
+      verificada: true,
+      hallazgo: `${sinRectificar} El total en números es la suma de lo ofertado y solo las letras dicen otro monto: no es un error aritmético que se corrija con el numeral 78.3 del Reglamento, sino una discrepancia que regulan las Bases (Resolución N° 4146-2026-TCP-S2). La regla de las bases estándar es que prevalecen las letras, pero aquí cambiaría los precios unitarios ofertados: el comité determina si el precio se puede saber sin duda o si la oferta es incongruente. ${verificado}`,
+      evidencia,
+    };
+  }
   if (modalidad === 'precios_unitarios' && j.suma !== null) {
     return {
       ...ficha,
@@ -679,7 +723,41 @@ export async function revisarPrecio(ficha: FichaRequisito, texto: string, lector
   const leidos = await leerAnexosDePrecio(texto, lector, nombre);
   if (leidos.length === 0) return ficha;
   const cuentas = revisarCuentas(ficha, leidos, !!lector, textoBases);
-  const aviso = await bienesQueFaltan(leidos, texto, textoBases).catch(() => null);
+  const { aviso, unidades, comparados } = await compararBienes(leidos, textoBases).catch(() => ({ aviso: null, unidades: [], comparados: false }));
+  return conHallazgos(conLosBienes(cuentas, aviso), leidos, { texto, textoBases, aviso, unidades, comparados });
+}
+
+/**
+ * Los hallazgos de la oferta (César, doc 32, 28/12/2026). Lo que haya que
+ * verificar —el IGV, una fila sin precio, la prestación accesoria sin su
+ * monto— pasa al comité una oferta que cuadraba; nunca la deja fuera.
+ */
+export function conHallazgos(
+  f: FichaRequisito,
+  leidos: AnexoDePrecio[],
+  x: { texto: string; textoBases: string; aviso?: { texto: string; comprobada: boolean } | null; unidades?: UnidadDistinta[]; comparados?: boolean },
+): FichaRequisito {
+  const r = revisarOfertaEconomica({
+    anexos: leidos.map((a) => ({ a, j: juzgarPrecio(a) })),
+    decision: { resultado: f.resultado, montoRectificado: f.montoRectificado, hallazgo: f.hallazgo },
+    modalidad: modalidadDePago(x.textoBases),
+    textoOferta: x.texto,
+    textoBases: x.textoBases,
+    unidades: x.unidades,
+    bienesQueFaltan: x.aviso,
+    bienesComparados: x.comparados,
+  });
+  const dicho = hallazgosEnTexto(r);
+  const alComite = f.resultado === 'cumple' && pideVerificar(r);
+  return {
+    ...f,
+    ofertaRevisada: r,
+    ...(alComite ? { resultado: 'revision_humana' as const, confianza: 'media' as const, verificada: true } : {}),
+    hallazgo: [f.hallazgo, dicho ? `Además, hay que verificar: ${dicho}` : ''].filter(Boolean).join(' '),
+  };
+}
+
+function conLosBienes(cuentas: FichaRequisito, aviso: { texto: string; comprobada: boolean } | null): FichaRequisito {
   if (!aviso) return cuentas;
   // Omitir un bien no se subsana, y rectificar la suma no salva la oferta
   // (César, 14/12/2026, respuesta 8). Si las listas no cuadran del todo, lo
@@ -699,9 +777,8 @@ export async function revisarPrecio(ficha: FichaRequisito, texto: string, lector
 }
 
 /**
- * El precio cuando las Bases no piden el Anexo N° 6 para la admisión: solo
- * devuelve una ficha si algo no cuadra, y la decide el comité, porque no es
- * un requisito de esa etapa. Las actas de obra del 13/12/2026 no decían nada
+ * El precio cuando las Bases no piden el Anexo N° 6 para la admisión: si algo
+ * no cuadra lo decide el comité, porque no es un requisito de esa etapa. Las actas de obra del 13/12/2026 no decían nada
  * del presupuesto aunque la cuenta estuviera mal.
  */
 export async function precioSinRequisito(texto: string, lector: LectorDePaginas | undefined, nombre: string, textoBases: string): Promise<FichaRequisito | null> {
@@ -716,21 +793,36 @@ export async function precioSinRequisito(texto: string, lector: LectorDePaginas 
     hallazgo: '',
     confianza: 'media',
   };
-  const f = await revisarPrecio(base, texto, lector, nombre, textoBases);
-  if (f.resultado === 'cumple' && typeof f.montoRectificado !== 'number') return null;
-  return f.resultado === 'cumple' ? f : { ...f, resultado: 'revision_humana', subsanable: false };
+  return comoControl(await revisarPrecio(base, texto, lector, nombre, textoBases));
 }
 
-/** Los bienes del requerimiento que el anexo del precio no lista (`bienes-de-la-oferta.ts`). */
-async function bienesQueFaltan(leidos: AnexoDePrecio[], texto: string, textoBases: string): Promise<{ texto: string; comprobada: boolean } | null> {
+/** La revisión del precio cuando no es un requisito de la admisión: lo que no cuadra lo decide el comité. */
+export function comoControl(f: FichaRequisito): FichaRequisito | null {
+  if (f.resultado === 'cumple' && typeof f.montoRectificado !== 'number') {
+    // Los controles se ven aunque todo cuadre (César, doc 32, 28/12/2026).
+    if (!f.ofertaRevisada?.controles.length) return null;
+    const cuadra = f.ofertaRevisada.controles.find((c) => c.control === 'aritmetica')?.estado === 'sin_observacion';
+    return { ...f, hallazgo: f.hallazgo || (cuadra ? 'Las cuentas del Anexo N° 6 dan el total ofertado.' : 'Se leyó el Anexo N° 6, pero no todos los montos que hacen falta para rehacer sus cuentas.') };
+  }
+  if (f.resultado === 'cumple') return f;
+  // Aquí decide el comité: los hallazgos no pueden decir otra cosa.
+  const ofertaRevisada = f.ofertaRevisada && {
+    ...f.ofertaRevisada,
+    hallazgos: f.ofertaRevisada.hallazgos.map((h) => (h.resultado === 'no_admitido' ? { ...h, resultado: 'por_verificar' as const, recomendacion: `El comité lo confirma con el anexo. Si es así: ${h.recomendacion.charAt(0).toLowerCase()}${h.recomendacion.slice(1)}` } : h)),
+  };
+  return { ...f, ...(ofertaRevisada ? { ofertaRevisada } : {}), resultado: 'revision_humana', subsanable: false };
+}
+
+/** Los bienes del requerimiento que el anexo del precio no lista, y los que ofrece en otra unidad (`bienes-de-la-oferta.ts`). */
+async function compararBienes(leidos: AnexoDePrecio[], textoBases: string): Promise<{ aviso: { texto: string; comprobada: boolean } | null; unidades: UnidadDistinta[]; comparados: boolean }> {
   const a = leidos.find((x) => !x.presupuesto && x.corroborado !== false && x.items.length >= 3 && x.items.every((i) => i.cantidad !== null && i.descripcion));
-  if (!a) return null;
-  const ofertados = a.items.map((i) => ({ nombre: i.descripcion!, cantidad: i.cantidad }));
+  if (!a) return { aviso: null, unidades: [], comparados: false };
+  const ofertados = a.items.map((i) => ({ nombre: i.descripcion!, cantidad: i.cantidad, unidad: i.unidad }));
   const pedidos = await leerListaDeBienes(textoBases, ofertados);
   const r = bienesSinOfertar(pedidos, ofertados, ofertados.map((o) => o.nombre).join('\n'));
   const comprobada = omisionComprobada(pedidos, ofertados, r, textoBases);
   const aviso = avisoDeBienes(r, a.pagina, comprobada);
-  return aviso ? { texto: aviso, comprobada } : null;
+  return { aviso: aviso ? { texto: aviso, comprobada } : null, unidades: conOtraUnidad(pedidos, ofertados), comparados: pedidos.length > 0 };
 }
 
 function revisarCuentas(ficha: FichaRequisito, leidos: AnexoDePrecio[], deLaImagen: boolean, textoBases: string): FichaRequisito {

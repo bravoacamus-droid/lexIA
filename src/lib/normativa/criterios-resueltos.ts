@@ -63,6 +63,24 @@ export const CRITERIOS: CriterioResuelto[] = [
       'Aplica ese criterio. Si entre las fuentes hay otra resolución que acepta el monto contractual en un caso similar, advierte las dos posiciones.',
   },
   {
+    id: 'declaracion_de_reorganizacion',
+    punto: 'La declaración jurada del numeral 72.3 que falta cuando la experiencia viene de otra empresa',
+    si: /reorganizacion societaria|72\.3|escision|fusion por absorcion|transformacion societaria/,
+    posiciones: [
+      {
+        sostiene:
+          'En una fusión o una escisión la omisión no se subsana: la emite el propio postor, y el artículo 78 del Reglamento no contempla ese supuesto.',
+        fuentes: ['Resolución N° 9097-2026-TCP-S3', 'Resolución N° 651-2019-TCE-S1'],
+      },
+      {
+        sostiene: 'En una transformación, en la que la persona jurídica es la misma y conserva su RUC, la omisión es formal y se subsana.',
+        fuentes: ['Resolución N° 4678-2026-TCP-S4'],
+      },
+    ],
+    regla:
+      'Si hubo fusión o escisión y las Bases piden la declaración, su omisión total no se subsana: esa experiencia no se cuenta y se ve si las demás alcanzan. Si solo cambió la denominación, no se exige. Si está sin firma o con un error material, se subsana.',
+  },
+  {
     id: 'iso_37001',
     punto: 'El certificado ISO 37001 en su versión 2016 cuando las Bases piden la 2025',
     si: /iso\s*(?:\/iec)?\s*37001|gestion antisoborno/,

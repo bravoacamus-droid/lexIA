@@ -49,6 +49,7 @@ import { preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
 import { clasificarObra, NOMBRE_ESPECIALIDAD, exigidaPorLasBases, fraseDelJuicio, juzgarEspecialidad, tramoDeLaEspecialidad, type Exigida } from './especialidades-de-obra';
 import { dia } from './dias';
 import { numeroEnLetras } from './precio';
+import { reorganizacionDe, type Reorganizacion } from './reorganizacion-societaria';
 
 type Objeto = 'servicio' | 'obra' | 'bien';
 
@@ -114,6 +115,8 @@ export interface Contratacion {
   antiguedad?: Antiguedad;
   /** El contratista que nombran sus documentos, si no es el postor ni uno de sus integrantes. */
   contratistaAjeno?: string;
+  /** Lo que la oferta prueba de la relación entre esa empresa y el postor (César, doc 32, 28/12/2026). */
+  reorganizacion?: Reorganizacion;
   /** Su cierre solo dice el monto contratado, no el ejecutado, facturado o pagado. */
   soloContratado?: { monto: number; comprobado: boolean };
 }
@@ -912,6 +915,8 @@ export async function verificarExperiencia(args: {
   lector?: LectorDePaginas;
   /** El postor y, si es consorcio, sus integrantes: para saber qué porcentaje de un consorcio anterior es el suyo. */
   propios?: string[];
+  /** Los RUC del postor o de sus integrantes. */
+  rucs?: string[];
 }): Promise<FichaRequisito> {
   const { ficha, extracto } = args;
   if (!extracto) return { ...ficha, hallazgo: conAvisoDeCuenta(ficha.hallazgo), confianza: 'media' };
@@ -1165,6 +1170,16 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           const participacion = conCita && pct < 100 ? pct : 100;
           const consorcioSinPorcentaje = !conCita && lecturas.every((l) => l.enConsorcio === true) && nombraUnConsorcio(nums, porNumero);
           const ajeno = contratistaAjeno(lecturas, propios);
+          const reorganizacion = ajeno
+            ? reorganizacionDe({
+                ajeno,
+                propios,
+                rucs: args.rucs,
+                textoOferta: args.textoOferta,
+                textoBases: args.textoBases,
+                contrato: { contrato: String(r.contrato ?? ''), objeto: String(c.objeto ?? ''), cliente: String(c.cliente ?? '') },
+              })
+            : null;
           const antiguedad = juzgarAntiguedad({ lecturas, anios, referencia, pagoValido: (x) => medioValido(x.medio, aceptaSiaf) });
           const finales = lecturas.map((l) => l.montoFinalCierto);
           const montoFinalCierto = finales.some((x) => x === true) ? true : finales.every((x) => x === false) ? false : null;
@@ -1204,6 +1219,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             montoIncongruente: consta > 0 && letras.some((x) => [x.enNumeros, x.enLetras].some((m) => Math.abs(m - consta) <= 1)),
             ...(antiguedad ? { antiguedad } : {}),
             ...(ajeno ? { contratistaAjeno: ajeno } : {}),
+            ...(reorganizacion ? { reorganizacion } : {}),
             ...(soloContratado && !(consta > 0) && !descarte ? { soloContratado } : {}),
           };
         } catch {
@@ -1377,6 +1393,15 @@ export function cuentaDeLaExperiencia(args: {
         `el contrato tuvo modificaciones y el documento de conclusión precisa el monto final ejecutado: se computa ese monto (Resoluciones N° 893-2025-TCE-S5, N° 3597-2025-TCP-S5 y N° 9005-2026-TCP-S4).`,
       );
     }
+    // La experiencia de otra empresa sin la declaración jurada que piden las
+    // Bases no se cuenta ni se subsana; si las demás alcanzan, cumple igual
+    // (César, doc 32, 28/12/2026).
+    if (c.reorganizacion?.efecto === 'no_computa') {
+      anota(`${c.reorganizacion.nota}.`);
+      fila.estado = 'no_computa';
+      continue;
+    }
+    if (c.reorganizacion?.efecto === 'computa') anota(`${c.reorganizacion.nota}.`);
     // En un consorcio anterior se computa la parte del integrante (Consorcio
     // Mega: 49 % de S/ 3 498 236,72), nunca más de lo que el postor declara.
     const propioDe = (monto: number) => {
@@ -1417,10 +1442,11 @@ export function cuentaDeLaExperiencia(args: {
       duplicadasEnDuda.push(nombre);
       anota(`${igual}; si es la misma, se computa una sola vez.`);
       fila.estado = 'por_verificar';
-    } else if (c.contratistaAjeno) {
+    } else if (c.contratistaAjeno && c.reorganizacion?.efecto !== 'computa') {
       dudoso += suyo;
       deOtro.push(nombre);
-      anota(`sus documentos nombran como contratista a «${c.contratistaAjeno}», que no es el postor ni uno de sus integrantes; la experiencia de un tercero no se computa, salvo que se acredite que es la misma persona (cambio de denominación, fusión o escisión).`);
+      if (c.reorganizacion) anota(`${c.reorganizacion.nota}.`);
+      else anota(`sus documentos nombran como contratista a «${c.contratistaAjeno}», que no es el postor ni uno de sus integrantes; la experiencia de un tercero no se computa, salvo que se acredite que es la misma persona (cambio de denominación, fusión o escisión).`);
       fila.estado = 'por_verificar';
     } else if (c.antiguedad?.estado === 'duda') {
       dudoso += suyo;

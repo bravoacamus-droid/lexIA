@@ -282,6 +282,8 @@ export interface FichaRequisito {
    * (`precio.ts`, César, 11/12/2026).
    */
   montoRectificado?: number;
+  /** El Anexo N° 6 por controles, con un hallazgo por inconsistencia (`hallazgos-de-la-oferta.ts`, César, doc 32, 28/12/2026). */
+  ofertaRevisada?: import('./hallazgos-de-la-oferta').OfertaEconomicaRevisada;
   /** Experiencia del postor por contrato (`experiencia.ts`, César, doc 27). */
   contrataciones?: ContratacionEvaluada[];
   /** Experiencia del postor: los tres montos de la cabecera de su tarjeta. */
@@ -298,6 +300,8 @@ export interface FichaRequisito {
   montoComputable?: number;
   /** Personal clave: los meses contados por profesional (`personal.ts`), para el factor que los puntúa (`puntajes-por-cuenta.ts`). */
   personalVerificado?: Array<{ cargo: string; profesional: string; exigidos: number; acreditados: number | null }>;
+  /** Factor de experiencia del personal: cuánto más se pide y a qué porcentaje de los profesionales (`puntajes-por-cuenta.ts`). */
+  condicionAdicional?: { mesesAdicionales: number; umbral: number };
   /**
    * Ya se revisó ítem por ítem (`verificacion.ts`). Lo que encontró son
    * hechos de la oferta con su folio: el contraste puede añadir

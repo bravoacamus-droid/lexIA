@@ -67,6 +67,7 @@ import { construirActa } from './acta';
 import { razonSocialDeLaOferta } from './postor';
 import { PDFDocument } from 'pdf-lib';
 import type { LectorDePaginas } from './lectura-visual';
+import { conCipDistinto, conformidadDocumental, evidenciaIncompleta } from './evidencia-de-la-oferta';
 import { apartarPrecio, esFichaDePrecio, ofertaRectificada, precioSinRequisito, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
@@ -480,6 +481,8 @@ function descargarUnaVez(cliente: SupabaseClient, path: string): Promise<Buffer>
  *   · evaluación: el inicio del cómputo del plazo ofertado (`plazo.ts`) y
  *     los documentos de cada factor que exige varios (`factores.ts`), y las
  *     constancias de siembra por insumo (`componentes-nacionales.ts`).
+ * En la evaluación, además, lo que el documento de un factor dejó sin
+ * terminar o simulado (`evidencia-de-la-oferta.ts`, César, doc 32).
  * En las dos, lo que un certificado advierte de sí mismo y la fecha del
  * pacto (`lo-que-dice-el-documento.ts`).
  * Si alguno falla, la ficha queda como estaba.
@@ -524,7 +527,7 @@ export async function controlesFinales(
     const conPlazo = fichas.map((f) => revisarComponentesNacionales(revisarPlazo(f, textoOferta, textoBases), textoOferta));
     const revisadas = await Promise.all(conPlazo.map((f) => revisarFactor(f, textoOferta, textoBases).catch(() => f)));
     // «Desempeño del proveedor» no puntúa todavía (César, pregunta 13).
-    return revisadas.map(sinPuntajePorDesempeno).map(entrevistaParaElComite).map(sinSubsanarLoOmitido).map((f) => fueraDeLaAcreditacion(f, textoOferta, etapa));
+    return revisadas.map(sinPuntajePorDesempeno).map(entrevistaParaElComite).map(sinSubsanarLoOmitido).map((f) => fueraDeLaAcreditacion(f, textoOferta, etapa)).map((f) => conformidadDocumental(evidenciaIncompleta(f, textoOferta)));
   }
   return fichas;
 }
@@ -1019,6 +1022,7 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
                         nombrePostor: d.postor!,
                         identificacion,
                         propios: d.identificacion?.integrantes.map((x) => x.nombre),
+                        rucs: [d.identificacion?.ruc, ...(d.identificacion?.integrantes.map((x) => x.ruc) ?? [])].flatMap((x) => String(x ?? '').match(/\d{11}/)?.[0] ?? []),
                         firmaYaObservada,
                         textoBases: bases.texto!,
                         requisitos: lectura.calificacion,
@@ -1036,7 +1040,7 @@ function unidades(p: Progreso, cliente: SupabaseClient, previo: ResultadoGuardad
           // Reglamento, bases estándar, Tribunal y OECE (jurisprudencia.ts).
           const aContrastar = new Set(fichasAContrastar(etapa, verificadas).map((f) => f.id));
           const contrastadas = await Promise.all(
-            verificadas.map(async (f) =>
+            verificadas.map((f) => (etapa === 'calificacion' ? conCipDistinto(f, d.texto!) : f)).map(async (f) =>
               aContrastar.has(f.id)
                 ? (await contrastarFicha({ cliente, etapa, ficha: f, nombrePostor: d.postor!, identificacion })).ficha
                 : f,

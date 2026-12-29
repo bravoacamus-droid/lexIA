@@ -151,7 +151,7 @@ const LO_POSTERIOR: Record<Etapa, string> = {
 /** Qué criterios de `criterios-resueltos.ts` tocan a cada etapa. */
 const CRITERIOS_DE_LA_ETAPA: Record<Etapa, string[]> = {
   admision: ['hito_del_plazo'],
-  calificacion: ['licencia_infraestructura', 'monto_contratado'],
+  calificacion: ['licencia_infraestructura', 'monto_contratado', 'declaracion_de_reorganizacion'],
   evaluacion: ['monto_contratado', 'iso_37001', 'hito_del_plazo'],
 };
 

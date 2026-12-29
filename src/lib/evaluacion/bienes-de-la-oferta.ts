@@ -29,10 +29,13 @@
 import { generateText } from 'ai';
 import { fastModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
+import { sonDistintas, type UnidadDistinta } from './hallazgos-de-la-oferta';
 
 export interface Bien {
   nombre: string;
   cantidad: number | null;
+  /** La unidad de medida, como la escribe el documento. */
+  unidad?: string;
 }
 
 const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -111,11 +114,26 @@ export function omisionComprobada(pedidos: Bien[], ofertados: Bien[], r: ReturnT
   );
 }
 
-const LEER_LISTA = `Lees el requerimiento de una contratación de bienes del Estado peruano. Copia la lista de bienes que se contratan, uno por elemento, en el orden del documento, con su cantidad total requerida.
+/**
+ * Los bienes que el anexo ofrece en otra unidad (César, doc 32, 28/12/2026).
+ * Solo si el nombre está una vez en cada lista: con dos presentaciones del
+ * mismo producto no se sabe cuál es cuál.
+ */
+export function conOtraUnidad(pedidos: Bien[], ofertados: Bien[]): UnidadDistinta[] {
+  return pedidos.flatMap((b) => {
+    const c = cabeza(b.nombre);
+    if (!c || !b.unidad) return [];
+    const suyas = ofertados.filter((o) => normal(o.nombre).includes(c));
+    if (suyas.length !== 1 || pedidos.filter((x) => normal(x.nombre).includes(c)).length !== 1) return [];
+    return sonDistintas(b.unidad, suyas[0].unidad) ? [{ bien: b.nombre, pedida: b.unidad, ofertada: suyas[0].unidad! }] : [];
+  });
+}
+
+const LEER_LISTA = `Lees el requerimiento de una contratación de bienes del Estado peruano. Copia la lista de bienes que se contratan, uno por elemento, en el orden del documento, con su cantidad total requerida y su unidad de medida.
 · Copia el nombre tal como está escrito, sin corregirlo ni resumirlo.
 · Si una fila está partida entre dos líneas o dos páginas, es un solo bien.
 · No incluyas bienes de ejemplos, formatos vacíos ni accesorios que no tengan cantidad propia.
-Devuelve SOLO JSON: {"bienes": [{"nombre": "", "cantidad": 0}]}. Si no hay una lista de bienes, {"bienes": []}.`;
+Devuelve SOLO JSON: {"bienes": [{"nombre": "", "cantidad": 0, "unidad": ""}]}. Si no hay una lista de bienes, {"bienes": []}.`;
 
 export async function leerListaDeBienes(textoBases: string, ofertados: Bien[]): Promise<Bien[]> {
   const paginas = paginasDeLaLista(textoBases, ofertados);
@@ -133,7 +151,7 @@ export async function leerListaDeBienes(textoBases: string, ofertados: Bien[]): 
   return (Array.isArray(o?.bienes) ? (o!.bienes as Array<Record<string, unknown>>) : [])
     .map((b) => {
       const n = Number(String(b.cantidad ?? '').replace(/[,\s]/g, ''));
-      return { nombre: String(b.nombre ?? '').replace(/\s+/g, ' ').trim(), cantidad: Number.isFinite(n) && n > 0 ? n : null };
+      return { nombre: String(b.nombre ?? '').replace(/\s+/g, ' ').trim(), cantidad: Number.isFinite(n) && n > 0 ? n : null, unidad: String(b.unidad ?? '').trim() || undefined };
     })
     // Un bien que las Bases no nombran no puede faltar en la oferta.
     .filter((b) => b.nombre && enBases.includes(cabeza(b.nombre)));

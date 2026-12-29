@@ -138,3 +138,41 @@ el contrato. **Mientras tanto:** solo se observa cuando las bases no dicen en qu
 momento se presentan. «Antes del inicio» se da por válido.
 
 > ¿Está de acuerdo, o deben ir siempre en el perfeccionamiento?
+
+## 15 · Declaración de la reorganización societaria cuando la empresa se transformó
+
+Usted indicó que omitir esa declaración jurada no se subsana. Lo dicen las
+Resoluciones N° 0651-2019-TCE-S1 y 9097-2026-TCP-S3. Pero la N°
+4678-2026-TCP-S4 la dio por subsanable cuando la empresa solo cambió de tipo
+societario y conserva el mismo RUC. **Mientras tanto:** en fusión y escisión, si
+las bases piden el anexo y no está, esa experiencia no se cuenta; en una
+transformación, lo decide el comité con las dos posiciones a la vista.
+
+> ¿Está bien esa diferencia, o tampoco se subsana en la transformación?
+
+## 16 · Precios unitarios: los números suman bien y solo las letras dicen otro monto
+
+Las bases estándar dicen que prevalecen las letras, pero eso no coincidiría con
+los precios unitarios. La Resolución N° 4146-2026-TCP-S2 dice que no es un error
+aritmético del numeral 78.3. **Mientras tanto:** lo decide el comité. Antes
+A-LexIA corregía el total de oficio.
+
+> ¿Prevalecen las letras, se corrige o la oferta es incongruente?
+
+## 17 · Documentos con partes sin terminar o simuladas
+
+Si el sustento de un factor dice «espacio reservado», «captura pendiente» o que
+la interfaz es simulada, A-LexIA señala la página y deja el factor sin puntaje
+hasta que el comité decida. Una «imagen referencial» solo se avisa.
+
+> ¿Le parece bien que quede en cero de forma provisional, o prefiere que conserve
+> el puntaje con la advertencia?
+
+## 18 · Normas que cita y no están en la biblioteca
+
+Comunicado N° 021-2025-OECE; Resolución de Superintendencia N° 025-2000/SUNAT;
+Informe N° 000041-2026-SUNAT; Ley N° 27037, y Ley N° 31893. Por eso A-LexIA no
+las cita. En la exoneración del IGV solo comprueba lo que piden las bases
+estándar: la declaración jurada.
+
+> ¿Nos autoriza a cargarlas desde sus páginas oficiales, o nos las envía?

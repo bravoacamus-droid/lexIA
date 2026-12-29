@@ -1,3 +1,4 @@
+import { conLoAdicional, ofertasEconomicasDeEjemplo } from '@/lib/evaluacion/ejemplo-de-oferta-economica';
 import { requisitosDeEjemplo } from '@/lib/evaluacion/ejemplo-de-requisitos';
 import { notFound } from 'next/navigation';
 import { Expediente } from '@/components/app/evaluator/expediente';
@@ -88,6 +89,13 @@ export default function Page({ searchParams }: { searchParams: { t?: string; cas
     const obra = searchParams.caso === 'requisitos-obra';
     r.postores[0].etapas.find((e) => e.etapa === 'calificacion')!.fichas = requisitosDeEjemplo(obra ? 'obra' : 'servicio');
     if (r.finales?.perfil) r.finales.perfil = { ...r.finales.perfil, clase: obra ? 'obra' : 'servicios' };
+  }
+  // La oferta económica por controles y lo mínimo frente a lo adicional (César, doc 32, 28/12/2026).
+  if (searchParams.caso === 'oferta-economica') {
+    const [a, b] = ofertasEconomicasDeEjemplo();
+    r.postores[0].precioDeLaOferta = a;
+    r.postores[1].precioDeLaOferta = b;
+    conLoAdicional(r.postores[0]);
   }
   if (searchParams.caso === 'decidida') hacer(decidir);
   if (searchParams.caso === 'baja') hacer({ accion: 'datos', datos: { ...r.expediente, cuantia: 500_000 } });

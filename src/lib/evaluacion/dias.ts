@@ -18,7 +18,32 @@ export function dia(f: unknown): Date | null {
   let anio = Number(m[3]);
   if (m[3].length === 2) anio += 2000 + anio <= new Date().getUTCFullYear() ? 2000 : 1900;
   const d = new Date(Date.UTC(anio, Number(m[2]) - 1, Number(m[1])));
-  return Number.isNaN(d.getTime()) ? null : d;
+  // «31/02/2020» no existe: JavaScript lo lee como el 2 de marzo y el período
+  // se contaba igual (César, doc 32, 28/12/2026: «fechas imposibles»).
+  return Number.isNaN(d.getTime()) || d.getUTCDate() !== Number(m[1]) || d.getUTCMonth() !== Number(m[2]) - 1 ? null : d;
+}
+
+/** Por qué un período no puede ser como está escrito, o `null`. */
+export function periodoImposible(p: { desde?: unknown; hasta?: unknown }): string | null {
+  const escrita = (f: unknown) => /^\s*\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\s*$/.test(String(f ?? ''));
+  const mala = [p.desde, p.hasta].find((f) => escrita(f) && !dia(f));
+  if (mala !== undefined) return `la fecha «${String(mala).trim()}» no existe en el calendario`;
+  const [a, b] = [dia(p.desde), dia(p.hasta)];
+  return a && b && b < a ? `el período termina (${String(p.hasta).trim()}) antes de empezar (${String(p.desde).trim()})` : null;
+}
+
+/**
+ * Los meses de un período con un día que no existe, por su mes y su año
+ * («01/02/2022 al 31/02/2023» → 13). Solo sirve para saber si, aclarada la
+ * fecha, se podría llegar a lo exigido: el certificado sigue por verificar.
+ */
+export function mesesPorMesYAnio(p: { desde?: unknown; hasta?: unknown }): number | null {
+  const de = (f: unknown) => {
+    const m = String(f ?? '').trim().match(/^\d{1,2}[/.-](\d{1,2})[/.-](\d{4})$/);
+    return m && Number(m[1]) >= 1 && Number(m[1]) <= 12 ? Number(m[2]) * 12 + Number(m[1]) : null;
+  };
+  const [a, b] = [de(p.desde), de(p.hasta)];
+  return a !== null && b !== null && b >= a ? b - a + 1 : null;
 }
 
 type Periodo = { desde?: unknown; hasta?: unknown };

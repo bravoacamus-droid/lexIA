@@ -27,7 +27,7 @@ import type { CertificadoEvaluado, DocumentoEvaluado, EstadoDeLaPieza, FichaRequ
 import { TOPE_OFERTA } from './motor';
 import { conItems } from './items-de-ficha';
 import { contarUnidades, plano, revisarLocales, revisarUnidades, tablaDeEquipos, tipoDeEquipo } from './equipos';
-import { anexoDelPersonalSinLlenar, cargosDeBases, comprobarPersonal, observacionDeCargo, personalVerificado, type CargoDeBases } from './personal';
+import { anexoDelPersonalSinLlenar, cargosDeBases, comprobarPersonal, observacionDeCargo, personalVerificado, tiempoQueSiAlcanza, type CargoDeBases } from './personal';
 import { definicionDeSimilares, especialidadExigida, objetoDeLasBases, verificarExperiencia } from './experiencia';
 
 /** La especialidad que piden las Bases de obras, para los certificados del personal clave (RD N° 0016-2025-EF/54.01). */
@@ -616,6 +616,8 @@ export async function verificarFicha(args: {
   identificacion?: string;
   /** Los integrantes del consorcio, si lo es. */
   propios?: string[];
+  /** Los RUC del postor o de sus integrantes, para reconocerlo con otro nombre. */
+  rucs?: string[];
   /** La admisión ya observó la firma de la promesa de consorcio: aquí no se repite. */
   firmaYaObservada?: boolean;
   /** El texto completo de las Bases, para leer el requisito tal como está. */
@@ -639,6 +641,7 @@ export async function verificarFicha(args: {
       nombrePostor: args.nombrePostor,
       lector: args.lector,
       propios: args.propios,
+      rucs: args.rucs,
     });
   }
   const { ficha } = args;
@@ -796,6 +799,12 @@ Verifica ítem por ítem y devuelve el JSON.`,
         yaPuestos.set(x, x.certificados ?? []);
         x.meses = { exigidos: r.exigidos, acreditados: Math.round(r.delTipo * 10) / 10, ...(r.dias !== undefined ? { dias: r.dias } : {}) };
       };
+      const alcanza = it?.resultado === 'no_cumple' && !obs?.noCumple ? tiempoQueSiAlcanza(it.observaciones, r) : null;
+      if (it && alcanza) {
+        it.resultado = 'revision_humana';
+        it.observaciones.push(alcanza);
+        corregido = true;
+      }
       if (!obs) {
         if (it) deLaPersona(it);
         continue;
