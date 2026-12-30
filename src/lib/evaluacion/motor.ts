@@ -30,7 +30,7 @@ import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { casosParaFicha } from './jurisprudencia';
 import { criteriosDe } from './criterios.generado';
-import { capitulosDe, ID_EN_AGOSTO, matricesParaEtapa } from './matrices-doc22';
+import { capitulosDe, ID_EN_AGOSTO, matricesParaEtapa } from './fichas-de-ofertas';
 import { textoVigente } from './criterios-corregidos';
 import { PROMPT_LEER_BASES, PROMPT_POR_ETAPA } from './prompts';
 import { oraciones, recortar as recortarEnOracion } from './recortar';
@@ -214,10 +214,10 @@ export async function leerBases(textoBases: string): Promise<LecturaBases> {
  * especialidad" a lo que el documento de César titula igual, pero no
  * siempre con las mismas palabras exactas.
  *
- * Desde el documento 22 manda su emparejamiento por patrones
- * (`matrices-doc22.ts`): por parecido, «Certificaciones adicionales del
+ * Desde el documento 22, y ahora la guía, manda su emparejamiento por patrones
+ * (`fichas-de-ofertas.ts`): por parecido, «Certificaciones adicionales del
  * postor» recibía los casos de «Experiencia adicional del postor». Si el
- * requisito es uno de los del 22 sin casos de agosto, no se le dan otros.
+ * requisito es uno de los de la guía sin casos de agosto, no se le dan otros.
  */
 export function criteriosParaEtapa(etapa: Etapa, exigencias: ExigenciaBases[]): string {
   const bloques: string[] = [];

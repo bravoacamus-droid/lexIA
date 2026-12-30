@@ -6,7 +6,7 @@
  */
 import { rotuloDelMonto } from '../../src/lib/evaluacion/experiencia';
 import type { FichaRequisito } from '../../src/lib/evaluacion/etapas';
-import { matricesParaEtapa } from '../../src/lib/evaluacion/matrices-doc22';
+import { matricesParaEtapa } from '../../src/lib/evaluacion/fichas-de-ofertas';
 import { revisarPlazo } from '../../src/lib/evaluacion/plazo';
 
 let fallos = 0;

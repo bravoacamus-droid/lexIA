@@ -1,9 +1,12 @@
 /**
- * Las matrices del documento 22 de César dentro de cada etapa de la
- * evaluación de ofertas.
+ * La guía maestra de evaluación de ofertas de César dentro de cada etapa.
  *
- * `matrices-doc22.generado.ts` trae los 55 capítulos (unos 10 000
- * caracteres cada uno). Aquí se decide cuáles le tocan a un procedimiento:
+ * Llegó el 30/12/2026 y reemplaza a su documento 22: los mismos 55 requisitos
+ * y factores, con más supuestos y resoluciones de 2026, y el Anexo N° 6 en la
+ * evaluación económica. Las cinco fichas finales (rechazo, negociación y
+ * bonificaciones) se cotejaron con el código, que ya decide así, y no van a
+ * la consulta. `fichas-de-ofertas.generado.ts` trae las 56 (unos 13 000
+ * caracteres cada una). Aquí se decide cuáles le tocan a un procedimiento:
  * solo los de los requisitos que sus Bases piden. Hasta el 11/12/2026 el
  * evaluador no tenía criterio alguno para los requisitos sanitarios, las
  * muestras, los catálogos ni los factores del Vaso de Leche: el modelo los
@@ -13,9 +16,9 @@
  * Bases escriben «Experiencia mínima de 24 meses como Residente» por
  * «experiencia del personal clave», y «Monto facturado acumulado» por
  * «experiencia del postor». Los nombres reales están en
- * `scripts/pruebas/matrices-doc22.ts`.
+ * `scripts/pruebas/fichas-de-ofertas.ts`.
  *
- * Lo que César respondió DESPUÉS de escribir el 22 manda sobre él:
+ * Lo que César respondió a una pregunta directa manda sobre la guía:
  * `CORRECCIONES` y `LO_POSTERIOR`.
  */
 import type { Etapa } from './etapas';
@@ -54,7 +57,7 @@ const REGLAS: Record<Etapa, Regla[]> = {
     { id: 'anexo_6_bienes', si: /precio (?:de la )?oferta|oferta economica|detalle de precios|anexo n 0?6\b/ },
   ],
   calificacion: [
-    // El 22 no trae capítulo de las condiciones del consorcio: siguen los criterios de agosto.
+    // La guía no trae ficha de las condiciones del consorcio: siguen los criterios de agosto.
     { id: '', si: /consorci/, no: /experiencia del postor|capacidad legal|habilitacion/ },
     { id: 'capacitacion_personal_clave', si: /capacitacion/ },
     { id: 'formacion_academica', si: /formacion|titulo profesional|grado academico|colegiatura/ },
@@ -65,6 +68,7 @@ const REGLAS: Record<Etapa, Regla[]> = {
     { id: 'habilitacion', si: /habilitacion|capacidad legal|autorizacion|licencia|registro|inscripcion/ },
   ],
   evaluacion: [
+    { id: 'anexo_6_economica', si: /precio (?:de la )?oferta|oferta economica|anexo n 0?6\b/ },
     { id: 'mejoras', si: /mejoras?/ },
     { id: 'costo_liquidacion', si: /costo de liquidacion/ },
     { id: 'capacitacion_personal_clave_factor', si: /capacitacion(?:es)? (?:\w+ ){0,2}personal clave/ },
@@ -102,9 +106,9 @@ const REGLAS: Record<Etapa, Regla[]> = {
 };
 
 /** Los que en los criterios de agosto (`criterios.generado.ts`) tienen otro id. */
-export const ID_EN_AGOSTO: Record<string, string> = { anexo_6_bienes: 'oferta_economica', exoneracion_igv: 'bonificacion_amazonia' };
+export const ID_EN_AGOSTO: Record<string, string> = { anexo_6_bienes: 'oferta_economica', anexo_6_economica: 'oferta_economica', exoneracion_igv: 'bonificacion_amazonia' };
 
-/** Los capítulos del 22 que tocan a un requisito. */
+/** Las fichas que tocan a un requisito. */
 export function capitulosDe(etapa: Etapa, e: Pick<ExigenciaBases, 'id' | 'requisito'> & Partial<ExigenciaBases>): string[] {
   const nombre = plano(`${e.id} · ${e.requisito}`);
   const buscar = (texto: string) => {
@@ -126,26 +130,32 @@ export function capitulosDe(etapa: Etapa, e: Pick<ExigenciaBases, 'id' | 'requis
 }
 
 /**
- * Frases del 22 que César cambió el 11/12/2026, al responder la pregunta 6:
- * la copia ilegible de una conformidad o certificado no acredita y no se
- * subsana (Resolución N° 8070-2026-TCP-S3).
+ * Frases de la guía que chocan con lo que César respondió a una pregunta
+ * directa. La copia ilegible de una conformidad o certificado no acredita y no
+ * se subsana (pregunta 6, 11/12/2026; Resolución N° 8070-2026-TCP-S3): la guía
+ * la vuelve a poner como subsanable, y mientras él no diga cuál manda queda la
+ * respuesta. El ISO 37001 ya lo unificó la Sala Plena.
  */
 export const CORRECCIONES: Array<{ id: string; dice: string; ahora: string }> = [
-  { id: 'equipamiento', dice: 'la identificación del modelo, una copia ilegible o una referencia técnica incompleta', ahora: 'la identificación del modelo o una referencia técnica incompleta' },
-  { id: 'infraestructura', dice: 'Puede subsanarse una copia ilegible, un dato de identificación', ahora: 'Puede subsanarse un dato de identificación' },
-  { id: 'formacion_academica', dice: 'Documento ilegible, incompleto, en otro idioma', ahora: 'Documento incompleto, en otro idioma' },
-  { id: 'formacion_academica', dice: 'completar una página, aportar una copia legible o presentar', ahora: 'completar una página o presentar' },
+  { id: 'experiencia_postor', dice: 'Error de escritura en el anexo, copia ilegible o dato incompleto', ahora: 'Error de escritura en el anexo o dato incompleto' },
+  { id: 'capacitacion_personal_clave', dice: 'Certificado presentado con copia ilegible, error de transcripción', ahora: 'Certificado presentado con error de transcripción' },
+  { id: 'equipamiento', dice: 'con error formal, copia ilegible o anexo faltante', ahora: 'con error formal o anexo faltante' },
+  { id: 'infraestructura', dice: 'Documento ilegible, página faltante', ahora: 'Página faltante' },
+  { id: 'formacion_academica', dice: 'QR inoperativo o diploma ilegible', ahora: 'QR inoperativo' },
+  { id: 'capacitacion_personal_clave_factor', dice: 'Copia ilegible, error de digitación', ahora: 'Error de digitación' },
+  { id: 'integridad', dice: 'sobre la cual existen decisiones discrepantes', ahora: 'que el Acuerdo de Sala Plena N° 005-2026/TCP ya unificó' },
 ];
 
 const textoVigente = (id: string, texto: string) => CORRECCIONES.filter((c) => c.id === id).reduce((t, c) => t.replace(c.dice, () => c.ahora), texto);
 
 /** Lo que rige por encima de las matrices, según la etapa. */
 const LO_POSTERIOR: Record<Etapa, string> = {
-  admision: '',
+  admision:
+    'César, 30/12/2026: si la estructura de costos o el desagregado del precio no cuadra, hay dos posiciones del Tribunal (están abajo): expón las dos, no prefieras ninguna y deja el requisito en "revision_humana".',
   calificacion:
     'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado no acredita lo exigido y no se subsana (Resolución N° 8070-2026-TCP-S3).',
   evaluacion:
-    'César, 29/12/2026: el sustento de un factor que está sin terminar («espacio reservado», «captura pendiente») o que es simulado no acredita nada: 0 puntos definitivos, no provisionales, diciendo la frase y la página. César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3). Y el documento que acredita un factor y que el postor no adjuntó no se subsana, aunque lo haya declarado y ya existiera: 0 puntos por él. Solo se subsana un defecto formal de un documento que ya obra en la oferta (art. 78 del Reglamento). César, 14/12/2026: si las Bases piden constancia de siembra para el factor de componentes nacionales, vale la de la Gerencia o Dirección Regional de Agricultura de un gobierno regional; cada insumo nacional declarado que se siembra necesita la suya y solo cuenta la proporción del insumo acreditado; el que no se siembra (fosfato, vitaminas, minerales) se acredita con la declaración jurada, que se presume veraz salvo prueba en contrario.',
+    'César, 29/12/2026: el sustento de un factor que está sin terminar («espacio reservado», «captura pendiente») o que es simulado no acredita nada: 0 puntos definitivos, no provisionales, diciendo la frase y la página. César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3). Y el documento que acredita un factor y que el postor no adjuntó no se subsana, aunque lo haya declarado y ya existiera: 0 puntos por él. Solo se subsana un defecto formal de un documento que ya obra en la oferta (art. 78 del Reglamento). César, 14/12/2026: si las Bases piden constancia de siembra para el factor de componentes nacionales, vale la de la Gerencia o Dirección Regional de Agricultura de un gobierno regional; cada insumo nacional declarado que se siembra necesita la suya y solo cuenta la proporción del insumo acreditado; el que no se siembra (fosfato, vitaminas, minerales) se acredita con la declaración jurada, que se presume veraz salvo prueba en contrario. César, 30/12/2026: todo 0 y todo puntaje menor al máximo dicen su motivo concreto: qué documento se revisó y en qué página, qué piden las Bases y en qué no coinciden. «NO» o «difiere de lo solicitado» no motivan y anulan la evaluación (Resoluciones N° 5423-2026-TCP-S2, N° 3889-2026-TCP-S3, N° 3099-2026-TCP-S5, N° 68-2026-TCP-S6 y N° 7189-2025-TCP-S4). Tampoco se exige lo que las Bases no piden.',
 };
 
 /** Qué criterios de `criterios-resueltos.ts` tocan a cada etapa. */
@@ -155,7 +165,7 @@ const CRITERIOS_DE_LA_ETAPA: Record<Etapa, string[]> = {
   evaluacion: ['monto_contratado', 'iso_37001', 'hito_del_plazo', 'estructura_de_costos', 'letras_y_precios_unitarios'],
 };
 
-/** Los estados del 22 en los cuatro resultados de la ficha. */
+/** Los estados de la guía en los cuatro resultados de la ficha. */
 const ESTADOS: Record<Etapa, string> = {
   admision: `  Admitido, Cumple → "cumple" · Subsanable → "subsanable" · No admitido → "no_cumple"
   No aplica → "cumple", diciendo en el hallazgo que no es exigible y por qué`,
@@ -171,12 +181,12 @@ export function matricesParaEtapa(etapa: Etapa, exigencias: ExigenciaBases[]): s
   // 30, 22/12/2026): mandan sobre la matriz si dicen otra cosa.
   const deCesar = criteriosDe(exigencias.map((e) => `${e.requisito} ${e.reglaBases ?? ''} ${e.documento ?? ''}`).join('\n'), CRITERIOS_DE_LA_ETAPA[etapa]);
   if (ids.length === 0) return '';
-  // Import diferido: son 500 KB que no hacen falta al solo leer las Bases.
+  // Import diferido: son 700 KB que no hacen falta al solo leer las Bases.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { MATRICES } = require('./matrices-doc22.generado') as typeof import('./matrices-doc22.generado');
-  const bloques = MATRICES.filter((m) => m.etapa === etapa && ids.includes(m.id)).map((m) => `### ${m.titulo}\n\n${textoVigente(m.id, m.texto)}`);
+  const { FICHAS_DE_OFERTAS } = require('./fichas-de-ofertas.generado') as typeof import('./fichas-de-ofertas.generado');
+  const bloques = FICHAS_DE_OFERTAS.filter((m) => m.etapa === etapa && ids.includes(m.id)).map((m) => `### ${m.titulo}\n\n${textoVigente(m.id, m.texto)}`);
   return `═══════════════════════════════════════════════════════
-MATRICES DE DECISIÓN DE ESTOS REQUISITOS (documento 22 de César)
+MATRICES DE DECISIÓN DE ESTOS REQUISITOS (guía de evaluación de ofertas de César)
 ═══════════════════════════════════════════════════════
 Cada renglón es «supuesto → criterio y resultado». Ubica el supuesto que
 corresponde a lo que presentó el postor y aplica su criterio. Si no hay un
@@ -188,7 +198,7 @@ supuesto igual, razona con el más cercano y dilo.
 · Sus estados van en "resultado" así:
 ${ESTADOS[etapa]}
   Verificación pendiente, Posible vicio o Revisión de bases, Criterio controvertido → "revision_humana"
-· No copies el rótulo «documento 22» ni «matriz» en la ficha: cita la norma, las Bases o la resolución.${LO_POSTERIOR[etapa] ? `\n· ${LO_POSTERIOR[etapa]}` : ''}
+· No copies el rótulo «guía» ni «matriz» en la ficha: cita la norma, las Bases o la resolución.${LO_POSTERIOR[etapa] ? `\n· ${LO_POSTERIOR[etapa]}` : ''}
 · ${REGLA_DE_POSICIONES}${deCesar.map((c) => `\n· ${criterioEnTexto(c)}${c.unificado ? '' : ` ${c.regla}`}`).join('')}
 
 ${bloques.join('\n\n---\n\n')}`;

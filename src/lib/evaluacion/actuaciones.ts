@@ -17,6 +17,7 @@ import type { EtapasFinales } from './economica';
 import type { DecisionDelComite, FichaRequisito, ResultadoPostor } from './etapas';
 import { basesDelExpediente, enSoles, EsquemaExpediente, ID_MUESTRAS, type DatosDelExpediente } from './expediente';
 import { aplicarImpedimento, ID_IMPEDIMENTO, recalcular, sinImpedimento } from './impedimento';
+import { quitaAlgo, reparoDelFundamento } from './motivacion';
 import type { LecturaBases } from './motor';
 import { perfilDelProcedimiento } from './procedimiento';
 import { aplicarRevision } from './ronda';
@@ -303,6 +304,9 @@ export function aplicarActuacion(previo: ResultadoDelExpediente, a: Actuacion, a
             if (typeof a.puntaje !== 'number') throw new ActuacionRechazada('Escribe el puntaje del factor.');
             if (typeof maximo === 'number' && a.puntaje > maximo) throw new ActuacionRechazada(`El puntaje máximo de este factor es ${maximo}.`);
           }
+          // Lo que quita algo al postor se motiva de verdad (César, 30/12/2026).
+          const reparo = quitaAlgo({ resultado: a.resultado, puntaje: a.puntaje }, maximo) ? reparoDelFundamento(a.fundamento, original.f.requisito) : null;
+          if (reparo) throw new ActuacionRechazada(reparo);
           decisiones[a.ficha] = {
             resultado: a.resultado,
             ...(original.etapa === 'evaluacion' ? { puntaje: a.resultado === 'no_cumple' ? 0 : a.puntaje } : {}),
@@ -325,6 +329,8 @@ export function aplicarActuacion(previo: ResultadoDelExpediente, a: Actuacion, a
         if (!a.resultado) delete decisiones[ID_MUESTRAS];
         else {
           if (!a.fundamento || a.fundamento.length < 10) throw new ActuacionRechazada('Escribe qué concluyó la evaluación de las muestras: va al acta.');
+          const reparo = a.resultado === 'no_cumple' ? reparoDelFundamento(a.fundamento) : null;
+          if (reparo) throw new ActuacionRechazada(reparo);
           decisiones[ID_MUESTRAS] = { resultado: a.resultado, fundamento: a.fundamento, documento: a.documento || undefined, fecha: ahora.toISOString() };
         }
         return aplicarImpedimento(conDecisiones(limpio, decisiones), ahora);

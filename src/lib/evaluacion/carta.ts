@@ -32,6 +32,7 @@
 import { NOMBRE_ETAPA, type ResultadoPostor } from './etapas';
 import type { LecturaBases } from './motor';
 import { loObservado, tieneQueSubsanar } from './observados';
+import { numeralesDeLaCarta, sustentoDeLaSubsanacion } from './sustento-de-la-subsanacion';
 import { integrantesConNombre, type DatosDelExpediente } from './expediente';
 import type { Pieza } from '../documentos/piezas';
 import { piezasAMarkdown } from '../documentos/markdown';
@@ -85,7 +86,7 @@ export function emisionDe(d?: DatosDelExpediente | null): DatosCarta['emision'] 
  * modelo.
  */
 export function piezasDeLaCarta({ bases, postor, emision }: DatosCarta): Pieza[] {
-  const pendientes = loObservado(postor);
+  const pendientes = loObservado(postor).map((o) => ({ ...o, sustento: sustentoDeLaSubsanacion(o) }));
   const proc = bases.procedimiento ?? ({} as LecturaBases['procedimiento']);
   const firmante = emision?.firmante ?? 'presidente del comité de selección';
   const medio =
@@ -118,7 +119,7 @@ export function piezasDeLaCarta({ bases, postor, emision }: DatosCarta): Pieza[]
     `Me dirijo a usted en mi calidad de ${firmante} del procedimiento de selección de la referencia, ` +
       'para comunicarle que, de la revisión de la oferta presentada por su representada, se han advertido ' +
       'las omisiones o defectos que se detallan a continuación, los cuales resultan subsanables conforme ' +
-      'al numeral 78.1 del artículo 78 del Reglamento de la Ley N.° 32069, por no alterar el contenido ' +
+      `${numeralesDeLaCarta(pendientes.map((o) => o.sustento))} del artículo 78 del Reglamento de la Ley N.° 32069, por no alterar el contenido ` +
       'esencial de la oferta.',
   );
 
@@ -132,7 +133,9 @@ export function piezasDeLaCarta({ bases, postor, emision }: DatosCarta): Pieza[]
       NOMBRE_ETAPA[o.etapa],
       o.requisito || HUECO,
       o.hallazgo || HUECO,
-      o.quePresentar || HUECO,
+      // Con lo que debe cumplir para que sirva: una vigencia de poder expedida
+      // después de presentar la oferta no subsana (numeral 78.2).
+      `${o.quePresentar || HUECO}${o.sustento.condicion ? `\n${o.sustento.condicion} (numeral ${o.sustento.numeral})` : ''}`,
     ]),
   });
 

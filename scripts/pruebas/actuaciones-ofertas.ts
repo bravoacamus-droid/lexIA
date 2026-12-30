@@ -136,7 +136,8 @@ const duda = () => {
 ok(tiene(duda(), 'decidir:calificacion:ALFAMAR'), 'aparece como pendiente en Calificación');
 rechaza(() => hacer(duda(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'c1', resultado: 'cumple' }), /fundamento/, 'sin fundamento no se registra');
 rechaza(() => hacer(duda(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'a1', resultado: 'no_cumple', fundamento: 'No corresponde al caso.' }), /no está pendiente/, 'lo que el análisis sí resolvió no se cambia por aquí');
-const fuera = hacer(duda(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'c1', resultado: 'no_cumple', fundamento: 'La constancia no acredita el monto exigido.' });
+rechaza(() => hacer(duda(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'c1', resultado: 'no_cumple', fundamento: 'La constancia no acredita el monto exigido.' }), /qué documento se revisó/, 'descalificar con una frase general no se registra (César, 30/12/2026)');
+const fuera = hacer(duda(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'c1', resultado: 'no_cumple', fundamento: 'La constancia no acredita el monto: el folio 45 dice S/ 80 000 y las Bases piden S/ 100 000.' });
 ok(fuera.finales!.buenaPro.postor === 'BETASUR' && el(fuera, 'ALFAMAR').etapas[2].omitida && !tiene(fuera, 'decidir'), 'no cumple: queda descalificado y gana BETASUR');
 ok(/Decisión de quien evalúa: La constancia no acredita/.test(JSON.stringify(el(fuera, 'ALFAMAR').etapas[1])), 'la ficha guarda la decisión y lo que advirtió el análisis');
 const vuelve = hacer(fuera, { accion: 'decision', postor: 'ALFAMAR', ficha: 'c1', resultado: null });
@@ -147,7 +148,8 @@ const factor = () => {
   return expediente([p, postor('BETASUR', 40)], { ALFAMAR: 90_000, BETASUR: 95_000 }, 100_000);
 };
 rechaza(() => hacer(factor(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'f1', resultado: 'cumple', puntaje: 70, fundamento: 'Acredita la certificación.' }), /máximo de este factor es 60/, 'un factor no pasa de su puntaje máximo');
-ok(el(hacer(factor(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'f1', resultado: 'cumple', puntaje: 55, fundamento: 'Acredita la certificación.' }), 'ALFAMAR').puntajeTecnico === 55, 'el puntaje que asigna entra en la suma');
+rechaza(() => hacer(factor(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'f1', resultado: 'cumple', puntaje: 55, fundamento: 'Acredita la certificación.' }), /qué documento se revisó/, 'dar menos del máximo también se explica');
+ok(el(hacer(factor(), { accion: 'decision', postor: 'ALFAMAR', ficha: 'f1', resultado: 'cumple', puntaje: 55, fundamento: 'Acredita la certificación, pero su alcance no incluye la sede de Ica (folio 12).' }), 'ALFAMAR').puntajeTecnico === 55, 'el puntaje que asigna entra en la suma');
 
 console.log('\n── Oferta por debajo de la cuantía (art. 132.5) ──');
 const baja = expediente([postor('ALFAMAR', 50)], { ALFAMAR: 60_000 }, 100_000);

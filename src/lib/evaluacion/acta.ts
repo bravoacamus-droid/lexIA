@@ -60,6 +60,7 @@ import { controlDePlataformas } from './plataformas';
 import { nombreDelRequisito } from './nombre-de-requisito';
 import { mismoPostor } from './precalificacion';
 import { MOTIVO_EN_OBRAS, apartarPorObjeto } from './calificacion-por-requisito';
+import { citaDeLaSubsanacion, sustentoDeLaSubsanacion } from './sustento-de-la-subsanacion';
 import { recortar } from './recortar';
 import { sustentoDeLaFicha } from './items-de-ficha';
 import { avisoDeMulta, constanciaDe } from './proveedores-oece';
@@ -617,7 +618,7 @@ function armarActa({ bases, postores, expediente, finales, rondas }: DatosActa):
               llana(
                 obs
                   .map((o) =>
-                    `Documento o requisito observado: ${o.requisito}${o.motivo ? `\nMotivo: ${o.motivo}` : '\nMotivo: [●]'}`,
+                    `Documento o requisito observado: ${o.requisito}${o.motivo ? `\nMotivo: ${o.motivo}` : '\nMotivo: [●]'}\nSustento: ${citaDeLaSubsanacion(sustentoDeLaSubsanacion({ requisito: o.requisito, hallazgo: o.motivo }))}`,
                   )
                   .join('\n'),
               ),

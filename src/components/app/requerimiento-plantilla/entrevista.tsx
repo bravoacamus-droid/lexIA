@@ -124,6 +124,8 @@ export function Entrevista({
     cambios: CambioDeGeneracion[],
     extras: Array<{ titulo: string; texto: string }>,
     opciones: Record<string, string>,
+    /** Lo que se dejó fuera y por qué: queda como motivo de cada apartado. */
+    apagados: Array<{ id: string; razon: string }>,
   ) => void;
   /** Mientras escribe, el documento lo dice en su sitio. */
   onGenerando?: (si: boolean) => void;
@@ -189,7 +191,7 @@ export function Entrevista({
         });
         return;
       }
-      onGenerado(j.condiciones ?? {}, j.cambios ?? [], confirmados ? [] : (j.extras ?? []), j.opciones ?? {});
+      onGenerado(j.condiciones ?? {}, j.cambios ?? [], confirmados ? [] : (j.extras ?? []), j.opciones ?? {}, j.resumen?.apagados ?? []);
       // Al redactar lo incluido, lo que sigue fuera se sigue ofreciendo: la
       // segunda pasada ya no lo ve (está apagado) y desaparecería la lista.
       setResumen((previo) =>

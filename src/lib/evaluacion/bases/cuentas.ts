@@ -41,7 +41,8 @@
  *     «jurisprudencialmente conduce al rechazo de la oferta». La Resolución
  *     N° 10091-2026-TCP-S5 lo hizo por un costo que el postor mostró como
  *     cero; la N° 8446-2026-TCP-S1 dice lo contrario si el error no cambia el
- *     monto ofertado. Se citan las dos.
+ *     monto ofertado. Se citan las dos, sin priorizar ninguna: decide el
+ *     comité (César, 30/12/2026).
  *   · La consultoría de obra también lleva el cuadro de límites: el OECE lo
  *     mandó incluir en los pronunciamientos 171, 279 y 684-2026 y 528-2025.
  *

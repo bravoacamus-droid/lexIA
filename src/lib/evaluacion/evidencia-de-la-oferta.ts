@@ -15,7 +15,9 @@
  * puntos». Si el sustento del factor está sin terminar o es simulado, son 0
  * puntos y el acta dice por qué, con la frase y la página: el Tribunal anuló
  * una evaluación que puso 0.00 sin explicarlo (Resolución N°
- * 9425-2026-TCP-S1). Quien evalúa puede corregirlo, como cualquier puntaje.
+ * 9425-2026-TCP-S1; las cinco que César envió el 30/12/2026 dicen lo mismo y
+ * están en `motivacion.ts`). Quien evalúa puede corregirlo, como cualquier
+ * puntaje.
  *
  * No cuentan como sin terminar las que pueden ser normales en una propuesta
  * («imagen referencial», «se adjuntará durante la ejecución»), que solo se
@@ -133,7 +135,7 @@ export function evidenciaIncompleta(f: FichaRequisito, textoOferta: string): Fic
       evidencia: [...[...sinTerminar, ...simulado].slice(0, 3).map((x) => ({ documento: 'Lo que está sin terminar o es simulado', ubicacion: `Página ${x.n}`, cita: x.frase })), ...(f.evidencia ?? [])],
       hallazgo:
         `${que.join('; además, ').replace(/^./, (c) => c.toUpperCase())}. Lo que da puntaje tiene que estar acreditado al presentar la oferta, y completarlo después sería cambiarla: no se subsana. ` +
-        `Puntaje del factor: 0.00${f.puntajeMaximo ? ` de ${f.puntajeMaximo}` : ''}. El motivo y la página constan en el acta, porque un cero sin explicación puede anular la evaluación (Resolución N° 9425-2026-TCP-S1). ` +
+        `Puntaje del factor: 0.00${f.puntajeMaximo ? ` de ${f.puntajeMaximo}` : ''}. El motivo y la página constan en el acta, porque un cero sin explicación puede anular la evaluación (Resoluciones N° 9425-2026-TCP-S1 y N° 5423-2026-TCP-S2). ` +
         `Lo demás que se leyó: ${f.hallazgo}`,
     };
   }

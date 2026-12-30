@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ETIQUETA_RESULTADO, type Etapa, type FichaRequisito, type ResultadoPostor } from '@/lib/evaluacion/etapas';
 import { porPersonaOEquipo, sustentoDeLaFicha, tituloDelDesglose } from '@/lib/evaluacion/items-de-ficha';
+import { AYUDA_DEL_FUNDAMENTO, quitaAlgo, reparoDelFundamento } from '@/lib/evaluacion/motivacion';
 import type { ObjetoDelSustento } from '@/lib/evaluacion/sustento-del-documento';
 import { cn } from '@/lib/utils';
 import { Campo } from './datos-del-expediente';
@@ -350,7 +351,10 @@ function DecisionSobreFicha({ ficha: f, etapa, postor }: { ficha: FichaRequisito
         ['no_cumple', etapa === 'admision' ? 'No cumple: no se admite' : 'No cumple: se descalifica'],
       ];
   const n = Number(puntaje.replace(',', '.'));
-  const listo = !!resultado && fundamento.trim().length >= 10 && (!tecnica || resultado === 'no_cumple' || (puntaje !== '' && Number.isFinite(n)));
+  // Lo que quita algo al postor se motiva (César, 30/12/2026): se dice aquí y no recién al enviarlo.
+  const sinMotivo =
+    !!resultado && fundamento.trim().length >= 10 && quitaAlgo({ resultado, puntaje: tecnica && resultado === 'cumple' && puntaje !== '' ? n : undefined }, f.puntajeMaximo) && !!reparoDelFundamento(fundamento, f.requisito);
+  const listo = !!resultado && !sinMotivo && fundamento.trim().length >= 10 && (!tecnica || resultado === 'no_cumple' || (puntaje !== '' && Number.isFinite(n)));
   const queda = resultado === 'cumple' ? (tecnica ? `${n} puntos` : ETIQUETA_RESULTADO[etapa].cumple.toLowerCase()) : resultado === 'subsanable' ? 'sujeta a subsanación' : 'no cumple';
   return (
     <form
@@ -379,7 +383,12 @@ function DecisionSobreFicha({ ficha: f, etapa, postor }: { ficha: FichaRequisito
             </Campo>
           )}
           <Campo etiqueta="Fundamento" htmlFor={`fundamento-${f.id}`}>
-            <Textarea id={`fundamento-${f.id}`} value={fundamento} onChange={(e) => setFundamento(e.target.value)} rows={3} maxLength={2000} placeholder="Qué se verificó, en qué folio y por qué se concluye así." className="bg-card" />
+            <Textarea id={`fundamento-${f.id}`} value={fundamento} onChange={(e) => setFundamento(e.target.value)} rows={3} maxLength={2000} aria-describedby={sinMotivo ? `motivo-${f.id}` : undefined} placeholder={resultado === 'no_cumple' ? 'Ejemplo: el certificado del folio 45 acredita 40 horas y las Bases piden 60.' : 'Qué se verificó, en qué folio y por qué se concluye así.'} className="bg-card" />
+            {sinMotivo && (
+              <p id={`motivo-${f.id}`} role="status" className="mt-1.5 text-[13px] text-amber-800 dark:text-amber-300">
+                {AYUDA_DEL_FUNDAMENTO}
+              </p>
+            )}
           </Campo>
           <Button type="submit" disabled={!listo} loading={enviando}>
             Registrar decisión
