@@ -23,6 +23,7 @@ import { montoSinHallar } from './experiencia-legible';
 import { NOMBRE_DEL_CONTROL, NOMBRE_DEL_RESULTADO } from './hallazgos-de-la-oferta';
 import { sustentoDeLaFicha } from './items-de-ficha';
 import { GRUPOS_DE_CALIFICACION, grupoDeCalificacion } from './calificacion-por-requisito';
+import { fichasSinMotivo, RESOLUCIONES_SOBRE_LA_MOTIVACION } from './motivacion';
 import { recortar } from './recortar';
 import { cuadroCruzado } from './requisito-y-factor';
 import { objetoDelSustento, type ObjetoDelSustento } from './sustento-del-documento';
@@ -317,6 +318,14 @@ export function piezasDelReporte(datos: DatosActa): Pieza[] {
     piezas.push({ clase: 'tabla', columnas: ['Postor', 'Etapa', 'Requisito', 'Confianza', 'Revisiones que no coinciden o criterios alternativos'], filas: alertas, conContenido: alertas.length });
   } else {
     piezas.push({ clase: 'parrafo', texto: 'Sin alertas: todos los requisitos se analizaron con confianza alta y sin revisiones discrepantes.' });
+  }
+
+  // Un cero o un «no cumple» sin su porqué anula la evaluación (César, 30/12/2026).
+  const sinMotivo = postores.flatMap((p) => fichasSinMotivo(p).map(({ etapa, ficha }) => [p.postor, NOMBRE_ETAPA[etapa], recortar(ficha.requisito, 160), recortar(ficha.hallazgo.trim() || '—', 300)]));
+  if (sinMotivo.length) {
+    apartado('RESULTADOS SIN MOTIVO SUFICIENTE');
+    piezas.push({ clase: 'parrafo', texto: `Antes de firmar, completa en el acta qué documento se revisó, qué piden las Bases y en qué no coincide. El Tribunal ha anulado evaluaciones por no decirlo: ${RESOLUCIONES_SOBRE_LA_MOTIVACION.map((x) => x.numero).join('; ')}.` });
+    piezas.push({ clase: 'tabla', columnas: ['Postor', 'Etapa', 'Requisito', 'Lo que dice hoy'], filas: sinMotivo, conContenido: sinMotivo.length });
   }
 
   // Cada contrato y certificado que quedó por verificar.

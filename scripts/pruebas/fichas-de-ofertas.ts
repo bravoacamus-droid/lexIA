@@ -1,14 +1,15 @@
 /**
- * Las matrices del documento 22 llegan al requisito que les toca.
+ * Las fichas de la guía de ofertas de César llegan al requisito que les toca.
  *
  * Sin red, sin base y sin IA. Los nombres son los que salieron de Bases
  * reales en las evaluaciones guardadas (consulta del 11/12/2026); los del
  * Vaso de Leche y los medicamentos, de las bases estándar.
  *
- *   npx tsx scripts/pruebas/matrices-doc22.ts
+ *   npx tsx scripts/pruebas/fichas-de-ofertas.ts
  */
-import { capitulosDe, CORRECCIONES, matricesParaEtapa } from '../../src/lib/evaluacion/matrices-doc22';
-import { MATRICES } from '../../src/lib/evaluacion/matrices-doc22.generado';
+import { capitulosDe, CORRECCIONES, matricesParaEtapa } from '../../src/lib/evaluacion/fichas-de-ofertas';
+import { FICHAS_DE_OFERTAS as MATRICES } from '../../src/lib/evaluacion/fichas-de-ofertas.generado';
+import { FUERA_DE_LA_BIBLIOTECA } from '../fichas-de-ofertas.ajustes';
 import { criteriosParaEtapa } from '../../src/lib/evaluacion/motor';
 import { sinReglasDeConsorcio, type IdentificacionPostor } from '../../src/lib/evaluacion/identificacion';
 import { entrevistaParaElComite } from '../../src/lib/evaluacion/factores';
@@ -77,6 +78,7 @@ const CASOS: Array<[Etapa, string, string, string[], string?]> = [
   ['evaluacion', 'preferencia', 'Preferencia de los consumidores beneficiarios', ['preferencia_consumidores']],
   ['evaluacion', 'entrevista', 'Entrevista', ['entrevista']],
   ['evaluacion', 'casos', 'Resolución de casos prácticos por escrito', ['casos_practicos']],
+  ['evaluacion', 'oferta_economica', 'Oferta económica (Anexo N° 6)', ['anexo_6_economica']],
   ['evaluacion', 'desempeno', 'Desempeño del proveedor', []],
 ];
 
@@ -87,7 +89,7 @@ for (const [etapa, id, requisito, esperado, reglaBases] of CASOS) {
 }
 
 console.log('\n── Los datos ──');
-ok(MATRICES.length === 55, `55 capítulos (${MATRICES.length})`);
+ok(MATRICES.length === 56, `56 fichas (${MATRICES.length})`);
 ok(MATRICES.every((m) => m.texto.length > 4000), 'ningún capítulo quedó vacío o cortado');
 const usados = new Set(CASOS.flatMap((c) => c[3]));
 const sinCaso = MATRICES.filter((m) => !usados.has(m.id)).map((m) => m.id);
@@ -96,7 +98,14 @@ console.log(`   sin caso en esta prueba: ${sinCaso.join(', ')}`);
 const perdidos = MATRICES.filter((m) => !capitulosDe(m.etapa, { id: m.id, requisito: m.titulo }).includes(m.id)).map((m) => m.id);
 ok(perdidos.length === 0, 'todos los capítulos se alcanzan por su título', perdidos.join(', '));
 const sinVerificar = MATRICES.filter((m) => /pendientes? de cotejo|sin confirmaci[óo]n en|los adjuntos/i.test(m.texto)).map((m) => m.id);
-ok(sinVerificar.length === 0, 'no quedan frases que el 22 marca sin verificar', sinVerificar.join(', '));
+ok(sinVerificar.length === 0, 'no quedan frases que la guía marca sin verificar', sinVerificar.join(', '));
+const claves = (t: string) => [...t.matchAll(/(\d{1,5})-(20\d\d)-TC[EP]/g)].map((m) => `R ${Number(m[1])}-${m[2]}`).concat([...t.matchAll(/(\d{1,4})-(20\d\d)\/O[SE]CE-D/g)].map((m) => `P ${Number(m[1])}-${m[2]}`));
+const ajenas = MATRICES.flatMap((m) => claves(m.texto).filter((k) => FUERA_DE_LA_BIBLIOTECA.has(k)).map((k) => `${m.id}: ${k}`));
+ok(ajenas.length === 0, 'ninguna cita una fuente que no está en la biblioteca', ajenas.join(', '));
+ok(MATRICES.every((m) => !/https?:|\]\(|\*\*|Salida para|no (?:corrobor|identifiqu|encontr)[ée](?!\w)/.test(m.texto)), 'sin enlaces, sin el formato de salida y sin lo que la guía no comprobó');
+const de = (id: string) => MATRICES.find((m) => m.id === id)!.texto;
+ok(!/consideró insuficientes/.test(de('desafectacion_impedimento')) && /voto en discordia/.test(de('desafectacion_impedimento')), 'lo que dijo un voto en discordia no se presenta como criterio de la Sala');
+ok(/no se trata como subsanable/.test(de('saneamiento_ambiental')), 'lo que la Sala no tuvo por subsanable quedó corregido');
 
 console.log('\n── Lo que César respondió después manda ──');
 for (const c of CORRECCIONES) ok(MATRICES.some((m) => m.id === c.id && m.texto.includes(c.dice)), `la frase a corregir sigue en «${c.id}»`, c.dice);
@@ -107,11 +116,11 @@ const cal = matricesParaEtapa('calificacion', [
 ]);
 ok(!/Puede subsanarse[^.]*copia ilegible/i.test(cal) && !/aportar una copia legible/i.test(cal), 'la copia ilegible ya no se presenta como subsanable en calificación');
 ok(/8070-2026-TCP-S3/.test(cal), 'y se cita la Resolución N° 8070-2026-TCP-S3');
-ok(/corresponde descalificar → "no_cumple"/.test(cal), 'los estados del 22 van traducidos a los de la ficha');
+ok(/corresponde descalificar → "no_cumple"/.test(cal), 'los estados de la guía van traducidos a los de la ficha');
 ok(!/GARANTÍA COMERCIAL|Registro Sanitario vigente/i.test(cal), 'solo van los capítulos pedidos');
 ok(matricesParaEtapa('evaluacion', [{ id: 'x', requisito: 'Desempeño del proveedor', reglaBases: '' }]) === '', 'sin capítulo, sin bloque');
 const exp = matricesParaEtapa('evaluacion', [{ id: 'experiencia_adicional_postor', requisito: 'Experiencia adicional del postor en la especialidad', reglaBases: '' }]);
-ok(/Evita restar el mínimo de calificación/.test(exp), 'experiencia adicional: coincide con la pregunta 9 (no se resta el mínimo)');
+ok(/Restar el mínimo de calificación[^.]*requeriría una regla/.test(exp), 'experiencia adicional: coincide con la pregunta 9 (no se resta el mínimo)');
 
 console.log('\n── Los casos de agosto, con el mismo emparejamiento ──');
 const agosto = (etapa: Etapa, id: string, requisito: string) => [...criteriosParaEtapa(etapa, [{ id, requisito, reglaBases: '' }]).matchAll(/^### (.*)$/gm)].map((m) => m[1]);
@@ -140,5 +149,5 @@ ok(sinReglasDeConsorcio(deConsorcio('Experiencia del postor en la especialidad; 
 
 const peor = matricesParaEtapa('evaluacion', MATRICES.filter((m) => m.etapa === 'evaluacion').slice(0, 9).map((m) => ({ id: m.id, requisito: m.titulo, reglaBases: '' })));
 console.log(`\nTamaño con 9 factores: ${peor.length.toLocaleString('es-PE')} caracteres`);
-console.log(fallos ? `\n❌ ${fallos} fallo(s)` : '\nMatrices del documento 22: todo bien');
+console.log(fallos ? `\n❌ ${fallos} fallo(s)` : '\nFichas de la guía de ofertas: todo bien');
 process.exit(fallos ? 1 : 0);

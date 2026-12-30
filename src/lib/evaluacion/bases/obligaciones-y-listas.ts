@@ -56,7 +56,7 @@ const PLAZO = /(?:\d+\s*\)?|\b(?:un|dos|tres|cuatro|cinco|seis|diez))\s*(?:anos?
 /**
  * «…mientras la información conserve su carácter confidencial» tiene un fin
  * que se puede determinar, y así lo dicen los modelos de César para los
- * contratos menores (M01 a M03). No se observa hasta que él diga otra cosa.
+ * contratos menores (M01 a M03). Es válido: lo confirmó el 30/12/2026.
  */
 const DETERMINABLE = /mientras\s+(?:la\s+|dicha\s+|esta\s+)?(?:informacion|documentacion)[^.;]{0,40}\b(?:conserv|manten|teng|sea)\w*/;
 /** Una ley puede sostener que la reserva no termine. */

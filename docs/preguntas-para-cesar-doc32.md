@@ -22,6 +22,39 @@ lo que hacemos mientras tanto.
 | 17 | Cero definitivo | 0.00 puntos con la frase y la página en el acta |
 | 18 | Se descargan de la página oficial | Cargadas tres; faltan las Leyes N° 27037 y N° 31893 (abajo) |
 
+## Las cinco dudas, respondidas el 30/12/2026
+
+| Duda | Qué respondió | Qué hace A-LexIA |
+| --- | --- | --- |
+| Solo falta «mil» en las letras | Las dos posiciones | Se muestran sin preferir ninguna y decide el comité |
+| El cero de un sustento sin terminar | Envió cinco resoluciones sobre la motivación | Las cinco exigen explicar cada cero; ninguna trata de un sustento sin terminar. El cero sigue, con su motivo en el acta. A-LexIA no acepta una decisión que quita puntos o descalifica sin decir por qué, y avisa si alguna ficha quedó así |
+| Error en la estructura de costos | Las dos posiciones | Ya no se prioriza la N° 10091-2026: va al comité con las dos |
+| Resolución N° 3396-2024 y Opinión N° 173-2019 | Las envió | Se leyeron y confirman la regla: un cambio de denominación conserva la experiencia y se prueba con el asiento registral |
+| Confidencialidad mientras la información sea confidencial | Es válida | No se observa |
+
+## La guía de evaluación de ofertas del 30/12/2026
+
+Reemplaza a las matrices del documento 22 (`fichas-de-ofertas.generado.ts`). Se
+cotejaron 300 afirmaciones con la biblioteca. Lo que queda por preguntarle:
+
+1. **Copia ilegible de una conformidad o un certificado, en calificación.** La
+   guía la trata como subsanable. El 11/12/2026 respondió que no acredita y no
+   se subsana (Resolución N° 8070-2026-TCP-S3). **Mientras tanto:** queda su
+   respuesta del 11/12. ¿Cuál manda?
+2. **Resolución N° 4245-2026-TCP-S5** (desafectación del impedimento). Exigir la
+   prueba de la ejecución está en el voto en discordia; la mayoría la dio por
+   configurada. **Mientras tanto:** se muestra lo que resolvió la mayoría junto
+   con la Opinión N° D000057-2025, que sí pide ejecución. ¿Está de acuerdo?
+3. **Resolución N° 7392-2026-TCP-S1** (saneamiento ambiental). La guía la usa
+   para subsanar; la Sala confirmó la no admisión porque faltaba un reservorio.
+   **Mientras tanto:** se cita como no subsanable.
+4. **43 fuentes que cita y no están en la biblioteca** (la lista está en
+   `scripts/fichas-de-ofertas.ajustes.ts`). A-LexIA no las cita hasta leerlas.
+   ¿Las cargamos de su página oficial?
+5. **Compromiso de alquiler del equipamiento sin la firma de quien alquila.** La
+   guía no lo dice. **Mientras tanto:** no acredita la disponibilidad y se
+   descalifica, como hasta ahora. ¿O se puede subsanar la firma?
+
 ## Lo que salió al comprobar las respuestas
 
 1. **Resolución N° 4623-2026-TCP-S6** (respuesta 16, error material por omitir

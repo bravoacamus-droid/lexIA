@@ -199,6 +199,23 @@ const postor = (nombre: string, tecnico: number, extra: Partial<ResultadoPostor>
   const obra = etapasFinales([postor('Alfa', 70), postor('Beta', 60)], montos, lectura, { ...perfil, clase: 'obra' });
   ok(/art\. 167/.test(obra.negociacion?.fundamento ?? ''), 'en obras cita el art. 167');
 }
+{
+  // Guía de ofertas de César (30/12/2026), casos de comprobación 9 y 10.
+  const montos = new Map([
+    ['Alfa', { monto: 290_000, moneda: 'PEN', cita: '' }],
+    ['Beta', { monto: 320_000, moneda: 'PEN', cita: '' }],
+  ]);
+  const f = etapasFinales([postor('Alfa', 70), postor('Beta', 60)], montos, lectura, perfil);
+  ok(!f.negociacion && f.buenaPro.postor === 'Alfa', 'el primero está dentro de la cuantía: que el segundo la supere no activa nada');
+  const c = postor('Consorcio', 60, {
+    consorcio: [{ nombre: 'A' }, { nombre: 'B' }] as ResultadoPostor['consorcio'],
+    remype: { fecha: '2026-12-11T15:00:00Z', sujetos: [{ nombre: 'A', acreditado: false }, { nombre: 'B', acreditado: true }] },
+    bonificacion: { mype: true, remype: true, provincia: true, provinciaEjecucion: 'Huamanga', domicilios: [{ nombre: 'A', provincia: 'Huamanga', deRnp: true }, { nombre: 'B', provincia: 'Huamanga', deRnp: true }] },
+  });
+  const g = etapasFinales([c], new Map([['Consorcio', { monto: 290_000, moneda: 'PEN', cita: '' }]]), lectura, perfil);
+  ok(g.bonificaciones?.map((x) => x.estado).join() === 'no_otorgada,otorgada', `un integrante sin REMYPE quita el 5 % y no el 10 % (${g.bonificaciones?.map((x) => x.estado).join()})`);
+  ok(c.puntajeTotal === Math.round(c.puntajeSinBonificacion! * 1.1 * 100) / 100, `solo se suma el 10 % (${c.puntajeTotal})`);
+}
 
 // ── 4. Casos de la guía ──
 console.log('\n— Casos de la guía —');

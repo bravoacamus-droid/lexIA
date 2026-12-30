@@ -33,6 +33,10 @@
  *   · La declaración presentada con un dato que falta es subsanable (78.1);
  *     la que no se presentó, no. La escritura o la partida se ven aparte
  *     (78.2).
+ *   · Cambio de denominación: la experiencia sigue siendo suya, lo prueba el
+ *     asiento registral y la declaración no se exige (Resolución N°
+ *     3396-2024-TCE-S6 y Opinión N° 173-2019/DTN, que César envió el
+ *     30/12/2026).
  *   · La declaración que sobra, porque la experiencia es propia, no quita ni
  *     pone nada (Resolución N° 9047-2026-TCP-S1).
  *
@@ -232,7 +236,7 @@ export function reorganizacionDe(args: {
       efecto: 'computa',
       exige: false,
       resultado: declaracion !== null ? NO_DETERMINANTE : NO_EXIGIBLE,
-      nota: `${de}, que es la denominación anterior del postor (${enLista(paginas)}): es la misma persona jurídica y la declaración jurada del numeral 72.3 no se exige`,
+      nota: `${de}, que es la denominación anterior del postor (${enLista(paginas)}): es la misma persona jurídica y la declaración jurada del numeral 72.3 no se exige (Resolución N° 3396-2024-TCE-S6; Opinión N° 173-2019/DTN)`,
     });
   }
   if (clase === 'fusion' || clase === 'escision') {

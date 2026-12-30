@@ -204,7 +204,20 @@ const DE_CONTRATO: Array<Situacion<ContratacionEvaluada>> = [
   {
     si: /es la misma persona jurídica/i,
     tema: /denominaci[óo]n|transformaci/i,
-    reglas: () => [{ fuente: DEL_POSTOR, criterio: DE_OTRA_EMPRESA, aplicacion: 'Aquí la persona jurídica es la misma: la experiencia es del propio postor.' }],
+    reglas: () => [
+      { fuente: DEL_POSTOR, criterio: DE_OTRA_EMPRESA, aplicacion: 'Aquí la persona jurídica es la misma: la experiencia es del propio postor.' },
+      // Las dos que envió César el 30/12/2026, leídas ese día.
+      {
+        fuente: 'Resolución N° 3396-2024-TCE-S6',
+        criterio: 'Cambiar la denominación o razón social sin crear otra persona jurídica no hace perder la experiencia. Lo prueba el asiento registral, y el anexo de la reorganización societaria no se exige. La Sala revocó la descalificación.',
+        aplicacion: 'No se observa que falte la declaración jurada.',
+      },
+      {
+        fuente: 'Opinión N° 173-2019/DTN',
+        criterio: 'La experiencia obtenida con la denominación anterior es del mismo proveedor, que debe presentar la documentación que lo muestra y actualizar su inscripción en el RNP.',
+        aplicacion: 'Conviene comprobar que el Registro Nacional de Proveedores ya tenga la denominación nueva.',
+      },
+    ],
   },
   {
     si: /su experiencia pasó al postor por una (?:fusión|escisión)/i,

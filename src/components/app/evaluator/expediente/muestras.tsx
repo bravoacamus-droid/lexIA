@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import type { ResultadoPostor } from '@/lib/evaluacion/etapas';
 import { faltanMuestras, ID_MUESTRAS, type DatosDelExpediente } from '@/lib/evaluacion/expediente';
+import { AYUDA_DEL_FUNDAMENTO, reparoDelFundamento } from '@/lib/evaluacion/motivacion';
 import { Campo } from './datos-del-expediente';
 import { Opciones, Pastilla, Seccion, useExpediente } from './piezas';
 
@@ -61,7 +62,8 @@ function Muestra({ postor: p }: { postor: ResultadoPostor }) {
       </div>
     );
   }
-  const listo = !!resultado && fundamento.trim().length >= 10;
+  const sinMotivo = resultado === 'no_cumple' && fundamento.trim().length >= 10 && !!reparoDelFundamento(fundamento);
+  const listo = !!resultado && !sinMotivo && fundamento.trim().length >= 10;
   return (
     <form
       className="space-y-4"
@@ -89,7 +91,12 @@ function Muestra({ postor: p }: { postor: ResultadoPostor }) {
             <Input id={`muestra-doc-${id}`} autoComplete="off" value={documento} onChange={(e) => setDocumento(e.target.value)} placeholder="Informe N.° 031-2026-LAB" maxLength={200} />
           </Campo>
           <Campo etiqueta="Conclusión" htmlFor={`muestra-fund-${id}`}>
-            <Textarea id={`muestra-fund-${id}`} rows={3} value={fundamento} onChange={(e) => setFundamento(e.target.value)} placeholder="Qué característica se comprobó, con qué método y qué resultó." maxLength={2000} className="bg-card" />
+            <Textarea id={`muestra-fund-${id}`} rows={3} value={fundamento} onChange={(e) => setFundamento(e.target.value)} placeholder="Qué característica se comprobó, con qué método y qué resultó." maxLength={2000} aria-describedby={sinMotivo ? `muestra-motivo-${id}` : undefined} className="bg-card" />
+            {sinMotivo && (
+              <p id={`muestra-motivo-${id}`} role="status" className="mt-1.5 text-[13px] text-amber-800 dark:text-amber-300">
+                {AYUDA_DEL_FUNDAMENTO}
+              </p>
+            )}
           </Campo>
           <Button type="submit" disabled={!listo} loading={enviando}>
             Registrar resultado

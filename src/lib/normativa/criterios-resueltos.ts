@@ -82,7 +82,7 @@ export const CRITERIOS: CriterioResuelto[] = [
       },
     ],
     regla:
-      'Si hubo fusión o escisión y las Bases piden la declaración, su omisión total no se subsana: esa experiencia no se cuenta y se ve si las demás alcanzan. Si solo cambió la denominación, no se exige. En una transformación con la misma persona jurídica, prioriza que no se exige y expón el criterio de la subsanación; nunca descalifiques por esa omisión. Una declaración que no hacía falta no cambia nada (Resolución N° 9047-2026-TCP-S1). Si está sin firma o con un error material, se subsana.',
+      'Si hubo fusión o escisión y las Bases piden la declaración, su omisión total no se subsana: esa experiencia no se cuenta y se ve si las demás alcanzan. Si solo cambió la denominación o razón social y no nació otra persona jurídica, no se exige: basta el asiento registral que lo muestra, con el mismo RUC (Resolución N° 3396-2024-TCE-S6 y Opinión N° 173-2019/DTN). En una transformación con la misma persona jurídica, prioriza que no se exige y expón el criterio de la subsanación; nunca descalifiques por esa omisión. Una declaración que no hacía falta no cambia nada (Resolución N° 9047-2026-TCP-S1). Si está sin firma o con un error material, se subsana.',
   },
   {
     id: 'estructura_de_costos',
@@ -99,7 +99,8 @@ export const CRITERIOS: CriterioResuelto[] = [
         fuentes: ['Resolución N° 8446-2026-TCP-S1'],
       },
     ],
-    regla: 'Expón las dos posiciones. El especialista prioriza la primera: un error de céntimos en la estructura de costos no es una incidencia menor.',
+    // César priorizaba la primera (29/12/2026); el 30/12/2026 pidió mostrar las dos y que decida el comité.
+    regla: 'Expón las dos posiciones, sin decir que una prevalece: decide quien evalúa y lo motiva. Un error de céntimos ahí no es una incidencia menor, porque una de las dos lleva al rechazo.',
   },
   {
     id: 'letras_y_precios_unitarios',
@@ -116,7 +117,7 @@ export const CRITERIOS: CriterioResuelto[] = [
         fuentes: ['Resolución N° 4623-2026-TCP-S6'],
       },
     ],
-    regla: 'Expón las dos posiciones. El especialista prioriza la primera a precios unitarios. Si lo escrito en letras no es un número posible, no hay dos montos: es un error material y vale el que confirman las cantidades por sus precios (Resolución N° 6589-2026-TCP-S3).',
+    regla: 'Expón las dos posiciones. El especialista prioriza la primera a precios unitarios, salvo que en las letras solo falte la palabra «mil»: ahí muestra las dos sin preferir ninguna y decide el comité. Si lo escrito en letras no es un número posible, no hay dos montos: es un error material y vale el que confirman las cantidades por sus precios (Resolución N° 6589-2026-TCP-S3).',
   },
   {
     id: 'iso_37001',

@@ -15,6 +15,7 @@
 import { z } from 'zod';
 import type { EtapasFinales } from './economica';
 import type { Etapa, FichaRequisito, ResultadoPostor } from './etapas';
+import { fichasSinMotivo } from './motivacion';
 import type { LecturaBases } from './motor';
 import { loObservado, tieneQueSubsanar } from './observados';
 
@@ -219,6 +220,18 @@ export function pendientesDelExpediente(r: { bases: LecturaBases; postores: Resu
   }
 
   // Conviene hacerlo antes de firmar; no cambia por sí solo el resultado.
+  for (const p of postores) {
+    const sin = fichasSinMotivo(p);
+    if (!sin.length) continue;
+    lista.push({
+      id: `motivo:${p.postor}`,
+      clase: 'verifica',
+      titulo: sin.length === 1 ? 'Un resultado sin su motivo' : `${sin.length} resultados sin su motivo`,
+      detalle: `Completa en el acta por qué no se acredita ${sin.map((x) => `«${x.ficha.requisito.slice(0, 60)}»`).slice(0, 3).join(', ')}${sin.length > 3 ? ' y otros' : ''}: un cero o un «no cumple» sin explicar puede anular la evaluación.`,
+      postor: p.postor,
+      pestana: PESTANA_DE_ETAPA[sin[0].etapa],
+    });
+  }
   const sinConsulta = postores.filter(faltaConsultar);
   if (sinConsulta.length) {
     lista.push({

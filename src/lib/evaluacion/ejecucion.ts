@@ -69,6 +69,7 @@ import { razonSocialDeLaOferta } from './postor';
 import { PDFDocument } from 'pdf-lib';
 import type { LectorDePaginas } from './lectura-visual';
 import { conCipDistinto, conformidadDocumental, evidenciaIncompleta } from './evidencia-de-la-oferta';
+import { estructuraDeCostosAlComite } from './motivacion';
 import { apartarPrecio, esFichaDePrecio, ofertaRectificada, precioSinRequisito, revisarPrecio } from './precio';
 import { revisarErratas } from './erratas';
 import { revisarPlazo } from './plazo';
@@ -521,7 +522,7 @@ export async function controlesFinales(
     // Si las Bases no listan el Anexo N° 6 entre los documentos de admisión
     // (obras: la económica es posterior), nadie cuadraba el precio.
     const deOficio = fichas.some(esFichaDePrecio) ? null : await precioSinRequisito(textoOferta, lector, nombre, textoBases).catch(() => null);
-    const todas = deOficio ? [...conPrecio, deOficio] : conPrecio;
+    const todas = (deOficio ? [...conPrecio, deOficio] : conPrecio).map(estructuraDeCostosAlComite);
     return revisarErratas(todas, textoOferta, lector, nombre).catch(() => todas);
   }
   if (etapa === 'evaluacion') {

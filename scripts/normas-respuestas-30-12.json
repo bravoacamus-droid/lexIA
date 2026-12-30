@@ -1,0 +1,32 @@
+[
+  {
+    "url": "https://cdn.www.gob.pe/uploads/document/file/7008962/6038446-resolucion-n-3396-2024-tce-s6.pdf?v=1727471464",
+    "archivo": "tmp/hoyahora/3396.pdf",
+    "tipo": "resolucion_tce",
+    "acto": "Resolución N° 3396-2024-TCE-S6 (Tribunal de Contrataciones)",
+    "pieza": "Resolución N° 3396-2024-TCE-S6",
+    "entidad": "OSCE",
+    "fecha": "2024-09-26",
+    "datos": {
+      "anio": "2024",
+      "sala": "S6",
+      "sigla": "TCE",
+      "correlativo": "3396",
+      "fecha_origen": "texto de la resolución"
+    },
+    "fuente": "https://www.gob.pe/institucion/oece/normas-legales/6038446-3396-2024-tce-s6"
+  },
+  {
+    "url": "https://www.gob.pe/institucion/oece/informes-publicaciones/354486-opinion-n-173-2019-dtn",
+    "archivo": "tmp/hoyahora/op.txt",
+    "tipo": "opinion",
+    "acto": "Opinión N° 173-2019/DTN",
+    "pieza": "Opinión N° 173-2019/DTN",
+    "entidad": "OSCE",
+    "fecha": "2019-10-01",
+    "datos": {
+      "anio": "2019",
+      "correlativo": "0173"
+    }
+  }
+]
