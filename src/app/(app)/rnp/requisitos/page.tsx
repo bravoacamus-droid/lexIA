@@ -1,9 +1,8 @@
-import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { RoleGateBlocked, isRoleAllowed } from '@/components/app/role-gate';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { ArrowLeft, FileText } from 'lucide-react';
+import { NotaDelModulo } from '@/components/app/seccion/modulo';
+import { EncabezadoDeSeccion, MigaDePan, Pagina } from '@/components/app/seccion/piezas';
+import { FileText, ListChecks } from 'lucide-react';
 import type { ProfileRole } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
@@ -50,67 +49,41 @@ export default async function RequisitosRnpPage() {
   }>;
 
   return (
-    <div className="container max-w-4xl py-8 space-y-6">
-      <header className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="font-semibold text-3xl tracking-tight">
-            Requisitos del trámite RNP
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Fichas técnicas oficiales del OECE para Ejecutor y Consultor de
-            Obras (Persona Jurídica o Natural, Nacional).
-          </p>
-        </div>
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/rnp">
-            <ArrowLeft className="h-4 w-4" />
-            Volver a Trámites RNP
-          </Link>
-        </Button>
-      </header>
+    <Pagina className="max-w-[960px]">
+      <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Trámites RNP', href: '/rnp' }, { label: 'Requisitos' }]} />
+      <EncabezadoDeSeccion
+        icono={ListChecks}
+        familia="consultar"
+        etiqueta="Trámites RNP"
+        titulo="Requisitos del trámite"
+        bajada="Fichas técnicas del OECE para ejecutor y consultor de obras, persona jurídica o natural, nacional."
+      />
 
       {items.length === 0 ? (
-        <Card className="p-10 text-center text-muted-foreground text-sm">
-          Aún no se han cargado las fichas técnicas oficiales.
-        </Card>
+        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-[14px] text-muted-foreground">Aún no se han cargado las fichas técnicas.</p>
       ) : (
-        <div className="space-y-5">
+        <ul className="space-y-4">
           {items.map((t) => (
-            <Card key={t.id} className="p-6 space-y-3">
-              <div className="flex items-start gap-3">
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-100 dark:bg-brand-950 text-brand-700 dark:text-brand-400 shrink-0">
-                  <FileText className="h-4 w-4" />
+            <li key={t.id} className="rounded-2xl border border-border bg-card p-5 shadow-ficha sm:p-6">
+              <div className="flex items-start gap-3.5">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-consultar-50 text-consultar-600 dark:bg-consultar-900/40 dark:text-consultar-400">
+                  <FileText className="h-5 w-5" strokeWidth={1.9} aria-hidden />
                 </span>
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-base">{t.label}</h3>
-                  {t.notes && (
-                    <p className="text-xs text-muted-foreground mt-0.5">{t.notes}</p>
-                  )}
+                  <h2 className="text-base font-semibold leading-snug">{t.label}</h2>
+                  {t.notes && <p className="mt-0.5 text-[13px] text-muted-foreground">{t.notes}</p>}
                 </div>
               </div>
-              <pre className="whitespace-pre-wrap text-[13px] leading-relaxed font-sans text-foreground/85 bg-secondary/40 rounded-lg p-4 border border-border max-h-[420px] overflow-y-auto scrollbar-thin">
+              <div tabIndex={0} role="region" aria-label={t.label} className="mt-4 max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-xl bg-secondary/50 p-4 text-[14px] leading-relaxed text-foreground/90">
                 {t.sample_text}
-              </pre>
-            </Card>
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
-      <Card className="p-5 bg-amber-50/50 dark:bg-amber-950/30 border-amber-200/60 dark:border-amber-900/60">
-        <p className="text-xs leading-relaxed">
-          <span className="font-semibold">Tip:</span> esta sección es una guía
-          rápida de qué documentos necesitas. La lista completa con detalles y
-          excepciones está en{' '}
-          <Link
-            href="/rnp/aumento-cmc"
-            className="text-brand-700 dark:text-brand-400 hover:underline"
-          >
-            Aumento de CMC
-          </Link>
-          : al generar el escrito, A-LexIA produce además un checklist personalizado
-          según tu tipo de proveedor (PJ/PN) y régimen.
-        </p>
-      </Card>
-    </div>
+      {/* Antes remitía a «Aumento de CMC», una página que no existe. */}
+      <NotaDelModulo>Es una guía de qué documentos reunir. Antes de presentar, confirma los requisitos y la tasa en el TUPA vigente del OECE.</NotaDelModulo>
+    </Pagina>
   );
 }

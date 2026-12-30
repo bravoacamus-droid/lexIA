@@ -14,6 +14,7 @@ import { Processing } from '@/components/app/evaluator/processing';
 import { LineaDeConsumo } from '@/components/app/billing/consumo-estimado';
 import { avisoDePlan, creditosCambiaron } from '@/lib/billing/aviso-de-plan';
 import { MAX_NOMBRE } from '@/lib/evaluacion/limite-del-nombre';
+import type { LoGenerado } from '@/lib/generadores/evaluar-lo-generado';
 import { cn } from '@/lib/utils';
 
 /**
@@ -53,24 +54,29 @@ interface UploadedFile {
  * Documento 24 (14/12/2026): el objeto y el tipo de contratación también se
  * detectan. El tipo no se supone: si el documento no lo dice, se pide, porque
  * cambia las reglas con las que se revisa.
+ *
+ * `generado` es un requerimiento hecho en A-LexIA: llega con su Word y sus
+ * datos puestos, que salen del formato y no hay que leer.
  */
-export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = {}) {
+export function TdrAuditWizard({ enDialogo = false, generado }: { enDialogo?: boolean; generado?: LoGenerado } = {}) {
   const router = useRouter();
   const [procesando, setProcesando] = useState(false);
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(generado?.titulo.slice(0, MAX_NOMBRE) ?? '');
   const [tituloEditado, setTituloEditado] = useState(false);
   const [leyendo, setLeyendo] = useState(false);
   const [detectada, setDetectada] = useState(false);
-  const [tdr, setTdr] = useState<UploadedFile | null>(null);
+  const [tdr, setTdr] = useState<UploadedFile | null>(generado?.archivo ?? null);
   const [submitting, setSubmitting] = useState(false);
-  const [regimen, setRegimen] = useState<Regimen | null>(null);
-  const [objeto, setObjeto] = useState<Objeto | null>(null);
+  const [regimen, setRegimen] = useState<Regimen | null>(generado?.regimen ?? null);
+  const [objeto, setObjeto] = useState<Objeto | null>(generado?.objeto ?? null);
   // Lo que eligió el usuario no lo pisa la lectura de otro archivo.
   const [elegidos, setElegidos] = useState({ objeto: false, regimen: false });
   // Puede elegirlos mientras se lee: la lectura mira lo último, no lo que había al empezar.
   const yaElegidos = useRef(elegidos);
   yaElegidos.current = elegidos;
   const lectura = useRef(0);
+
+  const esElGenerado = !!generado && tdr?.path === generado.archivo.path;
 
   async function alSubir(f: UploadedFile | null) {
     setTdr(f);
@@ -165,10 +171,10 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
         </motion.div>
       ) : (
         <motion.div key="form" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }}>
-          <Card className={enDialogo ? 'border-0 p-0 shadow-none' : 'p-8'}>
+          <Card className={enDialogo ? 'rounded-none border-0 bg-transparent p-0 !shadow-none' : 'p-5 sm:p-8'}>
             <div className={enDialogo ? 'mb-4' : 'mb-6'}>
               {!enDialogo && <h2 className="mb-1 text-2xl font-semibold tracking-tight">Evaluar requerimiento</h2>}
-              <p className="text-sm text-muted-foreground">
+              <p className={cn('text-sm text-muted-foreground', generado && 'hidden')}>
                 Sube los términos de referencia o especificaciones técnicas, en Word o PDF (hasta 50 MB). Súbelo en{' '}
                 <strong className="text-foreground">Word</strong> si quieres recibir la versión mejorada con control
                 de cambios sobre tu propio documento.
@@ -275,8 +281,10 @@ export function TdrAuditWizard({ enDialogo = false }: { enDialogo?: boolean } = 
             {tdr && !leyendo && (
               <p className="mt-2 flex items-center gap-1 text-[12px] text-muted-foreground" aria-live="polite">
                 {!regimen ? (
-                  <span className="font-medium text-amber-800 dark:text-amber-300">El documento no dice si es un contrato menor o un procedimiento de selección. Elígelo para continuar.</span>
-                ) : elegidos.regimen ? null : (
+                  <span className="font-medium text-amber-800 dark:text-amber-300">
+                    {esElGenerado ? 'En una compra por catálogo electrónico se elige aquí con qué reglas se revisa: las de un contrato menor o las de un procedimiento de selección.' : 'El documento no dice si es un contrato menor o un procedimiento de selección. Elígelo para continuar.'}
+                  </span>
+                ) : elegidos.regimen || esElGenerado ? null : (
                   <>
                     <Wand2 className="h-3 w-3 shrink-0" aria-hidden /> {objeto && !elegidos.objeto ? 'El objeto y el tipo de contratación se detectaron' : 'El tipo de contratación se detectó'} en el documento. Puedes corregirlos.
                   </>

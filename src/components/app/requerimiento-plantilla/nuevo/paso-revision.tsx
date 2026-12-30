@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ArrowRight, Check, CircleCheck, Eye, FileDown, ListChecks, Loader2, Send, TriangleAlert, Undo2 } from 'lucide-react';
+import { ArrowRight, Check, ChevronRight, CircleCheck, Eye, FileDown, ListChecks, Loader2, Send, TriangleAlert, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { Aviso } from '@/lib/generadores/ensamblador';
@@ -19,6 +19,8 @@ import type { GrupoIndice } from '@/lib/generadores/indice';
 import { NOMBRE_DE_FUENTE, type Fuente } from '@/lib/generadores/fichas/expediente';
 import { alertasDeRuta, fuentesDe, fuentesPendientes } from '@/lib/generadores/fichas/reglas';
 import type { Expediente } from '@/lib/generadores/fichas/tipos';
+import { reparoDelMotivo, type ApartadoFuera } from '@/lib/generadores/fuera-del-documento';
+import { ListaDeFuera } from '../fuera-del-documento';
 import { AvisoDeRuta } from './paso-clasificacion';
 import { Nota, Panel } from './piezas';
 
@@ -40,11 +42,14 @@ export function PasoRevision({
   huecos,
   avisos,
   status,
+  fuera,
   vistaPrevia,
   ocupado,
   descargando,
   onIr,
   onPaso,
+  onIncluir,
+  onMotivo,
   onVer,
   onDescargar,
   onStatus,
@@ -56,6 +61,8 @@ export function PasoRevision({
   huecos: Array<{ grupo: string; etiqueta: string; ancla: string }>;
   avisos: Aviso[];
   status: string;
+  /** Lo «de corresponder» que se descartó, con su motivo. */
+  fuera: ApartadoFuera[];
   /** El documento como saldrá, en Markdown. Vacío mientras se pide. */
   vistaPrevia: string;
   ocupado: boolean;
@@ -63,6 +70,8 @@ export function PasoRevision({
   /** Lleva a un apartado del borrador. */
   onIr: (raiz: string, ancla: string) => void;
   onPaso: (paso: number) => void;
+  onIncluir: (condicion: string) => void;
+  onMotivo: (condicion: string, motivo: string) => void;
   onVer: () => void;
   onDescargar: () => void;
   onStatus: (s: 'draft' | 'review') => void;
@@ -79,6 +88,9 @@ export function PasoRevision({
   const graves = errores.length + ruta.filter((a) => a.nivel === 'critico').length;
   const avance = resumen.total > 0 ? Math.round((resumen.completas / resumen.total) * 100) : 0;
   const items = ex.items.filter((x) => x.nombre.trim());
+  // «Aún no se define» está escrito, pero no es un motivo.
+  const esperaMotivo = (f: ApartadoFuera) => !f.motivo || !!reparoDelMotivo(f.motivo);
+  const sinMotivo = fuera.filter(esperaMotivo).length;
   const entregado = status === 'review' || status === 'final';
 
   return (
@@ -212,6 +224,25 @@ export function PasoRevision({
               {todos ? 'Ver menos' : `Ver los ${faltan.length} apartados`}
             </Button>
           )}
+        </Panel>
+      )}
+
+      {fuera.length > 0 && (
+        <Panel>
+          <details className="group">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
+              <span className="text-base font-semibold">Fuera del documento ({fuera.length})</span>
+              <span className="text-[13px] text-muted-foreground">
+                {sinMotivo === 0 ? 'Todos con su motivo' : sinMotivo === 1 ? '1 sin motivo' : `${sinMotivo} sin motivo`}
+              </span>
+            </summary>
+            <p className="mb-1 mt-2 max-w-2xl text-pretty text-[13.5px] text-muted-foreground">
+              Anota por qué no corresponde cada uno: quien revise sabrá que se descartó y no que se olvidó. No sale en el Word.
+            </p>
+            {/* Primero los que esperan su motivo. */}
+            <ListaDeFuera fuera={[...fuera].sort((a, b) => Number(esperaMotivo(b)) - Number(esperaMotivo(a)))} onIncluir={onIncluir} onMotivo={onMotivo} />
+          </details>
         </Panel>
       )}
 

@@ -17,7 +17,7 @@
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CheckCircle2, FilePlus2, Undo2 } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, FilePlus2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,6 +28,7 @@ import { hoyISO, sumarDiasHabiles } from '@/lib/ejecucion/regimen';
 import type { Etapa, ResultadoPostor, SupuestoDeComposicion } from '@/lib/evaluacion/etapas';
 import { enSoles, fechaLarga, noSubsano, pendientesDelExpediente } from '@/lib/evaluacion/expediente';
 import { loObservado, tieneQueSubsanar } from '@/lib/evaluacion/observados';
+import { citaDeLaSubsanacion, sustentoDeLaSubsanacion } from '@/lib/evaluacion/sustento-de-la-subsanacion';
 import { Adjunto, SiNo } from './adjunto';
 import { Carta } from './carta';
 import { CuantiaSuperada } from './cuantia-superada';
@@ -286,12 +287,23 @@ function Subsanacion({ postor: p, docs }: { postor: ResultadoPostor; docs: Docum
             <ul className="divide-y divide-border rounded-xl border border-border">
               {observado
                 .filter((o) => o.etapa === e)
-                .map((o, i) => (
-                  <li key={i} className="px-4 py-3 text-[13.5px] leading-relaxed">
-                    <span className="font-semibold">{o.requisito}</span>
-                    {(o.quePresentar || o.hallazgo) && <span className="block text-muted-foreground">{o.quePresentar || o.hallazgo}</span>}
-                  </li>
-                ))}
+                .map((o, i) => {
+                  const sustento = sustentoDeLaSubsanacion(o);
+                  return (
+                    <li key={i} className="px-4 py-3 text-[13.5px] leading-relaxed">
+                      <span className="font-semibold">{o.requisito}</span>
+                      {(o.quePresentar || o.hallazgo) && <span className="block text-muted-foreground">{o.quePresentar || o.hallazgo}</span>}
+                      <span className="mt-1.5 block">{sustento.condicion ?? sustento.regla}</span>
+                      <span className="block text-[12.5px] text-muted-foreground">{citaDeLaSubsanacion(sustento)}</span>
+                      {sustento.aviso && (
+                        <span className="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                          {sustento.aviso}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
             </ul>
           </div>
         ))}

@@ -30,4 +30,6 @@ export const ROBOT_DE = {
   evaluarBases: 'lee',
   evaluarOfertas: 'compara',
   consultasYObservaciones: 'responde',
+  biblioteca: 'lee',
+  tramitesRnp: 'entrega',
 } as const satisfies Record<string, PoseDelCompanero>;

@@ -79,11 +79,11 @@ import {
 import {
   anclaApartado,
   anclaBloque,
-  condicionesPorApartado,
   construirIndice,
   resumenIndice,
 } from '@/lib/generadores/indice';
 import { huecosEnElTexto, rellenarHueco } from '@/lib/generadores/huecos-en-el-texto';
+import { apartadosFuera, motivosDeLaGeneracion } from '@/lib/generadores/fuera-del-documento';
 import type { RevisionTabla } from '@/lib/generadores/revisor-tabla';
 import {
   ControlCampo,
@@ -96,6 +96,8 @@ import {
 } from './bloques';
 import { RevisionGlobal } from './revision-global';
 import { CargarProyecto } from './cargar-proyecto';
+import { EvaluarLoGenerado } from './evaluar-lo-generado';
+import { ListaDeFuera, MotivoDeFuera, QuitarApartado } from './fuera-del-documento';
 import { Entrevista } from './entrevista';
 import { ApartadoPropio } from './apartado-propio';
 import { BarraDePendientes, DocumentoVivo } from './documento-vivo';
@@ -543,6 +545,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
     cambios: Array<{ destino: DestinoRespuesta; bloqueId: string; texto: string; filas?: string[][] }>,
     nuevosExtras: Array<{ titulo: string; texto: string }> = [],
     opcionesNuevas: Record<string, string> = {},
+    apagados: Array<{ id: string; razon: string }> = [],
   ) => {
     setR((p) => {
       // Lo del proyecto que el formato no prevé entra como apartado propio,
@@ -584,6 +587,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
         extras: extrasActuales,
         orden: ordenActual,
         condiciones: { ...p.condiciones, ...condicionesNuevas },
+        motivos: motivosDeLaGeneracion(p.motivos, apagados),
       };
     });
     marcarSucio();
@@ -611,7 +615,13 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
   };
 
   const setCondicion = (k: string, v: boolean) => {
-    setR((p) => ({ ...p, condiciones: { ...p.condiciones, [k]: v } }));
+    // Si vuelve a corresponder, el motivo por el que se quitó ya no vale.
+    setR((p) => ({ ...p, condiciones: { ...p.condiciones, [k]: v }, ...(v && p.motivos?.[k] ? { motivos: { ...p.motivos, [k]: '' } } : {}) }));
+    marcarSucio();
+  };
+  /** Por qué no corresponde un apartado. No sale en el documento. */
+  const setMotivo = (k: string, v: string) => {
+    setR((p) => ({ ...p, motivos: { ...p.motivos, [k]: v } }));
     marcarSucio();
   };
 
@@ -851,6 +861,9 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
                   </span>
                 </label>
               )}
+              {bloqueApagado && condicion && !repiteInterruptor && (
+                <MotivoDeFuera titulo={etiqueta} valor={r.motivos?.[condicion] ?? ''} onGuardar={(v) => setMotivo(condicion, v)} />
+              )}
               {!bloqueApagado && bloqueVisible(b, `${s.id}-${i}`)}
             </div>
           );
@@ -948,6 +961,9 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
           </div>
         </div>
 
+        {apagado && s.condicion && (
+          <MotivoDeFuera titulo={s.titulo} valor={r.motivos?.[s.condicion] ?? ''} onGuardar={(v) => setMotivo(s.condicion!, v)} />
+        )}
         {pintarBloques(s, utiles)}
         {(() => {
           // Tampoco se esconden las hijas apagadas: cada una lleva su
@@ -1140,10 +1156,7 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
   const huecosActuales = useRef(huecos);
   huecosActuales.current = huecos;
   /** Lo «de corresponder» que quedó fuera, para incluirlo desde el documento. */
-  const fuera = useMemo(
-    () => condicionesPorApartado(plantilla.secciones).flatMap((g) => g.condiciones.filter((c) => !r.condiciones[c.id])),
-    [plantilla, r.condiciones],
-  );
+  const fuera = useMemo(() => apartadosFuera(plantilla, r), [plantilla, r]);
 
   /** Lleva a un dato esté como esté el borrador: despliega o abre su apartado. */
   const irAlDato = (raiz: string, ancla: string) => {
@@ -1231,19 +1244,14 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
         )}
         {pintarBloques(s, bloquesUtiles(s))}
         {s.condicion && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="mt-3 text-muted-foreground"
-            onClick={() => {
+          <QuitarApartado
+            valor={r.motivos?.[s.condicion] ?? ''}
+            onQuitar={(motivo) => {
               setCondicion(s.condicion!, false);
+              setMotivo(s.condicion!, motivo);
               setEditando(null);
             }}
-          >
-            <EyeOff className="h-3.5 w-3.5" />
-            No corresponde: quitar este apartado
-          </Button>
+          />
         )}
       </>
     );
@@ -1340,6 +1348,12 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
           huecos={huecos}
           avisos={estado.avisos}
           status={status}
+          fuera={fuera}
+          onIncluir={(c) => {
+            setPaso(BORRADOR);
+            incluir(c);
+          }}
+          onMotivo={setMotivo}
           vistaPrevia={guardando ? '' : vistaPrevia}
           ocupado={cambiandoEstado}
           descargando={descargando}
@@ -1358,6 +1372,9 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
       {/* Montada siempre: ir a corregir un hallazgo no debe borrar la lista. */}
       <div className={cn('mt-5', paso !== REVISION && 'hidden')}>
         <RevisionGlobal id={id} guardarPrimero={async () => void (await guardar())} onAplicar={escribirEn} />
+        <div className="mt-5">
+          <EvaluarLoGenerado id={id} pendientes={huecos.length} guardarPrimero={guardar} />
+        </div>
       </div>
 
       {/* El borrador tampoco se desmonta: la generación tarda dos minutos y
@@ -1508,18 +1525,8 @@ export function FormularioRequerimiento({ id, usuario, plantilla, inicial, estad
                           <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" />
                           Fuera del documento ({fuera.length})
                         </summary>
-                        <p className="mt-1.5 text-[13px] text-muted-foreground">Apartados que el formato pide solo cuando corresponden. Incluye los que tu contratación necesite.</p>
-                        <ul className="mt-2 divide-y divide-border">
-                          {fuera.map((c) => (
-                            <li key={c.id} className="flex items-center justify-between gap-3 py-2 text-[13.5px]">
-                              <span className="min-w-0">{c.titulo}</span>
-                              <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" aria-label={`Incluir ${c.titulo}`} onClick={() => incluir(c.id)}>
-                                <Plus className="h-3.5 w-3.5" />
-                                Incluir
-                              </Button>
-                            </li>
-                          ))}
-                        </ul>
+                        <p className="mb-1 mt-1.5 text-[13px] text-muted-foreground">Apartados que el formato pide solo cuando corresponden. Incluye los que tu contratación necesite; de los demás, anota el motivo.</p>
+                        <ListaDeFuera fuera={fuera} onIncluir={incluir} onMotivo={setMotivo} />
                       </details>
                     )}
                     <Button

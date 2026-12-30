@@ -2,7 +2,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function RnpLoading() {
   return (
-    <div className="container max-w-5xl py-8 space-y-8">
+    <div className="mx-auto w-full max-w-[1240px] space-y-7 px-4 pb-24 pt-6 sm:px-6 lg:pt-8">
       <div className="space-y-2">
         <Skeleton className="h-9 w-48" />
         <Skeleton className="h-4 w-96 max-w-full" />

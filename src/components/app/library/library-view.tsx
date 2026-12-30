@@ -7,7 +7,9 @@ import { TypeFilter } from '@/components/app/library/type-filter';
 import { TagSearchInput } from '@/components/app/library/tag-search-input';
 import { LawSelectorCard, type LawFilter } from '@/components/app/law-selector';
 import { FoldersPanel } from '@/components/app/library/folders-panel';
+import { CabeceraDeModulo } from '@/components/app/seccion/modulo';
 import { MigaDePan } from '@/components/app/seccion/piezas';
+import { ROBOT_DE } from '@/components/marca/robots';
 import {
   agruparEnActos,
   TIPOS_CON_PARTES,
@@ -743,40 +745,31 @@ export function LibraryView({
        (1280px) a full width con padding responsivo — aprovecha todo el
        ancho del main del app-shell. */
     <div className="w-full max-w-none px-4 sm:px-6 lg:px-10 xl:px-14 py-8 space-y-6">
-      <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: 'Biblioteca' }]} />
+      <MigaDePan trozos={[{ label: 'Inicio', href: '/app' }, { label: soloGuardados ? 'Guardados' : 'Biblioteca' }]} />
 
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-emerald-100 bg-emerald-50 sm:inline-flex dark:border-emerald-900/60 dark:bg-emerald-950/40">
-          <BookMarked
-            className="h-7 w-7 text-emerald-600 dark:text-emerald-400"
-            strokeWidth={1.8}
-          />
-        </span>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-3xl font-bold tracking-tight sm:text-[2.2rem]">
-              Biblioteca jurídica inteligente
-            </h1>
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:border-emerald-800/50 dark:bg-emerald-950/40 dark:text-emerald-400">
-              <Sparkles className="h-3 w-3" />
-              Base actualizada
-            </span>
-          </div>
-          <p className="mt-1.5 max-w-2xl text-pretty text-[15px] leading-relaxed text-muted-foreground">
-            El conocimiento que sustenta las consultas, evaluaciones y documentos generados por
-            A-LexIA.
-          </p>
-        </div>
-      </header>
+      {/* La cabecera de todos los módulos (César, reunión del 28/12/2026). */}
+      <CabeceraDeModulo
+        icono={BookMarked}
+        familia="consultar"
+        etiqueta={soloGuardados ? 'Guardados' : 'Biblioteca'}
+        titulo={soloGuardados ? 'Tus documentos guardados' : 'Biblioteca jurídica inteligente'}
+        bajada={
+          soloGuardados
+            ? 'Las normas, opiniones y resoluciones que guardaste desde tus consultas, ordenadas en tus carpetas.'
+            : 'El conocimiento que sustenta las consultas, evaluaciones y documentos generados por A-LexIA.'
+        }
+        robot={ROBOT_DE.biblioteca}
+      />
 
-      {/* Stats hero — 4 métricas de la biblioteca */}
-      <StatsHero stats={stats} />
+      {/* Cuánto contiene la biblioteca es del equipo (César, 27/11/2026): en
+          Guardados no se muestra. */}
+      {!soloGuardados && <StatsHero stats={stats} />}
 
       {/* Selector de Régimen Normativo — apartado independiente, prominente.
           Feedback César 01/07/2026: "debe tener un apartado independiente,
           ser más visible y más grande". Se elige ANTES de filtrar por tipo
           o buscar, para no mezclar jurisprudencia de ambas leyes. */}
-      <LawSelectorCard value={lawFilter} onChange={setLawFilter} />
+      {!soloGuardados && <LawSelectorCard value={lawFilter} onChange={setLawFilter} />}
 
       {/* Search + preguntas sugeridas + filtros.
           STICKY (pedido de César 01/08/2026: "al descender, esta parte no
@@ -794,12 +787,14 @@ export function LibraryView({
           onInputChange={setQuery}
           loading={loading}
           placeholder={
-            quickFilter === 'favorites'
+            soloGuardados
+              ? 'Busca en tus documentos guardados…'
+              : quickFilter === 'favorites'
               ? 'Buscar solo en tus favoritos… (quita «Favoritos» para buscar en toda la biblioteca)'
               : 'Pregunta en lenguaje natural o busca un documento…'
           }
         />
-        {tags.length === 0 && query.length === 0 && (
+        {!soloGuardados && tags.length === 0 && query.length === 0 && (
           <SuggestedQueries onPick={(q) => setQuery(q)} />
         )}
         {tags.length > 0 && (
@@ -835,11 +830,13 @@ export function LibraryView({
               setAnioHasta(h);
             }}
           />
-          <QuickFilters
-            value={quickFilter}
-            onChange={setQuickFilter}
-            favoritesCount={savedIds.size}
-          />
+          {!soloGuardados && (
+            <QuickFilters
+              value={quickFilter}
+              onChange={setQuickFilter}
+              favoritesCount={savedIds.size}
+            />
+          )}
         </div>
       </div>
 
@@ -885,6 +882,7 @@ export function LibraryView({
           ) : (
             <BrowseList
               volverHref={volverHref}
+              sinGuardados={soloGuardados && savedIds.size === 0}
               filtrosActivos={{
                 tipo: type,
                 entidad,
@@ -1092,6 +1090,8 @@ function SearchResultsList({
 }
 
 interface BrowseProps {
+  /** Un cliente que aún no guardó nada: no hay filtros que quitar. */
+  sinGuardados?: boolean;
   docs: BrowseDoc[];
   actosInfo: Record<string, ActoInfo>;
   abiertos: Set<string>;
@@ -1123,6 +1123,7 @@ interface BrowseProps {
 }
 
 function BrowseList({
+  sinGuardados = false,
   docs,
   actosInfo,
   abiertos,
@@ -1144,6 +1145,16 @@ function BrowseList({
   volverHref,
 }: BrowseProps) {
   if (loading && docs.length === 0) return <LoadingSkeleton />;
+  if (docs.length === 0 && sinGuardados) {
+    return (
+      <div className="rounded-2xl border border-dashed border-border p-10 text-center">
+        <p className="text-[15px] font-semibold">Aún no has guardado documentos</p>
+        <p className="mx-auto mt-1 max-w-md text-pretty text-[13.5px] text-muted-foreground">
+          Cuando A-LexIA te cite una norma o una resolución, ábrela y guárdala: la tendrás aquí, en la carpeta que elijas.
+        </p>
+      </div>
+    );
+  }
   if (docs.length === 0) {
     // Los contadores de los chips se calculan sobre TODA la biblioteca,
     // sin aplicar el filtro de ley ni el de entidad. Por eso un chip

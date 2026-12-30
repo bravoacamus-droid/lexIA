@@ -10,6 +10,7 @@ import {
   normalizarRespuestas,
   type RespuestasRequerimiento,
 } from '@/lib/generadores/ensamblador';
+import { MAX_MOTIVO } from '@/lib/generadores/fuera-del-documento';
 import { ExpedienteSchema } from '@/lib/generadores/fichas/tipos';
 import { limpiarProfundo, limpiarTexto } from '@/lib/generadores/limpiar-texto';
 
@@ -59,6 +60,7 @@ function limpiarRespuestas(
     ordenHijas: r.ordenHijas,
     titulos: mapa(r.titulos),
     expediente: r.expediente && limpiarProfundo(r.expediente),
+    motivos: mapa(r.motivos),
   };
 }
 
@@ -119,6 +121,8 @@ const ActualizarSchema = z.object({
       titulos: z.record(z.string().max(300)).optional(),
       /** Lo del asistente y las fichas verificadas: se reemplaza entero. */
       expediente: ExpedienteSchema.optional(),
+      /** Por qué no corresponde cada apartado que quedó fuera. */
+      motivos: z.record(z.string().max(MAX_MOTIVO)).optional(),
     })
     .optional(),
 });
@@ -275,6 +279,7 @@ export async function PATCH(req: Request, ctx: { params: { id: string } }) {
       // navegador no lo manda y, si se perdiera, al abrirlo otra vez se
       // volvería a rellenar lo que la persona borró a propósito.
       ...(previas.heredados ? { heredados: previas.heredados } : {}),
+      ...(nuevas.motivos ?? previas.motivos ? { motivos: { ...previas.motivos, ...nuevas.motivos } } : {}),
     };
   }
 

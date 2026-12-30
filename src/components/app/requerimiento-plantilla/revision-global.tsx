@@ -117,7 +117,7 @@ export function RevisionGlobal({
     revision?.hallazgos.filter((h) => h.gravedad === g).length ?? 0;
 
   return (
-    <Card className="p-5">
+    <Card className="p-5 sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">

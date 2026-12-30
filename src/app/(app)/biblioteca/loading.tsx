@@ -2,7 +2,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function BibliotecaLoading() {
   return (
-    <div className="container max-w-6xl py-8 space-y-6">
+    <div className="w-full max-w-none px-4 sm:px-6 lg:px-10 xl:px-14 py-8 space-y-6">
       {/* Header */}
       <div className="space-y-2">
         <Skeleton className="h-9 w-72" />

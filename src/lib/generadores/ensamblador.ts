@@ -129,6 +129,12 @@ export interface RespuestasRequerimiento {
    * para que los revise.
    */
   heredados?: string[];
+  /**
+   * Por qué no corresponde cada apartado que quedó fuera (id de la condición →
+   * motivo). Registro interno de la guía maestra de César (28/12/2026): no
+   * sale en el documento. Ver `fuera-del-documento.ts`.
+   */
+  motivos?: Record<string, string>;
 }
 
 /** Con qué se marca cada elemento de una lista. */
@@ -434,6 +440,7 @@ export function normalizarRespuestas(
     ...(r?.expediente ? { expediente: r.expediente } : {}),
     // Vacío también cuenta: dice que ya se ofreció y no se vuelve a traer.
     ...(Array.isArray(r?.heredados) ? { heredados: [...r.heredados] } : {}),
+    ...(r?.motivos ? { motivos: { ...r.motivos } } : {}),
   };
 }
 
