@@ -4,9 +4,7 @@
  */
 
 /** Citadas en la guía y ausentes de la biblioteca: R resolución, P pronunciamiento, O opinión. Si se cargan, se leen, se quitan de aquí y se regenera. */
-export const FUERA_DE_LA_BIBLIOTECA = new Set([
-  'P 337-2019', 'R 2048-2024', 'R 2381-2024', 'R 2474-2024', 'R 3004-2024', 'R 3827-2024', 'R 3843-2024', 'R 4317-2023', 'R 4799-2024', 'R 480-2024',
-]);
+export const FUERA_DE_LA_BIBLIOTECA = new Set<string>([]);
 
 export interface Ajuste {
   ficha: string;
@@ -77,4 +75,8 @@ export const AJUSTES: Ajuste[] = [
   { ficha: 'infraestructura', dice: 'transporte de bienes del ⟨nombre⟩ de la ⟨nombre⟩', ahora: 'transporte de bienes' },
   { ficha: 'componentes_nacionales', dice: 'Resolución N° 1868-2019-TCE-S3, régimen anterior', ahora: '| Resolución N° 1868-2019-TCE-S3, régimen anterior → El cuadro incluía puntos para el tramo de 90 % a 95 %, pero la Sala no se pronunció sobre ese tramo: declaró improcedente el recurso y puso los defectos de las bases en conocimiento del titular de la entidad. No sirve para autorizar puntos por el mínimo.', entera: true },
   { ficha: 'preferencia_consumidores', dice: 'Resolución N° 1868-2019-TCE-S3, régimen anterior', ahora: '| Resolución N° 1868-2019-TCE-S3, régimen anterior → Las bases omitieron la preferencia de los consumidores beneficiarios. La mayoría declaró improcedente el recurso, pero advirtió que ese criterio de la Ley N° 27470 es obligatorio y lo puso en conocimiento del titular de la entidad. La nulidad del ítem la propuso solo el voto en discordia: no se cita como decisión de la Sala.', entera: true },
+  // Con las diez que faltaban, cargadas el mismo día.
+  { ficha: 'servicios_repuestos', dice: ' en ⟨nombre⟩ o zonas colindantes', ahora: ' en la región de la entidad o en zonas colindantes' },
+  { ficha: 'servicios_repuestos', dice: 'por un taller en ⟨nombre⟩ y', ahora: 'por un taller en el distrito y' },
+  { ficha: 'garantia_comercial', dice: 'Según la distinción expresa que hizo después la Quinta Sala, el postor había modificado desde cuándo se computaba la garantía.', ahora: 'El postor contó la garantía desde la entrega y no desde la conformidad, como pedían las bases, y dejó fuera los vicios ocultos.' },
 ];
