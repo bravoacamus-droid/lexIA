@@ -32,14 +32,17 @@
  *     consorcio con el porcentaje de obligaciones explícito, la experiencia
  *     se excluye y se recalcula. Antes se computaba al 100 %, con tope en
  *     lo declarado.
- *   · Pregunta 6, copia ilegible: no acredita ni se subsana (Resolución
- *     N° 8070-2026-TCP-S3), como ya se hacía.
+ *   · Pregunta 6, copia ilegible: no se computa mientras no se lea. Desde el
+ *     30/12/2026, si de ella depende llegar a lo exigido, decide el comité con
+ *     las dos posiciones del Tribunal (`copia_ilegible`, en
+ *     `criterios-resueltos.ts`); antes no se admitía subsanar.
  * Dentro de la lectura general el modelo no hacía esta cuenta. Aquí una
  * consulta corta lista cada contratación con sus documentos y montos, y
  * las reglas las aplica el código.
  */
 import { generateText } from 'ai';
 import { chatModel } from '@/lib/ai/gemini';
+import { criterioEnTexto, CRITERIOS } from '@/lib/normativa/criterios-resueltos';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import type { ContratacionEvaluada, EstadoDeLaPieza, FichaRequisito, Resultado } from './etapas';
 import { aniosDeLaExperiencia, fechaDeReferencia, juzgarAntiguedad, type Antiguedad } from './antiguedad';
@@ -119,6 +122,8 @@ export interface Contratacion {
   reorganizacion?: Reorganizacion;
   /** Su cierre solo dice el monto contratado, no el ejecutado, facturado o pagado. */
   soloContratado?: { monto: number; comprobado: boolean };
+  /** Lo que diría su cierre si la copia se leyera: no se computa, y decide el comité. */
+  ilegible?: number;
 }
 
 const CONTRATADO = /(?:monto|importe|valor|precio)\s+(?:total\s+)?(?:contractual|contratad[oa]|adjudicad[oa]|del?\s+(?:l?a?\s*)?(?:contrato|orden|[íi]tem))(?!\s*(?:final|actualizad|vigente))/i;
@@ -1036,6 +1041,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
           // lee y la transcripción la devolvió con montos nítidos.
           let cierre = Number(r.montoQueConsta) || 0;
           let notaCierre = '';
+          let sinLeer = 0;
           // Las que el modelo dio y las que por su texto son conformidades,
           // constancias o actas de esta contratación (no facturas ni notas
           // de pago): EDDU tiene tres conformidades, una por entrega, y la
@@ -1089,7 +1095,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             const notas2: string[] = [];
             if (deficientes.length) {
               notas2.push(
-                `${deficientes.length === 1 ? 'la conformidad de la página' : 'las conformidades de las páginas'} ${deficientes.map((q) => q.pagina).join(', ')} ${deficientes.length === 1 ? 'es una copia' : 'son copias'} de calidad deficiente (${deficientes.map((q) => q.motivo).filter(Boolean).join('; ').slice(0, 400)}): no permite${deficientes.length === 1 ? '' : 'n'} dar fe de quién la emite, su cargo, el contrato al que se refiere, si es parcial o total ni su monto, y no acredita${deficientes.length === 1 ? '' : 'n'} la prestación; el postor responde por la legibilidad de su oferta y el comité no debe adivinar su contenido ni dar plazo de subsanación cuando afecta un requisito de calificación (Resolución N° 8070-2026-TCP-S3)`,
+                `${deficientes.length === 1 ? 'la conformidad de la página' : 'las conformidades de las páginas'} ${deficientes.map((q) => q.pagina).join(', ')} ${deficientes.length === 1 ? 'es una copia' : 'son copias'} de calidad deficiente (${deficientes.map((q) => q.motivo).filter(Boolean).join('; ').slice(0, 400)}): no permite${deficientes.length === 1 ? '' : 'n'} dar fe de quién la emite, su cargo, el contrato al que se refiere, si es parcial o total ni su monto, y no acredita${deficientes.length === 1 ? '' : 'n'} la prestación; el postor responde por la legibilidad de su oferta y el comité no debe adivinar su contenido`,
               );
             }
             // Solo baja, y solo si alguna página es deficiente: que la
@@ -1102,6 +1108,7 @@ ${suyas.join('\n').slice(0, 120_000)}`,
                   ? `con las conformidades que sí se leen (${legibles.map((x) => `página ${x.pagina}: ${soles(x.montoConforme)}`).join('; ')}) consta ${soles(leido)}, no ${soles(cierre)}`
                   : 'ninguna conformidad se puede leer con certeza',
               );
+              sinLeer = cierre - leido;
               cierre = leido;
             }
             notaCierre = notas2.join('; ');
@@ -1221,6 +1228,8 @@ ${suyas.join('\n').slice(0, 120_000)}`,
             ...(ajeno ? { contratistaAjeno: ajeno } : {}),
             ...(reorganizacion ? { reorganizacion } : {}),
             ...(soloContratado && !(consta > 0) && !descarte ? { soloContratado } : {}),
+            // Si los pagos cubren lo que el cierre no deja leer, no falta nada.
+            ...(sinLeer > 0 && !descarte && cierre + sinLeer - consta > 1 ? { ilegible: Math.round((cierre + sinLeer - consta) * 100) / 100 } : {}),
           };
         } catch {
           return null;
@@ -1267,6 +1276,9 @@ export function cuentaDeLaExperiencia(args: {
   // Las que solo acreditan el monto contratado, y cuánto suman.
   const soloContratados: string[] = [];
   let montoContratado = 0;
+  // Las que tienen el cierre en una copia que no se lee, y cuánto sumarían.
+  const ilegibles: string[] = [];
+  let montoIlegible = 0;
   // Lo computado de contrataciones cuya similitud no es segura.
   let dudoso = 0;
   const dudosas: string[] = [];
@@ -1321,6 +1333,18 @@ export function cuentaDeLaExperiencia(args: {
       anota(`es un contrato de obra y el objeto convocado es un bien; no se computa.`);
       fila.estado = 'no_computa';
       continue;
+    }
+    // Solo si no cae por otra razón: la fecha, el consorcio o la titularidad.
+    if (c.ilegible && c.antiguedad?.estado !== 'fuera' && !c.consorcioSinPorcentaje && c.reorganizacion?.efecto !== 'no_computa') {
+      const propio = (c.ilegible * c.participacion) / 100;
+      const yaCuenta = ((c.montoQueConsta ?? 0) * c.participacion) / 100;
+      ilegibles.push(nombre);
+      montoIlegible += c.montoDeclarado ? Math.max(0, Math.min(propio, c.montoDeclarado - yaCuenta)) : propio;
+      if (c.montoQueConsta === null) {
+        anota(`${c.notas.join('; ').replace(/\.$/, '')}; mientras no se lea, su monto no se computa.`);
+        fila.estado = 'por_verificar';
+        continue;
+      }
     }
     if (c.montoQueConsta === null && c.soloContratado) {
       anota(
@@ -1526,6 +1550,15 @@ export function cuentaDeLaExperiencia(args: {
         `Con el monto contratado de ${soloContratados.join('; ')} se alcanzaría lo exigido. Según la Resolución N° 3723-2026-TCP-S4 no se computa y el postor no cumple; el comité debe confirmarlo en ${soloContratados.length === 1 ? 'ese documento' : 'esos documentos'} o motivar otra posición.`,
       );
     }
+    // La copia que no se lee: el Tribunal tiene dos posiciones sobre si se
+    // subsana, y César pidió mostrarlas las dos (30/12/2026).
+    if (resultado === 'no_cumple' && ilegibles.length > 0 && computable + montoIlegible >= exigido) {
+      resultado = 'revision_humana';
+      const c = CRITERIOS.find((x) => x.id === 'copia_ilegible')!;
+      observaciones.push(
+        `Sin ${ilegibles.length === 1 ? 'el documento ilegible' : 'los documentos ilegibles'} de ${ilegibles.join('; ')} se acreditan ${fmt(computable)}; si se ${ilegibles.length === 1 ? 'leyera' : 'leyeran'}, se alcanzaría lo exigido. ${criterioEnTexto(c)} El comité decide cuál aplica y lo motiva.`,
+      );
+    }
     conclusion = `Conclusión: ${resultado === 'cumple' ? 'cumple' : resultado === 'revision_humana' ? 'queda para el comité' : 'NO CUMPLE'} — monto computable ${fmt(computable)} frente a ${fmt(exigido)} exigidos${esMype && mype ? ' (monto para MYPE)' : ''}.`;
   } else {
     // Sin el monto exigido no se decide por código: se deja lo que concluyó
@@ -1586,6 +1619,6 @@ export function cuentaDeLaExperiencia(args: {
     confianza: resultado === 'cumple' ? ficha.confianza : 'media',
     verificada: true,
     // Para el factor que puntúa el monto: solo si la cuenta quedó cerrada.
-    ...(porRevisar.length === 0 && fallidas === 0 && dudoso === 0 && excluido === 0 ? { montoComputable: Math.round(computable * 100) / 100 } : {}),
+    ...(porRevisar.length === 0 && fallidas === 0 && dudoso === 0 && excluido === 0 && montoIlegible === 0 ? { montoComputable: Math.round(computable * 100) / 100 } : {}),
   };
 }

@@ -15,6 +15,7 @@ import { avisoDelVoto, avisoDeResolutivas, conMotivosTextuales, fragmentosDeVoto
 import { avisoDeObras, listadoDeEspecialidades, obrasDeLaPregunta } from '@/lib/ai/especialidad-de-obras';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '@/lib/ai/montos-vigentes';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '@/lib/ai/acuerdos-que-unifican';
+import { avisoDeLasPosiciones, pasajesDeLasPosiciones, puntosDivididos } from '@/lib/ai/posiciones-del-tribunal';
 import { buildChatSystemPrompt, TITLE_SYSTEM_PROMPT } from '@/lib/ai/prompts';
 import type { ChatSource, NormativeDocType } from '@/lib/supabase/types';
 import type { ProfileRole } from '@/lib/auth/session';
@@ -1464,6 +1465,19 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     }
   }
 
+  // Un punto en que el Tribunal tiene dos posiciones y César pidió mostrarlas
+  // (`posiciones-del-tribunal.ts`, 30/12/2026). El [N] se busca al armar el
+  // prompt: lo que se ponga delante después no lo descuadra.
+  const divididos = unificados.length ? [] : puntosDivididos(lastUser.content);
+  const deLasPosiciones = divididos.length ? await pasajesDeLasPosiciones(supabase, divididos) : [];
+  if (deLasPosiciones.length > 0) {
+    const suyos = new Set(deLasPosiciones.map((f) => f.id));
+    sources = [
+      ...deLasPosiciones.map((f) => ({ chunk_id: f.id, doc_id: f.document_id, doc_title: f.title, doc_type: 'resolucion_tce' as ChatSource['doc_type'], doc_number: f.number, snippet: f.content })),
+      ...sources.filter((s) => !suyos.has(s.chunk_id)),
+    ];
+  }
+
   // Los topes de los procedimientos y la UIT, con la norma del año y la fecha
   // de hoy (`montos-vigentes.ts`, 24/12/2026).
   let avisoMontos = '';
@@ -1654,6 +1668,7 @@ SOBRE "${frase}": se han recuperado ${documentos} documentos que contienen esa e
     avisoResolutivas +
     avisoDelVoto(sources.flatMap((s, i) => (votos.has(s.chunk_id) ? [{ n: i + 1, voto: votos.get(s.chunk_id)! }] : []))) +
     avisoUnificado +
+    avisoDeLasPosiciones(divididos, deLasPosiciones, (id) => sources.findIndex((s) => s.chunk_id === id) + 1) +
     avisoMontos +
     avisoContenido +
     avisoObras +

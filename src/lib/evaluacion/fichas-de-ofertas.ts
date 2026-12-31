@@ -22,7 +22,7 @@
  * `CORRECCIONES` y `LO_POSTERIOR`.
  */
 import type { Etapa } from './etapas';
-import { criterioEnTexto, criteriosDe, REGLA_DE_POSICIONES } from '@/lib/normativa/criterios-resueltos';
+import { criterioEnTexto, CRITERIOS, criteriosDe, REGLA_DE_POSICIONES } from '@/lib/normativa/criterios-resueltos';
 import type { ExigenciaBases } from './motor';
 
 const plano = (t: string) =>
@@ -131,10 +131,10 @@ export function capitulosDe(etapa: Etapa, e: Pick<ExigenciaBases, 'id' | 'requis
 
 /**
  * Frases de la guía que chocan con lo que César respondió a una pregunta
- * directa. La copia ilegible de una conformidad o certificado no acredita y no
- * se subsana (pregunta 6, 11/12/2026; Resolución N° 8070-2026-TCP-S3): la guía
- * la vuelve a poner como subsanable, y mientras él no diga cuál manda queda la
- * respuesta. El ISO 37001 ya lo unificó la Sala Plena.
+ * directa. La guía pone la copia ilegible de una conformidad o certificado como
+ * subsanable; el Tribunal tiene dos posiciones y César pidió mostrarlas las dos
+ * (30/12/2026): el punto sale de esos renglones y entra con `SIEMPRE`. El ISO
+ * 37001 ya lo unificó la Sala Plena.
  */
 export const CORRECCIONES: Array<{ id: string; dice: string; ahora: string }> = [
   { id: 'experiencia_postor', dice: 'Error de escritura en el anexo, copia ilegible o dato incompleto', ahora: 'Error de escritura en el anexo o dato incompleto' },
@@ -151,11 +151,11 @@ const textoVigente = (id: string, texto: string) => CORRECCIONES.filter((c) => c
 /** Lo que rige por encima de las matrices, según la etapa. */
 const LO_POSTERIOR: Record<Etapa, string> = {
   admision:
-    'César, 30/12/2026: si la estructura de costos o el desagregado del precio no cuadra, hay dos posiciones del Tribunal (están abajo): expón las dos, no prefieras ninguna y deja el requisito en "revision_humana".',
+    'César, 30/12/2026: si la estructura de costos o el desagregado del precio no cuadra, hay dos posiciones del Tribunal (están abajo): expón las dos, no prefieras ninguna y deja el requisito en "revision_humana". El Anexo N° 6 con el precio solo en números, si es uno y claro, es "cumple": no hay nada que subsanar (Resolución N° 3920-2026-TCP-S2).',
   calificacion:
-    'César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado no acredita lo exigido y no se subsana (Resolución N° 8070-2026-TCP-S3).',
+    'César, 30/12/2026, manda sobre las matrices: si de una copia ilegible depende que se cumpla lo exigido, hay dos posiciones del Tribunal (están abajo): expón las dos y deja el requisito en "revision_humana". El compromiso de alquiler sin la firma de quien alquila no acredita la disponibilidad ni se subsana: "no_cumple". Lo mismo si falta la firma de un copropietario; que falte la del postor que toma el bien no lo invalida, si las Bases no la piden (Resolución N° 5119-2026-TCP-S1).',
   evaluacion:
-    'César, 29/12/2026: el sustento de un factor que está sin terminar («espacio reservado», «captura pendiente») o que es simulado no acredita nada: 0 puntos definitivos, no provisionales, diciendo la frase y la página. César, 11/12/2026, manda sobre las matrices: la copia ilegible de una conformidad, constancia o certificado de experiencia, formación o capacitación no acredita y no se subsana (Resolución N° 8070-2026-TCP-S3). Y el documento que acredita un factor y que el postor no adjuntó no se subsana, aunque lo haya declarado y ya existiera: 0 puntos por él. Solo se subsana un defecto formal de un documento que ya obra en la oferta (art. 78 del Reglamento). César, 14/12/2026: si las Bases piden constancia de siembra para el factor de componentes nacionales, vale la de la Gerencia o Dirección Regional de Agricultura de un gobierno regional; cada insumo nacional declarado que se siembra necesita la suya y solo cuenta la proporción del insumo acreditado; el que no se siembra (fosfato, vitaminas, minerales) se acredita con la declaración jurada, que se presume veraz salvo prueba en contrario. César, 30/12/2026: todo 0 y todo puntaje menor al máximo dicen su motivo concreto: qué documento se revisó y en qué página, qué piden las Bases y en qué no coinciden. «NO» o «difiere de lo solicitado» no motivan y anulan la evaluación (Resoluciones N° 5423-2026-TCP-S2, N° 3889-2026-TCP-S3, N° 3099-2026-TCP-S5, N° 68-2026-TCP-S6 y N° 7189-2025-TCP-S4). Tampoco se exige lo que las Bases no piden.',
+    'César, 29/12/2026: el sustento de un factor que está sin terminar («espacio reservado», «captura pendiente») o que es simulado no acredita nada: 0 puntos definitivos, no provisionales, diciendo la frase y la página. César, 30/12/2026, manda sobre las matrices: si de una copia ilegible depende el puntaje, hay dos posiciones del Tribunal (están abajo): expón las dos, pon los puntos que se alcanzan sin ese documento y deja el factor en "revision_humana". César, 11/12/2026: el documento que acredita un factor y que el postor no adjuntó no se subsana, aunque lo haya declarado y ya existiera: 0 puntos por él. Solo se subsana un defecto formal de un documento que ya obra en la oferta (art. 78 del Reglamento). César, 14/12/2026: si las Bases piden constancia de siembra para el factor de componentes nacionales, vale la de la Gerencia o Dirección Regional de Agricultura de un gobierno regional; cada insumo nacional declarado que se siembra necesita la suya y solo cuenta la proporción del insumo acreditado; el que no se siembra (fosfato, vitaminas, minerales) se acredita con la declaración jurada, que se presume veraz salvo prueba en contrario. César, 30/12/2026: todo 0 y todo puntaje menor al máximo dicen su motivo concreto: qué documento se revisó y en qué página, qué piden las Bases y en qué no coinciden. «NO» o «difiere de lo solicitado» no motivan y anulan la evaluación (Resoluciones N° 5423-2026-TCP-S2, N° 3889-2026-TCP-S3, N° 3099-2026-TCP-S5, N° 68-2026-TCP-S6 y N° 7189-2025-TCP-S4). Tampoco se exige lo que las Bases no piden.',
 };
 
 /** Qué criterios de `criterios-resueltos.ts` tocan a cada etapa. */
@@ -164,6 +164,9 @@ const CRITERIOS_DE_LA_ETAPA: Record<Etapa, string[]> = {
   calificacion: ['licencia_infraestructura', 'monto_contratado', 'declaracion_de_reorganizacion'],
   evaluacion: ['monto_contratado', 'iso_37001', 'hito_del_plazo', 'estructura_de_costos', 'letras_y_precios_unitarios'],
 };
+
+/** Los que no dependen del requisito: cualquier documento puede venir ilegible. */
+const SIEMPRE = CRITERIOS.filter((c) => c.id === 'copia_ilegible');
 
 /** Los estados de la guía en los cuatro resultados de la ficha. */
 const ESTADOS: Record<Etapa, string> = {
@@ -179,7 +182,7 @@ export function matricesParaEtapa(etapa: Etapa, exigencias: ExigenciaBases[]): s
   const ids = [...new Set(exigencias.flatMap((e) => capitulosDe(etapa, e)))];
   // Los puntos en que las salas se contradicen y que César ya revisó (doc
   // 30, 22/12/2026): mandan sobre la matriz si dicen otra cosa.
-  const deCesar = criteriosDe(exigencias.map((e) => `${e.requisito} ${e.reglaBases ?? ''} ${e.documento ?? ''}`).join('\n'), CRITERIOS_DE_LA_ETAPA[etapa]);
+  const deCesar = [...SIEMPRE, ...criteriosDe(exigencias.map((e) => `${e.requisito} ${e.reglaBases ?? ''} ${e.documento ?? ''}`).join('\n'), CRITERIOS_DE_LA_ETAPA[etapa])];
   if (ids.length === 0) return '';
   // Import diferido: son 700 KB que no hacen falta al solo leer las Bases.
   // eslint-disable-next-line @typescript-eslint/no-var-requires

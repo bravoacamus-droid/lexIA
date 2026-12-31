@@ -18,7 +18,9 @@ import { idsOcultos } from '@/lib/normativa/ocultos';
 import { createAdminClient } from '@/lib/supabase/server';
 import { avisoPorContenido, pedidoPorContenido, pronunciamientosPorContenido } from './pronunciamientos-por-contenido';
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from './montos-vigentes';
+import { criterioEnTexto } from '@/lib/normativa/criterios-resueltos';
 import { acuerdosQueUnifican, puntosUnificados, quedoAtras } from './acuerdos-que-unifican';
+import { pasajesDeLasPosiciones, puntosDivididos } from './posiciones-del-tribunal';
 import { embedOne } from '@/lib/ai/embeddings';
 import { expandLegalQuery, tipoDeFoco } from '@/lib/ai/query-expansion';
 import { rewriteToLegalQueries } from '@/lib/ai/query-rewrite';
@@ -430,6 +432,26 @@ export async function searchNormativa(
     snippet: f.content,
     similarity: 1,
   }));
+
+  // Un punto con dos posiciones del Tribunal: las dos, como en el chat. En la
+  // voz van dos resoluciones por posición: más no se alcanza a decir.
+  const divididos = unificados.length || (filterType && filterType !== 'resolucion_tce') ? [] : puntosDivididos(opts.query);
+  const deLasPosiciones = divididos.length ? await pasajesDeLasPosiciones(admin, divididos) : [];
+  if (deLasPosiciones.length > 0) {
+    const suyos = new Set(deLasPosiciones.map((f) => f.content));
+    rows = rows.filter((r) => !suyos.has(r.content));
+    const lasDos = [1, 2].flatMap((n) => deLasPosiciones.filter((f) => f.posicion === n).slice(0, 2));
+    comoResultado.push(
+      ...lasDos.map((f, i): NormativaSearchResult => ({
+        type: 'resolucion_tce',
+        documentId: f.document_id,
+        citation: f.number ?? f.title,
+        title: `${f.title} (posición ${f.posicion} de 2: el Tribunal no es uniforme en este punto)`,
+        snippet: i === 0 ? `${divididos.map((c) => `${criterioEnTexto(c)} ${c.regla}`).join(' ')}\nDi las dos posiciones; no elijas una.\n\n${f.content}` : f.content,
+        similarity: 1,
+      })),
+    );
+  }
 
   // La norma del año para los topes y la UIT, con la fecha de hoy.
   const temaMontos = filterType ? null : temaDeMontos(opts.query);

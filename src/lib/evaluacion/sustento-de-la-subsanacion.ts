@@ -51,6 +51,17 @@ interface Caso {
 
 const CASOS: Caso[] = [
   {
+    // Lo que pidió la Resolución N° 9547-2026-TCP-S2 (fundamento 14) al ordenar
+    // la subsanación. El otro criterio va al comité, no a la carta.
+    si: /ilegib|\b(?:no|poco) (?:es|son|resultan?) legible|copia (?:mas )?legible|\bno se (?:puede |pueden )?leen?r?\b/,
+    sustento: {
+      numeral: '78.1',
+      regla: 'Se pide el mismo documento en una copia legible: el dato ya está en el original y no se agrega nada a la oferta.',
+      condicion: 'Debe ser el mismo documento que obra en la oferta, con la firma, los nombres y los datos legibles, sin cambiar su contenido ni agregar información.',
+      aviso: 'Hay dos posiciones del Tribunal: se subsana si lo ilegible es la firma o el nombre de quien suscribe (Resoluciones N° 9547-2026-TCP-S2 y N° 4104-2026-TCP-S1), o no se subsana (Resoluciones N° 5037-2025-TCP-S6, N° 7299-2025-TCP-S6 y N° 8070-2026-TCP-S3). El comité motiva cuál aplica. Los precios ilegibles de la oferta económica no se subsanan (Resolución N° 8418-2025-TCP-S2).',
+    },
+  },
+  {
     si: /legaliza/,
     sustento: {
       numeral: '78.1',
