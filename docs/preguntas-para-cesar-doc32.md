@@ -43,7 +43,7 @@ las respondió el mismo día:
 | Copia ilegible de una conformidad o certificado | Hay dos posiciones y se consideran en todas las funcionalidades | Se muestran las dos en ofertas, consultas, ejecución, chat y voz. Si de esa copia depende llegar a lo exigido, decide el comité; si no, no hay nada que decidir (`copia_ilegible`, en `criterios-resueltos.ts`). Reemplaza la respuesta del 11/12/2026 |
 | Resolución N° 4245-2026-TCP-S5 | Mostrar lo que resolvió la mayoría | Ya se hacía: el voto en discordia no se cita como criterio de la Sala |
 | Resolución N° 7392-2026-TCP-S1 | Citarla como indica la resolución | Ya se hacía: confirmó la no admisión |
-| Fuentes que no están en la biblioteca | Cargarlas todas | Cargadas 37 y cotejadas con la guía. Las demás ya estaban, salvo una que es un dictamen. Al revisar aparecieron diez más (abajo) |
+| Fuentes que no están en la biblioteca | Cargarlas todas | Cargadas 37 y cotejadas con la guía. Las demás ya estaban, salvo una que es un dictamen. Al revisar aparecieron diez más, también cargadas |
 | Compromiso de alquiler sin la firma de quien alquila | Se descalifica | Ya se hacía. Que falte la firma del postor es otra cosa: la Resolución N° 5119-2026-TCP-S1 la aceptó |
 
 De las resoluciones que citó sobre la copia ilegible:
@@ -64,12 +64,9 @@ Al leer las fuentes cargadas, la guía no coincidía en esto y se corrigió:
   certificado de saneamiento con la oferta y lo pasó al perfeccionamiento.
 - **N° 3179-2022-TCE-S4**: el domicilio está en los fundamentos 18 a 25.
 
-Faltan en la biblioteca diez fuentes de la guía, y lo que se apoyaba en ellas no
-sale en las fichas hasta tenerlas: resoluciones N° 480-2024-TCE-S6,
-N° 2048-2024-TCE-S4, N° 2381-2024-TCE-S5, N° 2474-2024-TCE-S6,
-N° 3004-2024-TCE-S1, N° 3827-2024-TCE-S6, N° 3843-2024-TCE-S2,
-N° 4317-2023-TCE-S6 y N° 4799-2024-TCE-S6, y Pronunciamiento
-N° 337-2019/OSCE-DGR.
+Las diez que aparecieron al revisar (nueve resoluciones de 2023 y 2024 y el
+Pronunciamiento N° 337-2019/OSCE-DGR) se cargaron el mismo día y dicen lo que la
+guía les atribuye. Ya no falta ninguna.
 
 ## Lo que salió al comprobar las respuestas
 
