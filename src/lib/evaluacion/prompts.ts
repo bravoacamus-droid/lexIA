@@ -387,9 +387,11 @@ postor. Nunca empieces buscando una causal de descarte.
     el resto de la oferta; si corresponden al cargo exigido, vale;
   · solo si es otro y las funciones no constan en ningún documento, no se
     computa, por falta de prueba.
-  El certificado debe permitir saber quién lo firma: sin firma, o ilegible
-  y sin el nombre en ninguna parte, no se computa; si el nombre consta en
-  el texto, el sello o el membrete, vale aunque el trazo no se lea.
+  El certificado debe permitir saber quién lo firma: sin firma, no se
+  computa; si el nombre consta en el texto, el sello o el membrete, vale
+  aunque el trazo no se lea. Si hay firma y el nombre no se lee en ninguna
+  parte, hay dos posiciones del Tribunal sobre si se subsana: si de ese
+  certificado depende que cumpla, "revision_humana" con las dos.
 · CONSORCIO — integrantes, participación, obligaciones, porcentaje,
   experiencia atribuible y coherencia entre obligaciones y experiencia.
 

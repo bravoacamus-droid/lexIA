@@ -26,7 +26,7 @@
 import { generateText } from 'ai';
 import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
-import { cargoCoincide, defectoDeFirma, pideTipoDeObra, soloFaltanFunciones, type FirmaLeida } from './cargo-y-firma';
+import { cargoCoincide, defectoDeFirma, firmaIlegible, pideTipoDeObra, soloFaltanFunciones, type FirmaLeida } from './cargo-y-firma';
 import { plano } from './equipos';
 import { paginasDonde, preguntarALasPaginas, type LectorDePaginas } from './lectura-visual';
 import { NOMBRE_ESPECIALIDAD, clasificarObra, fraseDelJuicio, juzgarEspecialidad, type Exigida } from './especialidades-de-obra';
@@ -549,7 +549,10 @@ ${suyas.map((p) => p.slice(0, 6000)).join('\n\n')}`,
             if (!defectoDeFirma(leida)) return x;
             const vista = await firmaEnLaImagen(x, profesional, texto, lector);
             if (!vista) return { ...x, enDuda: x.enDuda ?? `según el texto leído, ${defectoDeFirma(leida)}` };
-            const defecto = defectoDeFirma({ firma: vista.firma, emisor: vista.emisor || leida.emisor });
+            const final: FirmaLeida = { firma: vista.firma, emisor: vista.emisor || leida.emisor };
+            const defecto = defectoDeFirma(final);
+            // Ilegible no es lo mismo que sin firma: decide el comité (César, 30/12/2026).
+            if (defecto && firmaIlegible(final)) return { ...x, enDuda: [x.enDuda, defecto].filter(Boolean).join('; ') };
             return defecto ? { ...x, sinEmisor: defecto } : x;
           }),
         );

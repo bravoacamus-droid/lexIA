@@ -114,8 +114,9 @@ const cal = matricesParaEtapa('calificacion', [
   { id: 'infraestructura_estrategica', requisito: 'Infraestructura estratégica', reglaBases: '' },
   { id: 'formacion_academica_personal_clave', requisito: 'Formación académica del personal clave', reglaBases: '' },
 ]);
-ok(!/Puede subsanarse[^.]*copia ilegible/i.test(cal) && !/aportar una copia legible/i.test(cal), 'la copia ilegible ya no se presenta como subsanable en calificación');
-ok(/8070-2026-TCP-S3/.test(cal), 'y se cita la Resolución N° 8070-2026-TCP-S3');
+ok(!/Puede subsanarse[^.]*copia ilegible/i.test(cal) && !/aportar una copia legible/i.test(cal), 'la copia ilegible no se presenta como subsanable sin más en calificación');
+ok(/Posición 1: Se subsana[^]*9547-2026-TCP-S2[^]*Posición 2: No se subsana[^]*8070-2026-TCP-S3/.test(cal), 'van las dos posiciones, con sus resoluciones (César, 30/12/2026)');
+ok(/compromiso de alquiler sin la firma de quien alquila[^.]*"no_cumple"/.test(cal) && /5119-2026-TCP-S1/.test(cal), 'el compromiso sin la firma de quien alquila no se subsana; la del postor es otra cosa');
 ok(/corresponde descalificar → "no_cumple"/.test(cal), 'los estados de la guía van traducidos a los de la ficha');
 ok(!/GARANTÍA COMERCIAL|Registro Sanitario vigente/i.test(cal), 'solo van los capítulos pedidos');
 ok(matricesParaEtapa('evaluacion', [{ id: 'x', requisito: 'Desempeño del proveedor', reglaBases: '' }]) === '', 'sin capítulo, sin bloque');

@@ -29,6 +29,7 @@ import { avisoDeFigura, bloqueDelTema, buscarFuentesDelTema, casosParaElModelo, 
 import { aniosDeLaPregunta, avisoDeMontos, normasDeMontos, temaDeMontos } from '../../src/lib/ai/montos-vigentes';
 import { MONTOS } from '../../src/lib/normativa/montos-del-anio';
 import { acuerdosQueUnifican, avisoDelAcuerdo, puntosUnificados, quedoAtras } from '../../src/lib/ai/acuerdos-que-unifican';
+import { avisoDeLasPosiciones, pasajesDeLasPosiciones, puntosDivididos, type PasajeDeLaPosicion } from '../../src/lib/ai/posiciones-del-tribunal';
 import { embedOne } from '../../src/lib/ai/embeddings';
 import type { ChatSource } from '../../src/lib/supabase/types';
 import {
@@ -781,6 +782,18 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
     ];
   }
 
+  // Las dos posiciones del Tribunal, como en la ruta.
+  const divididos = unificados.length ? [] : puntosDivididos(pregunta);
+  const deLasPosiciones = divididos.length ? await pasajesDeLasPosiciones(admin, divididos) : [];
+  if (deLasPosiciones.length > 0) {
+    const suyos = new Set(deLasPosiciones.map((f) => f.id));
+    fuentes = [
+      ...deLasPosiciones.map((f) => ({ chunk_id: f.id, doc_id: f.document_id, doc_title: f.title, doc_type: 'resolucion_tce' as ChatSource['doc_type'], doc_number: f.number, snippet: f.content })),
+      ...fuentes.filter((s) => !suyos.has(s.chunk_id)),
+    ];
+    POSICIONES.set(pregunta, deLasPosiciones);
+  }
+
   // Las normas de los montos del año, como en la ruta.
   const temaMontos = temaDeMontos(pregunta);
   const normas = temaMontos ? await normasDeMontos(admin, temaMontos, aniosDeLaPregunta(pregunta)) : [];
@@ -870,6 +883,7 @@ export async function recuperar(pregunta: string): Promise<ChatSource[]> {
 }
 
 const AVISOS = new Map<string, string>();
+const POSICIONES = new Map<string, PasajeDeLaPosicion[]>();
 const MOTIVOS = new Map<string, Map<string, string>>();
 
 const ELEGIDOS = new Map<string, { docs: DocumentoPorContenido[]; primera: number }>();
@@ -891,7 +905,7 @@ export function avisoUnificado(pregunta: string, fuentes: ChatSource[]): string 
 
 export async function responder(pregunta: string): Promise<{ texto: string; fuentes: ChatSource[] }> {
   const fuentes = await recuperar(pregunta);
-  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes) + avisoMontos(pregunta, fuentes) + avisoPorContenido(ELEGIDOS.get(pregunta)?.docs ?? [], ELEGIDOS.get(pregunta)?.primera ?? 1) + (AVISOS.get(pregunta) ?? '') + avisoDeFigura(pregunta);
+  const system = buildChatSystemPrompt(fuentes, null, [], null) + avisoUnificado(pregunta, fuentes) + avisoDeLasPosiciones(puntosDivididos(pregunta), POSICIONES.get(pregunta) ?? [], (id) => fuentes.findIndex((s) => s.chunk_id === id) + 1) + avisoMontos(pregunta, fuentes) + avisoPorContenido(ELEGIDOS.get(pregunta)?.docs ?? [], ELEGIDOS.get(pregunta)?.primera ?? 1) + (AVISOS.get(pregunta) ?? '') + avisoDeFigura(pregunta);
   const { text } = await generateText({
     model: chatModel,
     system,

@@ -139,7 +139,8 @@ export const CLASSIFICATION_RULES: ClassifyRule[] = [
     // entraron como `resolucion` genérica en vez de `resolucion_tce`,
     // que es lo que la jerarquía y los filtros esperan.
     urlPattern: /resoluciones[-_]tc[ep]|\d+[-_]\d{4}[-_]tc[ep][-_]s\d|resolucion[-_]n[-_°º]?\s?\d+.*tc[ep]/i,
-    textPattern: /^resoluci[oó]n\s+n[°º.]?\s*\d+.*tc[ep]/i,
+    // «N.°» lleva dos signos: así titula gob.pe las antiguas (30/12/2026).
+    textPattern: /^resoluci[oó]n\s+n[°º.]{0,2}\s*\d+.*tc[ep]/i,
     label: 'Resolución TCE',
   },
 

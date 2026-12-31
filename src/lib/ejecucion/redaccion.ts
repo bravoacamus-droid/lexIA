@@ -17,7 +17,7 @@
  * «no se encuentra acreditado documentalmente»— y lo que falta queda
  * como hueco entre corchetes, que el Word pinta en rojo.
  */
-import { REGLA_DE_POSICIONES } from '@/lib/normativa/criterios-resueltos';
+import { bloqueDeCriterios } from '@/lib/normativa/criterios-resueltos';
 import { ACTUACIONES, CLASES, PERFILES, TIPOS_CONTRATACION, type Actuacion, type Finalidad, type Perfil } from './catalogo';
 import { pedirJSON } from './modelo';
 import { fechaLarga, hoyISO } from './regimen';
@@ -352,7 +352,7 @@ ${analisisEnTexto(a)}
 
 SUSTENTO NORMATIVO:
 ${a.sustento || '(sin sustento: no cites números de artículo; escribe «[precisar artículo]»)'}
-${REGLA_DE_POSICIONES}
+${bloqueDeCriterios(d.pedido, ['copia_ilegible'])}
 
 FORMA:
 ${instruccionesDelTipo(d.tipo, a, d.perfil)}

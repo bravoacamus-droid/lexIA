@@ -89,7 +89,27 @@ interface Situacion<T> {
 
 // ── Experiencia del postor ──────────────────────────────────────────────────
 
+/** Las dos posiciones sobre la copia ilegible, cada una con su fuente (César, 30/12/2026). */
+const ILEGIBLE = /ilegible|calidad deficiente|no (?:es|resulta) legible/i;
+const DOS_POSICIONES_DE_LO_ILEGIBLE = (o: { publico?: boolean } = {}): SustentoDelDocumento[] => [
+  {
+    fuente: o.publico ? 'Resolución N° 9547-2026-TCP-S2' : 'Resolución N° 4104-2026-TCP-S1',
+    criterio: o.publico
+      ? 'Posición 1, se subsana: si no se leen la firma ni el nombre de quien suscribe la constancia, pero sí la prestación, el monto y las fechas, el defecto es formal. Se pide la misma constancia legible, sin cambiar su contenido.'
+      : 'Posición 1, se subsana: que no se lean las firmas ni los nombres de quienes suscriben el certificado es un error formal si sí se leen la persona, el cargo y las fechas.',
+    aplicacion: 'El comité comprueba si lo que no se lee es solo quién suscribe y si ese dato está en el original.',
+  },
+  {
+    fuente: o.publico ? 'Resolución N° 7299-2025-TCP-S6' : 'Resolución N° 5037-2025-TCP-S6',
+    criterio: o.publico
+      ? 'Posición 2, no se subsana: el postor responde por la legibilidad de su oferta, y unos comprobantes en los que no se leen el monto ni el objeto no acreditan la experiencia.'
+      : 'Posición 2, no se acepta: si no se puede identificar a quien suscribe el certificado, ni ampliando la imagen, el documento no es idóneo para acreditar la experiencia.',
+    aplicacion: 'Si el comité aplica esta posición, el documento no se computa.',
+  },
+];
+
 const DE_CONTRATO: Array<Situacion<ContratacionEvaluada>> = [
+  { si: ILEGIBLE, tema: /legib/i, reglas: () => DOS_POSICIONES_DE_LO_ILEGIBLE({ publico: true }) },
   {
     si: /es un contrato de (?:ejecución de )?obra y el objeto/i,
     tema: /obras?\b.*servicio|servicio.*\bobras?\b/i,
@@ -323,6 +343,7 @@ function contratoAceptado(c: ContratacionEvaluada, o: ObjetoDelSustento): Susten
 // ── Experiencia del personal clave ──────────────────────────────────────────
 
 const DE_CERTIFICADO: Array<Situacion<CertificadoEvaluado>> = [
+  { si: ILEGIBLE, tema: /legib/i, reglas: () => DOS_POSICIONES_DE_LO_ILEGIBLE() },
   {
     si: /es distinto del exigido|qué funciones cumplió|funciones descritas/i,
     tema: /cargo|funciones/i,
@@ -415,6 +436,21 @@ const CONDICIONADO: Situacion<DocumentoEvaluado> = {
       fuente: 'Resolución N° 3362-2021-TCE-S3',
       criterio: 'Un compromiso de alquiler sujeto a que haya stock y a la aprobación de un crédito no acredita la disponibilidad para el inicio de la prestación.',
       aplicacion: 'El compromiso presentado depende de una condición futura.',
+    },
+  ],
+};
+/**
+ * El compromiso que no firma quien alquila (César, 30/12/2026: se descalifica).
+ * Que falte la firma del postor es otra cosa, y el Tribunal la aceptó.
+ */
+const SIN_LA_FIRMA_DE_QUIEN_ALQUILA: Situacion<DocumentoEvaluado> = {
+  si: /(?:sin|falta|carece de|no (?:tiene|lleva|consigna|cuenta con))\s+(?:de\s+)?(?:la\s+)?(?:firma|suscripci[óo]n)|no (?:est[áa]|se encuentra) (?:firmad|suscrit)/i,
+  tema: /firma|suscri/i,
+  reglas: () => [
+    {
+      fuente: 'Resolución N° 5119-2026-TCP-S1',
+      criterio: 'Lo que se acredita es la disponibilidad del bien. Que falte la firma del postor que lo toma en alquiler no la desvirtúa si las bases no la piden; que falte la de un copropietario sí, porque no consta la voluntad de quienes pueden disponer del bien.',
+      aplicacion: 'Si falta la firma de quien alquila, no hay compromiso y el documento no acredita la disponibilidad. Si solo falta la del postor, el documento vale.',
     },
   ],
 };
@@ -512,7 +548,7 @@ const POR_GRUPO: Partial<Record<GrupoDeCalificacion, { regla: (d: DocumentoEvalu
         aplicacion: segun(d, 'El documento sustenta que el postor dispondrá del equipo.', 'El documento no acredita la disponibilidad del equipo tal como lo exigen las Bases.', 'El comité confirma si el documento acredita la disponibilidad del equipo exigido.'),
       },
     ],
-    situaciones: [CONDICIONADO, A_NOMBRE_DE('«Equipamiento estratégico»')],
+    situaciones: [SIN_LA_FIRMA_DE_QUIEN_ALQUILA, CONDICIONADO, A_NOMBRE_DE('«Equipamiento estratégico»')],
   },
   infraestructura: {
     regla: (d, o) => [
@@ -522,7 +558,7 @@ const POR_GRUPO: Partial<Record<GrupoDeCalificacion, { regla: (d: DocumentoEvalu
         aplicacion: segun(d, 'El documento sustenta que el postor dispondrá del local.', 'El documento no acredita la disponibilidad del local tal como lo exigen las Bases.', 'El comité confirma si el documento acredita la disponibilidad del local exigido.'),
       },
     ],
-    situaciones: [CONDICIONADO, A_NOMBRE_DE('«Infraestructura estratégica»')],
+    situaciones: [SIN_LA_FIRMA_DE_QUIEN_ALQUILA, CONDICIONADO, A_NOMBRE_DE('«Infraestructura estratégica»')],
   },
   consorcio: {
     regla: (d) => [

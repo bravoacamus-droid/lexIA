@@ -23,9 +23,12 @@
  *
  *   · trazo ilegible, pero el nombre y el cargo constan en el texto, el
  *     sello o el membrete: válido (7897-2026-TCP-S1);
- *   · sin firma, o ilegible y sin el nombre en ninguna parte: no se computa
- *     (9491-2026-TCP-S6 y 5037-2025-TCP-S6), y no se busca fuera de la oferta
- *     quién pudo ser;
+ *   · sin firma: no se computa (9491-2026-TCP-S6), y no se busca fuera de la
+ *     oferta quién pudo ser;
+ *   · ilegible y sin que se lea el nombre en ninguna parte: hay dos posiciones
+ *     del Tribunal, se subsana o no, y decide el comité (César, 30/12/2026;
+ *     hasta ese día no se computaba). Ver `copia_ilegible`, en
+ *     `criterios-resueltos.ts`;
  *   · firma escaneada, o de un integrante del consorcio emisor en lugar de
  *     su representante común: no lo invalida (8071-2026-TCP-S6 y
  *     8100-2026-TCP-S1).
@@ -114,12 +117,15 @@ export interface FirmaLeida {
   emisor: string;
 }
 
+/** Hay firma, pero no se lee de quién es: lo decide el comité, no el código. */
+export const firmaIlegible = (x: FirmaLeida): boolean => x.firma === 'si' && !x.emisor.trim();
+
 /** Por qué no se sabe quién emitió el certificado; null si se sabe. */
 export function defectoDeFirma(x: FirmaLeida): string | null {
   if (x.firma === 'no')
     return 'no está firmado —ni firma manuscrita, ni digital, ni escaneada—, y consignar los datos de una persona no equivale a suscribirlo (Resolución N° 9491-2026-TCP-S6)';
-  if (x.firma === 'si' && !x.emisor.trim())
-    return 'la firma es ilegible y el nombre de quien lo suscribe no consta en el texto, el sello ni el membrete (Resolución N° 5037-2025-TCP-S6)';
+  if (firmaIlegible(x))
+    return 'la firma es ilegible y no se lee el nombre de quien lo suscribe en el texto, el sello ni el membrete. Si el nombre está en el original y solo falla la copia, hay dos posiciones: se subsana con la misma constancia legible (Resoluciones N° 4104-2026-TCP-S1 y N° 9547-2026-TCP-S2), o el documento no es idóneo y no se computa (Resolución N° 5037-2025-TCP-S6)';
   return null;
 }
 

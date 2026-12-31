@@ -5,12 +5,7 @@
 
 /** Citadas en la guía y ausentes de la biblioteca: R resolución, P pronunciamiento, O opinión. Si se cargan, se leen, se quitan de aquí y se regenera. */
 export const FUERA_DE_LA_BIBLIOTECA = new Set([
-  'O 221-2026', 'O 5-2025', 'O 8-2026', 'P 104-2020', 'P 16-2025', 'P 19-2022', 'P 274-2022', 'P 42-2024',
-  'P 463-2022', 'P 547-2024', 'R 1206-2024', 'R 1297-2020', 'R 1591-2021', 'R 1673-2020', 'R 1686-2020', 'R 1868-2019',
-  'R 2236-2023', 'R 2247-2024', 'R 2358-2020', 'R 2362-2024', 'R 2498-2019', 'R 252-2024', 'R 262-2023', 'R 2696-2022',
-  'R 2726-2023', 'R 279-2022', 'R 3179-2022', 'R 3435-2024', 'R 358-2023', 'R 3751-2025', 'R 3769-2022', 'R 3858-2022',
-  'R 4474-2023', 'R 511-2024', 'R 52-2018', 'R 52-2022', 'R 652-2021', 'R 715-2024', 'R 76-2022', 'R 879-2018',
-  'R 948-2024', 'R 960-2023', 'R 982-2022',
+  'P 337-2019', 'R 2048-2024', 'R 2381-2024', 'R 2474-2024', 'R 3004-2024', 'R 3827-2024', 'R 3843-2024', 'R 4317-2023', 'R 4799-2024', 'R 480-2024',
 ]);
 
 export interface Ajuste {
@@ -59,8 +54,6 @@ export const AJUSTES: Ajuste[] = [
   { ficha: 'medicamentos_dispositivos', dice: 'Pronunciamientos N° 547-2024/OSCE-DGR y N° 169-2025/OSCE-DGR — registro', ahora: 'Pronunciamiento N° 169-2025/OSCE-DGR — registro' },
   { ficha: 'medicamentos_dispositivos', dice: 'Recogen la continuidad', ahora: 'Recoge la continuidad' },
   { ficha: 'medicamentos_dispositivos', dice: 'Los pronunciamientos N° 547-2024/OSCE-DGR y N° 169-2025/OSCE-DGR recogen', ahora: 'El Pronunciamiento N° 169-2025/OSCE-DGR recoge' },
-  { ficha: 'servicios_repuestos', dice: ' en ⟨nombre⟩ o zonas colindantes', ahora: ' en el lugar de la entidad o en zonas colindantes' },
-  { ficha: 'servicios_repuestos', dice: 'por un taller en ⟨nombre⟩ y', ahora: 'por un taller en el distrito y' },
   { ficha: 'experiencia_adicional_personal', dice: 'En ⟨nombre⟩, se discutió', ahora: 'Se discutió' },
   { ficha: 'experiencia_adicional_personal', dice: 'Las dos decisiones de ⟨nombre⟩ muestran', ahora: 'Las dos decisiones muestran' },
   { ficha: 'gestion_riesgos', dice: 'La posición de la entidad de ⟨nombre⟩', ahora: '', entera: true },
@@ -75,4 +68,13 @@ export const AJUSTES: Ajuste[] = [
   { ficha: 'sistema_gestion_calidad', dice: 'En una contratación del ⟨nombre⟩, el alcance exigido', ahora: 'El alcance exigido' },
   { ficha: 'sistema_gestion_calidad', dice: 'en el caso ⟨nombre⟩ fue entre', ahora: 'en ese caso fue entre' },
   { ficha: 'bonificacion_mype', dice: 'El punto resuelto concernía a la declaración de datos y el consorcio no había solicitado el 5 %.', ahora: 'El punto resuelto era la declaración de datos: la bonificación del 5 % no era materia de análisis, y la Sala dejó constancia de que se apartaba de otra resolución.' },
+  // Tras leer las fuentes que se cargaron el 30/12/2026.
+  { ficha: 'dj_datos_postor', dice: 'La Res. N° 3179-2022-TCE-S4, fundamentos 22 a 25, distinguió', ahora: 'La Res. N° 3179-2022-TCE-S4, fundamentos 18 a 25, distinguió' },
+  { ficha: 'saneamiento_ambiental', dice: 'En el Pronunciamiento N° 042-2024/OSCE-DGR, la integración precisó la limpieza y desinfección de reservorios para un ítem específico.', ahora: 'En el Pronunciamiento N° 042-2024/OSCE-DGR, el OSCE consideró excesivo pedir el certificado con la oferta y lo pasó a los requisitos para perfeccionar el contrato.' },
+  { ficha: 'saneamiento_ambiental', dice: 'Pronunciamientos N° 019-2022/OSCE-DGR y N° 042-2024/OSCE-DGR', ahora: '| Pronunciamientos N° 019-2022/OSCE-DGR y N° 042-2024/OSCE-DGR → En los dos, el OSCE suprimió el certificado de los documentos de admisión y lo pasó a los requisitos para perfeccionar el contrato. → Si las bases definitivas lo dejaron para el perfeccionamiento, que falte en la oferta no afecta la admisión.', entera: true },
+  { ficha: 'medicamentos_dispositivos', dice: 'Resolución N° 00052-2022-TCE-S1 — compra corporativa', ahora: '| Resolución N° 00052-2022-TCE-S1 — compra corporativa de productos farmacéuticos → Declaró infundada la apelación y confirmó la buena pro del ítem. El análisis se hizo con el DIC y las bases de esa subasta. → Su resultado no autoriza a trasladar automáticamente un medio probatorio a un ítem con reglas distintas.', entera: true },
+  { ficha: 'experiencia_postor', dice: 'Descalificó a una empresa La Sala consideró', ahora: 'Descalificó la oferta y revocó la buena pro. La Sala consideró' },
+  { ficha: 'infraestructura', dice: 'transporte de bienes del ⟨nombre⟩ de la ⟨nombre⟩', ahora: 'transporte de bienes' },
+  { ficha: 'componentes_nacionales', dice: 'Resolución N° 1868-2019-TCE-S3, régimen anterior', ahora: '| Resolución N° 1868-2019-TCE-S3, régimen anterior → El cuadro incluía puntos para el tramo de 90 % a 95 %, pero la Sala no se pronunció sobre ese tramo: declaró improcedente el recurso y puso los defectos de las bases en conocimiento del titular de la entidad. No sirve para autorizar puntos por el mínimo.', entera: true },
+  { ficha: 'preferencia_consumidores', dice: 'Resolución N° 1868-2019-TCE-S3, régimen anterior', ahora: '| Resolución N° 1868-2019-TCE-S3, régimen anterior → Las bases omitieron la preferencia de los consumidores beneficiarios. La mayoría declaró improcedente el recurso, pero advirtió que ese criterio de la Ley N° 27470 es obligatorio y lo puso en conocimiento del titular de la entidad. La nulidad del ítem la propuso solo el voto en discordia: no se cita como decisión de la Sala.', entera: true },
 ];

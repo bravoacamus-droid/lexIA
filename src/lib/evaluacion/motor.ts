@@ -29,6 +29,7 @@ import { generateText } from 'ai';
 import { chatModel } from '@/lib/ai/gemini';
 import { parseJsonLoose } from '@/lib/ai/json-suelto';
 import { casosParaFicha } from './jurisprudencia';
+import { criterioEnTexto, CRITERIOS, criteriosDe as puntosDelTribunal } from '@/lib/normativa/criterios-resueltos';
 import { criteriosDe } from './criterios.generado';
 import { capitulosDe, ID_EN_AGOSTO, matricesParaEtapa } from './fichas-de-ofertas';
 import { textoVigente } from './criterios-corregidos';
@@ -342,11 +343,13 @@ Evalúa la etapa y devuelve el JSON.`;
    * ficha, `parseJsonLoose` lanzó y se perdieron las tres etapas de los
    * tres postores. Ahora se reintenta una vez —recordándole que solo
    * quiere el JSON— y, si vuelve a fallar, esa etapa queda para el
-   * comité en lugar de tumbarlo todo.
+   * comité en lugar de tumbarlo todo. Desde el 30/12/2026 son tres
+   * intentos: en las pruebas, una admisión entera acabó en el comité
+   * porque los dos primeros vinieron rotos.
    */
   let crudo: Respuesta | null = null;
   let ultimoError = '';
-  for (let intento = 1; intento <= 2 && !crudo; intento++) {
+  for (let intento = 1; intento <= 3 && !crudo; intento++) {
     const { text } = await generateText({
       model: chatModel,
       system: PROMPT_POR_ETAPA[etapa],
@@ -364,7 +367,7 @@ finales. Sé más breve en los textos si hace falta para cerrarlo.`,
       crudo = parseJsonLoose(text) as Respuesta;
     } catch (e) {
       ultimoError = (e as Error).message.slice(0, 120);
-      console.error(`[evaluacion] ${nombrePostor} · ${etapa}: JSON ilegible (intento ${intento})`);
+      console.error(`[evaluacion] ${nombrePostor} · ${etapa}: JSON ilegible (intento ${intento}): ${ultimoError.replace(/Sample.*/s, '')}`);
     }
   }
 
@@ -381,7 +384,7 @@ finales. Sé más breve en los textos si hace falta para cerrarlo.`,
     };
   }
 
-  const fichas = normalizarFichas(crudo?.fichas, exigencias, etapa);
+  const fichas = loIlegibleAlComite(normalizarFichas(crudo?.fichas, exigencias, etapa));
 
   return cerrarEtapa({
     etapa,
@@ -389,6 +392,20 @@ finales. Sé más breve en los textos si hace falta para cerrarlo.`,
     resultado: 'cumple',
     subsanaciones: Array.isArray(crudo?.subsanaciones) ? crudo.subsanaciones.map(String) : [],
     fundamento: String(crudo?.fundamento ?? '').trim(),
+  });
+}
+
+/**
+ * La copia ilegible no sale «subsanable» de plano: hay dos posiciones del
+ * Tribunal y decide el comité (César, 30/12/2026). En la prueba con la IA de
+ * ese día, dos de tres lecturas eligieron una aunque la regla se lo decía.
+ */
+export function loIlegibleAlComite(fichas: FichaRequisito[]): FichaRequisito[] {
+  const c = CRITERIOS.find((x) => x.id === 'copia_ilegible')!;
+  return fichas.map((f) => {
+    if (f.resultado !== 'subsanable' || !puntosDelTribunal(f.hallazgo, [c.id]).length) return f;
+    const yaLasDice = c.posiciones.every((p) => p.fuentes.some((x) => f.hallazgo.includes(x.replace(/^Resolución N° /, ''))));
+    return { ...f, resultado: 'revision_humana', subsanable: false, hallazgo: yaLasDice ? f.hallazgo : `${f.hallazgo.trim()} ${criterioEnTexto(c)} El comité decide cuál aplica y lo motiva.` };
   });
 }
 

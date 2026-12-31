@@ -24,9 +24,20 @@ export interface CriterioResuelto {
   si: RegExp;
   /** El acuerdo de Sala Plena que lo unificó. Con él no hay dos posiciones. */
   unificado?: string;
-  posiciones: Array<{ sostiene: string; fuentes: string[] }>;
+  posiciones: Array<{
+    sostiene: string;
+    fuentes: string[];
+    /** El pasaje en que la Sala decide, para llevarlo al chat y a la voz. */
+    decide?: RegExp;
+  }>;
   /** Qué se hace con ese punto. */
   regla: string;
+  /**
+   * Cuándo una pregunta del chat o de la voz trata del punto. Más estricto que
+   * `si`: solo con esto se ponen delante las resoluciones de las dos posiciones
+   * (`lib/ai/posiciones-del-tribunal.ts`).
+   */
+  enPregunta?: RegExp;
 }
 
 export const CRITERIOS: CriterioResuelto[] = [
@@ -118,6 +129,34 @@ export const CRITERIOS: CriterioResuelto[] = [
       },
     ],
     regla: 'Expón las dos posiciones. El especialista prioriza la primera a precios unitarios, salvo que en las letras solo falte la palabra «mil»: ahí muestra las dos sin preferir ninguna y decide el comité. Si lo escrito en letras no es un número posible, no hay dos montos: es un error material y vale el que confirman las cantidades por sus precios (Resolución N° 6589-2026-TCP-S3).',
+  },
+  {
+    // César, 30/12/2026: «se debe considerar las dos posiciones en todas las
+    // funcionalidades de A-LexIA». Reemplaza su respuesta del 11/12/2026 (no
+    // acredita ni se subsana). De las que citó, la 9547 y la 4104 dicen lo que
+    // les atribuye; la 9730 trata de una constancia que nombra a dos emisores, y
+    // la 7314-2026, la 323-2025 y la 7675-2025 son sancionadoras y no
+    // deciden si se subsana: la segunda posición va con las que sí lo resuelven.
+    id: 'copia_ilegible',
+    punto: 'La copia ilegible de una conformidad, constancia, certificado o comprobante de la oferta',
+    si: /ilegib|\b(?:no|poco) (?:es|son|resultan?|sea|sean) legibles?|copias? borros|\bno se (?:puede |pueden |logra |alcanza a )?leen?r?\b/,
+    enPregunta: /ilegib|\blegib|borros/,
+    posiciones: [
+      {
+        sostiene:
+          'Se subsana. Si lo que no se lee es la firma o el nombre de quien suscribe, y sí se entienden la persona, el objeto, el monto y las fechas, el defecto es formal: se pide el mismo documento en una copia legible, sin cambiar su contenido. La Sala distingue el dato que está en el original y no se lee en la copia del dato que nunca se consignó.',
+        fuentes: ['Resolución N° 9547-2026-TCP-S2', 'Resolución N° 4104-2026-TCP-S1'],
+        decide: /dicho error formal resulta subsanable|deficiencia advertida tiene car[áa]cter formal/i,
+      },
+      {
+        sostiene:
+          'No se subsana. El postor responde por la legibilidad de su oferta: un documento que no permite saber quién lo suscribe, su monto o su fecha no es idóneo para acreditar la experiencia.',
+        fuentes: ['Resolución N° 5037-2025-TCP-S6', 'Resolución N° 7299-2025-TCP-S6', 'Resolución N° 8070-2026-TCP-S3', 'Resolución N° 758-2025-TCE-S6'],
+        decide: /debido a la ilegibilidad (?:que contiene|de los datos)|no resulta subsanable de modo alguno|falta de legibilidad de los reportes/i,
+      },
+    ],
+    regla:
+      'Expón las dos posiciones, di qué dato no se lee y deja la decisión al comité: ni «subsanable» ni «no cumple» de plano. Si sin ese documento ya se cumple lo exigido, dilo: no hay nada que decidir. No son este punto: el documento sin firma o sin el dato; la constancia que nombra a dos emisores distintos, que no se subsana (Resolución N° 9730-2026-TCP-S2); ni los precios o el presupuesto ilegibles de la oferta económica, que tampoco (Resoluciones N° 8418-2025-TCP-S2 y N° 6109-2025-TCP-S6).',
   },
   {
     id: 'iso_37001',

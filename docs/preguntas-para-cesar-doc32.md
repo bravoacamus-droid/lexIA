@@ -35,25 +35,41 @@ lo que hacemos mientras tanto.
 ## La guía de evaluación de ofertas del 30/12/2026
 
 Reemplaza a las matrices del documento 22 (`fichas-de-ofertas.generado.ts`). Se
-cotejaron 300 afirmaciones con la biblioteca. Lo que queda por preguntarle:
+cotejaron 300 afirmaciones con la biblioteca. Las cinco preguntas que salieron
+las respondió el mismo día:
 
-1. **Copia ilegible de una conformidad o un certificado, en calificación.** La
-   guía la trata como subsanable. El 11/12/2026 respondió que no acredita y no
-   se subsana (Resolución N° 8070-2026-TCP-S3). **Mientras tanto:** queda su
-   respuesta del 11/12. ¿Cuál manda?
-2. **Resolución N° 4245-2026-TCP-S5** (desafectación del impedimento). Exigir la
-   prueba de la ejecución está en el voto en discordia; la mayoría la dio por
-   configurada. **Mientras tanto:** se muestra lo que resolvió la mayoría junto
-   con la Opinión N° D000057-2025, que sí pide ejecución. ¿Está de acuerdo?
-3. **Resolución N° 7392-2026-TCP-S1** (saneamiento ambiental). La guía la usa
-   para subsanar; la Sala confirmó la no admisión porque faltaba un reservorio.
-   **Mientras tanto:** se cita como no subsanable.
-4. **43 fuentes que cita y no están en la biblioteca** (la lista está en
-   `scripts/fichas-de-ofertas.ajustes.ts`). A-LexIA no las cita hasta leerlas.
-   ¿Las cargamos de su página oficial?
-5. **Compromiso de alquiler del equipamiento sin la firma de quien alquila.** La
-   guía no lo dice. **Mientras tanto:** no acredita la disponibilidad y se
-   descalifica, como hasta ahora. ¿O se puede subsanar la firma?
+| Pregunta | Qué respondió | Qué hace A-LexIA |
+| --- | --- | --- |
+| Copia ilegible de una conformidad o certificado | Hay dos posiciones y se consideran en todas las funcionalidades | Se muestran las dos en ofertas, consultas, ejecución, chat y voz. Si de esa copia depende llegar a lo exigido, decide el comité; si no, no hay nada que decidir (`copia_ilegible`, en `criterios-resueltos.ts`). Reemplaza la respuesta del 11/12/2026 |
+| Resolución N° 4245-2026-TCP-S5 | Mostrar lo que resolvió la mayoría | Ya se hacía: el voto en discordia no se cita como criterio de la Sala |
+| Resolución N° 7392-2026-TCP-S1 | Citarla como indica la resolución | Ya se hacía: confirmó la no admisión |
+| Fuentes que no están en la biblioteca | Cargarlas todas | Cargadas 37 y cotejadas con la guía. Las demás ya estaban, salvo una que es un dictamen. Al revisar aparecieron diez más (abajo) |
+| Compromiso de alquiler sin la firma de quien alquila | Se descalifica | Ya se hacía. Que falte la firma del postor es otra cosa: la Resolución N° 5119-2026-TCP-S1 la aceptó |
+
+De las resoluciones que citó sobre la copia ilegible:
+
+- Dicen lo que les atribuye la **N° 9547-2026-TCP-S2** y la **N° 4104-2026-TCP-S1**.
+- La **N° 9730-2026-TCP-S2** trata de una constancia que nombra a dos emisores
+  distintos, no de una ilegible. Se cita solo para ese caso.
+- La **N° 7314-2026-TCP-S3**, la **N° 323-2025-TCE-S3** y la
+  **N° 7675-2025-TCP-S3** son sancionadoras y no deciden si se subsana. La
+  segunda posición va con las que sí lo resuelven: N° 5037-2025-TCP-S6,
+  N° 7299-2025-TCP-S6, N° 8070-2026-TCP-S3 y N° 758-2025-TCE-S6.
+
+Al leer las fuentes cargadas, la guía no coincidía en esto y se corrigió:
+
+- **N° 1868-2019-TCE-S3**: la Sala declaró improcedente el recurso; la nulidad
+  del ítem la propuso el voto en discordia. No se cita como decisión de la Sala.
+- **Pronunciamiento N° 042-2024/OSCE-DGR**: el OSCE consideró excesivo pedir el
+  certificado de saneamiento con la oferta y lo pasó al perfeccionamiento.
+- **N° 3179-2022-TCE-S4**: el domicilio está en los fundamentos 18 a 25.
+
+Faltan en la biblioteca diez fuentes de la guía, y lo que se apoyaba en ellas no
+sale en las fichas hasta tenerlas: resoluciones N° 480-2024-TCE-S6,
+N° 2048-2024-TCE-S4, N° 2381-2024-TCE-S5, N° 2474-2024-TCE-S6,
+N° 3004-2024-TCE-S1, N° 3827-2024-TCE-S6, N° 3843-2024-TCE-S2,
+N° 4317-2023-TCE-S6 y N° 4799-2024-TCE-S6, y Pronunciamiento
+N° 337-2019/OSCE-DGR.
 
 ## Lo que salió al comprobar las respuestas
 
