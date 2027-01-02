@@ -99,7 +99,20 @@ Durante el año 2026, el valor de la Unidad Impositiva Tributaria (UIT) como ín
     },
   },
   2027: {
-    // La UIT de 2027 no estaba publicada el 24/12/2026.
+    uit: {
+      valor: 5_700,
+      cita: 'Decreto Supremo N° 325-2026-EF',
+      norma: {
+        numero: 'Decreto Supremo N° 325-2026-EF',
+        titulo: 'Decreto Supremo N° 325-2026-EF — Valor de la Unidad Impositiva Tributaria (UIT) durante el año 2027',
+        fecha: '2026-12-30',
+        fuente: 'https://busquedas.elperuano.pe/dispositivo/NL/2587830-4',
+        texto: `Decreto Supremo que aprueba el valor de la Unidad Impositiva Tributaria durante el año 2027
+
+Artículo 1.- Aprobación de la UIT para el año 2027
+Durante el año 2027, el valor de la Unidad Impositiva Tributaria (UIT) como índice de referencia en normas tributarias será de S/ 5 700,00 (Cinco Mil Setecientos y 00/100 Soles).`,
+      },
+    },
     topes: {
       bienes: 468_000,
       servicios: 468_000,
