@@ -69,7 +69,13 @@ export function comprobarOperaciones(crudo: unknown, buscar: (cita: string) => s
     // Uno que es el propio resultado no es un operando.
     if (p.some((x) => x.cita === dicho.cita && iguales(x.valor, dicho.valor) && o.operacion === 'sumar')) continue;
     if (o.operacion === 'dividir' && p.slice(1).some((x) => comparar(x.valor, exacto(0)) === 0)) continue;
-    const v = p.map((x) => (x.que.includes('%') ? entre(x.valor, exacto(100)) : x.valor));
+    // Un porcentaje se aplica (18 % de 500) al multiplicar o dividir. Al
+    // sumar porcentajes se comparan con su total tal cual: 50 % + 50 % salía
+    // «resulta 1 y dice 100» en un consorcio de dos (1/1/2027).
+    const seAplica = o.operacion === 'multiplicar' || o.operacion === 'dividir';
+    // «100 + 18 %» no se sabe de qué es el 18 %: no se afirma nada.
+    if (!seAplica && p.some((x) => x.que.includes('%')) && !p.every((x) => x.que.includes('%'))) continue;
+    const v = p.map((x) => (seAplica && x.que.includes('%') ? entre(x.valor, exacto(100)) : x.valor));
     const sale = o.operacion === 'sumar' ? mas(...v) : v.slice(1).reduce((a, b) => (o.operacion === 'multiplicar' ? por(a, b) : o.operacion === 'restar' ? menos(a, b) : entre(a, b)), v[0]);
     // Los decimales que muestra el documento, y su redondeo, no son un error.
     const decimales = (/\.(\d+)$/.exec(decimal(dicho.valor, 6))?.[1] ?? '').length;
