@@ -3,6 +3,7 @@
  * Cada generador recibe few-shot de los modelos oficiales en runtime
  * (vía template-loader) y un bloque RAG de la base normativa cuando aplica.
  */
+import { anioEnLima } from '@/lib/normativa/montos-del-anio';
 
 const COMMON_RULES = `REGLAS COMUNES OBLIGATORIAS:
 - Redacta en español formal, propio del derecho administrativo peruano.
@@ -779,7 +780,7 @@ ESTRUCTURA OBLIGATORIA — patrón uniforme de los modelos oficiales
 **ENCABEZADO TABULAR** (siempre con esta forma exacta):
 \`\`\`
 Expediente N.°: [vacío o número provisto]
-Escrito N.°: 001-2026
+Escrito N.°: 001-${anioEnLima()}
 Sumilla: Interpongo recurso de apelación contra [acto] del procedimiento
          de selección [tipo] N.° [número]
 \`\`\`
